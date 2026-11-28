@@ -20,6 +20,7 @@ Thumbs.db
 
 # Dependencies & Build Outputs
 node_modules/
+.astro/
 dist/
 build/
 .next/
