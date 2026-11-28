@@ -87,3 +87,45 @@ body { overflow-x:hidden; }
  .ledger table td:last-child,.pdf table td:last-child { grid-column:1 / -1; }
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; transition:none !important; animation:none !important; } }
+
+/* Follow-up: make each workspace distinct from the first viewport. */
+.v1 .intro { padding:.8rem 1rem; align-items:center; }
+.v1 .intro h1 { font-size:1.25rem; } .v1 .intro p { margin:0; }
+.v1 .intro strong { font-size:1.3rem; }
+.v1 .ledger table { min-width:0; table-layout:fixed; }
+.v1 .ledger th,.v1 .ledger td { overflow-wrap:anywhere; word-break:normal; font-size:.8rem; }
+.v1 .ledger th:last-child,.v1 .ledger td:last-child { min-width:0; width:29%; }
+.v1 .ledger th:first-child { width:13%; }
+.v1 .calc .fields:last-of-type { grid-template-columns:minmax(125px,1fr) minmax(190px,1.4fr); align-items:end; }
+.v1 #save-version { white-space:normal; min-height:44px; }
+.v1 .ledger .status-chips { margin:.5rem 0; }
+.v2 .top { background:#244c4b; flex-wrap:wrap; }
+.v2 .top nav { display:flex; flex-direction:row; flex-wrap:wrap; gap:.2rem; margin:0; }
+.v2 .top nav a { color:#fff; } .v2 .top nav a:hover,.v2 .top nav a:first-child { color:#102f31; background:#d3e5e0; }
+.v2 .layout { padding-top:1rem; }
+.v2 .content { grid-template-columns:minmax(300px,.9fr) minmax(0,1.2fr); }
+.v2 .field-left { grid-column:1; } .v2 .field-right { grid-column:2; }
+.v2 .field-right .dashboard-kpis { width:100%; }
+.v3 .finance-telemetry { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+.v3 .finance-telemetry h1 { font-size:1.25rem; margin:0; } .v3 .finance-telemetry strong { font-size:1.5rem; }
+.v3 [data-focus-panel][hidden] { display:none !important; }
+.v3 .finance-status { grid-column:1 / -1; }
+.v3 .machines { grid-column:1 / -1; } .v3 .machines ul { columns:3; }
+.v4 .night-toolbar { grid-column:1 / -1; background:#17323e; border:1px solid #35515e; color:#fff; padding:1rem; display:flex; flex-wrap:wrap; align-items:end; gap:1rem; }
+.v4 .night-toolbar h1 { font-size:1.25rem; margin:0 auto 0 0; }
+.v4 .night-toolbar .fleet-filter { margin:0; }
+.v4 .summary,.v4 .rates { background:#17323e; color:#fff; border-color:#35515e; }
+.v4 .summary .muted,.v4 .summary small,.v4 .rates .muted,.v4 .rates small { color:#d1e1e5; }
+.v4 .rates .tag { background:#0c1821; color:#d1e1e5; }
+.v4 .calc output { background:#0c1821; color:#fff; border:1px solid #e86f1a; }
+.v4 .calc input,.v4 .calc select,.v4 .night-toolbar select { background:#0c1821; color:#fff; border-color:#7897a2; color-scheme:dark; }
+.v4 .night-rail { width:100%; }
+.v4 .night-rail a { display:flex; align-items:center; gap:.4rem; }
+@media(max-width:800px) {
+ .v1 .calc .fields:last-of-type { grid-template-columns:1fr; }
+ .v2 .content { display:flex; flex-direction:column; }
+ .v2 .field-left,.v2 .field-right { width:100%; }
+ .v3 .finance-telemetry { flex-wrap:wrap; }
+ .v3 .machines ul { columns:2; }
+ .v4 .night-toolbar { width:100%; }
+}

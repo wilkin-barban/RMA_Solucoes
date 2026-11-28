@@ -38,9 +38,9 @@ Delivery: ask-on-risk; local atomic conventional commits; no publishing. Checks:
 - T7 [S12,S14,S16] done — parent: four dashboard compositions and effects; commit baa925c.
 - T8 [S15,S16] done — user reports all six Node suites, Chromium desktop/mobile and detector [] on 8d0084f; see L15.
 
-- T9 [S17,S18,S19] done — parent: corrected public site layouts, icons, motion and visual defects; commit containing this task entry; Chromium verification remains for the user.
-- T10 [S17,S18,S19] in_progress — parent: distinct dashboard entries, dark mode and functional tabs.
-- T11 [S20] pending — parent: suites, HTTP, one detector run and evidence.
+- T9 [S17,S18,S19] done — parent: corrected public site layouts, icons, motion and visual defects; commit 5aa3690; Chromium verification remains for the user.
+- T10 [S17,S18,S19] done — parent: distinct dashboard entries, dark mode and functional tabs; commit containing this task entry; Chromium verification remains for the user.
+- T11 [S20] in_progress — parent: suites, HTTP, one detector run and evidence.
 
 ## Log
 L1: Che, bienvenido al proyecto RMA_Solucoes. Ya hice el commit inicial de documentación en main (b4c7a1d). Antes de escribir código de producción queremos mostrarle al cliente 4 diseños distintos para la web pública (/ en pt-BR) y 4 diseños distintos para el panel operativo de Ronaldo (/app en pt-BR), así elige con cuál avanzamos.
@@ -143,4 +143,6 @@ L14: All four requested Node suites, redesign.test.js and effects.test.js passed
 
 L15: User reports on 8d0084f: six Node suites pass, impeccable detect [], and full Chromium screenshots at 1440x900 and 390x844; these are user-reported, not agent-observed. New review requests: fix app-4 dark summary/rates/inputs, site-3 initial hidden parts, dark-header logo lockup, site-1 bento gaps, app-1 table and date/button sizing, app-3 machines full width; distinct semantic icons on site-1 and app modules; individually redesign dashboard first view as cockpit, field simulator, financial focus tabs, and fleet toolbar/map; Swiss editorial site-2 hero and image in site-4 hero; intersection motion, gallery crossfade, chat transitions and real credentials; run all Node suites, syntax, HTTP and exactly one detector invocation; user will run Chromium afterwards. Full details are the current user request in the conversation.
 
-L16: Public-site RED: redesign.test.js failed because site-3's initial parts panel was not hidden. GREEN: redesign, effects and site suites and site-effects.js syntax pass after changes. Real-browser rendering remains assigned to the user; the one detector run is reserved for final verification.
+L16: Public-site RED: redesign.test.js failed because site-3's initial parts panel was not hidden. GREEN: redesign, effects and site suites and site-effects.js syntax pass after changes. Commit 5aa3690. Real-browser rendering remains assigned to the user; the one detector run is reserved for final verification.
+
+L17: Dashboard focus RED: effects.test.js failed because focus tabs had no handlers. GREEN: focus toggles PDF, simulator and all modules correctly in a VM; all six Node suites and node --check pass; nine HTML files have valid checked nesting, unique IDs and local anchors. Chromium rendering remains for the user.
