@@ -1,0 +1,100 @@
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import Database from 'better-sqlite3';
+
+const schema = `
+CREATE TABLE users (
+  id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+  password_hash TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE refresh_tokens (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, revoked_at TEXT,
+  replaced_by TEXT, created_at TEXT NOT NULL
+);
+CREATE TABLE clients (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE contracts (
+  id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES clients(id),
+  billing_mode TEXT NOT NULL CHECK (billing_mode IN ('HOURLY_FROM_FIRST_VISIT','RETAINER_WITH_INCLUDED_VISITS')),
+  included_visits INTEGER NOT NULL DEFAULT 0 CHECK (included_visits >= 0),
+  retainer_fee_cents INTEGER NOT NULL DEFAULT 0 CHECK (retainer_fee_cents >= 0),
+  active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL
+);
+CREATE TABLE rate_schedules (
+  id TEXT PRIMARY KEY, contract_id TEXT NOT NULL REFERENCES contracts(id),
+  effective_from TEXT NOT NULL, effective_to TEXT,
+  normal_start TEXT NOT NULL, normal_end TEXT NOT NULL, extra_end TEXT NOT NULL,
+  normal_rate_cents INTEGER NOT NULL CHECK (normal_rate_cents >= 0),
+  extra_rate_cents INTEGER NOT NULL CHECK (extra_rate_cents >= 0),
+  special_rate_cents INTEGER NOT NULL CHECK (special_rate_cents >= 0),
+  lunch_minutes INTEGER NOT NULL DEFAULT 60 CHECK (lunch_minutes >= 0),
+  dinner_minutes INTEGER NOT NULL DEFAULT 60 CHECK (dinner_minutes >= 0),
+  created_at TEXT NOT NULL,
+  CHECK (effective_to IS NULL OR effective_to >= effective_from)
+);
+CREATE TABLE holidays (
+  date TEXT PRIMARY KEY, name TEXT NOT NULL,
+  scope TEXT NOT NULL CHECK (scope IN ('national','state','municipal'))
+);
+CREATE TABLE equipments (
+  id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES clients(id),
+  name TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'other', created_at TEXT NOT NULL
+);
+CREATE TABLE service_entries (
+  id TEXT PRIMARY KEY, client_uuid TEXT NOT NULL UNIQUE,
+  contract_id TEXT NOT NULL REFERENCES contracts(id), date TEXT NOT NULL,
+  attendance TEXT NOT NULL CHECK (attendance IN ('BILLED','UNBILLED_SERVICE','ABSENCE')),
+  start_time TEXT, end_time TEXT,
+  lunch INTEGER NOT NULL DEFAULT 0, dinner INTEGER NOT NULL DEFAULT 0,
+  holiday INTEGER NOT NULL DEFAULT 0, note TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  CHECK (attendance = 'ABSENCE' OR (start_time IS NOT NULL AND end_time IS NOT NULL))
+);
+CREATE TABLE entry_equipments (
+  entry_id TEXT NOT NULL REFERENCES service_entries(id) ON DELETE CASCADE,
+  equipment_id TEXT NOT NULL REFERENCES equipments(id),
+  PRIMARY KEY (entry_id, equipment_id)
+);
+CREATE TABLE entry_materials (
+  id TEXT PRIMARY KEY, entry_id TEXT NOT NULL REFERENCES service_entries(id) ON DELETE CASCADE,
+  description TEXT NOT NULL, quantity REAL NOT NULL CHECK (quantity > 0), unit_price_cents INTEGER
+);
+CREATE TABLE entry_attachments (
+  id TEXT PRIMARY KEY, entry_id TEXT NOT NULL REFERENCES service_entries(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL, content_type TEXT NOT NULL, stored_path TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE monthly_closings (
+  id TEXT PRIMARY KEY, contract_id TEXT NOT NULL REFERENCES contracts(id),
+  month TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('DRAFT','SENT','BILLED','PAID')),
+  snapshot_json TEXT, locked_at TEXT, reopened_reason TEXT, reopened_at TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE (contract_id, month)
+);
+CREATE TABLE closing_events (
+  id TEXT PRIMARY KEY, closing_id TEXT NOT NULL REFERENCES monthly_closings(id) ON DELETE CASCADE,
+  action TEXT NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX entry_contract_date ON service_entries(contract_id, date);
+CREATE INDEX rates_contract_from ON rate_schedules(contract_id, effective_from);
+CREATE INDEX tokens_user ON refresh_tokens(user_id);
+`;
+
+export function openDatabase(path) {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const db = new Database(path);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.pragma('busy_timeout = 5000');
+  migrate(db);
+  return db;
+}
+
+export function migrate(db) {
+  const version = db.pragma('user_version', { simple: true });
+  if (version >= 1) return;
+  db.transaction(() => {
+    db.exec(schema);
+    db.pragma('user_version = 1');
+  })();
+}

@@ -1,0 +1,21 @@
+const MIN_SECRET = 32;
+
+export function loadConfig(env = process.env) {
+  const production = env.NODE_ENV === 'production';
+  const secret = env.JWT_SECRET ?? '';
+  if (production && secret.length < MIN_SECRET) {
+    throw new Error(`JWT_SECRET must have at least ${MIN_SECRET} characters in production`);
+  }
+  return {
+    production,
+    host: env.HOST ?? '0.0.0.0',
+    port: Number(env.PORT ?? 3000),
+    databasePath: env.DATABASE_PATH ?? 'data/rma.db',
+    photosDir: env.PHOTOS_DIR ?? 'data/photos',
+    jwtSecret: secret || 'development-only-secret-not-for-production',
+    accessTokenTtl: env.ACCESS_TOKEN_TTL ?? '15m',
+    refreshDays: Number(env.REFRESH_TOKEN_DAYS ?? 30),
+    seedEmail: env.SEED_EMAIL ?? '',
+    seedPassword: env.SEED_PASSWORD ?? ''
+  };
+}
