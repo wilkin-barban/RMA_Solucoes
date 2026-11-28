@@ -14,11 +14,24 @@ Delivery: ask-on-risk; local atomic conventional commits; no publishing. Checks:
 - S8: "Diferenciá de verdad la estructura/flujo de los 4 paneles en app-1 a app-4 (manteniendo app-calc.js y los IDs que testea ui.test.js)"; four September entries and layouts as quoted in L7.
 - S9: "Hacé un commit atómico en main por esta mejora"; "corré de nuevo las 4 suites de node"; "De la verificación visual en navegador real con Chromium me encargo yo apenas termines."
 
+- S10: "Sumá las nuevas specs (`S10+`) y tareas (`T5+`) en `odd/tasks/design-prototypes.md` antes de editar código." "Agregá `<link rel="icon" href="../branding/logo-concept-icon.png" type="image/png">` en `index.html`, `site-1..4.html` y `app-1..4.html`".
+- S11: "Descargá tipografías reales offline en `prototypes/assets/fonts/`"; "Si alguna fuente falla por red, no te trabes: usá fallback limpio sin bloquear el avance."
+- S12: "Reglas de diseño que no podés violar"; exact rules and JS contracts in L10.
+- S13: "Web Pública — 4 arquitecturas realmente diferentes (`site-1..4.html` + estilos dedicados/modulares)"; all four detailed architectures in L10.
+- S14: "Painel `/app` — 4 Dashboards operativos con módulos bien definidos (`app-1..4.html`)"; all four detailed dashboards and required IDs/data in L10.
+- S15: "Verificá que pasen `node prototypes/app-calc.test.js`, `node prototypes/ui.test.js`, `node prototypes/hub.test.js`, `node prototypes/site.test.js`, `node --check` de todos los JS, HTTP 200 de todos los archivos/assets/fonts" and the exact detector invocation in L10.
+- S16: "trabajá directo y secuencialmente sobre el repo sin delegar a subagentes externos `gentle-ai-worker`"; "sin instalar `node_modules` ni frameworks y sin push"; "en `main` con commits atómicos convencionales sin `Co-Authored-By`".
+
 ## Tasks
 - T1 [S1,S4,S5,S6] done — commits c9567ab and 5547d78; Chromium and interaction checks passed as reported by the user in L9.
 - T2 [S2,S3,S5,S6] done — commit 3de4234; Chromium and image checks passed as reported by the user in L9.
 - T3 [S1-S6] done — user reports Chromium desktop/mobile, console, interaction and detector checks passed; see L9.
 - T4 [S7-S9] done — commit 5547d78; contrast and four distinct panel flows; four Node suites and HTTP checks passed.
+
+- T5 [S10,S11,S12,S16] done — parent: ODD, three offline font families, nine favicons and hub; commit containing this task entry.
+- T6 [S12,S13,S16] in_progress — parent: four distinct public concepts and effects; commit.
+- T7 [S12,S14,S16] pending — parent: four distinct dashboards and effects; commit.
+- T8 [S15,S16] pending — parent: full verification, detector and closing evidence.
 
 ## Log
 L1: Che, bienvenido al proyecto RMA_Solucoes. Ya hice el commit inicial de documentación en main (b4c7a1d). Antes de escribir código de producción queremos mostrarle al cliente 4 diseños distintos para la web pública (/ en pt-BR) y 4 diseños distintos para el panel operativo de Ronaldo (/app en pt-BR), así elige con cuál avanzamos.
@@ -71,3 +84,44 @@ L8: RED: ui.test.js failed because the four documented visits were absent; filte
 L9: User-reported verification: Chromium headless at 1440×900 desktop and 390×844 mobile across index.html, site-1..4.html and app-1..4.html; impeccable detect returned [] (zero findings), all images loaded, overflow=0, zero console/page errors, and live interactions passed for hub, chat → WhatsApp and Escape, #visit-filter, calculation with almoço and rate versioning. This is evidence reported by the user, not a rerun by the agent.
 
 User request: Che, ya corrí yo la validación completa en Chromium headless (1440x900 desktop y 390x844 mobile) + impeccable detect sobre las 9 páginas (index.html, site-1..4.html y app-1..4.html): impeccable detect dio 0 hallazgos ([]), todas las imágenes cargaron, overflow=0, 0 errores de consola/página, y pasaron las interacciones en vivo de hub, chat->WhatsApp+Escape, filtro #visit-filter, cálculo con almoço y versionado de tarifas. Actualizá odd/tasks/design-prototypes.md marcando T1, T2 y T3 como done con esta evidencia y el hash 5547d78, hacé un commit atómico en main (sin Co-Authored-By) y quedate idle sin cerrar el panel.
+
+L10: Che, Wilkin revisó las 8 propuestas en vivo en el navegador y nos dio feedback directo: hoy los 4 diseños del sitio público y los 4 de /app comparten casi la misma estructura/esqueleto (60 líneas en site.css y 88 en app.css) y parecen estar cambiando solo colores y orden. Quiere una mejora real con profundidad visual y estructural:
+
+- Web pública (`site-1.html` a `site-4.html`): mucho mejor nivel visual, más dinamismo/efectos pensados con criterio (motion fluido, transiciones reales, galerías/tabs interactivos, spotlight/inclinación sutil, buen ritmo espacial y tipografías propias), y 4 propuestas verdaderamente distintas entre sí.
+- Panel `/app` (`app-1.html` a `app-4.html`): tiene que sentirse como un **Dashboard** operativo real, con módulos bien definidos (Indicadores KPI con desglose visual de horas/montos, Registro/Lançamentos, Simulador en vivo, Parâmetros/Vigências, Catálogo de Máquinas y Medição Mensal / Prévia PDF), y cada una de las 4 propuestas con topología y flujo claramente diferentes.
+
+Igual que en la ronda anterior, trabajá directo y secuencialmente sobre el repo sin delegar a subagentes externos `gentle-ai-worker` (tienen las rutas externas bloqueadas), sin instalar `node_modules` ni frameworks y sin push. Mantené el `pt-BR` natural en toda la UI, cero datos inventados (ni clientes ni testimonios ni tarifas públicas ficticias), y trabajá en `main` con commits atómicos convencionales sin `Co-Authored-By`.
+
+Te paso las reglas técnicas y de diseño concretas para esta iteración:
+
+1. **Planeamiento ODD y Assets Compartidos**
+   - Sumá las nuevas specs (`S10+`) y tareas (`T5+`) en `odd/tasks/design-prototypes.md` antes de editar código.
+   - Agregá `<link rel="icon" href="../branding/logo-concept-icon.png" type="image/png">` en `index.html`, `site-1..4.html` y `app-1..4.html` para evitar 404 de favicon.
+   - Descargá tipografías reales offline en `prototypes/assets/fonts/` usando `/home/wilkin/.gemini/antigravity-cli/skills/impeccable/scripts/impeccable font-fetch "<Family>" --weights 400,600,700 --out prototypes/assets/fonts` (sugeridas: `Space Grotesk`, `Plus Jakarta Sans`, `Barlow Condensed`, `IBM Plex Sans`, `Syne`, `Outfit`, `JetBrains Mono` para datos/CNAE/código). Si alguna fuente falla por red, no te trabes: usá fallback limpio sin bloquear el avance.
+
+2. **Reglas de diseño que no podés violar**
+   - Prohibido poner kickers o eyebrows arriba de los `<h1>`/`<h2>` (ni numeraciones decorativas `01 / 02`, ni gradientes sobre texto, ni bordes de un solo lado en cajas redondeadas, ni emojis como íconos: usá SVG geométricos inline consistentes).
+   - Contraste WCAG AA >= 4.5:1 siempre (sobre `#e86f1a` usá `#08141f`), `font-variant-numeric: tabular-nums` en montos, horas y fechas, focus visible claro (`:focus-visible`), scrollbars/selección sutiles desde la paleta y cero scroll horizontal en `1440px` y `390px`.
+   - Motion con propósito (`cubic-bezier(0.16, 1, 0.3, 1)`): el contenido arranca visible si JS falla; en `:hover` no muevas el contorno exterior de la tarjeta bajo el mouse (animá un hijo o imagen interna con `overflow: hidden`); incluí `@media (prefers-reduced-motion: reduce)`.
+   - Mantené los archivos JS testeados por Node limpios: dejá `site.js`, `app-calc.js`, `app.js` y `app-filter.js` con sus contratos/mocks actuales (para que `site.test.js`, `app-calc.test.js`, `ui.test.js` y `hub.test.js` sigan pasando) y poné los efectos nuevos e interacciones de dashboard en `prototypes/site-effects.js` y `prototypes/app-dashboard.js`.
+
+3. **Web Pública — 4 arquitecturas realmente diferentes (`site-1..4.html` + estilos dedicados/modulares)**
+   - **Proposta 01 (`site-1.html`) — Catálogo Técnico Bento:** Barra superior limpia translúcida, Hero split asimétrico de 12 columnas con visor enmarcado de `hero-industrial.png` + tarjeta técnica flotante con inclinación 3D sutil controlada al puntero (`--rx/--ry`), sección Serviços en **mosaico Bento asimétrico (`2+1+1`)** con íconos SVG técnicos, **galería interactiva por pestañas** para setores/equipamentos (`mec-linha.png`, `camara-fria.png`, `eletrica-pneumatica.png`) con transición suave, barra de progreso de scroll superior y asegurá que el `#chat-launcher` no pise nada en `1440x900`.
+   - **Proposta 02 (`site-2.html`) — Editorial Industrial / Galería Acordeão:** Display condensado (`Barlow Condensed`) con Hero editorial en luz de taller, **galería acordeón horizontal interactiva** con las 3 fotos de equipamentos (hover/click expande el panel suavemente revelando detalle), Servicios como **índice técnico de 2 columnas con título sticky a la izquierda y filas interactivas con líneas divisorias** (sin grillas iguales de tarjetas) y tabla comparativa *Avulso vs Contrato*.
+   - **Proposta 03 (`site-3.html`) — Frente de Fábrica Escura:** Hero full-bleed oscuro cinemático sobre `hero-industrial.png` con **spotlight radial sutil que sigue al mouse** + acceso rápido a WhatsApp visible sin scrollear, header sticky oscuro, **Palco de Mídia interactivo** donde el selector lateral cambia la imagen principal grande del setor, y pestañas/switch segmentado en Serviços antes del bloque de alto contraste *Avulso vs Contrato*.
+   - **Proposta 04 (`site-4.html`) — Linha Direta Curitiba (Triagem no Hero):** Split asimétrico Steel Navy + Safety Amber que pone un **módulo interactivo de triagem rápida directo en el Hero** (mismo armado hacia WhatsApp sin romper `#chat-form` flotante), bloques escalonados de capacidades con zoom suave dentro del marco al hacer hover, **tira interactiva de cidades/regiões** (Fazendinha, CIC, Araucária, São José dos Pinhais) y botón de copiar telefone/CNPJ con confirmación visual.
+
+4. **Painel `/app` — 4 Dashboards operativos con módulos bien definidos (`app-1..4.html`)**
+   - Conservá todos los IDs y datos exigidos por `ui.test.js` (`02/09/2026`, `10/09/2026`, `15/09/2026`, `17/09/2026`, `1.166,83`, `1.000,00`, `1.800,00`, `1.562,67`, `#calculator`, `#result`, `#rate-history`, `#save-version`, `#visit-filter`, `<table id="visit-table">`, `.timeline`, `Medição Mensal`, `#client-selector`) y sumá en todos chips de estado claros (`Cobrado`, `Sem Cobrança`, `Ausência`), encabezado por módulo con ícono SVG y **visualización proporcional CSS/SVG de Setembro 2026** (`25h23` normais `91,8%` R$ 5.076,67 vs `01h35` extras `8,2%` R$ 452,83 = R$ 5.529,50):
+     - **Dashboard 01 (`app-1.html`) — Cockpit Executivo:** Sidebar izquierda fija (`#0F2942`) con módulos agrupados + topbar del cliente/período + tira de 4 módulos KPI + módulo Lançamentos (`#visit-filter` + `#visit-table`) a la izquierda y módulo Simulador/Vigência a la derecha + dock inferior de 3 módulos (*Parâmetros*, *Equipamentos*, *Prévia PDF*).
+     - **Dashboard 02 (`app-2.html`) — Painel de Campo (Top Tabs + Bancada):** Sin sidebar; topbar horizontal con jump-tabs de módulos y gráfico de barras horizontales por cada visita de setembro, columna izquierda sticky dedicada al **Módulo Simulador/Lançamento** + *Vigência*, columna derecha con KPIs + **Módulo Diário (`<ol class="timeline">`)** con nodos de línea de tiempo y módulos de *Equipamentos* y *Fechamento*.
+     - **Dashboard 03 (`app-3.html`) — Estação Financeira & Fechamento:** Cinta de telemetría superior + selector de vista por tabs en el workspace (manteniendo el DOM accesible), banda financiera superior con **gráfico donut SVG de horas/valores** + *Resumo do Período* + *Vigência R$ 200/286/330*, **hoja A4 protagonizando o Módulo Medição Mensal (`#fechamento`)** con desglose completo y botón `[data-print]`, y fila operativa inferior (*Simulador* + *Máquinas*).
+     - **Dashboard 04 (`app-4.html`) — Central Noturna · Frota & Máquinas:** Rail compacto lateral de íconos en modo oscuro industrial (`#0C1821`) + toolbar con `#client-selector` (`Casa Croissant`) + 4 KPIs oscuros + **Módulo Mapa de Frota (`#maquinas`)** con tarjetas de máquinas interactivas (`Flowpack`, `Câmara Fria`, `Laminadora / Formadora To Go` mostrando sus visitas/montos y filtro por máquina) + grid inferior con Simulador noturno y Fechamento.
+
+5. **Entrega y verificación**
+   - Pulí también `index.html` si hace falta (ej. resumen corto del concepto elegido al cambiar tabs, manteniendo intactos los IDs de `hub.test.js`).
+   - Hacé commits atómicos convencionales y acotados en `main` (separando por frente: por ej. fonts/ODD/hub, Web Pública, Dashboards `/app`).
+   - Verificá que pasen `node prototypes/app-calc.test.js`, `node prototypes/ui.test.js`, `node prototypes/hub.test.js`, `node prototypes/site.test.js`, `node --check` de todos los JS, HTTP 200 de todos los archivos/assets/fonts y al terminar corré una vez `/home/wilkin/.gemini/antigravity-cli/skills/impeccable/scripts/impeccable detect --json prototypes/index.html prototypes/site-*.html prototypes/app-*.html` corrigiendo cualquier hallazgo.
+   - Actualizá `odd/tasks/design-prototypes.md` con los commits reales y resultados de tests/detector, y quedate `idle` sin cerrar el panel.
+
+L11: RED: redesign.test.js failed on missing hub favicon. GREEN: all nine favicon links pass, and the existing four Node suites pass. Font-fetch downloaded Barlow Condensed (400/600/700), Plus Jakarta Sans and IBM Plex Sans into prototypes/assets/fonts; these are offline assets. User's 91.8% / 8.2% figures match monetary shares, not hour shares; label them as values, not time.
