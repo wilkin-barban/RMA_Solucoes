@@ -4,7 +4,19 @@ Digital transformation, brand identity, web visibility, and operational software
 
 This workspace centralizes verified company intelligence, brand assets, the future online presence plan, and the incoming operational Excel spreadsheet that will serve as the source of truth for building the **Web** and **Android** management applications.
 
-## Current Phase: Discovery & Foundation
+## Public site development
+
+The Astro site lives in `packages/site` and builds static files into `packages/site/dist/`. Node.js 22.23.4 is required and used by CI.
+
+```sh
+npm ci
+npm run build
+npm test
+```
+
+Run `npm run build` before `npm test`: the site tests inspect the generated output. The contact assistant forwards a prepared message to WhatsApp; the future chat backend is not connected.
+
+## Project status
 
 | Area | Status | Location |
 |------|--------|----------|
@@ -18,7 +30,7 @@ This workspace centralizes verified company intelligence, brand assets, the futu
 | Product Record | Confirmed product truth & constraints (`impeccable` schema) | [PRODUCT.md](PRODUCT.md) |
 | Public Website Blueprint | `pt-BR` page structure, imagery plan & intelligent chat preview | [Public Website Design](docs/public-website-design.md) |
 | System Architecture | Confirmed Option A stack & 100% standalone VPS portability | [System Architecture](docs/architecture.md) |
-| Repository & DNS | Verified `github.com/wilkin-barban/RMA_Solucoes` (public, empty) & `rmasolucoes.duckdns.org` (`13.140.37.20`) | [System Architecture](docs/architecture.md) |
+| Repository & DNS | `github.com/wilkin-barban/RMA_Solucoes` and `rmasolucoes.duckdns.org` | [System Architecture](docs/architecture.md) |
 | Web & Android Apps | Architecture locked; ready for project scaffolding when authorized | — |
 
 ## Quick Path
@@ -49,6 +61,8 @@ RMA_Solucoes/
 │   ├── domain-specification.md
 │   ├── public-website-design.md
 │   └── spreadsheet-analysis.md
+├── packages/
+│   └── site/                  # Astro public website
 └── inputs/
     └── spreadsheets/
         └── README.md  (*.xlsx kept local via .gitignore)
@@ -66,9 +80,9 @@ RMA_Solucoes/
 | Core Activity | Maintenance and repair of industrial machinery and equipment (`CNAE 33.14-7/99`) |
 | Secondary Activities | Wholesale of industrial machinery/parts (`46.63-0/00`), Retail of hardware/tools (`47.44-0/01`) |
 | Public Contact (RFB) | `(41) 9776-0585` / `(41) 99776-0585` · `rmasolucoes@outlook.com.br` |
-| GitHub Repository | <https://github.com/wilkin-barban/RMA_Solucoes> (`PUBLIC`, empty; local `.git` not initialized yet) |
+| GitHub Repository | <https://github.com/wilkin-barban/RMA_Solucoes> |
 | Project DNS | `rmasolucoes.duckdns.org` → `13.140.37.20` (confirmed path routing: `/` public site, `/app` admin console, `/api` backend; Nginx vhost & TLS pending) |
 
 ## Next Step
 
-Place the Excel workbook inside `inputs/spreadsheets/` and review [docs/digital-roadmap.md](docs/digital-roadmap.md) to begin mapping calculations, accounts, and screens.
+Run the public-site checks above. The backend, operational application, and future chat integration remain separate implementation phases.
