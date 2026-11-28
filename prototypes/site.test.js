@@ -1,0 +1,16 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const events = {};
+const launcher = { focus() { events.focus = 'launcher'; }, setAttribute(name, value) { events[name] = value; }, addEventListener(name, fn) { events.open = fn; } };
+const panel = { hidden: true };
+const close = { focus() { events.focus = 'close'; }, addEventListener(name, fn) { events.close = fn; } };
+const form = { addEventListener(name, fn) { events.submit = fn; } };
+const document = { querySelector(selector) { return { '#chat-launcher': launcher, '#chat-panel': panel, '#chat-close': close, '#chat-form': form }[selector]; }, addEventListener(name, fn) { events.key = fn; } };
+const window = { open(url) { events.url = url; } };
+const FormData = class { get(name) { return name === 'topic' ? 'Parada urgente de máquina' : 'Forno / CIC'; } };
+vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname, 'site.js'), 'utf8'), { document, window, FormData, encodeURIComponent });
+events.open(); assert.equal(panel.hidden, false); assert.equal(events.focus, 'close'); assert.equal(events['aria-expanded'], 'true');
+events.submit({ preventDefault() {} }); assert.match(events.url, /^https:\/\/wa\.me\/5541997760585\?text=/); assert.match(decodeURIComponent(events.url), /Parada urgente de máquina.*Forno \/ CIC/);
+events.key({ key: 'Escape' }); assert.equal(panel.hidden, true); assert.equal(events.focus, 'launcher');
+console.log('chat: open, triage, WhatsApp and Escape passed');
