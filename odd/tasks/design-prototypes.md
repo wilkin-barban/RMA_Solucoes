@@ -28,9 +28,9 @@ Delivery: ask-on-risk; local atomic conventional commits; no publishing. Checks:
 - T3 [S1-S6] done — user reports Chromium desktop/mobile, console, interaction and detector checks passed; see L9.
 - T4 [S7-S9] done — commit 5547d78; contrast and four distinct panel flows; four Node suites and HTTP checks passed.
 
-- T5 [S10,S11,S12,S16] done — parent: ODD, three offline font families, nine favicons and hub; commit containing this task entry.
-- T6 [S12,S13,S16] in_progress — parent: four distinct public concepts and effects; commit.
-- T7 [S12,S14,S16] pending — parent: four distinct dashboards and effects; commit.
+- T5 [S10,S11,S12,S16] done — parent: ODD, three offline font families, nine favicons and hub; commit 30d81cc.
+- T6 [S12,S13,S16] done — parent: four distinct public concepts and effects; commit containing this task entry.
+- T7 [S12,S14,S16] in_progress — parent: four distinct dashboards and effects; commit.
 - T8 [S15,S16] pending — parent: full verification, detector and closing evidence.
 
 ## Log
@@ -124,4 +124,6 @@ Te paso las reglas técnicas y de diseño concretas para esta iteración:
    - Verificá que pasen `node prototypes/app-calc.test.js`, `node prototypes/ui.test.js`, `node prototypes/hub.test.js`, `node prototypes/site.test.js`, `node --check` de todos los JS, HTTP 200 de todos los archivos/assets/fonts y al terminar corré una vez `/home/wilkin/.gemini/antigravity-cli/skills/impeccable/scripts/impeccable detect --json prototypes/index.html prototypes/site-*.html prototypes/app-*.html` corrigiendo cualquier hallazgo.
    - Actualizá `odd/tasks/design-prototypes.md` con los commits reales y resultados de tests/detector, y quedate `idle` sin cerrar el panel.
 
-L11: RED: redesign.test.js failed on missing hub favicon. GREEN: all nine favicon links pass, and the existing four Node suites pass. Font-fetch downloaded Barlow Condensed (400/600/700), Plus Jakarta Sans and IBM Plex Sans into prototypes/assets/fonts; these are offline assets. User's 91.8% / 8.2% figures match monetary shares, not hour shares; label them as values, not time.
+L11: RED: redesign.test.js failed on missing hub favicon. GREEN: all nine favicon links pass, and the existing four Node suites pass. Font-fetch downloaded Barlow Condensed (400/600/700), Plus Jakarta Sans and IBM Plex Sans into prototypes/assets/fonts; these are offline assets. User's 91.8% / 8.2% figures match monetary shares, not hour shares; label them as values, not time. Commit 30d81cc.
+
+L12: Public concepts implemented with separate site-effects.js and site-variants.css. RED: redesign.test.js failed on missing architecture markers. GREEN: redesign.test.js, site.test.js, hub.test.js and site-effects.js syntax pass. Detailed interaction, HTTP and detector checks remain for T8; no real browser result is claimed.
