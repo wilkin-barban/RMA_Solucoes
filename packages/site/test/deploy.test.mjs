@@ -12,6 +12,8 @@ test('container build excludes generated and private inputs', async () => {
   const dockerfile = await read('docker/Dockerfile.web');
   assert.match(dockerfile, /FROM node:22\.23\.4-bookworm-slim AS build/i);
   assert.match(dockerfile, /RUN npm ci/);
+  assert.match(dockerfile, /COPY packages\/contracts\/ packages\/contracts\//);
+  assert.match(dockerfile, /COPY tsconfig\.base\.json/);
   assert.match(dockerfile, /RUN npm run build/);
   assert.match(dockerfile, /FROM nginx:1\.27-alpine/i);
   assert.match(dockerfile, /packages\/site\/dist\/?\s+\/usr\/share\/nginx\/html/);

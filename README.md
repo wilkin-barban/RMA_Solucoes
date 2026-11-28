@@ -11,10 +11,11 @@ The Astro site lives in `packages/site` and builds static files into `packages/s
 ```sh
 npm ci
 npm run build
+npm run check:openapi
 npm test
 ```
 
-Run `npm run build` before `npm test`: the site tests inspect the generated output. The contact assistant forwards a prepared message to WhatsApp; the future chat backend is not connected.
+Run `npm run build` before `npm test` or `npm run check:openapi`: the tests and OpenAPI generator use the built workspaces. After modifying shared contracts, regenerate the specification with `npm run openapi --workspace @rma/contracts`. The site tests inspect the generated output. The contact assistant forwards a prepared message to WhatsApp; the future chat backend is not connected.
 
 ## Standalone container
 
