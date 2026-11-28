@@ -54,3 +54,14 @@ test('retainer includes the first visit and bills a second visit on the same day
     assert.equal(summary.totals.amountCents, 20000);
   } finally { await app.close(); }
 });
+
+test('preview endpoint calculates an unsaved visit without persisting it', async () => {
+  const { app, headers, db, contractId } = await setup();
+  try {
+    const preview = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: entryPayload({ contractId }) });
+    assert.equal(preview.statusCode, 200);
+    assert.equal(preview.json().amountCents, 116683);
+    assert.equal(db.prepare('SELECT count(*) c FROM service_entries').get().c, 0);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: entryPayload({ contractId, start: undefined, end: undefined }) })).statusCode, 400);
+  } finally { await app.close(); }
+});

@@ -8,8 +8,8 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace @rma/contracts && npm run build --workspace @rma/site",
-    "test": "node --test packages/contracts/test/*.test.mjs packages/backend/test/*.test.mjs packages/site/test/*.test.mjs prototypes/*.test.js",
+    "build": "npm run build --workspace @rma/contracts && npm run build --workspace @rma/site && npm run build --workspace @rma/web",
+    "test": "node --test packages/contracts/test/*.test.mjs packages/backend/test/*.test.mjs packages/web/test/*.test.mjs packages/site/test/*.test.mjs prototypes/*.test.js",
     "check:openapi": "npm run check:openapi --workspace @rma/contracts",
     "check": "npm run build && npm run check:openapi && npm test"
   },

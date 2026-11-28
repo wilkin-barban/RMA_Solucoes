@@ -60,6 +60,18 @@ export function registerEntries(app, { db }) {
       return calculateEntry(db, row.contract_id, row);
     });
 
+    api.post('/entries/preview', async (request, reply) => {
+      const parsed = entryInput.safeParse(request.body);
+      if (!parsed.success) return bad(reply, parsed.error.issues);
+      const entry = serviceEntrySchema.safeParse({ id: randomUUID(), ...parsed.data });
+      if (!entry.success) return bad(reply, entry.error.issues);
+      if (!db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(parsed.data.contractId)) return missing(reply);
+      return calculateEntry(db, parsed.data.contractId, {
+        date: parsed.data.date, start_time: parsed.data.start ?? null, end_time: parsed.data.end ?? null,
+        attendance: parsed.data.attendance, lunch: Number(parsed.data.lunch), dinner: Number(parsed.data.dinner), holiday: Number(parsed.data.holiday)
+      });
+    });
+
     api.post('/entries', async (request, reply) => {
       const parsed = entryInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);

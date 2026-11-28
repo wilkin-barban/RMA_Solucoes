@@ -1,0 +1,91 @@
+import { useEffect, useState } from 'react';
+import { api } from '../api.js';
+import { brl, dateBR } from '../format.js';
+import { Loading, ErrorBox, Empty } from '../components/State.jsx';
+
+export default function Parameters({ shared }) {
+  const { clientId, contractId, contracts, refreshScope } = shared;
+  const [clients, setClients] = useState(null);
+  const [rates, setRates] = useState(null);
+  const [holidays, setHolidays] = useState(null);
+  const [error, setError] = useState('');
+  const [clientName, setClientName] = useState('');
+  const [holiday, setHoliday] = useState({ date: '', name: '', scope: 'national' });
+  const [rate, setRate] = useState({ effectiveFrom: new Date().toISOString().slice(0, 10), normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normal: '200', extra: '286', special: '330' });
+
+  const reload = () => {
+    setError('');
+    Promise.all([api.clients(), api.rates(contractId), api.holidays()]).then(([clientList, rateList, holidayList]) => {
+      setClients(clientList); setRates(rateList); setHolidays(holidayList);
+    }).catch(problem => setError(problem.message));
+  };
+  useEffect(() => { if (contractId) reload(); }, [contractId]);
+
+  async function addClient(event) {
+    event.preventDefault();
+    try { await api.createClient(clientName); setClientName(''); reload(); refreshScope(); } catch (problem) { setError(problem.message); }
+  }
+  async function addHoliday(event) {
+    event.preventDefault();
+    try { await api.createHoliday(holiday); setHoliday({ date: '', name: '', scope: 'national' }); reload(); } catch (problem) { setError(problem.message); }
+  }
+  async function addRate(event) {
+    event.preventDefault();
+    try {
+      await api.createRate(contractId, {
+        effectiveFrom: rate.effectiveFrom, effectiveTo: null,
+        normalStart: rate.normalStart, normalEnd: rate.normalEnd, extraEnd: rate.extraEnd,
+        normalRateCents: Math.round(Number(rate.normal) * 100), extraRateCents: Math.round(Number(rate.extra) * 100), specialRateCents: Math.round(Number(rate.special) * 100)
+      });
+      reload();
+    } catch (problem) { setError(problem.message); }
+  }
+
+  return (
+    <section aria-labelledby="parameters-title">
+      <h1 id="parameters-title" className="mb-4 text-lg font-semibold">Parâmetros &amp; clientes</h1>
+      {error && <ErrorBox message={error} />}
+      {!clients && !error && <Loading />}
+      <div className="grid gap-4 xl:grid-cols-2">
+        <div className="panel p-4">
+          <h2 className="mb-3 text-sm font-semibold">Clientes</h2>
+          <ul className="mb-3 space-y-1 text-sm">{clients?.map(client => <li key={client.id} className="flex justify-between gap-2 border-b border-[#1D3A47] py-1"><span>{client.name}</span>{client.id === clientId && <span className="text-[11px] text-[#8ED9B6]">selecionado</span>}</li>)}{clients?.length === 0 && <li><Empty>Nenhum cliente.</Empty></li>}</ul>
+          <form onSubmit={addClient} className="flex items-end gap-2">
+            <label className="flex-1 text-xs text-[#9FB3BF]">Nome<input className="field mt-1" required maxLength={200} value={clientName} onChange={event => setClientName(event.target.value)} /></label>
+            <button className="btn btn-primary" type="submit">Adicionar</button>
+          </form>
+        </div>
+        <div className="panel p-4">
+          <h2 className="mb-3 text-sm font-semibold">Feriados</h2>
+          <ul className="mb-3 max-h-48 space-y-1 overflow-y-auto text-sm">{holidays?.map(item => <li key={item.date} className="flex justify-between gap-2 border-b border-[#1D3A47] py-1"><span className="tabular">{dateBR(item.date)}</span><span className="text-[#9FB3BF]">{item.name}</span></li>)}{holidays?.length === 0 && <li><Empty>Nenhum feriado.</Empty></li>}</ul>
+          <form onSubmit={addHoliday} className="grid items-end gap-2 sm:grid-cols-2">
+            <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={holiday.date} onChange={event => setHoliday({ ...holiday, date: event.target.value })} /></label>
+            <label className="text-xs text-[#9FB3BF]">Nome<input className="field mt-1" required maxLength={200} value={holiday.name} onChange={event => setHoliday({ ...holiday, name: event.target.value })} /></label>
+            <label className="text-xs text-[#9FB3BF]">Abrangência<select className="field mt-1" value={holiday.scope} onChange={event => setHoliday({ ...holiday, scope: event.target.value })}><option value="national">Nacional</option><option value="state">Paraná</option><option value="municipal">Curitiba</option></select></label>
+            <button className="btn btn-primary" type="submit">Registrar</button>
+          </form>
+        </div>
+        <div className="panel p-4 xl:col-span-2">
+          <h2 className="mb-3 text-sm font-semibold">Histórico de tarifas por vigência</h2>
+          <p className="mb-3 text-xs text-[#9FB3BF]">Uma nova vigência nunca altera meses já fechados. Contrato {contracts.find(item => item.id === contractId)?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'com abono' : 'por hora'}.</p>
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead><tr><th>Desde</th><th>Até</th><th className="num">Normal</th><th className="num">Extra</th><th className="num">Especial</th><th>Faixas</th></tr></thead>
+              <tbody>{rates?.map(item => <tr key={item.id}><td className="tabular">{dateBR(item.effectiveFrom)}</td><td className="tabular">{item.effectiveTo ? dateBR(item.effectiveTo) : '—'}</td><td className="num">{brl(item.normalRateCents)}</td><td className="num">{brl(item.extraRateCents)}</td><td className="num">{brl(item.specialRateCents)}</td><td className="tabular text-[#9FB3BF]">{item.normalStart}–{item.normalEnd} · {item.extraEnd}</td></tr>)}{rates?.length === 0 && <tr><td colSpan={6}><Empty>Nenhuma vigência.</Empty></td></tr>}</tbody>
+            </table>
+          </div>
+          <form onSubmit={addRate} className="mt-4 grid items-end gap-2 sm:grid-cols-4">
+            <label className="text-xs text-[#9FB3BF]">Vigente desde<input className="field mt-1" type="date" required value={rate.effectiveFrom} onChange={event => setRate({ ...rate, effectiveFrom: event.target.value })} /></label>
+            <label className="text-xs text-[#9FB3BF]">Normal (R$/h)<input className="field mt-1 tabular" type="number" min="0" step="0.01" required value={rate.normal} onChange={event => setRate({ ...rate, normal: event.target.value })} /></label>
+            <label className="text-xs text-[#9FB3BF]">Extra (R$/h)<input className="field mt-1 tabular" type="number" min="0" step="0.01" required value={rate.extra} onChange={event => setRate({ ...rate, extra: event.target.value })} /></label>
+            <label className="text-xs text-[#9FB3BF]">Especial (R$/h)<input className="field mt-1 tabular" type="number" min="0" step="0.01" required value={rate.special} onChange={event => setRate({ ...rate, special: event.target.value })} /></label>
+            <label className="text-xs text-[#9FB3BF]">Início normal<input className="field mt-1" type="time" required value={rate.normalStart} onChange={event => setRate({ ...rate, normalStart: event.target.value })} /></label>
+            <label className="text-xs text-[#9FB3BF]">Fim normal<input className="field mt-1" type="time" required value={rate.normalEnd} onChange={event => setRate({ ...rate, normalEnd: event.target.value })} /></label>
+            <label className="text-xs text-[#9FB3BF]">Fim extra<input className="field mt-1" type="time" required value={rate.extraEnd} onChange={event => setRate({ ...rate, extraEnd: event.target.value })} /></label>
+            <button className="btn btn-primary" type="submit">Nova vigência</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  );
+}
