@@ -21,6 +21,14 @@ Run `npm run build` before `npm test` or `npm run check:openapi`: the tests and 
 
 Build and run the static website independently with `docker compose up -d --build`. The default bind is `127.0.0.1:8088`; override it with the `WEB_BIND` and `WEB_PORT` environment variables. The future API port is `3015`, and the public URL is `https://rmasolucoes.duckdns.org`; the API is not implemented yet. For the shared VPS edge only, use `docker compose -f docker-compose.yml -f docker-compose.edge.yml up -d --build`; its optional override connects to the existing `portafolio_default` network. TLS terminates at the edge, not inside the web container.
 
+The API requires `JWT_SECRET` and fails closed without it. Keep that value outside the repository in a private env file, for example `~/.config/rma-solucoes/api.env` with mode `600`, and recreate the containers with:
+
+```sh
+docker compose --env-file ~/.config/rma-solucoes/api.env -f docker-compose.yml -f docker-compose.edge.yml up -d
+```
+
+The SQLite database and uploaded photos live in the `rma-data` volume. Create or reset the operator account with `npm run seed --workspace @rma/backend` and your own `SEED_EMAIL` / `SEED_PASSWORD`; never commit those values or the env file.
+
 ## Project status
 
 | Area | Status | Location |
