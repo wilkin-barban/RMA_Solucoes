@@ -78,6 +78,11 @@ connectForm(document.querySelector('#chat-form'));
 const launcher = document.querySelector('#chat-launcher');
 const panel = document.querySelector('#chat-panel');
 const close = document.querySelector('#chat-close');
+const hero = document.querySelector('.hero');
+if (launcher && hero && 'IntersectionObserver' in window) {
+  const hideOverHero = new IntersectionObserver(([entry]) => launcher.classList.toggle('chat-hidden', entry.isIntersecting), { threshold: .35 });
+  hideOverHero.observe(hero);
+}
 if (launcher && panel && close) {
   const hide = () => { panel.hidden = true; launcher.setAttribute('aria-expanded','false'); launcher.focus(); };
   launcher.addEventListener('click', event => { event.preventDefault(); panel.hidden = false; launcher.setAttribute('aria-expanded','true'); close.focus(); });

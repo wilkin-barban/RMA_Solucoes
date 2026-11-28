@@ -1,13 +1,18 @@
 ---
 import { whatsappUrl } from '../lib/whatsapp.mjs';
 ---
-<div class="hero bento-hero">
+<section class="hero">
   <div class="hero-copy">
     <h1>Manutenção e peças para a indústria seguir em frente.</h1>
-    <p>Máquinas industriais, refrigeração e peças em Curitiba e Região Metropolitana. RMA Soluções Industriais desde 2015.</p>
+    <p class="hero-lead">Máquinas industriais, refrigeração e peças em Curitiba e Região Metropolitana. RMA Soluções Industriais desde 2015.</p>
     <div class="actions"><a class="button" href={whatsappUrl({topic:'Atendimento industrial'})}>Solicitar atendimento</a><a class="button secondary" href="#servicos">Conheça os serviços</a></div>
     <div class="quick-links" aria-label="Acessos rápidos"><a href={whatsappUrl({topic:'Parada urgente de máquina'})}>Parada urgente</a><a href={whatsappUrl({topic:'Contrato preventivo'})}>Contrato preventivo</a><a href={whatsappUrl({topic:'Peças e ferramentas'})}>Peças e ferramentas</a></div>
   </div>
-  <div class="hero-frame"><img src="/images/hero-industrial.png" alt="Profissional trabalhando em equipamento industrial" width="1376" height="768" fetchpriority="high" /><div class="tilt-card"><strong>Manutenção industrial</strong><span>Curitiba · desde 2015</span></div></div>
-</div>
-<div class="credential-strip">CNPJ 22.248.823/0001-73 · IE 9096270876 · Simples Nacional · Fazendinha, Curitiba</div>
+  <div class="hero-frame"><img src="/images/hero-industrial.png" alt="Profissional RMA trabalhando em equipamento industrial" width="1376" height="768" fetchpriority="high" /><div class="tilt-card"><strong>Manutenção industrial</strong><span>Curitiba · desde 2015</span></div></div>
+</section>
+<dl class="credential-strip">
+  <div><dt>CNPJ</dt><dd>22.248.823/0001-73</dd></div>
+  <div><dt>Inscrição estadual</dt><dd>9096270876</dd></div>
+  <div><dt>Regime</dt><dd>Simples Nacional</dd></div>
+  <div><dt>Base</dt><dd>Fazendinha · Curitiba / PR</dd></div>
+</dl>

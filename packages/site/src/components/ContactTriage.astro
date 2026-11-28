@@ -1,11 +1,22 @@
 ---
 import { whatsappUrl } from '../lib/whatsapp.mjs';
 ---
-<section class="contact" id="contato"><div><h2>Vamos conversar sobre a sua operação?</h2><p>Descreva sua necessidade e prepare uma mensagem para o WhatsApp.</p>
-<form id="contact-triage" action="https://wa.me/5541997760585"><label>Tipo de demanda<select name="topic"><option>Parada urgente de máquina</option><option>Manutenção preventiva / orçamento</option><option>Peças e ferramentas</option><option>Contrato mensal</option></select></label><label>Equipamento ou cidade (opcional)<input name="detail" placeholder="Ex.: Forno · Curitiba" /></label><button class="button" type="submit">Preparar mensagem</button></form>
-<noscript><p><a href={whatsappUrl({topic:'Atendimento industrial'})}>Abrir WhatsApp diretamente</a></p></noscript></div>
-<address><strong>RMA Soluções Industriais</strong>
-<div class="copy-row"><a href="tel:+5541997760585">(41) 99776-0585</a><button type="button" data-copy="(41) 99776-0585">Copiar telefone</button></div>
-<div class="copy-row"><a href="mailto:rmasolucoes@outlook.com.br">rmasolucoes@outlook.com.br</a><button type="button" data-copy="rmasolucoes@outlook.com.br">Copiar e-mail</button></div>
-<div class="copy-row"><span>CNPJ 22.248.823/0001-73</span><button type="button" data-copy="22.248.823/0001-73">Copiar CNPJ</button></div>
-Rua Pedro Floriano Sobrinho, 894<br>Fazendinha · Curitiba / PR · 81330-620<br><a href="https://www.google.com/maps/search/?api=1&amp;query=Rua+Pedro+Floriano+Sobrinho+894+Fazendinha+Curitiba">Ver localização no mapa</a><p id="copy-status" role="status"></p></address></section>
+<section class="contact" id="contato">
+  <div class="contact-form-card">
+    <h2>Vamos conversar sobre a sua operação?</h2>
+    <p>Descreva sua necessidade e prepare uma mensagem para o WhatsApp.</p>
+    <form id="contact-triage" action="https://wa.me/5541997760585"><label>Tipo de demanda<select name="topic"><option>Parada urgente de máquina</option><option>Manutenção preventiva / orçamento</option><option>Peças e ferramentas</option><option>Contrato mensal</option></select></label><label>Equipamento ou cidade (opcional)<input name="detail" placeholder="Ex.: Forno · Curitiba" /></label><button class="button" type="submit">Preparar mensagem</button></form>
+    <noscript><p><a href={whatsappUrl({topic:'Atendimento industrial'})}>Abrir WhatsApp diretamente</a></p></noscript>
+  </div>
+  <div class="contact-card">
+    <strong>RMA Soluções Industriais</strong>
+    <address>
+      <div class="copy-row"><a href="tel:+5541997760585">(41) 99776-0585</a><button type="button" data-copy="(41) 99776-0585">Copiar telefone</button></div>
+      <div class="copy-row"><a href="mailto:rmasolucoes@outlook.com.br">rmasolucoes@outlook.com.br</a><button type="button" data-copy="rmasolucoes@outlook.com.br">Copiar e-mail</button></div>
+      <div class="copy-row"><span>CNPJ 22.248.823/0001-73</span><button type="button" data-copy="22.248.823/0001-73">Copiar CNPJ</button></div>
+      Rua Pedro Floriano Sobrinho, 894<br />Fazendinha · Curitiba / PR · 81330-620
+      <a href="https://www.google.com/maps/search/?api=1&amp;query=Rua+Pedro+Floriano+Sobrinho+894+Fazendinha+Curitiba">Ver localização no mapa</a>
+      <p id="copy-status" role="status"></p>
+    </address>
+  </div>
+</section>

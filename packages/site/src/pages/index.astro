@@ -10,4 +10,14 @@ import CoverageAndFaq from '../components/CoverageAndFaq.astro';
 import ContactTriage from '../components/ContactTriage.astro';
 import AssistantLauncher from '../components/AssistantLauncher.astro';
 ---
-<BaseLayout><SiteHeader /><main><HeroSection /><ServiceBento /><EquipmentShowcase /><HowItWorks /><ServiceModels /><CoverageAndFaq /><ContactTriage /></main><footer><strong>RMA Solução e Prestação de Serviços Ltda.</strong><br />CNPJ 22.248.823/0001-73 · Curitiba / PR · Desde 2015</footer><AssistantLauncher /></BaseLayout>
+<BaseLayout>
+  <SiteHeader />
+  <main><HeroSection /><ServiceBento /><EquipmentShowcase /><HowItWorks /><ServiceModels /><CoverageAndFaq /><ContactTriage /></main>
+  <footer class="site-footer">
+    <div><strong>RMA Solução e Prestação de Serviços Ltda.</strong>Manutenção de máquinas industriais, refrigeração e fornecimento de peças em Curitiba e Região Metropolitana.</div>
+    <div><strong>Contato</strong><a href="tel:+5541997760585">(41) 99776-0585</a><br /><a href="mailto:rmasolucoes@outlook.com.br">rmasolucoes@outlook.com.br</a><br /><a href="https://wa.me/5541997760585">WhatsApp</a></div>
+    <div><strong>Endereço</strong>Rua Pedro Floriano Sobrinho, 894<br />Fazendinha · Curitiba / PR<br />81330-620</div>
+    <p class="footer-legal">CNPJ 22.248.823/0001-73 · Inscrição estadual 9096270876 · Desde 2015</p>
+  </footer>
+  <AssistantLauncher />
+</BaseLayout>
