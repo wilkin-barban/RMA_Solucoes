@@ -15,11 +15,10 @@ Delivery: ask-on-risk; local atomic conventional commits; no publishing. Checks:
 - S9: "Hacé un commit atómico en main por esta mejora"; "corré de nuevo las 4 suites de node"; "De la verificación visual en navegador real con Chromium me encargo yo apenas termines."
 
 ## Tasks
-- T1 [S1,S4,S5,S6] blocked — commit c9567ab; waiting for a real browser to verify rendering and console; simulated JS, calculator, syntax and HTTP checks passed.
-- T2 [S2,S3,S5,S6] blocked — four public prototypes implemented; commit 3de4234; waiting for real-browser rendering and console verification.
-- T3 [S1-S6] blocked — HTTP, JS VM, syntax and link checks passed; waiting for a real browser to verify all designs and console.
-
-- T4 [S7-S9] done — contrast and four distinct panel flows; four Node suites and HTTP checks passed; commit containing this task entry (`git log -1 -- odd/tasks/design-prototypes.md`).
+- T1 [S1,S4,S5,S6] done — commits c9567ab and 5547d78; Chromium and interaction checks passed as reported by the user in L9.
+- T2 [S2,S3,S5,S6] done — commit 3de4234; Chromium and image checks passed as reported by the user in L9.
+- T3 [S1-S6] done — user reports Chromium desktop/mobile, console, interaction and detector checks passed; see L9.
+- T4 [S7-S9] done — commit 5547d78; contrast and four distinct panel flows; four Node suites and HTTP checks passed.
 
 ## Log
 L1: Che, bienvenido al proyecto RMA_Solucoes. Ya hice el commit inicial de documentación en main (b4c7a1d). Antes de escribir código de producción queremos mostrarle al cliente 4 diseños distintos para la web pública (/ en pt-BR) y 4 diseños distintos para el panel operativo de Ronaldo (/app en pt-BR), así elige con cuál avanzamos.
@@ -67,4 +66,8 @@ L7: Che, revisé los dos commits (c9567ab y 3de4234) y corrí los tests más el 
 
 Hacé un commit atómico en main por esta mejora, actualizá los hashes reales en odd/tasks/design-prototypes.md (en L4 quedó f9359af viejo en lugar de c9567ab y agregá el de 3de4234 + este nuevo) y corré de nuevo las 4 suites de node. De la verificación visual en navegador real con Chromium me encargo yo apenas termines. Quedate idle sin cerrar el panel.
 
-L8: RED: ui.test.js failed because the four documented visits were absent; filter test failed before app-filter.js existed. GREEN: app-calc.test.js, ui.test.js, hub.test.js and site.test.js passed, including visit content, preserved IDs, date-based rates, filter matching/reset, and existing interactions. All four app pages and local links returned HTTP 200 with unique IDs; all JS passed node --check. Contrast #08141f on #e86f1a calculates 5.95:1. Chromium visual and browser console verification belongs to the user and remains pending. This improvement's exact commit hash is obtained from `git log -1 -- odd/tasks/design-prototypes.md`: it cannot be included in its own commit without changing the hash.
+L8: RED: ui.test.js failed because the four documented visits were absent; filter test failed before app-filter.js existed. GREEN: app-calc.test.js, ui.test.js, hub.test.js and site.test.js passed, including visit content, preserved IDs, date-based rates, filter matching/reset, and existing interactions. All four app pages and local links returned HTTP 200 with unique IDs; all JS passed node --check. Contrast #08141f on #e86f1a calculates 5.95:1. At this point Chromium visual and browser console verification remained pending; L9 records the subsequent user-reported results. Improvement commit: 5547d78.
+
+L9: User-reported verification: Chromium headless at 1440×900 desktop and 390×844 mobile across index.html, site-1..4.html and app-1..4.html; impeccable detect returned [] (zero findings), all images loaded, overflow=0, zero console/page errors, and live interactions passed for hub, chat → WhatsApp and Escape, #visit-filter, calculation with almoço and rate versioning. This is evidence reported by the user, not a rerun by the agent.
+
+User request: Che, ya corrí yo la validación completa en Chromium headless (1440x900 desktop y 390x844 mobile) + impeccable detect sobre las 9 páginas (index.html, site-1..4.html y app-1..4.html): impeccable detect dio 0 hallazgos ([]), todas las imágenes cargaron, overflow=0, 0 errores de consola/página, y pasaron las interacciones en vivo de hub, chat->WhatsApp+Escape, filtro #visit-filter, cálculo con almoço y versionado de tarifas. Actualizá odd/tasks/design-prototypes.md marcando T1, T2 y T3 como done con esta evidencia y el hash 5547d78, hacé un commit atómico en main (sin Co-Authored-By) y quedate idle sin cerrar el panel.
