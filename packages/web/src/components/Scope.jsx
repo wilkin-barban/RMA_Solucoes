@@ -10,7 +10,9 @@ export default function Scope({ shared, withMonth = true }) {
   return (
     <div className="mb-5 flex flex-wrap items-end gap-3">
       {select('Cliente', clientId, value => { setClientId(value); const next = shared.contracts.find(contract => contract.clientId === value); if (next) setContractId(next.id); }, clients.map(client => ({ value: client.id, label: client.name })), 'scope-client')}
-      {select('Contrato', contractId, setContractId, visibleContracts.map(contract => ({ value: contract.id, label: `${contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · ${contract.id.slice(0, 8)}` })), 'scope-contract')}
+      {visibleContracts.length > 0
+        ? select('Contrato', contractId, setContractId, visibleContracts.map(contract => ({ value: contract.id, label: `${contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · ${contract.id.slice(0, 8)}` })), 'scope-contract')
+        : <p className="max-w-56 text-xs text-[#9FB3BF]">Sem contrato para este cliente. Crie um em Parâmetros.</p>}
       {withMonth && <label className="text-xs font-medium text-[#9FB3BF]" htmlFor="scope-month">Mês
         <input id="scope-month" className="field mt-1" type="month" value={month} onChange={event => setMonth(event.target.value)} />
       </label>}

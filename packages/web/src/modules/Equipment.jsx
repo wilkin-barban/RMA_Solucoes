@@ -29,7 +29,7 @@ export default function Equipment({ shared }) {
   const visible = (items ?? []).filter(item => filter === 'all' || item.category === filter);
   return (
     <section aria-labelledby="equipment-title">
-      <h1 id="equipment-title" className="mb-4 text-lg font-semibold">Equipamentos</h1>
+      <div className="module-head"><h1 id="equipment-title">Equipamentos</h1><span>{items ? `${items.length} na frota` : "Carregando"}</span></div>
       <Scope shared={shared} withMonth={false} />
       {error && <StateBox message={error} />}
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtro de frota">
@@ -48,7 +48,7 @@ export default function Equipment({ shared }) {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map(item => (
             <article key={item.id} className="panel flex items-start justify-between gap-3 p-4">
-              <div><h2 className="text-sm font-semibold">{item.name}</h2><p className="mt-1 text-[11px] uppercase tracking-[0.1em] text-[#9FB3BF]">{categories.find(([value]) => value === item.category)?.[1] ?? item.category}</p></div>
+              <div><h2 className="text-sm font-semibold">{item.name}</h2><p className="mt-1 text-xs text-[#9FB3BF]">{categories.find(([value]) => value === item.category)?.[1] ?? item.category}</p></div>
               <button type="button" className="btn" onClick={() => remove(item.id)} aria-label={`Remover ${item.name}`}>Remover</button>
             </article>
           ))}

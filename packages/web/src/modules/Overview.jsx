@@ -7,7 +7,7 @@ import { Loading, ErrorBox as StateBox } from '../components/State.jsx';
 const metrics = [['Normal', 'normalMinutes'], ['Extra', 'extraMinutes'], ['Especial', 'specialMinutes']];
 
 export default function Overview({ shared }) {
-  const { contractId, month } = shared;
+  const { contractId, month, contracts } = shared;
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState('');
 
@@ -21,22 +21,27 @@ export default function Overview({ shared }) {
 
   return (
     <section aria-labelledby="overview-title">
-      <h1 id="overview-title" className="mb-4 text-lg font-semibold">Visão geral</h1>
+      <div className="module-head"><h1 id="overview-title">Visão geral</h1><span>{monthLabel(month)}</span></div>
       <Scope shared={shared} />
+      {contracts.length === 0 && (
+        <p className="rounded-lg border border-dashed border-[#2B4B59] px-4 py-8 text-center text-sm text-[#9FB3BF]">
+          Nenhum contrato cadastrado. Cadastre um cliente e um contrato em Parâmetros para começar os lançamentos.
+        </p>
+      )}
       {error && <StateBox message={error} />}
-      {!summary && !error && <Loading />}
+      {!summary && !error && contractId && <Loading />}
       {summary && (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             {metrics.map(([label, key]) => (
               <article key={key} className="kpi">
-                <h2 className="text-[11px] uppercase tracking-[0.12em] text-[#9FB3BF]">{label}</h2>
+                <h2 className="text-xs text-[#9FB3BF]">{label}</h2>
                 <p className="tabular mt-1 text-xl font-semibold">{hours(summary.totals[key])}</p>
                 <p className="tabular text-[11px] text-[#9FB3BF]">{share(summary.totals[key], summary.totals.totalMinutes)}% das horas</p>
               </article>
             ))}
             <article className="kpi border-[#3E5B2A] bg-[#162B22]">
-              <h2 className="text-[11px] uppercase tracking-[0.12em] text-[#9FB3BF]">Total</h2>
+              <h2 className="text-xs text-[#9FB3BF]">Total</h2>
               <p className="tabular mt-1 text-xl font-semibold text-[#8ED9B6]">{brl(summary.totals.amountCents)}</p>
               <p className="tabular text-[11px] text-[#9FB3BF]">{hours(summary.totals.totalMinutes)} · {monthLabel(month)}</p>
             </article>

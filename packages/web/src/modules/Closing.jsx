@@ -50,7 +50,7 @@ export default function Closing({ shared }) {
   const message = summary ? whatsappSummary({ clientName, month, totals: summary.totals }) : '';
   return (
     <section aria-labelledby="closing-title">
-      <h1 id="closing-title" className="mb-4 text-lg font-semibold">Fechamento</h1>
+      <div className="module-head"><h1 id="closing-title">Fechamento</h1><span>{month}</span></div>
       <Scope shared={shared} />
       {error && <StateBox message={error} />}
       {!summary && !error && <Loading />}
@@ -62,10 +62,10 @@ export default function Closing({ shared }) {
               <span className={`status status-${closing?.state ?? summary.state}`}>{closing?.state ?? summary.state}</span>
             </div>
             <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              <div><dt className="text-[11px] uppercase tracking-[0.1em] text-[#9FB3BF]">Normal</dt><dd className="tabular">{hours(summary.totals.normalMinutes)}</dd></div>
-              <div><dt className="text-[11px] uppercase tracking-[0.1em] text-[#9FB3BF]">Extra</dt><dd className="tabular">{hours(summary.totals.extraMinutes)}</dd></div>
-              <div><dt className="text-[11px] uppercase tracking-[0.1em] text-[#9FB3BF]">Especial</dt><dd className="tabular">{hours(summary.totals.specialMinutes)}</dd></div>
-              <div><dt className="text-[11px] uppercase tracking-[0.1em] text-[#9FB3BF]">Total</dt><dd className="tabular font-semibold text-[#8ED9B6]">{brl(summary.totals.amountCents)}</dd></div>
+              <div><dt className="text-xs text-[#9FB3BF]">Normal</dt><dd className="tabular">{hours(summary.totals.normalMinutes)}</dd></div>
+              <div><dt className="text-xs text-[#9FB3BF]">Extra</dt><dd className="tabular">{hours(summary.totals.extraMinutes)}</dd></div>
+              <div><dt className="text-xs text-[#9FB3BF]">Especial</dt><dd className="tabular">{hours(summary.totals.specialMinutes)}</dd></div>
+              <div><dt className="text-xs text-[#9FB3BF]">Total</dt><dd className="tabular font-semibold text-[#8ED9B6]">{brl(summary.totals.amountCents)}</dd></div>
             </dl>
             <div className="mt-4 flex flex-wrap gap-2">
               {!closing && <button className="btn btn-primary" type="button" onClick={create} disabled={busy}>Criar rascunho</button>}

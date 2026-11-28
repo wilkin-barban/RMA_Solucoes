@@ -12,6 +12,7 @@ export default function Parameters({ shared }) {
   const [clientName, setClientName] = useState('');
   const [holiday, setHoliday] = useState({ date: '', name: '', scope: 'national' });
   const [rate, setRate] = useState({ effectiveFrom: new Date().toISOString().slice(0, 10), normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normal: '200', extra: '286', special: '330' });
+  const [newContract, setNewContract] = useState({ mode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: '0', retainer: '0' });
 
   const reload = () => {
     setError('');
@@ -29,6 +30,17 @@ export default function Parameters({ shared }) {
     event.preventDefault();
     try { await api.createHoliday(holiday); setHoliday({ date: '', name: '', scope: 'national' }); reload(); } catch (problem) { setError(problem.message); }
   }
+  async function addContract(event) {
+    event.preventDefault();
+    try {
+      await api.createContract({
+        clientId, billingMode: newContract.mode,
+        includedVisits: newContract.mode === 'RETAINER_WITH_INCLUDED_VISITS' ? Number(newContract.includedVisits) : 0,
+        retainerFeeCents: newContract.mode === 'RETAINER_WITH_INCLUDED_VISITS' ? Math.round(Number(newContract.retainer) * 100) : 0
+      });
+      reload(); refreshScope();
+    } catch (problem) { setError(problem.message); }
+  }
   async function addRate(event) {
     event.preventDefault();
     try {
@@ -43,7 +55,7 @@ export default function Parameters({ shared }) {
 
   return (
     <section aria-labelledby="parameters-title">
-      <h1 id="parameters-title" className="mb-4 text-lg font-semibold">Parâmetros &amp; clientes</h1>
+      <div className="module-head"><h1 id="parameters-title">Parâmetros &amp; clientes</h1><span>{clients ? `${clients.length} clientes` : "Carregando"}</span></div>
       {error && <ErrorBox message={error} />}
       {!clients && !error && <Loading />}
       <div className="grid gap-4 xl:grid-cols-2">
@@ -51,8 +63,18 @@ export default function Parameters({ shared }) {
           <h2 className="mb-3 text-sm font-semibold">Clientes</h2>
           <ul className="mb-3 space-y-1 text-sm">{clients?.map(client => <li key={client.id} className="flex justify-between gap-2 border-b border-[#1D3A47] py-1"><span>{client.name}</span>{client.id === clientId && <span className="text-[11px] text-[#8ED9B6]">selecionado</span>}</li>)}{clients?.length === 0 && <li><Empty>Nenhum cliente.</Empty></li>}</ul>
           <form onSubmit={addClient} className="flex items-end gap-2">
-            <label className="flex-1 text-xs text-[#9FB3BF]">Nome<input className="field mt-1" required maxLength={200} value={clientName} onChange={event => setClientName(event.target.value)} /></label>
+            <label className="flex-1 text-xs text-[#9FB3BF]" htmlFor="client-name">Nome do cliente<input id="client-name" className="field mt-1" required maxLength={200} value={clientName} onChange={event => setClientName(event.target.value)} /></label>
             <button className="btn btn-primary" type="submit">Adicionar</button>
+          </form>
+          <h2 className="mb-2 mt-5 text-sm font-semibold">Contratos</h2>
+          <ul className="mb-3 space-y-1 text-sm">{contracts.filter(contract => contract.clientId === clientId).map(contract => <li key={contract.id} className="flex justify-between gap-2 border-b border-[#1D3A47] py-1"><span>{contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? `Abono · ${contract.includedVisits} visitas` : 'Por hora'}</span><span className="tabular text-[11px] text-[#9FB3BF]">{contract.id.slice(0, 8)}</span></li>)}{contracts.filter(contract => contract.clientId === clientId).length === 0 && <li><Empty>Nenhum contrato para este cliente.</Empty></li>}</ul>
+          <form onSubmit={addContract} className="grid items-end gap-2 sm:grid-cols-2">
+            <label className="text-xs text-[#9FB3BF]">Modalidade<select className="field mt-1" value={newContract.mode} onChange={event => setNewContract({ ...newContract, mode: event.target.value })}><option value="HOURLY_FROM_FIRST_VISIT">Por hora desde a primeira visita</option><option value="RETAINER_WITH_INCLUDED_VISITS">Abono com visitas incluídas</option></select></label>
+            {newContract.mode === 'RETAINER_WITH_INCLUDED_VISITS' && <>
+              <label className="text-xs text-[#9FB3BF]">Visitas incluídas<input className="field mt-1 tabular" type="number" min="0" step="1" value={newContract.includedVisits} onChange={event => setNewContract({ ...newContract, includedVisits: event.target.value })} /></label>
+              <label className="text-xs text-[#9FB3BF]">Abono mensal (R$)<input className="field mt-1 tabular" type="number" min="0" step="0.01" value={newContract.retainer} onChange={event => setNewContract({ ...newContract, retainer: event.target.value })} /></label>
+            </>}
+            <button className="btn btn-primary" type="submit" disabled={!clientId}>Criar contrato</button>
           </form>
         </div>
         <div className="panel p-4">
@@ -60,7 +82,7 @@ export default function Parameters({ shared }) {
           <ul className="mb-3 max-h-48 space-y-1 overflow-y-auto text-sm">{holidays?.map(item => <li key={item.date} className="flex justify-between gap-2 border-b border-[#1D3A47] py-1"><span className="tabular">{dateBR(item.date)}</span><span className="text-[#9FB3BF]">{item.name}</span></li>)}{holidays?.length === 0 && <li><Empty>Nenhum feriado.</Empty></li>}</ul>
           <form onSubmit={addHoliday} className="grid items-end gap-2 sm:grid-cols-2">
             <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={holiday.date} onChange={event => setHoliday({ ...holiday, date: event.target.value })} /></label>
-            <label className="text-xs text-[#9FB3BF]">Nome<input className="field mt-1" required maxLength={200} value={holiday.name} onChange={event => setHoliday({ ...holiday, name: event.target.value })} /></label>
+            <label className="text-xs text-[#9FB3BF]" htmlFor="holiday-name">Nome do feriado<input id="holiday-name" className="field mt-1" required maxLength={200} value={holiday.name} onChange={event => setHoliday({ ...holiday, name: event.target.value })} /></label>
             <label className="text-xs text-[#9FB3BF]">Abrangência<select className="field mt-1" value={holiday.scope} onChange={event => setHoliday({ ...holiday, scope: event.target.value })}><option value="national">Nacional</option><option value="state">Paraná</option><option value="municipal">Curitiba</option></select></label>
             <button className="btn btn-primary" type="submit">Registrar</button>
           </form>

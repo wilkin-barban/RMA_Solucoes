@@ -52,7 +52,7 @@ export default function Entries({ shared }) {
 
   return (
     <section aria-labelledby="entries-title">
-      <h1 id="entries-title" className="mb-4 text-lg font-semibold">Lançamentos</h1>
+      <div className="module-head"><h1 id="entries-title">Lançamentos</h1><span>{month}</span></div>
       <Scope shared={shared} />
       {error && <StateBox message={error} />}
       <div className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">

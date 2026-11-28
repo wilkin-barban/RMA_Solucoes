@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import BrandMark from '../components/BrandMark.jsx';
 
 export default function Login({ onSuccess }) {
   const [email, setEmail] = useState('');
@@ -21,7 +22,7 @@ export default function Login({ onSuccess }) {
     <main className="flex min-h-screen items-center justify-center p-4">
       <form onSubmit={submit} className="panel w-full max-w-sm p-6" aria-labelledby="login-title">
         <div className="mb-6 flex items-center gap-3">
-          <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="8" stroke="#E86F1A" strokeWidth="1.5" /><path d="M10 24V11h6a4.5 4.5 0 0 1 0 9h-4" stroke="#E6EEF3" strokeWidth="2" /><circle cx="23" cy="23" r="2.6" fill="#E86F1A" /></svg>
+          <BrandMark size={36} />
           <div><h1 id="login-title" className="text-base font-semibold">Central Noturna</h1><p className="text-xs text-[#9FB3BF]">Acesso restrito ao operador</p></div>
         </div>
         <label className="mb-3 block text-xs font-medium text-[#B9CBD5]">E-mail
