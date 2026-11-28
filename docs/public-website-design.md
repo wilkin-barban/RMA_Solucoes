@@ -1,5 +1,7 @@
 # Public Website Design & Intelligent Chat Preview (`pt-BR`)
 
+> **Selected directions:** Wilkin chose Option 1, Technical Bento Catalog (`prototypes/site-1.html`), for `/`, and Option 4, Central Noturna (`prototypes/app-4.html`), for `/app`. These remain design prototypes; no production implementation is implied.
+
 Design blueprint for the public website (`packages/site`, `Persuade` mode) of **RMA Soluções Industriais**, prepared for client visual review before generating imagery or writing frontend code.
 
 ## Design Direction Summary

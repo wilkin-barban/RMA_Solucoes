@@ -39,19 +39,18 @@
 <body>
   <header><div><img src="../branding/logo-concept-icon.png" alt=""><p><strong>RMA Soluções Industriais</strong>Comparador de propostas</p></div><p>Protótipos de apresentação · não são sistemas em produção</p></header>
   <main>
-    <h1>Escolha uma direção para comparar</h1>
-    <p class="intro">Explore as quatro propostas para o site público e as quatro para o painel operacional. Alterne entre desktop e celular ou abra a proposta em uma nova aba.</p>
+    <h1>Protótipos aprovados</h1>
+    <p class="intro">Explore o site público e o painel operacional escolhidos. Alterne entre desktop e celular ou abra a proposta em uma nova aba.</p>
     <div class="toolbar">
       <fieldset id="surfaces"><legend>Área</legend><button type="button" data-surface="site" aria-pressed="false">Site público</button><button type="button" data-surface="app" aria-pressed="true">Painel /app</button></fieldset>
-      <fieldset id="concepts"><legend>Proposta</legend><button type="button" data-concept="1" aria-pressed="true">01</button><button type="button" data-concept="2" aria-pressed="false">02</button><button type="button" data-concept="3" aria-pressed="false">03</button><button type="button" data-concept="4" aria-pressed="false">04</button></fieldset>
       <fieldset id="sizes"><legend>Visualização</legend><button type="button" data-size="desktop" aria-pressed="true">Desktop</button><button type="button" data-size="mobile" aria-pressed="false">Celular</button></fieldset>
     </div>
-    <div class="details"><div><h2 id="selected">Painel /app · Proposta 01</h2><p>A largura da visualização é aproximada; use a nova aba para explorar livremente.</p></div><a id="open" class="open" href="app-1.html" target="_blank" rel="noopener">Abrir proposta em nova aba ↗</a></div>
-    <div class="viewport" id="viewport"><iframe id="preview" title="Prévia da proposta selecionada" src="app-1.html"></iframe></div>
+    <div class="details"><div><h2 id="selected">Painel /app</h2><p>A largura da visualização é aproximada; use a nova aba para explorar livremente.</p></div><a id="open" class="open" href="app-4.html" target="_blank" rel="noopener">Abrir proposta em nova aba ↗</a></div>
+    <div class="viewport" id="viewport"><iframe id="preview" title="Prévia da proposta selecionada" src="app-4.html"></iframe></div>
   </main>
   <script>
     (() => {
-      const state = { surface: 'app', concept: '1', size: 'desktop' };
+      const state = { surface: 'app', size: 'desktop' };
       const preview = document.querySelector('#preview');
       const open = document.querySelector('#open');
       const selected = document.querySelector('#selected');
@@ -59,17 +58,17 @@
       document.querySelectorAll('fieldset').forEach(group => group.addEventListener('click', event => {
         const button = event.target.closest('button');
         if (!button) return;
-        const key = button.dataset.surface ? 'surface' : button.dataset.concept ? 'concept' : 'size';
+        const key = button.dataset.surface ? 'surface' : 'size';
         state[key] = button.dataset[key];
         group.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
         if (key === 'size') {
           viewport.classList.toggle('mobile', state.size === 'mobile');
           return;
         }
-        const url = `${state.surface}-${state.concept}.html`;
+        const url = state.surface === 'app' ? 'app-4.html' : 'site-1.html';
         preview.src = url;
         open.href = url;
-        selected.textContent = `${state.surface === 'app' ? 'Painel /app' : 'Site público'} · Proposta 0${state.concept}`;
+        selected.textContent = state.surface === 'app' ? 'Painel /app' : 'Site público';
         preview.title = `Prévia: ${selected.textContent}`;
       }));
     })();

@@ -27,6 +27,8 @@ Delivery: ask-on-risk; local atomic conventional commits; no publishing. Checks:
 - S19: "Diferenciar de entrada (`above the fold`) los 4 Dashboards y las 4 Webs Públicas"; preserve all layouts and effects in L15.
 - S20: "corré todas las suites de `node prototypes/*.test.js` y `node --check`, verificá HTTP 200"; "corré **una sola vez**" the detector; "después vuelvo a pasar Chromium real sobre todo."
 
+- S21: "Wilkin ya eligió la dupla ganadora y pidió desechar el resto"; "Web pública: Opción 1 (`prototypes/site-1.html` — Catálogo Técnico Bento)"; "Panel `/app`: Opción 4 (`prototypes/app-4.html` — Central Noturna · Frota & Máquinas)"; "dejando únicamente esos dos prototipos elegidos, sin código muerto ni pruebas apuntando a archivos borrados"; remaining exact paths, checks and requirements in L21.
+
 ## Tasks
 - T1 [S1,S4,S5,S6] done — commits c9567ab and 5547d78; Chromium and interaction checks passed as reported by the user in L9.
 - T2 [S2,S3,S5,S6] done — commit 3de4234; Chromium and image checks passed as reported by the user in L9.
@@ -42,6 +44,8 @@ Delivery: ask-on-risk; local atomic conventional commits; no publishing. Checks:
 - T10 [S17,S18,S19] done — parent: distinct dashboard entries, dark mode and functional tabs; commit d5a01e3; Chromium verification remains for the user.
 - T11 [S20] done — user reports six Node suites, detector [] and Chromium desktop/mobile captures on 86b0629; see L19.
 - T12 [S17-S20] done — parent: four small visual fixes; six Node suites, JS syntax and one detector pass succeeded; commit containing this entry.
+
+- T13 [S21] done — parent: retained selected prototypes, cleaned hub/assets/styles/tests, documented decision and verified; commit containing this task entry.
 
 ## Log
 L1: Che, bienvenido al proyecto RMA_Solucoes. Ya hice el commit inicial de documentación en main (b4c7a1d). Antes de escribir código de producción queremos mostrarle al cliente 4 diseños distintos para la web pública (/ en pt-BR) y 4 diseños distintos para el panel operativo de Ronaldo (/app en pt-BR), así elige con cuál avanzamos.
@@ -153,3 +157,31 @@ L18: All six Node suites and node --check passed; HTTP 200 for 42 prototype/bran
 L19: User reports six Node suites, impeccable detect [] and Chromium captures at 1440x900 and 390x844 on 86b0629. User requests: "white-space: nowrap" for first five visit-table columns on desktop; prevent the app-2 KPI value wrapping; flex-wrap the date/button version row in app-1 and app-2; align site-1 Bento SVGs with maintenance, refrigeration, electrical and parts. Run six Node suites, node --check and one detector pass; one atomic commit on main; user will review visual result. These results were reported by the user, not rerun by the agent.
 
 L20: RED: redesign.test.js failed on the incorrectly mapped maintenance icon. GREEN: all six prototypes/*.test.js suites passed, as did node --check for all JS and git diff --check. The single requested impeccable detect invocation returned [] with exit 0. Chromium visual rendering for this revision was not rerun by the agent.
+
+L21: Che, Wilkin ya eligió la dupla ganadora y pidió desechar el resto:
+- **Web pública:** Opción 1 (`prototypes/site-1.html` — Catálogo Técnico Bento).
+- **Panel `/app`:** Opción 4 (`prototypes/app-4.html` — Central Noturna · Frota & Máquinas).
+
+Necesito que limpies el repositorio dejando únicamente esos dos prototipos elegidos, sin código muerto ni pruebas apuntando a archivos borrados, y registres la decisión tomada (aún sin implementar código de producción `packages/*` ni hacer push):
+
+1. **Plan ODD primero:**
+   - Agregá `S21` y `T13` en `odd/tasks/design-prototypes.md` antes de borrar archivos.
+
+2. **Desechar prototipos, fuentes y código muerto de las opciones descartadas:**
+   - Borrá `prototypes/site-2.html`, `prototypes/site-3.html`, `prototypes/site-4.html`, `prototypes/app-1.html`, `prototypes/app-2.html`, `prototypes/app-3.html` y `prototypes/app-filter.js`.
+   - Limpiá `prototypes/assets/fonts/` y `prototypes/fonts.css` dejando solo las fuentes realmente usadas por `index.html`, `site-1.html` y `app-4.html` (`ibm-plex-sans-*`), eliminando `barlow-condensed-*` y `plus-jakarta-sans-*`.
+   - Limpiá de `prototypes/site.css`, `prototypes/site-variants.css` y `prototypes/site-effects.js` las reglas y handlers que pertenecían solo a `s2`, `s3` y `s4` (acordeón, spotlight, service-switch, triage del hero, region-strip, copy-contact, editorial-band), preservando todo lo de `site-1.html` (scroll-progress, tilt-card, bento-grid, gallery-tabs con crossfade, credential-strip, chat drawer con `@starting-style`, `IntersectionObserver`, `prefers-reduced-motion`).
+   - Limpiá de `prototypes/app.css`, `prototypes/app-dashboards.css` y `prototypes/app-dashboard.js` lo que pertenecía solo a `v1`, `v2` y `v3` (`cockpit-nav`, `field-bars`, `finance-donut`, `financial-top`, `timeline`, `bottom-dock`, `data-dashboard-target`, `data-dashboard-view`, `version-row` de `v1/v2` si no la usa `v4` — chequeá cómo renderiza `.v4 #save-version` y si `.version-row` ayuda en `v4` mantenela limpia), preservando 100% la `Central noturna` de `app-4.html` y `#calculator` + `[data-fleet-filter]` + modo oscuro completo.
+
+3. **Actualizar `prototypes/index.html` para la dupla elegida:**
+   - Hoy `index.html` apunta por defecto a `app-1.html` y muestra botones `01–04`. Cambialo a un visor limpio de los **2 prototipos aprobados**: botón `Site público` -> `site-1.html` y botón `Painel /app` -> `app-4.html`, manteniendo el selector `Desktop` / `Celular` y el botón `Abrir proposta em nova aba ↗` (en `pt-BR`). Eliminá los botones de `Proposta 01–04` que apuntarían a archivos borrados.
+
+4. **Actualizar suites de test y documentar la elección:**
+   - Actualizá `prototypes/hub.test.js`, `prototypes/ui.test.js`, `prototypes/redesign.test.js` y `prototypes/effects.test.js` para probar únicamente `index.html`, `site-1.html`, `app-4.html`, `site.js`, `site-effects.js`, `app-calc.js`, `app.js` y `app-dashboard.js` (e incluí verificación de que los 6 HTML descartados + `app-filter.js` no existen más). Mantené `prototypes/app-calc.test.js` y `prototypes/site.test.js` pasando intactos.
+   - Documentá la decisión elegida en `docs/public-website-design.md` (nota breve confirmando Opción 1 para `/` y Opción 4 para `/app`, sin inventar features) y creá `DESIGN.md` en la raíz con el sistema visual confirmado para ambas superficies en inglés neutro (paleta `#0F2942`, `#E86F1A`, `#F8FAFC` + oscuro `#0C1821` / `#17323E` para `/app`, `IBM Plex Sans`, reglas de `tabular-nums`, Bento `/` + Central Noturna `/app`).
+
+5. **Verificación y cierre:**
+   - Verificá que pasen todas las suites `node prototypes/*.test.js`, `node --check` sobre todos los `.js`, HTTP 200 al servir `prototypes/` sin ningún 404 ni enlace roto, y corré **una sola vez** `/home/wilkin/.gemini/antigravity-cli/skills/impeccable/scripts/impeccable detect --json prototypes/index.html prototypes/site-1.html prototypes/app-4.html` corrigiendo cualquier hallazgo si tocás HTML/CSS.
+   - Hacé commits atómicos convencionales en `main` sin `Co-Authored-By`, actualizá `odd/tasks/design-prototypes.md` con hashes y evidencia y quedate `idle` sin cerrar el panel.
+
+L22: RED: updated hub.test.js failed while discarded option controls remained; redesign.test.js failed while discarded HTML files remained. GREEN: six Node suites passed, including selected hub transitions, fleet filtering, calculator, chat, gallery, icon mapping and discarded-file absence; original app-calc.test.js and site.test.js are unchanged. node --check passed for all JS. HTTP 200: 27 local files and 54 file/link/font checks; three pages passed local link, anchor and unique-ID checks. The single requested detector invocation returned [] with exit 0; afterward, the unused cockpit-kpis class was removed from app-4.html without another detector run. No Chromium visual run was performed for this cleanup; the existing validation pertains to earlier candidates. The T13 commit contains this entry; its hash can be read from Git after commit.
