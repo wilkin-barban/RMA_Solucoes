@@ -1,0 +1,16 @@
+---
+import { whatsappUrl } from '../lib/whatsapp.mjs';
+const machines = ['Fornos e Ramalhos','Laminadoras','Flowpacks','Pingadeiras','Formadoras','Câmaras Frias','Compressores','Câmaras de Fermentação','Injetoras','Modeladoras','Prensas Hidráulicas','Lavadoras de Bandejas','Esteiras, Motores e Bombas','Quadros Elétricos e Pneumática'];
+const photos = [
+  { name:'Linhas e mecânica', image:'/images/mec-linha.png', description:'Fornos, laminadoras, flowpacks, pingadeiras e esteiras.' },
+  { name:'Refrigeração', image:'/images/camara-fria.png', description:'Câmaras frias e compressores industriais.' },
+  { name:'Elétrica e pneumática', image:'/images/eletrica-pneumatica.png', description:'Motores, quadros elétricos e circuitos pneumáticos.' }
+];
+---
+<section id="equipamentos" class="equipment gallery-tabs" data-gallery>
+ <div><h2>Equipamentos que movem a produção</h2><p>Da panificação à indústria geral, cada máquina tem sua função.</p>
+ <div class="gallery-controls" aria-label="Imagens de equipamentos">{photos.map((photo,i) => <button type="button" data-image={photo.image} data-alt={photo.name} data-description={photo.description} aria-pressed={i === 0 ? 'true' : 'false'}>{photo.name}</button>)}</div>
+ <p data-gallery-description>{photos[0].description}</p></div>
+ <figure><img data-gallery-image src={photos[0].image} alt={photos[0].name} width="1200" height="896" loading="lazy" /></figure>
+ <div class="machine-list"><h3>Qual equipamento precisa de atenção?</h3><p>Escolha uma categoria para iniciar o atendimento pelo WhatsApp.</p><div class="machine-chips">{machines.map(machine => <a href={whatsappUrl({topic:'Atendimento de equipamento',detail:machine})}>{machine}</a>)}</div></div>
+</section>

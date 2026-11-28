@@ -1,0 +1,27 @@
+---
+import '../styles/global.css';
+const { title = 'RMA Soluções Industriais | Manutenção e Peças', description = 'Manutenção de máquinas industriais e fornecimento de peças em Curitiba e Região Metropolitana.', path = '/' } = Astro.props;
+const canonical = new URL(path, Astro.site);
+const schema = {
+  '@context': 'https://schema.org', '@type': 'LocalBusiness',
+  name: 'RMA Solução e Prestação de Serviços Ltda.',
+  alternateName: 'RMA Soluções Industriais',
+  taxID: '22.248.823/0001-73', identifier: 'IE 9096270876',
+  telephone: '+55-41-99776-0585', email: 'rmasolucoes@outlook.com.br',
+  foundingDate: '2015-03-11', url: Astro.site.href,
+  image: new URL('/og-image.png', Astro.site).href,
+  address: { '@type': 'PostalAddress', streetAddress: 'Rua Pedro Floriano Sobrinho, 894', addressLocality: 'Curitiba', addressRegion: 'PR', postalCode: '81330-620', addressCountry: 'BR' }
+};
+---
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title><meta name="description" content={description} /><link rel="canonical" href={canonical} />
+  <meta property="og:type" content="website" /><meta property="og:title" content={title} /><meta property="og:description" content={description} /><meta property="og:url" content={canonical} /><meta property="og:image" content={new URL('/og-image.png', Astro.site)} />
+  <meta name="twitter:card" content="summary_large_image" /><meta name="twitter:title" content={title} /><meta name="twitter:description" content={description} /><meta name="twitter:image" content={new URL('/og-image.png', Astro.site)} />
+  <link rel="icon" type="image/png" href="/favicon.png" /><link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <script type="application/ld+json" set:html={JSON.stringify(schema).replace(/</g, '\\u003c')} />
+</head>
+<body class="s1"><slot /><script>import '../scripts/site.mjs';</script></body>
+</html>
