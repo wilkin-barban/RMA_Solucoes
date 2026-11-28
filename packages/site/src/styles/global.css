@@ -199,4 +199,5 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  .tilt-card { padding:1rem 1.1rem; max-width:14rem; }
  .credential-strip { font-size:.78rem; line-height:1.5; }
  .chat-launcher { max-width:calc(100vw - 24px); }
+ .s1 .bento-hero { padding-bottom:5.25rem; }
 }
