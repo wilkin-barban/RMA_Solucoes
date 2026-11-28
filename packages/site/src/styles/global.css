@@ -30,6 +30,7 @@ p { margin: 0; }
 html { scrollbar-color: #8ea2ad #e6edef; }
 button { font: inherit; }
 section { padding: clamp(2.8rem, 5.5vw, 5.5rem) clamp(1.1rem, 5vw, 5rem); }
+section[id] { scroll-margin-top: 84px; }
 h2 { font-size: clamp(1.65rem, 3vw, 2.4rem); line-height: 1.06; letter-spacing: -.022em; font-weight: 700; }
 .section-head { display: grid; gap: .7rem; max-width: 62rem; margin-bottom: clamp(1.6rem, 3vw, 2.6rem); }
 .section-lead { color: var(--muted); line-height: 1.6; max-width: 58ch; }
