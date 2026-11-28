@@ -22,6 +22,11 @@ Delivery: ask-on-risk; local atomic conventional commits; no publishing. Checks:
 - S15: "Verificá que pasen `node prototypes/app-calc.test.js`, `node prototypes/ui.test.js`, `node prototypes/hub.test.js`, `node prototypes/site.test.js`, `node --check` de todos los JS, HTTP 200 de todos los archivos/assets/fonts" and the exact detector invocation in L10.
 - S16: "trabajá directo y secuencialmente sobre el repo sin delegar a subagentes externos `gentle-ai-worker`"; "sin instalar `node_modules` ni frameworks y sin push"; "en `main` con commits atómicos convencionales sin `Co-Authored-By`".
 
+- S17: "Bugs visuales y de contraste encontrados en las capturas"; preserve the concrete selectors and fixes in L15.
+- S18: "Íconos SVG reales y distintos por módulo/servicio (no más copias idénticas)".
+- S19: "Diferenciar de entrada (`above the fold`) los 4 Dashboards y las 4 Webs Públicas"; preserve all layouts and effects in L15.
+- S20: "corré todas las suites de `node prototypes/*.test.js` y `node --check`, verificá HTTP 200"; "corré **una sola vez**" the detector; "después vuelvo a pasar Chromium real sobre todo."
+
 ## Tasks
 - T1 [S1,S4,S5,S6] done — commits c9567ab and 5547d78; Chromium and interaction checks passed as reported by the user in L9.
 - T2 [S2,S3,S5,S6] done — commit 3de4234; Chromium and image checks passed as reported by the user in L9.
@@ -31,7 +36,11 @@ Delivery: ask-on-risk; local atomic conventional commits; no publishing. Checks:
 - T5 [S10,S11,S12,S16] done — parent: ODD, three offline font families, nine favicons and hub; commit 30d81cc.
 - T6 [S12,S13,S16] done — parent: four distinct public concepts and effects; commit 53171c3.
 - T7 [S12,S14,S16] done — parent: four dashboard compositions and effects; commit baa925c.
-- T8 [S15,S16] blocked — detector's single authorized run found warnings; targeted corrections applied but detector re-run is outside the one-run limit. Browser rendering/console checks await an available browser.
+- T8 [S15,S16] done — user reports all six Node suites, Chromium desktop/mobile and detector [] on 8d0084f; see L15.
+
+- T9 [S17,S18,S19] done — parent: corrected public site layouts, icons, motion and visual defects; commit containing this task entry; Chromium verification remains for the user.
+- T10 [S17,S18,S19] in_progress — parent: distinct dashboard entries, dark mode and functional tabs.
+- T11 [S20] pending — parent: suites, HTTP, one detector run and evidence.
 
 ## Log
 L1: Che, bienvenido al proyecto RMA_Solucoes. Ya hice el commit inicial de documentación en main (b4c7a1d). Antes de escribir código de producción queremos mostrarle al cliente 4 diseños distintos para la web pública (/ en pt-BR) y 4 diseños distintos para el panel operativo de Ronaldo (/app en pt-BR), así elige con cuál avanzamos.
@@ -131,3 +140,7 @@ L12: Public concepts implemented with separate site-effects.js and site-variants
 L13: Dashboard concepts implemented with separate app-dashboard.js and app-dashboards.css. RED: redesign.test.js failed on missing cockpit markers. GREEN: redesign.test.js, app-calc.test.js, ui.test.js, hub.test.js, site.test.js and JS syntax checks pass. Values 91.8% and 8.2% explicitly describe monetary shares. Commit baa925c.
 
 L14: All four requested Node suites, redesign.test.js and effects.test.js passed; effects tests cover gallery selection and fleet filtering. node --check passed for all JavaScript. Nine pages passed HTTP link, anchor, unique-ID and nesting checks; 42 prototype/branding files returned HTTP 200 including all fonts. The one authorized detector invocation exited 2 with 11 findings: nine overused-font warnings, one site-3 low-contrast warning and one site-4 typography-hierarchy warning. Changed primary faces to IBM Plex Sans, added site-3 foreground colors on light surfaces and explicit site-4 heading sizes, then reran Node checks successfully. The detector was not run again because the user explicitly requested one invocation; therefore resolution of its findings is not verified. No browser executable was available for visual, overflow, motion or console verification. T8 remains blocked on this missing proof; the earlier L9 browser evidence applies to the previous version only.
+
+L15: User reports on 8d0084f: six Node suites pass, impeccable detect [], and full Chromium screenshots at 1440x900 and 390x844; these are user-reported, not agent-observed. New review requests: fix app-4 dark summary/rates/inputs, site-3 initial hidden parts, dark-header logo lockup, site-1 bento gaps, app-1 table and date/button sizing, app-3 machines full width; distinct semantic icons on site-1 and app modules; individually redesign dashboard first view as cockpit, field simulator, financial focus tabs, and fleet toolbar/map; Swiss editorial site-2 hero and image in site-4 hero; intersection motion, gallery crossfade, chat transitions and real credentials; run all Node suites, syntax, HTTP and exactly one detector invocation; user will run Chromium afterwards. Full details are the current user request in the conversation.
+
+L16: Public-site RED: redesign.test.js failed because site-3's initial parts panel was not hidden. GREEN: redesign, effects and site suites and site-effects.js syntax pass after changes. Real-browser rendering remains assigned to the user; the one detector run is reserved for final verification.

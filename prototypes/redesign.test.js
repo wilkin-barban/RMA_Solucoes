@@ -25,3 +25,11 @@ for (const [n, marker] of Object.entries({1:'cockpit-kpis',2:'field-bars',3:'fin
   for (const text of [marker, 'app-dashboard.js', '91,8%', '8,2%', 'Cobrado', 'Sem Cobrança', 'Ausência']) assert.ok(page.includes(text), `app-${n}: ${text}`);
 }
 console.log('redesign: four dashboard architectures and value shares present');
+
+assert.match(html('site-3.html'), /data-service-panel="parts" hidden/);
+for (const n of [3, 4]) assert.match(html(`site-${n}.html`), /class="integrated-brand"/);
+assert.match(html('site-2.html'), /class="editorial-headline"/);
+assert.match(html('site-4.html'), /class="hero-industrial-photo"/);
+const siteCss = fs.readFileSync(path.join(dir,'site-variants.css'),'utf8');
+assert.match(siteCss, /grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
+console.log('redesign: corrected initial site states and hero structures passed');
