@@ -174,3 +174,29 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  .chat-panel { right:12px; bottom:calc(72px + env(safe-area-inset-bottom)); }
 }
 @media(prefers-reduced-motion:reduce) { .steps article,.chat-launcher { transition:none; } }
+
+/* Hero composition: the technician leads on small screens, copy breathes on large ones. */
+.s1 .hero-copy { display:flex; flex-direction:column; justify-content:center; }
+.s1 .hero-copy h1 { font-size:clamp(2.05rem,3.4vw,3.05rem); line-height:1.07; letter-spacing:-.015em; max-width:22ch; }
+.s1 .hero-copy p { max-width:46ch; }
+.s1 .hero-frame { display:flex; padding:0 0 3rem 1.25rem; }
+.s1 .hero-frame img { aspect-ratio:1.15; height:auto; object-position:50% 28%; }
+.tilt-card { left:0; bottom:0; }
+.bento-grid .service { display:flex; flex-direction:column; }
+.bento-grid .service .service-meta { margin-top:auto; padding-top:1rem; }
+.bento-grid .service .service-meta a { align-self:flex-start; }
+@media(max-width:800px) {
+ .s1 .bento-hero { grid-template-columns:minmax(0,1fr); padding:1.1rem 1.05rem 1.6rem; gap:1.1rem; }
+ .s1 .hero-copy, .s1 .hero-frame { min-width:0; }
+ .s1 .hero-frame { order:-1; padding:0 0 2.4rem; }
+ .s1 .hero-frame img { aspect-ratio:1.42; object-position:50% 24%; }
+ .s1 .hero-copy { padding:0; }
+ .s1 .hero-copy h1 { font-size:clamp(1.6rem,7.4vw,2.05rem); max-width:none; }
+ .s1 .hero-copy p { font-size:.98rem; margin-bottom:1rem; }
+ .s1 .actions { display:grid; grid-template-columns:1fr; gap:.55rem; }
+ .s1 .quick-links { display:grid; grid-auto-flow:column; grid-auto-columns:max-content; gap:.5rem; width:100%; max-width:100%; min-width:0; margin-top:.9rem; overflow-x:auto; padding-bottom:.15rem; }
+ .s1 .quick-links a { min-height:44px; padding:.5rem .75rem; font-size:.8rem; }
+ .tilt-card { padding:1rem 1.1rem; max-width:14rem; }
+ .credential-strip { font-size:.78rem; line-height:1.5; }
+ .chat-launcher { max-width:calc(100vw - 24px); }
+}
