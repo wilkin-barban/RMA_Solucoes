@@ -6,6 +6,7 @@ import { openDatabase } from './db.js';
 import { registerAuth } from './auth.js';
 import { registerResources } from './routes/resources.js';
 import { registerEntries } from './routes/entries.js';
+import { registerClosings } from './routes/closings.js';
 
 export function buildApp({ config = loadConfig(), db } = {}) {
   const database = db ?? openDatabase(config.databasePath);
@@ -29,5 +30,6 @@ export function buildApp({ config = loadConfig(), db } = {}) {
   registerAuth(app, { db: database, config });
   registerResources(app, { db: database });
   registerEntries(app, { db: database });
+  registerClosings(app, { db: database });
   return app;
 }

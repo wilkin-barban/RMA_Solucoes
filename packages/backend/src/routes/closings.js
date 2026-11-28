@@ -1,0 +1,100 @@
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { summarizeMonth } from '../services/calculation.js';
+import { buildClosingPdf } from '../services/pdf.js';
+
+const now = () => new Date().toISOString();
+const idParam = z.object({ id: z.uuid() });
+const monthParam = z.object({ id: z.uuid(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
+const createInput = z.strictObject({ contractId: z.uuid(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
+const transitionInput = z.strictObject({ to: z.enum(['SENT', 'BILLED', 'PAID']), reason: z.string().min(1).max(500).optional() });
+const reopenInput = z.strictObject({ reason: z.string().min(1).max(500) });
+const nextState = { DRAFT: 'SENT', SENT: 'BILLED', BILLED: 'PAID' };
+const bad = (reply, issues) => reply.code(400).send({ error: 'invalid_request', issues });
+const missing = reply => reply.code(404).send({ error: 'not_found' });
+const mapClosing = row => ({ id: row.id, contractId: row.contract_id, month: row.month, state: row.state, lockedAt: row.locked_at ?? null, reopenedReason: row.reopened_reason ?? null });
+
+export function registerClosings(app, { db }) {
+  app.register(async api => {
+    api.addHook('onRequest', app.authenticate);
+
+    api.get('/contracts/:id/months/:month/summary', async (request, reply) => {
+      const params = monthParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const contract = db.prepare('SELECT client_id FROM contracts WHERE id = ?').get(params.data.id);
+      if (!contract) return missing(reply);
+      const client = db.prepare('SELECT name FROM clients WHERE id = ?').get(contract.client_id);
+      return { ...summarizeMonth(db, params.data.id, params.data.month), clientName: client?.name ?? null };
+    });
+
+    api.get('/closings', async request => {
+      const query = z.object({ contractId: z.uuid().optional(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }).safeParse(request.query);
+      const rows = db.prepare('SELECT * FROM monthly_closings ORDER BY month DESC, created_at DESC').all();
+      return rows.filter(row => (!query.success || !query.data.contractId || row.contract_id === query.data.contractId) && (!query.success || !query.data.month || row.month === query.data.month)).map(mapClosing);
+    });
+
+    api.get('/closings/:id', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const row = db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(params.data.id);
+      if (!row) return missing(reply);
+      return { ...mapClosing(row), events: db.prepare('SELECT action, from_state AS fromState, to_state AS toState, reason, created_at AS createdAt FROM closing_events WHERE closing_id = ? ORDER BY created_at').all(row.id) };
+    });
+
+    api.post('/closings', async (request, reply) => {
+      const parsed = createInput.safeParse(request.body);
+      if (!parsed.success) return bad(reply, parsed.error.issues);
+      if (!db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(parsed.data.contractId)) return missing(reply);
+      if (db.prepare('SELECT 1 FROM monthly_closings WHERE contract_id = ? AND month = ?').get(parsed.data.contractId, parsed.data.month)) return reply.code(409).send({ error: 'closing_exists' });
+      const summary = summarizeMonth(db, parsed.data.contractId, parsed.data.month);
+      const id = randomUUID(), timestamp = now();
+      db.transaction(() => {
+        db.prepare(`INSERT INTO monthly_closings (id, contract_id, month, state, snapshot_json, created_at, updated_at) VALUES (?, ?, ?, 'DRAFT', ?, ?, ?)`)
+          .run(id, parsed.data.contractId, parsed.data.month, JSON.stringify(summary), timestamp, timestamp);
+        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, 'CREATE', null, 'DRAFT', timestamp);
+      })();
+      return reply.code(201).send({ id, contractId: parsed.data.contractId, month: parsed.data.month, state: 'DRAFT' });
+    });
+
+    api.post('/closings/:id/transition', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      const parsed = transitionInput.safeParse(request.body);
+      if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
+      const row = db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(params.data.id);
+      if (!row) return missing(reply);
+      if (nextState[row.state] !== parsed.data.to) return reply.code(409).send({ error: 'invalid_transition', from: row.state, to: parsed.data.to });
+      const timestamp = now();
+      db.transaction(() => {
+        db.prepare('UPDATE monthly_closings SET state = ?, snapshot_json = coalesce(snapshot_json, ?), locked_at = ?, updated_at = ? WHERE id = ?')
+          .run(parsed.data.to, JSON.stringify(summarizeMonth(db, row.contract_id, row.month)), timestamp, timestamp, row.id);
+        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'TRANSITION', row.state, parsed.data.to, parsed.data.reason ?? null, timestamp);
+      })();
+      return { id: row.id, state: parsed.data.to };
+    });
+
+    api.post('/closings/:id/reopen', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      const parsed = reopenInput.safeParse(request.body);
+      if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : parsed.error.issues);
+      const row = db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(params.data.id);
+      if (!row) return missing(reply);
+      if (row.state === 'DRAFT') return reply.code(409).send({ error: 'invalid_transition', from: row.state, to: 'DRAFT' });
+      const timestamp = now();
+      db.transaction(() => {
+        db.prepare(`UPDATE monthly_closings SET state = 'DRAFT', snapshot_json = NULL, locked_at = NULL, reopened_reason = ?, reopened_at = ?, updated_at = ? WHERE id = ?`).run(parsed.data.reason, timestamp, timestamp, row.id);
+        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'REOPEN', row.state, 'DRAFT', parsed.data.reason, timestamp);
+      })();
+      return { id: row.id, state: 'DRAFT' };
+    });
+
+    api.get('/closings/:id/pdf', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const row = db.prepare('SELECT c.*, cl.name AS client_name FROM monthly_closings c JOIN contracts ct ON ct.id = c.contract_id JOIN clients cl ON cl.id = ct.client_id WHERE c.id = ?').get(params.data.id);
+      if (!row) return missing(reply);
+      const summary = row.snapshot_json ? JSON.parse(row.snapshot_json) : summarizeMonth(db, row.contract_id, row.month);
+      const pdf = await buildClosingPdf({ clientName: row.client_name, contractId: row.contract_id, summary: { ...summary, state: row.state } });
+      return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="fechamento-${row.month}.pdf"`).send(pdf);
+    });
+  }, { prefix: '/api' });
+}
