@@ -32,6 +32,7 @@ export function calculateVisit(rawVisit: VisitCalculation, rawSchedule: RateSche
   const visit = visitCalculationSchema.parse(rawVisit);
   const schedule = rateScheduleSchema.parse(rawSchedule);
   const bucket = [0, 0, 0];
+  const nonworkingBucket = [0, 0, 0];
   const start = minutes(visit.start), end = minutes(visit.end);
   const startDate = new Date(`${visit.date}T00:00:00.000Z`);
   const holidays = new Set(visit.holidays);
@@ -46,13 +47,18 @@ export function calculateVisit(rawVisit: VisitCalculation, rawSchedule: RateSche
     nonworking ||= holiday || weekday === 0 || weekday === 6;
     const kind = holiday || weekday === 0 ? 2 : weekday === 6 ? 1 : clock >= normalStart && clock < normalEnd ? 0 : clock >= normalEnd && clock < extraEnd ? 1 : 2;
     bucket[kind]++;
+    if (holiday || weekday === 0 || weekday === 6) nonworkingBucket[kind]++;
   }
   function deduct(preferred: number, amount: number) {
     let left = amount;
-    const order = nonworking && bucket[preferred] === 0 ? [preferred, ...[0, 1, 2].filter(index => index !== preferred)] : [preferred];
+    const fallback = nonworking && bucket[preferred] === 0;
+    const order = fallback ? [preferred, ...[0, 1, 2].filter(index => index !== preferred)] : [preferred];
     for (const index of order) {
-      const take = Math.min(bucket[index], left);
+      const available = fallback ? nonworkingBucket[index] : bucket[index];
+      const take = Math.min(available, left);
+      const nonworkingTaken = fallback ? take : Math.max(0, take - (bucket[index] - nonworkingBucket[index]));
       bucket[index] -= take;
+      nonworkingBucket[index] -= nonworkingTaken;
       left -= take;
     }
   }

@@ -25,6 +25,7 @@ test('meal deductions use configured lengths, stay within available buckets and 
   assert.deepEqual(calculateVisit(visit('2026-03-28', '08:00', '10:30', { lunch: true, dinner: true }), schedule), { normalMinutes: 0, extraMinutes: 30, specialMinutes: 0, totalMinutes: 30, amountCents: 14300 });
   assert.deepEqual(calculateVisit(visit('2026-03-27', '23:00', '01:00', { lunch: true }), schedule), { normalMinutes: 0, extraMinutes: 0, specialMinutes: 60, totalMinutes: 60, amountCents: 33000 });
   assert.deepEqual(calculateVisit(visit('2026-03-27', '17:30', '00:30', { lunch: true }), schedule), { normalMinutes: 0, extraMinutes: 270, specialMinutes: 120, totalMinutes: 390, amountCents: 194700 });
+  assert.deepEqual(calculateVisit(visit('2026-03-27', '22:00', '00:01', { lunch: true }), schedule), { normalMinutes: 0, extraMinutes: 0, specialMinutes: 120, totalMinutes: 120, amountCents: 66000 });
 });
 
 test('weekday time bands and rates come from the active schedule', () => {
