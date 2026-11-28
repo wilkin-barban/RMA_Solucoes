@@ -49,7 +49,7 @@ export default function Overview({ shared }) {
               <span className="bg-[#8ED9B6]" style={{ width: `${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%` }} />
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-              <div><dt className="text-[#9FB3BF]">Lanchamentos</dt><dd className="tabular">{summary.entries.length}</dd></div>
+              <div><dt className="text-[#9FB3BF]">Lançamentos</dt><dd className="tabular">{summary.entries.length}</dd></div>
               <div><dt className="text-[#9FB3BF]">Cobrados</dt><dd className="tabular">{summary.entries.filter(entry => entry.attendance === 'BILLED').length}</dd></div>
               <div><dt className="text-[#9FB3BF]">Sem cobrança</dt><dd className="tabular">{summary.entries.filter(entry => entry.attendance === 'UNBILLED_SERVICE').length}</dd></div>
               <div><dt className="text-[#9FB3BF]">Situação</dt><dd><span className={`status status-${summary.state}`}>{summary.state}</span></dd></div>

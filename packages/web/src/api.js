@@ -39,16 +39,24 @@ async function request(path, { method = 'GET', body, retry = true, raw = false }
   return raw ? response : response.json();
 }
 
-export async function refresh() {
-  try {
-    const response = await fetch(`${base}/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken }) });
-    if (!response.ok) return false;
-    const payload = await response.json();
-    setSession(payload);
-    return true;
-  } catch {
-    return false;
+let refreshPromise = null;
+
+export function refresh() {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const response = await fetch(`${base}/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken }) });
+        if (!response.ok) return false;
+        setSession(await response.json());
+        return true;
+      } catch {
+        return false;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
   }
+  return refreshPromise;
 }
 
 export const api = {
@@ -78,5 +86,5 @@ export const api = {
   createClosing: body => request('/closings', { method: 'POST', body }),
   transition: (id, to) => request(`/closings/${id}/transition`, { method: 'POST', body: { to } }),
   reopen: (id, reason) => request(`/closings/${id}/reopen`, { method: 'POST', body: { reason } }),
-  closingPdf: id => fetch(`${base}/closings/${id}/pdf`, { headers: { authorization: `Bearer ${accessToken}` } })
+  closingPdf: id => request(`/closings/${id}/pdf`, { raw: true })
 };

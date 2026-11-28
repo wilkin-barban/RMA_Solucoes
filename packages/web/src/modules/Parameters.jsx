@@ -15,11 +15,11 @@ export default function Parameters({ shared }) {
 
   const reload = () => {
     setError('');
-    Promise.all([api.clients(), api.rates(contractId), api.holidays()]).then(([clientList, rateList, holidayList]) => {
+    Promise.all([api.clients(), contractId ? api.rates(contractId) : Promise.resolve([]), api.holidays()]).then(([clientList, rateList, holidayList]) => {
       setClients(clientList); setRates(rateList); setHolidays(holidayList);
     }).catch(problem => setError(problem.message));
   };
-  useEffect(() => { if (contractId) reload(); }, [contractId]);
+  useEffect(() => { reload(); }, [contractId]);
 
   async function addClient(event) {
     event.preventDefault();

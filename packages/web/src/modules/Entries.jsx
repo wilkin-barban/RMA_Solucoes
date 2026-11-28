@@ -4,7 +4,8 @@ import { brl, dateBR, hours } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, ErrorBox as StateBox, Empty } from '../components/State.jsx';
 
-const blank = { date: new Date().toISOString().slice(0, 10), start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [], materials: 0 };
+const localDate = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const blank = { date: localDate(), start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [], materials: 0 };
 
 export default function Entries({ shared }) {
   const { contractId, month, clients } = shared;
