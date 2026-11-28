@@ -65,3 +65,18 @@ test('preview endpoint calculates an unsaved visit without persisting it', async
     assert.equal((await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: entryPayload({ contractId, start: undefined, end: undefined }) })).statusCode, 400);
   } finally { await app.close(); }
 });
+
+test('same-millisecond visits keep insertion order for the retainer limit', async () => {
+  const { app, headers, db, contractId } = await setup();
+  try {
+    db.prepare('UPDATE contracts SET billing_mode = ?, included_visits = 1 WHERE id = ?').run('RETAINER_WITH_INCLUDED_VISITS', contractId);
+    const first = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-11', start: '09:00', end: '10:00' }) });
+    const second = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-11', start: '14:00', end: '15:00' }) });
+    db.prepare('UPDATE service_entries SET created_at = ? WHERE contract_id = ?').run('2026-09-11T12:00:00.000Z', contractId);
+    const amounts = [];
+    for (const entry of [first, second]) amounts.push((await app.inject({ method: 'GET', url: `/api/entries/${entry.json().id}/calculation`, headers })).json().amountCents);
+    assert.deepEqual(amounts.sort((a, b) => a - b), [0, 20000]);
+    const summary = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers })).json();
+    assert.equal(summary.totals.amountCents, 20000);
+  } finally { await app.close(); }
+});

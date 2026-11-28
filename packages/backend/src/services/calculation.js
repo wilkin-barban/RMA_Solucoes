@@ -13,12 +13,13 @@ export function resolveSchedule(db, contractId, date) {
   return toSchedule(row);
 }
 
-/** Counts BILLED visits of the same month that precede this visit in (date, created_at, id) order. */
-export function priorVisitCount(db, contractId, date, { id = '', createdAt = '9999-12-31T23:59:59.999Z' } = {}) {
+/** Counts BILLED visits of the same month that precede this visit by date, then insertion order (rowid). */
+export function priorVisitCount(db, contractId, date, { id = '' } = {}) {
   const month = date.slice(0, 7);
+  const rowid = id ? db.prepare('SELECT rowid AS seq FROM service_entries WHERE id = ?').get(id)?.seq ?? null : null;
   return db.prepare(`SELECT count(*) AS total FROM service_entries WHERE contract_id = ? AND attendance = 'BILLED'
-    AND date >= ? AND date <= ? AND (date < ? OR (date = ? AND (created_at < ? OR (created_at = ? AND id < ?))))`)
-    .get(contractId, `${month}-01`, `${month}-31`, date, date, createdAt, createdAt, id).total;
+    AND date >= ? AND date <= ? AND (date < ? OR (date = ? AND (? IS NULL OR rowid < ?)))`)
+    .get(contractId, `${month}-01`, `${month}-31`, date, date, rowid, rowid).total;
 }
 
 export function calculateEntry(db, contractId, entry) {
@@ -28,7 +29,7 @@ export function calculateEntry(db, contractId, entry) {
   const holiday = entry.holiday === 1 || Boolean(db.prepare('SELECT 1 FROM holidays WHERE date = ?').get(entry.date));
   const result = calculateVisit({
     date: entry.date, start: entry.start_time, end: entry.end_time, attendance: entry.attendance,
-    billingMode: contract.billing_mode, priorVisits: priorVisitCount(db, contractId, entry.date, { id: entry.id, createdAt: entry.created_at }),
+    billingMode: contract.billing_mode, priorVisits: priorVisitCount(db, contractId, entry.date, { id: entry.id }),
     includedVisits: contract.included_visits, holidays: holiday ? [entry.date] : [],
     lunch: entry.lunch === 1, dinner: entry.dinner === 1
   }, schedule);
