@@ -30,8 +30,8 @@ Delivery: ask-on-risk; local atomic conventional commits; no publishing. Checks:
 
 - T5 [S10,S11,S12,S16] done — parent: ODD, three offline font families, nine favicons and hub; commit 30d81cc.
 - T6 [S12,S13,S16] done — parent: four distinct public concepts and effects; commit 53171c3.
-- T7 [S12,S14,S16] done — parent: four dashboard compositions and effects; commit containing this task entry.
-- T8 [S15,S16] in_progress — parent: full verification, detector and closing evidence.
+- T7 [S12,S14,S16] done — parent: four dashboard compositions and effects; commit baa925c.
+- T8 [S15,S16] blocked — detector's single authorized run found warnings; targeted corrections applied but detector re-run is outside the one-run limit. Browser rendering/console checks await an available browser.
 
 ## Log
 L1: Che, bienvenido al proyecto RMA_Solucoes. Ya hice el commit inicial de documentación en main (b4c7a1d). Antes de escribir código de producción queremos mostrarle al cliente 4 diseños distintos para la web pública (/ en pt-BR) y 4 diseños distintos para el panel operativo de Ronaldo (/app en pt-BR), así elige con cuál avanzamos.
@@ -128,4 +128,6 @@ L11: RED: redesign.test.js failed on missing hub favicon. GREEN: all nine favico
 
 L12: Public concepts implemented with separate site-effects.js and site-variants.css. RED: redesign.test.js failed on missing architecture markers. GREEN: redesign.test.js, site.test.js, hub.test.js and site-effects.js syntax pass. Commit 53171c3. Detailed interaction, HTTP and detector checks remain for T8; no real browser result is claimed.
 
-L13: Dashboard concepts implemented with separate app-dashboard.js and app-dashboards.css. RED: redesign.test.js failed on missing cockpit markers. GREEN: redesign.test.js, app-calc.test.js, ui.test.js, hub.test.js, site.test.js and JS syntax checks pass. Values 91.8% and 8.2% explicitly describe monetary shares. HTTP, detector and actual browser verification remain for T8.
+L13: Dashboard concepts implemented with separate app-dashboard.js and app-dashboards.css. RED: redesign.test.js failed on missing cockpit markers. GREEN: redesign.test.js, app-calc.test.js, ui.test.js, hub.test.js, site.test.js and JS syntax checks pass. Values 91.8% and 8.2% explicitly describe monetary shares. Commit baa925c.
+
+L14: All four requested Node suites, redesign.test.js and effects.test.js passed; effects tests cover gallery selection and fleet filtering. node --check passed for all JavaScript. Nine pages passed HTTP link, anchor, unique-ID and nesting checks; 42 prototype/branding files returned HTTP 200 including all fonts. The one authorized detector invocation exited 2 with 11 findings: nine overused-font warnings, one site-3 low-contrast warning and one site-4 typography-hierarchy warning. Changed primary faces to IBM Plex Sans, added site-3 foreground colors on light surfaces and explicit site-4 heading sizes, then reran Node checks successfully. The detector was not run again because the user explicitly requested one invocation; therefore resolution of its findings is not verified. No browser executable was available for visual, overflow, motion or console verification. T8 remains blocked on this missing proof; the earlier L9 browser evidence applies to the previous version only.

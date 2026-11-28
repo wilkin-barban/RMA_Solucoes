@@ -4,7 +4,7 @@ html { scrollbar-color:#829aa7 #e9eff1; }
 body { overflow-x:hidden; }
 .top { position:relative; z-index:2; }
 .content { align-items:start; }
-.intro h1 { font-family:'Plus Jakarta Sans',system-ui,sans-serif; }
+.intro h1 { font-family:'IBM Plex Sans',system-ui,sans-serif; }
 .module-icon { display:inline-block; vertical-align:-.17em; width:1.05em; height:1.05em; margin-right:.45em; fill:none; stroke:currentColor; stroke-width:1.7; }
 .dashboard-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; background:#cbdadf; border:1px solid #cbdadf; grid-column:1 / -1; width:100%; }
 .dashboard-kpis article { background:#fff; padding:1rem; display:grid; gap:.3rem; min-width:0; }
@@ -71,7 +71,8 @@ body { overflow-x:hidden; }
  .dashboard-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .bottom-dock,.v3 .financial-top { display:grid; grid-template-columns:1fr; width:100%; }
  .v1 .layout,.v4 .layout { display:block; }
- .v1 .cockpit-nav,.v4 .night-rail { position:static; flex-direction:row; overflow-x:auto; }
+ .v1 .cockpit-nav,.v4 .night-rail { position:static; flex-direction:row; flex-wrap:wrap; overflow:visible; }
+ nav, .v2 nav, .v3 nav { flex-wrap:wrap; overflow:visible; }
  .v2 .content { display:flex; flex-direction:column; }
  .field-left,.field-right { position:static; width:100%; }
  .v4 .content { display:flex; flex-direction:column; }
