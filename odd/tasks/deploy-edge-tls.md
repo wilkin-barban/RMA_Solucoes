@@ -15,7 +15,7 @@ Risk: item 5 — production infrastructure, Nginx, Docker, DNS and TLS; changing
 - T1 [S1,S7] done — plan and rollback documented in 1dc2138; both repositories clean at baseline, 8088 free, shared nginx healthy, existing sites HTTP 200.
 - T2 [S2,S3,S6] done — commit 1dc2138; container healthy and checks passed; user waived `.env.example` in L5.
 - T3 [S4,S5,S6] done — Portafolio 06e601a; TLS active, nginx -t passed, independent and native reviews recorded in L3-L4.
-- T4 [S6,S7] in_progress — live/browser and six-domain checks passed; push and green CI in both repositories pending.
+- T4 [S6,S7] done — live/browser and six-domain checks passed; both repositories pushed with green CI, evidence in L7.
 
 ## Verification and rollback
 - Before shared-edge recreation: record both repository status, current Nginx health and existing sites' HTTPS results; validate both vhosts in an isolated Nginx configuration and preserve unrelated files.
@@ -72,3 +72,5 @@ L5: User request verbatim: Che, ya debería haberse restablecido la cuota de Ope
 - Cuando ambos CI queden en verde y ambos repos limpios, quedate idle sin cerrar el panel para arrancar la Fase 2 (`/api` + `/app`).
 
 L6: After Certbot, shared nginx was recreated and nginx -t passed. RMA HTTP redirected 301 to HTTPS; HTTPS returned 200, /no-existe 404, curl TLS verification 0, issuer Let's Encrypt YE2, expiry 2027-02-26, and one each of HSTS, X-Content-Type-Options, X-Frame-Options and Referrer-Policy. Live Chromium 1440×900 and 390×844: HTTP 200, title RMA, four images loaded, zero overflow and console/network errors; custom 404 passed. Existing HTTPS sites: crmsofiamanager 307, trindademasas 200, wilkinbarban-engram 302, wilkinbarban-music 302, wilkinbarban-omniroute 307, wilkinbarban 200. Portafolio working tree clean (ahead of remote). Certbot's unexpected deploy-hook reported patched six existing domains; underlying changes remain unverified, though all six returned the expected codes.
+
+L7: Portafolio 06e601aea073069659d087fce796da5750c1aeb0 pushed; CI run 46166883841 completed/success (Lint & Tests and Docker Build Check). RMA a9c95585f506ea77bac903e2561cbf44c5365cf6 pushed; CI run 46166969023 completed/success (npm ci, build, tests). GitHub warned about Node 20 action deprecation in both workflows, without failing CI. This final documentation update must itself be pushed and its CI watched.
