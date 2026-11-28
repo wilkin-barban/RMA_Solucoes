@@ -13,19 +13,23 @@ export function resolveSchedule(db, contractId, date) {
   return toSchedule(row);
 }
 
-export function priorVisitCount(db, contractId, date, excludeId = null) {
+/** Counts BILLED visits of the same month that precede this visit in (date, created_at, id) order. */
+export function priorVisitCount(db, contractId, date, { id = '', createdAt = '9999-12-31T23:59:59.999Z' } = {}) {
   const month = date.slice(0, 7);
   return db.prepare(`SELECT count(*) AS total FROM service_entries WHERE contract_id = ? AND attendance = 'BILLED'
-    AND date >= ? AND date <= ? AND id != ? AND date < ?`).get(contractId, `${month}-01`, `${month}-31`, excludeId ?? '', date).total;
+    AND date >= ? AND date <= ? AND (date < ? OR (date = ? AND (created_at < ? OR (created_at = ? AND id < ?))))`)
+    .get(contractId, `${month}-01`, `${month}-31`, date, date, createdAt, createdAt, id).total;
 }
 
 export function calculateEntry(db, contractId, entry) {
+  const contract = db.prepare('SELECT billing_mode, included_visits FROM contracts WHERE id = ?').get(contractId);
+  if (!contract) throw Object.assign(new Error('Contract not found'), { statusCode: 404, code: 'contract_not_found' });
   const schedule = resolveSchedule(db, contractId, entry.date);
   const holiday = entry.holiday === 1 || Boolean(db.prepare('SELECT 1 FROM holidays WHERE date = ?').get(entry.date));
   const result = calculateVisit({
     date: entry.date, start: entry.start_time, end: entry.end_time, attendance: entry.attendance,
-    billingMode: entry.billing_mode, priorVisits: priorVisitCount(db, contractId, entry.date, entry.id),
-    includedVisits: entry.included_visits, holidays: holiday ? [entry.date] : [],
+    billingMode: contract.billing_mode, priorVisits: priorVisitCount(db, contractId, entry.date, { id: entry.id, createdAt: entry.created_at }),
+    includedVisits: contract.included_visits, holidays: holiday ? [entry.date] : [],
     lunch: entry.lunch === 1, dinner: entry.dinner === 1
   }, schedule);
   return { ...result, holiday };
@@ -36,9 +40,8 @@ export function summarizeMonth(db, contractId, month) {
   if (!contract) throw Object.assign(new Error('Contract not found'), { statusCode: 404, code: 'contract_not_found' });
   const closing = db.prepare('SELECT * FROM monthly_closings WHERE contract_id = ? AND month = ?').get(contractId, month);
   if (closing?.snapshot_json) return JSON.parse(closing.snapshot_json);
-  const entries = db.prepare(`SELECT e.*, c.billing_mode, c.included_visits FROM service_entries e
-    JOIN contracts c ON c.id = e.contract_id WHERE e.contract_id = ? AND e.date >= ? AND e.date <= ?
-    ORDER BY e.date, e.created_at, e.id`).all(contractId, `${month}-01`, `${month}-31`);
+  const entries = db.prepare(`SELECT * FROM service_entries WHERE contract_id = ? AND date >= ? AND date <= ?
+    ORDER BY date, created_at, id`).all(contractId, `${month}-01`, `${month}-31`);
   const calculated = entries.map(entry => ({ id: entry.id, date: entry.date, attendance: entry.attendance, ...calculateEntry(db, contractId, entry) }));
   const terms = { billingMode: contract.billing_mode, retainerFeeCents: contract.retainer_fee_cents };
   const totals = summarizeVisits(calculated.map(({ normalMinutes, extraMinutes, specialMinutes, totalMinutes, amountCents }) => ({ normalMinutes, extraMinutes, specialMinutes, totalMinutes, amountCents })), terms);

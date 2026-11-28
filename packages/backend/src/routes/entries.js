@@ -1,0 +1,116 @@
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { serviceEntrySchema } from '@rma/contracts';
+import { calculateEntry } from '../services/calculation.js';
+
+const now = () => new Date().toISOString();
+const idParam = z.object({ id: z.uuid() });
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const entryInput = z.strictObject({
+  clientUuid: z.uuid(), contractId: z.uuid(), date: z.iso.date(),
+  attendance: z.enum(['BILLED', 'UNBILLED_SERVICE', 'ABSENCE']),
+  start: time.optional(), end: time.optional(), lunch: z.boolean().default(false), dinner: z.boolean().default(false),
+  holiday: z.boolean().default(false), note: z.string().max(2000).optional(),
+  equipmentIds: z.array(z.uuid()).default([]),
+  materials: z.array(z.strictObject({ description: z.string().min(1).max(200), quantity: z.number().positive(), unitPriceCents: z.number().int().nonnegative().optional() })).default([])
+});
+const closed = (db, contractId, date) => db.prepare(`SELECT 1 FROM monthly_closings WHERE contract_id = ? AND month = ? AND state != 'DRAFT'`).get(contractId, date.slice(0, 7));
+const bad = (reply, issues) => reply.code(400).send({ error: 'invalid_request', issues });
+const missing = reply => reply.code(404).send({ error: 'not_found' });
+
+export const mapEntry = row => ({
+  id: row.id, clientUuid: row.client_uuid, contractId: row.contract_id, date: row.date, attendance: row.attendance,
+  start: row.start_time ?? null, end: row.end_time ?? null, lunch: row.lunch === 1, dinner: row.dinner === 1,
+  holiday: row.holiday === 1, note: row.note ?? null, createdAt: row.created_at
+});
+
+function loadEntry(db, id) {
+  const entry = db.prepare('SELECT * FROM service_entries WHERE id = ?').get(id);
+  if (!entry) return null;
+  entry.equipmentIds = db.prepare('SELECT equipment_id FROM entry_equipments WHERE entry_id = ?').all(id).map(row => row.equipment_id);
+  entry.materials = db.prepare('SELECT id, description, quantity, unit_price_cents AS unitPriceCents FROM entry_materials WHERE entry_id = ?').all(id);
+  entry.attachments = db.prepare('SELECT id, filename, content_type AS contentType FROM entry_attachments WHERE entry_id = ?').all(id);
+  return { ...mapEntry(entry), equipmentIds: entry.equipmentIds, materials: entry.materials, attachments: entry.attachments };
+}
+
+export function registerEntries(app, { db }) {
+  app.register(async api => {
+    api.addHook('onRequest', app.authenticate);
+
+    api.get('/entries', async request => {
+      const query = z.object({ contractId: z.uuid(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }).safeParse(request.query);
+      const rows = query.success
+        ? db.prepare('SELECT id FROM service_entries WHERE contract_id = ? AND date >= ? AND date <= ? ORDER BY date, created_at').all(query.data.contractId, `${query.data.month}-01`, `${query.data.month}-31`)
+        : db.prepare('SELECT id FROM service_entries ORDER BY date DESC LIMIT 200').all();
+      return rows.map(row => loadEntry(db, row.id));
+    });
+
+    api.get('/entries/:id', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const entry = loadEntry(db, params.data.id);
+      return entry ?? missing(reply);
+    });
+
+    api.get('/entries/:id/calculation', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const row = db.prepare(`SELECT e.*, c.billing_mode, c.included_visits FROM service_entries e JOIN contracts c ON c.id = e.contract_id WHERE e.id = ?`).get(params.data.id);
+      if (!row) return missing(reply);
+      return calculateEntry(db, row.contract_id, row);
+    });
+
+    api.post('/entries', async (request, reply) => {
+      const parsed = entryInput.safeParse(request.body);
+      if (!parsed.success) return bad(reply, parsed.error.issues);
+      const entry = serviceEntrySchema.safeParse({ id: randomUUID(), ...parsed.data });
+      if (!entry.success) return bad(reply, entry.error.issues);
+      const existing = db.prepare('SELECT * FROM service_entries WHERE client_uuid = ?').get(parsed.data.clientUuid);
+      if (existing) return reply.code(200).send({ ...loadEntry(db, existing.id), idempotent: true });
+      if (!db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(parsed.data.contractId)) return missing(reply);
+      if (closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
+      for (const equipmentId of parsed.data.equipmentIds) {
+        if (!db.prepare('SELECT 1 FROM equipments WHERE id = ?').get(equipmentId)) return reply.code(400).send({ error: 'unknown_equipment', equipmentId });
+      }
+      const id = entry.data.id;
+      db.transaction(() => {
+        db.prepare(`INSERT INTO service_entries (id, client_uuid, contract_id, date, attendance, start_time, end_time, lunch, dinner, holiday, note, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(id, entry.data.clientUuid, entry.data.contractId, entry.data.date, entry.data.attendance, entry.data.start ?? null, entry.data.end ?? null, Number(entry.data.lunch ?? false), Number(entry.data.dinner ?? false), Number(entry.data.holiday ?? false), entry.data.note ?? null, now(), now());
+        for (const equipmentId of parsed.data.equipmentIds) db.prepare('INSERT INTO entry_equipments (entry_id, equipment_id) VALUES (?, ?)').run(id, equipmentId);
+        for (const material of parsed.data.materials) db.prepare('INSERT INTO entry_materials (id, entry_id, description, quantity, unit_price_cents) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), id, material.description, material.quantity, material.unitPriceCents ?? null);
+      })();
+      return reply.code(201).send(loadEntry(db, id));
+    });
+
+    api.put('/entries/:id', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      const parsed = entryInput.safeParse(request.body);
+      if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
+      const current = db.prepare('SELECT * FROM service_entries WHERE id = ?').get(params.data.id);
+      if (!current) return missing(reply);
+      if (closed(db, current.contract_id, current.date) || closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
+      const entry = serviceEntrySchema.safeParse({ id: params.data.id, ...parsed.data });
+      if (!entry.success) return bad(reply, entry.error.issues);
+      db.transaction(() => {
+        db.prepare(`UPDATE service_entries SET contract_id = ?, date = ?, attendance = ?, start_time = ?, end_time = ?, lunch = ?, dinner = ?, holiday = ?, note = ?, updated_at = ? WHERE id = ?`)
+          .run(entry.data.contractId, entry.data.date, entry.data.attendance, entry.data.start ?? null, entry.data.end ?? null, Number(entry.data.lunch ?? false), Number(entry.data.dinner ?? false), Number(entry.data.holiday ?? false), entry.data.note ?? null, now(), params.data.id);
+        db.prepare('DELETE FROM entry_equipments WHERE entry_id = ?').run(params.data.id);
+        db.prepare('DELETE FROM entry_materials WHERE entry_id = ?').run(params.data.id);
+        for (const equipmentId of parsed.data.equipmentIds) db.prepare('INSERT INTO entry_equipments (entry_id, equipment_id) VALUES (?, ?)').run(params.data.id, equipmentId);
+        for (const material of parsed.data.materials) db.prepare('INSERT INTO entry_materials (id, entry_id, description, quantity, unit_price_cents) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), params.data.id, material.description, material.quantity, material.unitPriceCents ?? null);
+      })();
+      return loadEntry(db, params.data.id);
+    });
+
+    api.delete('/entries/:id', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const current = db.prepare('SELECT contract_id, date FROM service_entries WHERE id = ?').get(params.data.id);
+      if (!current) return missing(reply);
+      if (closed(db, current.contract_id, current.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
+      db.prepare('DELETE FROM service_entries WHERE id = ?').run(params.data.id);
+      return reply.code(204).send();
+    });
+  }, { prefix: '/api' });
+}
