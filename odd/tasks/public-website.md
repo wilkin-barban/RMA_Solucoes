@@ -22,7 +22,7 @@ Delivery: atomic Conventional Commits and authorized push; test runner: npm test
 - T1 [S1-S3,S11] done — assets c1f9543, dependencies 7595366; native review approved and acknowledged (L14).
 - T2 [S4-S7,S11] done — modular site and tests committed in 9e65f7c; verified in L10.
 - T3 [S8-S9,S11] done — tests 9e65f7c, README and CI aae2769; native review approved and acknowledged (L14).
-- T4 [S10,S11,S13] in_progress — parent: final checks, push and watch CI.
+- T4 [S10,S11,S13] done — final checks passed; push and GitHub Actions run 46159860124 completed/success for 63eda1d (L15).
 - T5 [S12,S13] done — responsive corrections in 9e65f7c and assets c1f9543; verified in L10.
 
 ## Log
@@ -104,3 +104,13 @@ L12: To follow the native continuation after lens_context_budget_exceeded, the u
 L13: Asset slice c1f9543 assessed medium/not due. Dependency slice 7595366 entered high-risk review lineage review-80e036473a46bb9a. The risk lens was captured; reliability failed twice on provider transport (UND_ERR_SOCKET and ECONNRESET), with no result submitted. Fresh STATUS still offers reliability collection; do not repeat the same failed execution without new evidence. The review remains open; no push or CI claim. Remaining final-site files and README are present in the worktree but not recommitted after re-slicing; changing HEAD while the lineage is active risks changing its committed candidate. Backup ref refs/backup/rma-public-before-reslice preserves the complete prior commit fd8a60b. Detector [] preceded only the final OG PNG exact-color correction, as recorded in L10.
 
 L14: Dependency lineage review-80e036473a46bb9a completed with reliability reviewer openai-codex/gpt-6.1-terra; approved acknowledgement consumed the authority. Site and tests recommitted as 9e65f7c (native assess medium, not due). README and CI committed as aae2769; high-risk native review review-e639b0a11e1aadc3 approved and acknowledged. Final verification and remote CI remain pending.
+
+L15: On main 63eda1d, Node 22.23.4 build and 13/13 tests passed, client syntax passed, impeccable detect returned [] and worktree was clean. Pushed origin/main; GitHub Actions CI run 46159860124 completed/success, including npm ci, build, tests and spreadsheet check. GitHub warned that checkout@v4 and setup-node@v4 target deprecated Node 20 and are forced to Node 24; job remained successful. This documentation closure must itself be pushed and its CI observed.
+
+L16: User request verbatim: Che, ya actualizamos el perfil `openAI` activo de esta sesión: los revisores `review-*` quedaron en `openai-codex/gpt-6.1-terra` (`low`) y los verificadores en `openai-codex/gpt-6.1-terra` (`medium`), así que ya no depende de `commandcode/deepseek/deepseek-v4.1-flash` (`max`) que se cortaba a los 30s por ECONNRESET.
+
+Necesito que sigas desde acá hasta dejar todo publicado en verde:
+1. Consultá STATUS de `review-80e036473a46bb9a`, re-recolectá `review-reliability` con este revisor actualizado y cerrá la revisión de `7595366`.
+2. Sin tocar los commits base (`c1f9543` y `7595366`), commiteá en `main` con Conventional Commits y cero `Co-Authored-By` los archivos restantes en unidades limpias (por ejemplo: `packages/site/src/*`, y luego `packages/site/test/*`, `.github/workflows/ci.yml`, `README.md` y el cierre de `odd/tasks/public-website.md`).
+3. Confirmá `impeccable detect --json packages/site/dist/index.html packages/site/dist/404.html` (`[]`), `npm run build` y `npm test` (13/13) sobre el estado final de `main`, hacé `git push -u origin main` y seguí la corrida de GitHub Actions con `gh run list` y `gh run watch` hasta ver `completed` / `success` en verde (si algún job falla, inspeccioná `--log-failed`, corregí, commiteá y volvé a pushear).
+4. Cuando quede en verde y el árbol limpio, podés limpiar `refs/backup/rma-public-before-reslice` si ya no hace falta y quedar idle sin cerrar el panel.
