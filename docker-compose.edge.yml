@@ -1,0 +1,12 @@
+services:
+  web:
+    networks:
+      default: {}
+      shared-edge:
+        aliases:
+          - rma-web
+
+networks:
+  shared-edge:
+    name: portafolio_default
+    external: true

@@ -1,0 +1,11 @@
+.git
+node_modules
+.astro
+dist
+inputs
+prototypes
+odd
+*.xlsx
+*.xlsm
+*.xls
+.env*

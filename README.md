@@ -16,6 +16,10 @@ npm test
 
 Run `npm run build` before `npm test`: the site tests inspect the generated output. The contact assistant forwards a prepared message to WhatsApp; the future chat backend is not connected.
 
+## Standalone container
+
+Build and run the static website independently with `docker compose up -d --build`. The default bind is `127.0.0.1:8088`; override it with the `WEB_BIND` and `WEB_PORT` environment variables. The future API port is `3015`, and the public URL is `https://rmasolucoes.duckdns.org`; the API is not implemented yet. For the shared VPS edge only, use `docker compose -f docker-compose.yml -f docker-compose.edge.yml up -d --build`; its optional override connects to the existing `portafolio_default` network. TLS terminates at the edge, not inside the web container.
+
 ## Project status
 
 | Area | Status | Location |
