@@ -2,7 +2,7 @@
 * { box-sizing:border-box; }
 body { margin:0; }
 a { color:inherit; }
-img { max-width:100%; display:block; }
+img { max-width:100%; height:auto; display:block; }
 :focus-visible { outline:3px solid #e86f1a; outline-offset:3px; }
 .site-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.65rem clamp(1rem,4vw,4rem); background:#fff; }
 .logo { width:165px; height:66px; object-fit:contain; }
@@ -90,7 +90,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .bento-grid .service:nth-child(3), .bento-grid .service:nth-child(4) { grid-column:span 3; }
 .gallery-tabs { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); align-items:center; gap:3rem; }
 .gallery-tabs figure { margin:0; overflow:hidden; }
-.gallery-tabs img { width:100%; aspect-ratio:1.4; object-fit:cover; transition:opacity .3s var(--ease),transform .7s var(--ease); }
+.gallery-tabs img { width:100%; height:auto; aspect-ratio:1.4; object-fit:cover; transition:opacity .3s var(--ease),transform .7s var(--ease); }
 .gallery-controls { display:flex; flex-wrap:wrap; gap:.5rem; }
 .gallery-controls button { min-height:44px; border:1px solid #8ca4ae; background:transparent; color:inherit; padding:.65rem .9rem; cursor:pointer; }
 .gallery-controls button[aria-pressed=true] { background:#0f2942; color:white; border-color:#0f2942; }
@@ -194,7 +194,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  .s1 .hero-copy h1 { font-size:clamp(1.6rem,7.4vw,2.05rem); max-width:none; }
  .s1 .hero-copy p { font-size:.98rem; margin-bottom:1rem; }
  .s1 .actions { display:grid; grid-template-columns:1fr; gap:.55rem; }
- .s1 .quick-links { display:grid; grid-auto-flow:column; grid-auto-columns:max-content; gap:.5rem; width:100%; max-width:100%; min-width:0; margin-top:.9rem; overflow-x:auto; padding-bottom:.15rem; }
+ .s1 .quick-links { display:flex; flex-wrap:wrap; gap:.5rem; width:100%; max-width:100%; min-width:0; margin-top:.9rem; }
  .s1 .quick-links a { min-height:44px; padding:.5rem .75rem; font-size:.8rem; }
  .tilt-card { padding:1rem 1.1rem; max-width:14rem; }
  .credential-strip { font-size:.78rem; line-height:1.5; }
