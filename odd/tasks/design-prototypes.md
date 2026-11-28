@@ -40,7 +40,8 @@ Delivery: ask-on-risk; local atomic conventional commits; no publishing. Checks:
 
 - T9 [S17,S18,S19] done — parent: corrected public site layouts, icons, motion and visual defects; commit 5aa3690; Chromium verification remains for the user.
 - T10 [S17,S18,S19] done — parent: distinct dashboard entries, dark mode and functional tabs; commit d5a01e3; Chromium verification remains for the user.
-- T11 [S20] blocked — one detector run reported an app-4 type-hierarchy warning; adjustment applied but cannot rerun within the one-run limit; awaiting user's Chromium verification.
+- T11 [S20] done — user reports six Node suites, detector [] and Chromium desktop/mobile captures on 86b0629; see L19.
+- T12 [S17-S20] done — parent: four small visual fixes; six Node suites, JS syntax and one detector pass succeeded; commit containing this entry.
 
 ## Log
 L1: Che, bienvenido al proyecto RMA_Solucoes. Ya hice el commit inicial de documentación en main (b4c7a1d). Antes de escribir código de producción queremos mostrarle al cliente 4 diseños distintos para la web pública (/ en pt-BR) y 4 diseños distintos para el panel operativo de Ronaldo (/app en pt-BR), así elige con cuál avanzamos.
@@ -147,4 +148,8 @@ L16: Public-site RED: redesign.test.js failed because site-3's initial parts pan
 
 L17: Dashboard focus RED: effects.test.js failed because focus tabs had no handlers. GREEN: focus toggles PDF, simulator and all modules correctly in a VM; all six Node suites and node --check pass; nine HTML files have valid checked nesting, unique IDs and local anchors. Commit d5a01e3. Chromium rendering remains for the user.
 
-L18: All six Node suites and node --check passed; HTTP 200 for 42 prototype/branding files, and nine HTML pages passed unique-ID, nesting and anchor checks. The one authorized detector invocation exited 2 with one warning: app-4 flat type hierarchy (body 16px, h2 19.5px, h1 20px). Increased the toolbar h1 to 1.7rem and reran the Node suites and JS syntax checks successfully. Detector resolution is unverified because the request allows exactly one invocation. Real-browser visual validation remains assigned to the user; no Chromium result is claimed for this revision. The type-hierarchy correction is in the commit containing this L18 entry.
+L18: All six Node suites and node --check passed; HTTP 200 for 42 prototype/branding files, and nine HTML pages passed unique-ID, nesting and anchor checks. The one authorized detector invocation exited 2 with one warning: app-4 flat type hierarchy (body 16px, h2 19.5px, h1 20px). Increased the toolbar h1 to 1.7rem and reran the Node suites and JS syntax checks successfully. Detector resolution was unverified at this point; L19 records subsequent user-reported verification. Type-hierarchy correction commit: 86b0629.
+
+L19: User reports six Node suites, impeccable detect [] and Chromium captures at 1440x900 and 390x844 on 86b0629. User requests: "white-space: nowrap" for first five visit-table columns on desktop; prevent the app-2 KPI value wrapping; flex-wrap the date/button version row in app-1 and app-2; align site-1 Bento SVGs with maintenance, refrigeration, electrical and parts. Run six Node suites, node --check and one detector pass; one atomic commit on main; user will review visual result. These results were reported by the user, not rerun by the agent.
+
+L20: RED: redesign.test.js failed on the incorrectly mapped maintenance icon. GREEN: all six prototypes/*.test.js suites passed, as did node --check for all JS and git diff --check. The single requested impeccable detect invocation returned [] with exit 0. Chromium visual rendering for this revision was not rerun by the agent.

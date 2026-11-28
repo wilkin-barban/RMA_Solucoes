@@ -129,3 +129,14 @@ body { overflow-x:hidden; }
  .v3 .machines ul { columns:2; }
  .v4 .night-toolbar { width:100%; }
 }
+
+/* Keep numeric values legible while allowing service descriptions to wrap. */
+@media (min-width:801px) {
+ .v1 .ledger table { table-layout:auto; }
+ #visit-table td:nth-child(-n+5), #visit-table th:nth-child(-n+5) { white-space:nowrap; overflow-wrap:normal; }
+ #visit-table td:nth-child(6), #visit-table th:nth-child(6) { white-space:normal; overflow-wrap:break-word; }
+}
+.v2 .dashboard-kpis strong { font-size:clamp(1rem,1.45vw,1.4rem); white-space:nowrap; overflow-wrap:normal; }
+.v1 .calc .version-row, .v2 .calc .version-row { display:flex; flex-wrap:wrap; gap:.7rem; align-items:end; }
+.version-row > label { flex:1 1 10rem; min-width:0; }
+.version-row > button { flex:0 1 auto; min-height:44px; }

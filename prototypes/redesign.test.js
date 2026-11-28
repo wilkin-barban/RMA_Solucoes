@@ -33,3 +33,16 @@ assert.match(html('site-4.html'), /class="hero-industrial-photo"/);
 const siteCss = fs.readFileSync(path.join(dir,'site-variants.css'),'utf8');
 assert.match(siteCss, /grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
 console.log('redesign: corrected initial site states and hero structures passed');
+
+// The documented Bento icon belongs to its corresponding service.
+const bento = html('site-1.html').match(/<div class="bento-grid">([\s\S]*?)<\/div><\/section>/)[1];
+const services = [...bento.matchAll(/<article class="service">([\s\S]*?)<\/article>/g)].map(match => match[1]);
+assert.match(services[0], /<circle cx="16" cy="16" r="9"\/>/);
+assert.match(services[1], /M16 3v26M5 9l22 14/);
+assert.match(services[2], /M18 3L7 18h8l-1 11/);
+assert.match(services[3], /M4 9l12-6 12 6/);
+const dashboardCss = fs.readFileSync(path.join(dir, 'app-dashboards.css'), 'utf8');
+assert.match(dashboardCss, /#visit-table td:nth-child\(-n\+5\)/);
+assert.match(dashboardCss, /\.v2 \.dashboard-kpis strong[^}]*white-space:\s*nowrap/);
+assert.match(dashboardCss, /\.version-row[^}]*display:\s*flex/);
+console.log('redesign: visit-table wrapping, version row and semantic service icons passed');
