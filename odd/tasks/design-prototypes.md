@@ -39,8 +39,8 @@ Delivery: ask-on-risk; local atomic conventional commits; no publishing. Checks:
 - T8 [S15,S16] done — user reports all six Node suites, Chromium desktop/mobile and detector [] on 8d0084f; see L15.
 
 - T9 [S17,S18,S19] done — parent: corrected public site layouts, icons, motion and visual defects; commit 5aa3690; Chromium verification remains for the user.
-- T10 [S17,S18,S19] done — parent: distinct dashboard entries, dark mode and functional tabs; commit containing this task entry; Chromium verification remains for the user.
-- T11 [S20] in_progress — parent: suites, HTTP, one detector run and evidence.
+- T10 [S17,S18,S19] done — parent: distinct dashboard entries, dark mode and functional tabs; commit d5a01e3; Chromium verification remains for the user.
+- T11 [S20] blocked — one detector run reported an app-4 type-hierarchy warning; adjustment applied but cannot rerun within the one-run limit; awaiting user's Chromium verification.
 
 ## Log
 L1: Che, bienvenido al proyecto RMA_Solucoes. Ya hice el commit inicial de documentación en main (b4c7a1d). Antes de escribir código de producción queremos mostrarle al cliente 4 diseños distintos para la web pública (/ en pt-BR) y 4 diseños distintos para el panel operativo de Ronaldo (/app en pt-BR), así elige con cuál avanzamos.
@@ -145,4 +145,6 @@ L15: User reports on 8d0084f: six Node suites pass, impeccable detect [], and fu
 
 L16: Public-site RED: redesign.test.js failed because site-3's initial parts panel was not hidden. GREEN: redesign, effects and site suites and site-effects.js syntax pass after changes. Commit 5aa3690. Real-browser rendering remains assigned to the user; the one detector run is reserved for final verification.
 
-L17: Dashboard focus RED: effects.test.js failed because focus tabs had no handlers. GREEN: focus toggles PDF, simulator and all modules correctly in a VM; all six Node suites and node --check pass; nine HTML files have valid checked nesting, unique IDs and local anchors. Chromium rendering remains for the user.
+L17: Dashboard focus RED: effects.test.js failed because focus tabs had no handlers. GREEN: focus toggles PDF, simulator and all modules correctly in a VM; all six Node suites and node --check pass; nine HTML files have valid checked nesting, unique IDs and local anchors. Commit d5a01e3. Chromium rendering remains for the user.
+
+L18: All six Node suites and node --check passed; HTTP 200 for 42 prototype/branding files, and nine HTML pages passed unique-ID, nesting and anchor checks. The one authorized detector invocation exited 2 with one warning: app-4 flat type hierarchy (body 16px, h2 19.5px, h1 20px). Increased the toolbar h1 to 1.7rem and reran the Node suites and JS syntax checks successfully. Detector resolution is unverified because the request allows exactly one invocation. Real-browser visual validation remains assigned to the user; no Chromium result is claimed for this revision. The type-hierarchy correction is in the commit containing this L18 entry.
