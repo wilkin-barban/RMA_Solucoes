@@ -12,8 +12,8 @@ Risk: items 1 (persistent records and closings), 2 (authentication and secrets),
 - S7: "todo en `main` con slices atómicos revisables (Ideal ≤ 400 líneas por commit para que la revisión nativa no exceda presupuesto, cero `Co-Authored-By`, sin trackear `.xlsx`)"; "pasando build, tests y CI en verde en cada hito o cierre de unidad"; "No cierres el panel."
 
 ## Tasks
-- T1 [S1,S7] pending — unit 1: foundation commits 60139cf, bdab8b6; business DTOs and API paths remain pending.
-- T2 [S2,S7] in_progress — unit 1: pure hours engine and six parity cases; parent; commit pending.
+- T1 [S1,S7] done — unit 1: foundation 60139cf and bdab8b6; business DTOs and generated OpenAPI committed separately for review budget; all documented checks in L26.
+- T2 [S2,S7] done — unit 1: engine dc5acd5; meal fallback correction 4debc5e; reviews and parity checks in L16-L19.
 - T3 [S3,S7] pending — unit 2: storage, migrations and operator authentication; route pending; commit pending.
 - T4 [S4,S7] pending — unit 2: business API, PDF, importer and integration tests; route pending; commit pending.
 - T5 [S5,S7] pending — unit 3: operational panel, API integration and browser checks; route pending; commit pending.
@@ -80,3 +80,19 @@ L16: All four documented real September visits now assert individual minute buck
 L17: Engine commit dc5acd5 received native review review-c3063d7116a05829, approved and acknowledged. Advisory R3-001 identified a mixed-day fallback issue: a one-minute Saturday segment could cause a weekday bucket to lose an unrelated full-hour deduction. RED reproduced this as 61 rather than 120 net minutes for Friday 22:00→Saturday 00:01 with lunch. Follow-up limits fallback deductions to minutes actually worked on nonworking days; prior preferred-bucket behavior remains unchanged. Verification pending.
 
 L18: Independent verifier confirmed the R3-001 follow-up (13/13 focused tests), including 22:00→00:01, the previous mixed-day example and six Excel rows. Parent had rebuilt and passed full Node 22/24 checks (34/34) and production audit 0; this correction is a separate commit.
+
+L19: Follow-up commit 4debc5e reviewed under lineage review-1eede80e961829b6; approved, acknowledged and authority burned. T2 complete; T1 remains open for business DTOs and paths.
+
+L20: T1 continued with initial business DTOs for clients, contracts, equipment, holidays, service entries and monthly closings. RED: tests failed because the exports did not exist. OpenAPI regeneration and full suite in progress; these schemas remain a foundation and endpoints will be added as the backend is implemented.
+
+L21: Initial business schemas cover Client, Contract, Equipment, Holiday, effective rate schedule, Material, Attachment, ServiceEntry and MonthlyClosing; public OpenAPI components generated from those schemas. RED tests reproduced absent exports and rejection of visit associations before implementation. Node 22.23.4 full check passed 35/35, production audit 0; DTOs are an initial shared foundation and backend operations/auth paths remain to be specified and implemented in unit 2. Independent verification and Docker build are in progress.
+
+L22: Initial business schema set passed the Node 22.23.4 full check (35/35) and production audit 0; Docker web image rebuilt successfully without restarting the production container. Independent verifier is reviewing DTO consistency and attachment filename validation. API paths/auth contracts remain planned alongside backend implementation; they are not claimed as implemented.
+
+L23: Independent verifier identified a discrepancy: Zod trimmed names before validation while generated OpenAPI validated raw lengths. RED test exposed the absent pattern; removed implicit trimming and require a non-whitespace character in both validators. Verifier also noted attendance and billing conditionals could be machine-expressed: RED asserted discriminated variants in OpenAPI; converted those schemas to discriminated unions. Date ordering, time-band ordering and minute-sum arithmetic remain explicitly documented as Zod-only constraints because generic JSON Schema does not enforce comparisons across fields. Full checks pending.
+
+L24: After DTO consistency changes, Node 22.23.4 openapi generation/check and full suite passed 36/36; production audit reported 0 vulnerabilities. The generated snapshot adds more than 400 lines because discriminated variants expand their schemas; authored implementation and tests are much smaller. Follow-up independent verification and web-image build are in progress; T1 remains open and no API operation is claimed implemented.
+
+L25: Independent verifier proposed a Unicode length mismatch. Parent reproduced the candidate using installed Zod: 101 and 200 non-BMP code points accepted, 201 rejected, consistent with OpenAPI maxLength 200. A new code-point-counting test passed; no source change made on the uncorroborated claim. Independent reassessment in progress. OpenAPI discriminated branches are structurally checked, not yet run through a separate JSON Schema validator.
+
+L26: T1 closed. Business DTOs added for clients, contracts (discriminated billing modes), equipment, holidays, effective rate schedules, materials, attachments (filename traversal/control-character guard), service entries (discriminated by attendance) and monthly closings, with OpenAPI components generated from them. Zod/OpenAPI aligned on whitespace semantics (no implicit trim; non-whitespace regex) and on billing/attendance conditionals via discriminated unions. Numeric ordering and minute-sum invariants remain documented and Zod-enforced only; generic JSON Schema cannot express them. Verification: Node 22.23.4 `npm run check` 36/36 tests, `check:openapi` in sync, `npm audit --omit=dev --audit-level=high` reported 0 vulnerabilities, Node 24.21.0 check 36/36, web Docker image rebuilt without restarting production. Independent verifier withdrew its Unicode-length claim after observing 101 and 200 non-BMP code points accepted and 201 rejected, matching OpenAPI maxLength 200. Generated OpenAPI snapshot is committed separately to keep native review within budget.

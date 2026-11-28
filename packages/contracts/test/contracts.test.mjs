@@ -5,7 +5,7 @@ import { copyFile, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { attendanceTypeSchema, billingModeSchema, healthResponseSchema } from '../dist/index.js';
+import { attendanceTypeSchema, billingModeSchema, healthResponseSchema, clientSchema, contractSchema, equipmentSchema, holidaySchema, monthlyClosingSchema, serviceEntrySchema, effectiveRateScheduleSchema, materialSchema, attachmentSchema } from '../dist/index.js';
 
 const root = new URL('../', import.meta.url);
 
@@ -16,15 +16,54 @@ test('shared attendance and billing schemas accept only supported modes', () => 
   assert.equal(billingModeSchema.safeParse('UNKNOWN').success, false);
 });
 
+test('business DTOs validate identifiers, dates, modes and closing states', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  assert.equal(clientSchema.parse({ id, name: 'Example' }).id, id);
+  assert.equal(equipmentSchema.parse({ id, clientId: id, name: 'Equipment' }).clientId, id);
+  assert.equal(contractSchema.parse({ id, clientId: id, billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 0, retainerFeeCents: 0 }).id, id);
+  assert.equal(holidaySchema.parse({ date: '2026-09-07', name: 'Holiday' }).date, '2026-09-07');
+  assert.equal(monthlyClosingSchema.parse({ id, contractId: id, month: '2026-09', state: 'DRAFT' }).state, 'DRAFT');
+  const entry = { id, clientUuid: id, contractId: id, date: '2026-09-02', attendance: 'BILLED', equipmentIds: [id], start: '13:00', end: '18:35' };
+  assert.equal(serviceEntrySchema.parse(entry).clientUuid, id);
+  assert.equal(serviceEntrySchema.parse({ ...entry, holiday: true, materials: [{ description: 'Part', quantity: 1 }], attachments: [{ id, filename: 'photo.jpg', contentType: 'image/jpeg' }] }).materials.length, 1);
+  for (const [schema, value] of [[clientSchema, { id: 'invalid', name: 'Example' }], [holidaySchema, { date: '2026-02-30', name: 'Holiday' }], [monthlyClosingSchema, { id, contractId: id, month: '2026-09', state: 'UNKNOWN' }], [contractSchema, { id, clientId: id, billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 1, retainerFeeCents: 0 }], [serviceEntrySchema, { ...entry, start: undefined }]]) assert.equal(schema.safeParse(value).success, false);
+  assert.equal(serviceEntrySchema.safeParse({ id, clientUuid: id, contractId: id, date: '2026-09-02', attendance: 'ABSENCE', equipmentIds: [] }).success, true);
+  const rateSchedule = { normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 };
+  const effective = { id, contractId: id, effectiveFrom: '2026-01-01', effectiveTo: '2026-12-31', parameters: rateSchedule };
+  assert.equal(effectiveRateScheduleSchema.safeParse(effective).success, true);
+  assert.equal(effectiveRateScheduleSchema.safeParse({ ...effective, effectiveTo: '2025-12-31' }).success, false);
+  assert.equal(materialSchema.safeParse({ description: 'Part', quantity: 1, unitPriceCents: 100 }).success, true);
+  assert.equal(attachmentSchema.safeParse({ id, filename: 'photo.jpg', contentType: 'image/jpeg' }).success, true);
+  for (const filename of ['../photo.jpg', '..', 'a\\\\b.jpg']) assert.equal(attachmentSchema.safeParse({ id, filename, contentType: 'image/jpeg' }).success, false);
+});
+
+test('client names have the same whitespace rules in Zod and OpenAPI', async () => {
+  const document = JSON.parse(await readFile(new URL('../openapi.json', import.meta.url), 'utf8'));
+  const schema = document.components.schemas.Client.properties.name;
+  assert.equal(typeof schema.pattern, 'string');
+  const id = '11111111-1111-4111-8111-111111111111';
+  for (const name of ['', ' ', '  Name  ', 'Name', 'x'.repeat(201), '𐐀'.repeat(101), '𐐀'.repeat(201)]) {
+    const length = [...name].length;
+    const jsonSchemaAccepts = length >= schema.minLength && length <= schema.maxLength && new RegExp(schema.pattern).test(name);
+    assert.equal(clientSchema.safeParse({ id, name }).success, jsonSchemaAccepts, `name=${JSON.stringify(name)}`);
+  }
+});
+
 test('health DTO and generated OpenAPI describe the same status contract', async () => {
   assert.deepEqual(healthResponseSchema.parse({ status: 'ok' }), { status: 'ok' });
   assert.equal(healthResponseSchema.safeParse({ status: 'broken' }).success, false);
   const document = JSON.parse(await readFile(new URL('../openapi.json', import.meta.url), 'utf8'));
   assert.equal(document.openapi, '3.1.0');
   assert.ok(document.paths['/api/health'].get.responses['200']);
-  for (const name of ['RateSchedule', 'VisitCalculation', 'VisitResult', 'ClosingTerms']) assert.ok(document.components.schemas[name], `missing ${name}`);
+  for (const name of ['RateSchedule', 'VisitCalculation', 'VisitResult', 'ClosingTerms', 'Client', 'Contract', 'Equipment', 'Holiday', 'MonthlyClosing', 'ServiceEntry', 'EffectiveRateSchedule', 'Material', 'Attachment']) assert.ok(document.components.schemas[name], `missing ${name}`);
   assert.match(document.components.schemas.RateSchedule.description, /normalStart < normalEnd < extraEnd/);
   assert.match(document.components.schemas.VisitResult.description, /normalMinutes \+ extraMinutes \+ specialMinutes == totalMinutes/);
+  const termsBranches = document.components.schemas.ClosingTerms.oneOf ?? document.components.schemas.ClosingTerms.anyOf;
+  assert.ok(termsBranches.some(branch => branch.properties.billingMode.const === 'HOURLY_FROM_FIRST_VISIT' && branch.properties.retainerFeeCents.const === 0));
+  const contractBranches = document.components.schemas.Contract.oneOf ?? document.components.schemas.Contract.anyOf;
+  assert.ok(contractBranches.some(branch => branch.properties.billingMode.const === 'HOURLY_FROM_FIRST_VISIT' && branch.properties.includedVisits.const === 0 && branch.properties.retainerFeeCents.const === 0));
+  const entryBranches = document.components.schemas.ServiceEntry.oneOf ?? document.components.schemas.ServiceEntry.anyOf;
+  for (const attendance of ['BILLED', 'UNBILLED_SERVICE']) assert.ok(entryBranches.some(branch => branch.properties.attendance.const === attendance && branch.required.includes('start') && branch.required.includes('end')));
   assert.doesNotThrow(() => execFileSync(process.execPath, ['scripts/openapi.mjs', '--check'], { cwd: root, stdio: 'pipe' }));
 });
 

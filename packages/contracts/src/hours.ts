@@ -21,9 +21,10 @@ export const visitResultSchema = z.strictObject({ normalMinutes: resultNumber, e
   .refine(result => result.normalMinutes + result.extraMinutes + result.specialMinutes === result.totalMinutes, 'Bucket totals must match worked minutes')
   .describe('Cross-field validation enforced by the application, not by JSON Schema: normalMinutes + extraMinutes + specialMinutes == totalMinutes.');
 export type VisitResult = z.infer<typeof visitResultSchema>;
-export const closingTermsSchema = z.strictObject({ billingMode: billingModeSchema, retainerFeeCents: resultNumber })
-  .refine(terms => terms.billingMode !== 'HOURLY_FROM_FIRST_VISIT' || terms.retainerFeeCents === 0, 'Hourly billing cannot include a retainer fee')
-  .describe('Cross-field validation enforced by the application, not by JSON Schema: HOURLY_FROM_FIRST_VISIT requires retainerFeeCents == 0.');
+export const closingTermsSchema = z.discriminatedUnion('billingMode', [
+  z.strictObject({ billingMode: z.literal('HOURLY_FROM_FIRST_VISIT'), retainerFeeCents: z.literal(0) }),
+  z.strictObject({ billingMode: z.literal('RETAINER_WITH_INCLUDED_VISITS'), retainerFeeCents: resultNumber })
+]);
 export type ClosingTerms = z.infer<typeof closingTermsSchema>;
 const minutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
 

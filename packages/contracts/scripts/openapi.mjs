@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
-import { attendanceTypeSchema, billingModeSchema, healthResponseSchema, rateScheduleSchema, visitCalculationSchema, visitResultSchema, closingTermsSchema } from '../dist/index.js';
+import { attendanceTypeSchema, billingModeSchema, healthResponseSchema, rateScheduleSchema, visitCalculationSchema, visitResultSchema, closingTermsSchema, clientSchema, contractSchema, equipmentSchema, holidaySchema, monthlyClosingSchema, serviceEntrySchema, effectiveRateScheduleSchema, materialSchema, attachmentSchema } from '../dist/index.js';
 
 const jsonSchema = schema => {
   const { $schema, ...body } = z.toJSONSchema(schema);
@@ -19,7 +19,16 @@ const document = {
     RateSchedule: jsonSchema(rateScheduleSchema),
     VisitCalculation: jsonSchema(visitCalculationSchema),
     VisitResult: jsonSchema(visitResultSchema),
-    ClosingTerms: jsonSchema(closingTermsSchema)
+    ClosingTerms: jsonSchema(closingTermsSchema),
+    Client: jsonSchema(clientSchema),
+    Contract: jsonSchema(contractSchema),
+    Equipment: jsonSchema(equipmentSchema),
+    Holiday: jsonSchema(holidaySchema),
+    MonthlyClosing: jsonSchema(monthlyClosingSchema),
+    ServiceEntry: jsonSchema(serviceEntrySchema),
+    EffectiveRateSchedule: jsonSchema(effectiveRateScheduleSchema),
+    Material: jsonSchema(materialSchema),
+    Attachment: jsonSchema(attachmentSchema)
   } }
 };
 const target = new URL('../openapi.json', import.meta.url);

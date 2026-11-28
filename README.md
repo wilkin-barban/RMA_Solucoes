@@ -15,7 +15,7 @@ npm run check:openapi
 npm test
 ```
 
-Run `npm run build` before `npm test` or `npm run check:openapi`: the tests and OpenAPI generator use the built workspaces. After modifying shared contracts, regenerate the specification with `npm run openapi --workspace @rma/contracts`. Cross-field time-band ordering, minute-sum and hourly-versus-retainer-fee invariants are enforced by the shared Zod schemas and documented in OpenAPI descriptions; a JSON Schema validator alone does not enforce those invariants. The site tests inspect the generated output. The contact assistant forwards a prepared message to WhatsApp; the future chat backend is not connected.
+Run `npm run build` before `npm test` or `npm run check:openapi`: the tests and OpenAPI generator use the built workspaces. After modifying shared contracts, regenerate the specification with `npm run openapi --workspace @rma/contracts`. Cross-field time-band ordering, effective date ordering and minute-sum invariants are enforced by the shared Zod schemas and documented in OpenAPI descriptions; a JSON Schema validator alone does not enforce those invariants. Billing-mode and attendance conditionals are also represented in the generated OpenAPI schema. The site tests inspect the generated output. The contact assistant forwards a prepared message to WhatsApp; the future chat backend is not connected.
 
 ## Standalone container
 
