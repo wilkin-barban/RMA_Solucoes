@@ -1,12 +1,19 @@
 {
   "name": "rma-solucoes",
   "private": true,
-  "engines": { "node": ">=22.23.4 <23 || >=24 <25" },
-  "workspaces": ["packages/*"],
+  "engines": {
+    "node": ">=22.23.4 <23 || >=24 <25"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "build": "npm run build --workspace @rma/contracts && npm run build --workspace @rma/site",
-    "test": "node --test packages/contracts/test/*.test.mjs packages/site/test/*.test.mjs prototypes/*.test.js",
+    "test": "node --test packages/contracts/test/*.test.mjs packages/backend/test/*.test.mjs packages/site/test/*.test.mjs prototypes/*.test.js",
     "check:openapi": "npm run check:openapi --workspace @rma/contracts",
     "check": "npm run build && npm run check:openapi && npm test"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true
   }
 }
