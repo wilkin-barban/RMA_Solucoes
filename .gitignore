@@ -1,0 +1,40 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
+
+# Client spreadsheets & Excel temporary lock files (keep local only; public GitHub repo)
+*.xlsx
+*.xlsm
+*.xls
+~$*.xlsx
+~$*.xlsm
+~$*.xls
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies & Build Outputs
+node_modules/
+dist/
+build/
+.next/
+out/
+coverage/
+
+# Android / Gradle
+.gradle/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Databases & Logs
+*.sqlite
+*.db
+*.log
