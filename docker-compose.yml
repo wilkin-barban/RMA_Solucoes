@@ -6,6 +6,9 @@ services:
     container_name: rma-solucoes-web
     ports:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8088}:80"
+    depends_on:
+      api:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
@@ -13,3 +16,21 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    container_name: rma-solucoes-api
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      DATABASE_PATH: /app/data/rma.db
+      PHOTOS_DIR: /app/data/photos
+    volumes:
+      - rma-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  rma-data:

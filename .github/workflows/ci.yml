@@ -26,3 +26,11 @@ jobs:
       - run: npm run build
       - run: npm run check:openapi
       - run: npm test
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Validate Compose files
+        env:
+          JWT_SECRET: validation-only-secret-not-a-production-value
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.edge.yml config --quiet
