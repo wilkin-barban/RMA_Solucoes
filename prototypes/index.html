@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RMA — Comparador de propostas</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #0f2942; background: #edf2f5; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { background: #0f2942; color: white; padding: 1.15rem clamp(1rem, 3vw, 2.5rem); display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    header img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; }
+    header div { display: flex; align-items: center; gap: .8rem; }
+    header p { margin: 0; font-size: .85rem; color: #d5e3eb; }
+    header strong { display: block; font-size: 1rem; color: white; }
+    main { max-width: 1800px; margin: auto; padding: clamp(1rem, 2vw, 2rem); }
+    h1 { font-size: clamp(1.6rem, 3vw, 2.5rem); margin: 0 0 .4rem; letter-spacing: -.025em; }
+    .intro { color: #425a6b; margin: 0 0 1.5rem; max-width: 70ch; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; margin-bottom: 1rem; }
+    fieldset { display: flex; flex-wrap: wrap; gap: .35rem; border: 0; padding: 0; margin: 0; }
+    legend { font-weight: 700; font-size: .8rem; margin-bottom: .45rem; }
+    button, .open { font: inherit; border: 1px solid #acbdc8; background: white; color: #0f2942; padding: .65rem .8rem; border-radius: 6px; cursor: pointer; text-decoration: none; min-height: 44px; }
+    button[aria-pressed="true"] { color: white; background: #0f2942; border-color: #0f2942; }
+    button:hover, .open:hover { border-color: #e86f1a; }
+    :focus-visible { outline: 3px solid #e86f1a; outline-offset: 2px; }
+    .details { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin: 1rem 0; }
+    .details h2 { font-size: 1.1rem; margin: 0 0 .2rem; }
+    .details p { color: #425a6b; margin: 0; font-size: .9rem; }
+    .viewport { background: #c9d5dc; padding: clamp(.5rem, 2vw, 1.5rem); min-height: 70vh; overflow: auto; }
+    iframe { display: block; border: 0; width: 100%; height: 78vh; min-height: 540px; background: white; margin: auto; box-shadow: 0 8px 28px #203a4a24; transition: width .2s ease; }
+    .viewport.mobile iframe { width: min(100%, 390px); height: 844px; }
+    @media (max-width: 600px) { header { align-items: flex-start; } header > p { display: none; } iframe { min-height: 600px; } }
+    @media (prefers-reduced-motion: reduce) { iframe { transition: none; } }
+  </style>
+</head>
+<body>
+  <header><div><img src="../branding/logo-concept-icon.png" alt=""><p><strong>RMA Soluções Industriais</strong>Comparador de propostas</p></div><p>Protótipos de apresentação · não são sistemas em produção</p></header>
+  <main>
+    <h1>Escolha uma direção para comparar</h1>
+    <p class="intro">Explore as quatro propostas para o site público e as quatro para o painel operacional. Alterne entre desktop e celular ou abra a proposta em uma nova aba.</p>
+    <div class="toolbar">
+      <fieldset id="surfaces"><legend>Área</legend><button type="button" data-surface="site" aria-pressed="false">Site público</button><button type="button" data-surface="app" aria-pressed="true">Painel /app</button></fieldset>
+      <fieldset id="concepts"><legend>Proposta</legend><button type="button" data-concept="1" aria-pressed="true">01</button><button type="button" data-concept="2" aria-pressed="false">02</button><button type="button" data-concept="3" aria-pressed="false">03</button><button type="button" data-concept="4" aria-pressed="false">04</button></fieldset>
+      <fieldset id="sizes"><legend>Visualização</legend><button type="button" data-size="desktop" aria-pressed="true">Desktop</button><button type="button" data-size="mobile" aria-pressed="false">Celular</button></fieldset>
+    </div>
+    <div class="details"><div><h2 id="selected">Painel /app · Proposta 01</h2><p>A largura da visualização é aproximada; use a nova aba para explorar livremente.</p></div><a id="open" class="open" href="app-1.html" target="_blank" rel="noopener">Abrir proposta em nova aba ↗</a></div>
+    <div class="viewport" id="viewport"><iframe id="preview" title="Prévia da proposta selecionada" src="app-1.html"></iframe></div>
+  </main>
+  <script>
+    (() => {
+      const state = { surface: 'app', concept: '1', size: 'desktop' };
+      const preview = document.querySelector('#preview');
+      const open = document.querySelector('#open');
+      const selected = document.querySelector('#selected');
+      const viewport = document.querySelector('#viewport');
+      document.querySelectorAll('fieldset').forEach(group => group.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        const key = button.dataset.surface ? 'surface' : button.dataset.concept ? 'concept' : 'size';
+        state[key] = button.dataset[key];
+        group.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+        if (key === 'size') {
+          viewport.classList.toggle('mobile', state.size === 'mobile');
+          return;
+        }
+        const url = `${state.surface}-${state.concept}.html`;
+        preview.src = url;
+        open.href = url;
+        selected.textContent = `${state.surface === 'app' ? 'Painel /app' : 'Site público'} · Proposta 0${state.concept}`;
+        preview.title = `Prévia: ${selected.textContent}`;
+      }));
+    })();
+  </script>
+</body>
+</html>
