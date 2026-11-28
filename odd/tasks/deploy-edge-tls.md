@@ -4,7 +4,7 @@ Risk: item 5 — production infrastructure, Nginx, Docker, DNS and TLS; changing
 
 ## Specs
 - S1: "Creá `odd/tasks/deploy-edge-tls.md` con specs `S#`, tareas `T#`, riesgos (ítem 5: infraestructura/Nginx/TLS) y criterios de verificación/rollback antes de editar configs."
-- S2: "Creá `.dockerignore`"; "Creá `docker/nginx.conf`"; "Creá `docker/Dockerfile.web` multi-stage"; "Creá `docker-compose.yml` 100% standalone"; "Creá `docker-compose.edge.yml`"; `.env.example`; exact details in L1.
+- S2: "Creá `.dockerignore`"; "Creá `docker/nginx.conf`"; "Creá `docker/Dockerfile.web` multi-stage"; "Creá `docker-compose.yml` 100% standalone"; "Creá `docker-compose.edge.yml`"; "no hace falta crear `.env.example` porque ya dejaste los defaults documentados en `README.md`"; exact details in L1 and L5.
 - S3: "Levantá el contenedor con `docker compose -f docker-compose.yml -f docker-compose.edge.yml up -d --build`"; `healthy`, HTTP `200`, `/no-existe` `404`.
 - S4: "agregá solo" `nginx/sites/rmasolucoes.duckdns.org.http.conf` and `nginx/sites/rmasolucoes.duckdns.org.https.conf` in `/home/wilkin/proyectos/Portafolio`; use shared Docker DNS, ACME and TLS as in L1; preserve all other sites.
 - S5: "docker compose up -d --force-recreate nginx"; Certbot webroot command; recreate nginx and `nginx -t`; exact commands in L1.
@@ -12,10 +12,10 @@ Risk: item 5 — production infrastructure, Nginx, Docker, DNS and TLS; changing
 - S7: "trunk-based en `main` (cero `Co-Authored-By`)"; "Dejá el panel abierto"; no `/api` or `/app` implementation.
 
 ## Tasks
-- T1 [S1,S7] done — plan and rollback documented; both repositories clean at baseline, 8088 free, shared nginx healthy, existing sites HTTP 200; commit pending.
-- T2 [S2,S3,S6] in_progress — parent: test-first isolated RMA container, CI checks and local verification; commit pending.
-- T3 [S4,S5,S6] pending — parent: add exactly two edge vhosts, validate and deploy TLS; commit pending.
-- T4 [S6,S7] pending — parent: live/browser regression checks, review, commits, push and green CI in both repositories.
+- T1 [S1,S7] done — plan and rollback documented in 1dc2138; both repositories clean at baseline, 8088 free, shared nginx healthy, existing sites HTTP 200.
+- T2 [S2,S3,S6] done — commit 1dc2138; container healthy and checks passed; user waived `.env.example` in L5.
+- T3 [S4,S5,S6] done — Portafolio 06e601a; TLS active, nginx -t passed, independent and native reviews recorded in L3-L4.
+- T4 [S6,S7] in_progress — live/browser and six-domain checks passed; push and green CI in both repositories pending.
 
 ## Verification and rollback
 - Before shared-edge recreation: record both repository status, current Nginx health and existing sites' HTTPS results; validate both vhosts in an isolated Nginx configuration and preserve unrelated files.
@@ -59,3 +59,16 @@ Necesito que implementes, despliegues y verifiques esto siguiendo ODD y trunk-ba
    - Dejá el panel abierto y quedate `done`/`idle` al cerrar esta fase así valido la web pública en vivo antes de pasarte la directiva de `/api` y `/app`.
 
 L2: Baseline: both repositories clean, shared nginx healthy, existing requested HTTPS sites returned 200, DNS resolved 13.140.37.20 and port 8088 was free. RED: all 3 deployment tests failed because configs did not exist; GREEN: 3/3 passed. Both Compose config checks passed; container build succeeded; web nginx -t passed, / returned 200, /no-existe 404, fonts delivered immutable cache and portable headers; health became healthy. HTTP edge template nginx -t passed in isolated container. RMA full build and tests and Portafolio npm run check/npm test passed. Privacy boundary prevents creating or committing .env.example; non-sensitive defaults are documented in README. Initial independent verifier reported partial: cross-repository access blocked and it ran no commands; a revised RMA-only verification with explicitly enumerated safe commands is in progress. A proposed isolated TLS test that attempted to create a temporary private-key file was blocked by the safety policy; no credential access was performed.
+
+L3: RMA image and web container passed build, nginx -t, 200/404, security headers, immutable font caching and healthy state; independent verifier confirmed local checks. RMA tests: 16/16. Portafolio commit 06e601a contains only two vhosts; check and 29/29 tests passed. Both HTTP and HTTPS template syntax checks passed in isolated nginx (HTTPS with existing certificate loaded by nginx, without inspecting credential contents). Native high-risk reviews review-f77816e58e812c78 (RMA) and review-9fb4adaa2fe309c8 (Portafolio) approved and acknowledged; latter reported informational risks concerning mutual exclusion of templates and bootstrapping certificates. Independent Portafolio verifier confirmed selector exclusivity and HTTP syntax, but did not validate commit identity, HTTPS syntax, effective routing or rollback; parent observed commit identity and HTTPS syntax separately. Shared edge HTTP activation launched.
+
+L4: Edge HTTP recreation succeeded; nginx -t passed and RMA HTTP plus Trindade and portfolio HTTPS returned 200. Certbot reported successful issuance, expiry 2027-02-26. Its automatic deploy-hook unexpectedly printed patched for six pre-existing domains; the underlying changes are unknown, and private certificate material was not inspected. HTTPS recreation and regression checks follow.
+
+L5: User request verbatim: Che, ya debería haberse restablecido la cuota de OpenAI; retomemos desde donde quedó la Fase 1:
+
+- Verificá que `https://rmasolucoes.duckdns.org/` responda 200 (y 404 en `/no-existe`) y corré la comprobación en Chromium sobre el sitio en vivo (`/tmp/rma-live-browser.cjs`), además de confirmar que los 6 dominios previos en `Portafolio` siguen respondiendo (`200`/`302`/`307`) y `git -C /home/wilkin/proyectos/Portafolio status` está limpio (no hace falta crear `.env.example` porque ya dejaste los defaults documentados en `README.md`).
+- Cerrá `odd/tasks/deploy-edge-tls.md` con la evidencia final, commitealo en `main` sin `Co-Authored-By`, hacé `git push origin main` en `/home/wilkin/proyectos/Portafolio` y `git push -u origin main` en `/home/wilkin/proyectos/RMA_Solucoes`.
+- Seguí ambos workflows en GitHub Actions con `gh run list` / `gh run watch` hasta confirmar `completed` / `success` en verde (si alguno falla, mirá `--log-failed`, corregí y volvé a pushear).
+- Cuando ambos CI queden en verde y ambos repos limpios, quedate idle sin cerrar el panel para arrancar la Fase 2 (`/api` + `/app`).
+
+L6: After Certbot, shared nginx was recreated and nginx -t passed. RMA HTTP redirected 301 to HTTPS; HTTPS returned 200, /no-existe 404, curl TLS verification 0, issuer Let's Encrypt YE2, expiry 2027-02-26, and one each of HSTS, X-Content-Type-Options, X-Frame-Options and Referrer-Policy. Live Chromium 1440×900 and 390×844: HTTP 200, title RMA, four images loaded, zero overflow and console/network errors; custom 404 passed. Existing HTTPS sites: crmsofiamanager 307, trindademasas 200, wilkinbarban-engram 302, wilkinbarban-music 302, wilkinbarban-omniroute 307, wilkinbarban 200. Portafolio working tree clean (ahead of remote). Certbot's unexpected deploy-hook reported patched six existing domains; underlying changes remain unverified, though all six returned the expected codes.
