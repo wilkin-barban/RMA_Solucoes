@@ -60,3 +60,5 @@ L6: Independent verification of the contracts foundation was partial and identif
 L7: Independent verifier rechecked the stale-source correction and ran contracts tests 4/4; no remaining finding in that scope. Clean npm ci, npm run check and production audit passed (20/20 tests, 0 vulnerabilities). Foundation remains partial: business DTOs and full API paths are pending.
 
 L8: After stale-source correction, clean npm ci and npm run check passed 20/20 with 0 production audit findings; Node 24.21.0 also passed 20/20. Independent verifier reran the contracts suite (4/4) and confirmed the stale-source fix. The partial foundation is being committed as a reviewable slice; T1 remains open for business DTOs.
+
+L9: Foundation commit 60139cf received native high-risk review review-450aa12e98ffe0aa approved and acknowledged. Informational claim R3-001 observed that the OpenAPI generation command could use stale compiled code. In a separate follow-up, an isolated test reproduced the incorrect old schema (RED); generator now builds before writing. Verification is in progress; remaining business DTOs and hours engine remain pending.

@@ -25,6 +25,25 @@ test('health DTO and generated OpenAPI describe the same status contract', async
   assert.doesNotThrow(() => execFileSync(process.execPath, ['scripts/openapi.mjs', '--check'], { cwd: root, stdio: 'pipe' }));
 });
 
+test('workspace OpenAPI generation rebuilds changed source', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'rma-openapi-generate-'));
+  const workspace = join(directory, 'packages', 'contracts');
+  try {
+    await mkdir(workspace, { recursive: true });
+    for (const path of ['src', 'dist', 'scripts']) await cp(new URL(`../${path}`, import.meta.url), join(workspace, path), { recursive: true });
+    for (const path of ['package.json', 'tsconfig.json', 'openapi.json']) await copyFile(new URL(`../${path}`, import.meta.url), join(workspace, path));
+    await cp(new URL('../../../tsconfig.base.json', import.meta.url), join(directory, 'tsconfig.base.json'));
+    await symlink(fileURLToPath(new URL('../../../node_modules', import.meta.url)), join(directory, 'node_modules'), 'dir');
+    const source = join(workspace, 'src', 'index.ts');
+    await writeFile(source, (await readFile(source, 'utf8')).replace("z.literal('ok')", "z.literal('changed')"));
+    const result = spawnSync('npm', ['run', '--silent', 'openapi'], { cwd: workspace, encoding: 'utf8' });
+    assert.equal(result.status, 0, `stdout: ${result.stdout}\nstderr: ${result.stderr}`);
+    assert.equal(JSON.parse(await readFile(join(workspace, 'openapi.json'), 'utf8')).components.schemas.HealthResponse.properties.status.const, 'changed');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('workspace OpenAPI check rebuilds changed source before comparison', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'rma-openapi-source-'));
   const workspace = join(directory, 'packages', 'contracts');
