@@ -19,3 +19,9 @@ for (const [n, markers] of Object.entries({
   assert.ok(page.includes('site-effects.js'), `site-${n}: effects`);
 }
 console.log('redesign: four public interaction architectures present');
+
+for (const [n, marker] of Object.entries({1:'cockpit-kpis',2:'field-bars',3:'finance-donut',4:'fleet-filter'})) {
+  const page = html(`app-${n}.html`);
+  for (const text of [marker, 'app-dashboard.js', '91,8%', '8,2%', 'Cobrado', 'Sem Cobrança', 'Ausência']) assert.ok(page.includes(text), `app-${n}: ${text}`);
+}
+console.log('redesign: four dashboard architectures and value shares present');

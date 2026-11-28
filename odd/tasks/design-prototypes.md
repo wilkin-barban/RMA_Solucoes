@@ -29,9 +29,9 @@ Delivery: ask-on-risk; local atomic conventional commits; no publishing. Checks:
 - T4 [S7-S9] done — commit 5547d78; contrast and four distinct panel flows; four Node suites and HTTP checks passed.
 
 - T5 [S10,S11,S12,S16] done — parent: ODD, three offline font families, nine favicons and hub; commit 30d81cc.
-- T6 [S12,S13,S16] done — parent: four distinct public concepts and effects; commit containing this task entry.
-- T7 [S12,S14,S16] in_progress — parent: four distinct dashboards and effects; commit.
-- T8 [S15,S16] pending — parent: full verification, detector and closing evidence.
+- T6 [S12,S13,S16] done — parent: four distinct public concepts and effects; commit 53171c3.
+- T7 [S12,S14,S16] done — parent: four dashboard compositions and effects; commit containing this task entry.
+- T8 [S15,S16] in_progress — parent: full verification, detector and closing evidence.
 
 ## Log
 L1: Che, bienvenido al proyecto RMA_Solucoes. Ya hice el commit inicial de documentación en main (b4c7a1d). Antes de escribir código de producción queremos mostrarle al cliente 4 diseños distintos para la web pública (/ en pt-BR) y 4 diseños distintos para el panel operativo de Ronaldo (/app en pt-BR), así elige con cuál avanzamos.
@@ -126,4 +126,6 @@ Te paso las reglas técnicas y de diseño concretas para esta iteración:
 
 L11: RED: redesign.test.js failed on missing hub favicon. GREEN: all nine favicon links pass, and the existing four Node suites pass. Font-fetch downloaded Barlow Condensed (400/600/700), Plus Jakarta Sans and IBM Plex Sans into prototypes/assets/fonts; these are offline assets. User's 91.8% / 8.2% figures match monetary shares, not hour shares; label them as values, not time. Commit 30d81cc.
 
-L12: Public concepts implemented with separate site-effects.js and site-variants.css. RED: redesign.test.js failed on missing architecture markers. GREEN: redesign.test.js, site.test.js, hub.test.js and site-effects.js syntax pass. Detailed interaction, HTTP and detector checks remain for T8; no real browser result is claimed.
+L12: Public concepts implemented with separate site-effects.js and site-variants.css. RED: redesign.test.js failed on missing architecture markers. GREEN: redesign.test.js, site.test.js, hub.test.js and site-effects.js syntax pass. Commit 53171c3. Detailed interaction, HTTP and detector checks remain for T8; no real browser result is claimed.
+
+L13: Dashboard concepts implemented with separate app-dashboard.js and app-dashboards.css. RED: redesign.test.js failed on missing cockpit markers. GREEN: redesign.test.js, app-calc.test.js, ui.test.js, hub.test.js, site.test.js and JS syntax checks pass. Values 91.8% and 8.2% explicitly describe monetary shares. HTTP, detector and actual browser verification remain for T8.
