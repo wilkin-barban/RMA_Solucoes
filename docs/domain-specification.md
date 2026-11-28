@@ -34,6 +34,7 @@ This document defines the single source of truth that both the future **Web** an
 Each contract stores **effective-dated rate schedules** (`effective_from`, optional `effective_to`):
 - Updating rates for a new month or contract addendum creates a new version from `effective_from` forward.
 - Previously logged and closed months **always retain their exact billed rates and totals**.
+- An overnight visit uses the schedule effective on its **start date** for the entire visit, even if a new schedule begins after midnight. Day classification still follows each calendar day.
 
 ### 3. Meal Deductions (Lunch & Dinner)
 
@@ -81,7 +82,7 @@ Every future calculation engine implementation (backend, Web, and Android) must 
 | Row 236 | `2026-08-18` | Tue | `01:00` → `12:00` | `11:00` | `04:00` | `00:00` | `07:00` | `R$ 3.110,00` | Early Special (`01:00–08:00`) + morning Normal (`08:00–12:00`) |
 | Row 251 | `2026-09-02` | Wed | `13:00` → `18:35` | `05:35` | `05:00` | `00:35` | `00:00` | `R$ 1.166,83` | Minute-level Extra precision (`35/60 * 286 = 166.8333...`) |
 
-> **Currency Rounding Rule to Lock Before Coding:** Excel keeps full floating-point precision per row (`166.833333...`) and formats to 2 decimal places visually. The app should round cleanly to 2 decimal places (`CENTAVOS` / half-up) consistently per line item (or per monthly summary) and validate against `R$ 5.529,50` for September 2026.
+> **Currency Rounding Rule:** Excel keeps full floating-point precision per row (`166.833333...`) and formats to 2 decimal places visually. The confirmed application rule is to round each billable visit half-up to cents, then sum the rounded visit amounts for the monthly closing. The September 2026 reference total is `R$ 5.529,50`.
 
 ---
 

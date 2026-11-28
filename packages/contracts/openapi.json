@@ -52,6 +52,192 @@
           "status"
         ],
         "additionalProperties": false
+      },
+      "RateSchedule": {
+        "type": "object",
+        "properties": {
+          "normalStart": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "normalEnd": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "extraEnd": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "normalRateCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "extraRateCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "specialRateCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "lunchMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "dinnerMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440
+          }
+        },
+        "required": [
+          "normalStart",
+          "normalEnd",
+          "extraEnd",
+          "normalRateCents",
+          "extraRateCents",
+          "specialRateCents",
+          "lunchMinutes",
+          "dinnerMinutes"
+        ],
+        "additionalProperties": false,
+        "description": "Resolve the schedule by the visit start date, including overnight visits. Cross-field validation enforced by the application, not by JSON Schema: normalStart < normalEnd < extraEnd."
+      },
+      "VisitCalculation": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "attendance": {
+            "type": "string",
+            "enum": [
+              "BILLED",
+              "UNBILLED_SERVICE",
+              "ABSENCE"
+            ]
+          },
+          "billingMode": {
+            "type": "string",
+            "enum": [
+              "HOURLY_FROM_FIRST_VISIT",
+              "RETAINER_WITH_INCLUDED_VISITS"
+            ]
+          },
+          "priorVisits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "includedVisits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "holidays": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          "lunch": {
+            "type": "boolean"
+          },
+          "dinner": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "date",
+          "start",
+          "end",
+          "attendance",
+          "billingMode",
+          "priorVisits",
+          "includedVisits",
+          "holidays",
+          "lunch",
+          "dinner"
+        ],
+        "additionalProperties": false
+      },
+      "VisitResult": {
+        "type": "object",
+        "properties": {
+          "normalMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "extraMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "specialMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "totalMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "amountCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "normalMinutes",
+          "extraMinutes",
+          "specialMinutes",
+          "totalMinutes",
+          "amountCents"
+        ],
+        "additionalProperties": false,
+        "description": "Cross-field validation enforced by the application, not by JSON Schema: normalMinutes + extraMinutes + specialMinutes == totalMinutes."
+      },
+      "ClosingTerms": {
+        "type": "object",
+        "properties": {
+          "billingMode": {
+            "type": "string",
+            "enum": [
+              "HOURLY_FROM_FIRST_VISIT",
+              "RETAINER_WITH_INCLUDED_VISITS"
+            ]
+          },
+          "retainerFeeCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "billingMode",
+          "retainerFeeCents"
+        ],
+        "additionalProperties": false,
+        "description": "Cross-field validation enforced by the application, not by JSON Schema: HOURLY_FROM_FIRST_VISIT requires retainerFeeCents == 0."
       }
     }
   }

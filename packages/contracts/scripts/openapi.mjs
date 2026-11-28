@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
-import { attendanceTypeSchema, billingModeSchema, healthResponseSchema } from '../dist/index.js';
+import { attendanceTypeSchema, billingModeSchema, healthResponseSchema, rateScheduleSchema, visitCalculationSchema, visitResultSchema, closingTermsSchema } from '../dist/index.js';
 
 const jsonSchema = schema => {
   const { $schema, ...body } = z.toJSONSchema(schema);
@@ -15,7 +15,11 @@ const document = {
   components: { schemas: {
     AttendanceType: jsonSchema(attendanceTypeSchema),
     BillingMode: jsonSchema(billingModeSchema),
-    HealthResponse: jsonSchema(healthResponseSchema)
+    HealthResponse: jsonSchema(healthResponseSchema),
+    RateSchedule: jsonSchema(rateScheduleSchema),
+    VisitCalculation: jsonSchema(visitCalculationSchema),
+    VisitResult: jsonSchema(visitResultSchema),
+    ClosingTerms: jsonSchema(closingTermsSchema)
   } }
 };
 const target = new URL('../openapi.json', import.meta.url);

@@ -4,7 +4,7 @@ Risk: items 1 (persistent records and closings), 2 (authentication and secrets),
 
 ## Specs
 - S1: "Configurá `tsconfig.base.json` y `@rma/contracts` con esquemas Zod, DTOs compartidos y generador/chequeo de `openapi.json` (`OpenAPI 3.1`, script `check:openapi` en CI)."
-- S2: "Implementá el motor puro de cálculo de horas respetando las reglas confirmadas en `docs/domain-specification.md`"; "Cubrí con `node --test` los 6 casos de paridad del Excel (`Row 28`, `Row 93`, `Row 96`, `Row 235`, `Row 236`, `Row 251`) y el cierre de septiembre 2026 (`26h58` / `R$ 5.529,50`)." "Por visita (recomendado)"; exact rules in L1 and decision in L3.
+- S2: "Implementá el motor puro de cálculo de horas respetando las reglas confirmadas en `docs/domain-specification.md`"; "Cubrí con `node --test` los 6 casos de paridad del Excel (`Row 28`, `Row 93`, `Row 96`, `Row 235`, `Row 236`, `Row 251`) y el cierre de septiembre 2026 (`26h58` / `R$ 5.529,50`)." "Por visita (recomendado)"; "Vigencia de inicio"; exact rules in L1 and decisions in L3 and L15.
 - S3: "Migraciones SQLite WAL idempotentes"; "Auth del operador"; "fail-closed si falta `JWT_SECRET` en producción y `401` en rutas privadas sin sesión"; "`GET /api/health` verificando SQLite." Exact tables and auth routes in L1.
 - S4: "Endpoints REST completos alineados a `@rma/contracts`"; "generación real de PDF mensual A4 con `pdfkit`"; "importador CLI local seguro para la planilla `.xlsx` (sin trackearla)"; "Tests de integración reales". Exact behavior in L1.
 - S5: "Panel Operacional `/app` (`packages/web`: React 19 + Vite 6 + Tailwind CSS, `base: \"/app/\"`)"; "Estética **Central Noturna**"; modules, accessibility and validation in L1.
@@ -12,8 +12,8 @@ Risk: items 1 (persistent records and closings), 2 (authentication and secrets),
 - S7: "todo en `main` con slices atómicos revisables (Ideal ≤ 400 líneas por commit para que la revisión nativa no exceda presupuesto, cero `Co-Authored-By`, sin trackear `.xlsx`)"; "pasando build, tests y CI en verde en cada hito o cierre de unidad"; "No cierres el panel."
 
 ## Tasks
-- T1 [S1,S7] in_progress — unit 1: shared workspace, schemas, OpenAPI and CI; route pending; commit pending.
-- T2 [S2,S7] pending — unit 1: pure hours engine and six parity cases; route pending; commit pending.
+- T1 [S1,S7] pending — unit 1: foundation commits 60139cf, bdab8b6; business DTOs and API paths remain pending.
+- T2 [S2,S7] in_progress — unit 1: pure hours engine and six parity cases; parent; commit pending.
 - T3 [S3,S7] pending — unit 2: storage, migrations and operator authentication; route pending; commit pending.
 - T4 [S4,S7] pending — unit 2: business API, PDF, importer and integration tests; route pending; commit pending.
 - T5 [S5,S7] pending — unit 3: operational panel, API integration and browser checks; route pending; commit pending.
@@ -62,3 +62,17 @@ L7: Independent verifier rechecked the stale-source correction and ran contracts
 L8: After stale-source correction, clean npm ci and npm run check passed 20/20 with 0 production audit findings; Node 24.21.0 also passed 20/20. Independent verifier reran the contracts suite (4/4) and confirmed the stale-source fix. The partial foundation is being committed as a reviewable slice; T1 remains open for business DTOs.
 
 L9: Foundation commit 60139cf received native high-risk review review-450aa12e98ffe0aa approved and acknowledged. Informational claim R3-001 observed that the OpenAPI generation command could use stale compiled code. In a separate follow-up, an isolated test reproduced the incorrect old schema (RED); generator now builds before writing. Verification is in progress; remaining business DTOs and hours engine remain pending.
+
+L10: Engine initial RED: calculation exports absent. Implemented per-minute day classification using date/holidays and configured bands and rates, per-visit integer-cent rounding, attendance/included-visit decisions, meal deductions and validated summary. A focused overnight Friday→Saturday lunch test first failed because fallback considered only start day; changed it to consider nonworking minutes. Invalid summary test first failed and now rejects inconsistent bucket totals. All six documented rows and a synthetic four-interval aggregate matching documented September totals passed. Full Node 22.23.4 check passed 33/33 and production audit reported 0; Node 24, Docker build and independent verification remain in progress. Real four-visit September intervals are not all documented in available sources.
+
+L11: Independent verifier reported mixed weekday/nonworking meal over-deduction and JSON Schema/OpenAPI not expressing cross-field refinements. RED: Friday 17:30→Saturday 00:30 with lunch wrongly deducted 60 instead of 30; fallback now applies only if the preferred bucket was zero before deduction. OpenAPI generated descriptions now disclose the ordered-band and minute-sum application-enforced invariants; ordinary JSON Schema validators cannot enforce those cross-field comparisons. This is documentation of a remaining machine-validation limitation, not equivalent enforcement. RED test reproduced missing descriptions; full checks and independent re-verification pending.
+
+L12: Independent verifier confirmed mixed-day deduction fixed; the OpenAPI issue remains partially resolved because the invariants are documented and Zod-enforced but are not machine-enforced by JSON Schema alone. Added separate RED test for optional fixed monthly retainer: included visit plus one excess visit must add the fixed fee once; hourly mode rejects a fixed fee. Implemented the fee in the validated monthly summary; checks pending.
+
+L13: Independent verifier confirmed mixed-day meal correction; OpenAPI cross-field constraints remain application-enforced/documented, not machine-enforced by generic JSON Schema. A separate verifier found no defects in the fixed-fee/included-visit slice (13/13); parent had rebuilt source and passed full Node 22 check 34/34 with production audit 0. Two one-minute visits prove per-visit rounding differs from rounding the aggregate.
+
+L14: Read-only exploration found all four real September visit intervals and amounts in odd/tasks/design-prototypes.md L7; parent spot-checked that source. This supersedes the earlier assumption in L10 that three intervals were unavailable. The monthly test now uses all four documented visits and checks each amount and the exact 26h58 / R$ 5.529,50 total; full checks pending.
+
+L15: User selected: "Vigencia de inicio" — an overnight visit uses the rate schedule active on its start date for its entire duration; calendar-day classification still changes at midnight. Backend must resolve that schedule by visit start date. Independent verifier confirmed all four actual September intervals and amounts and total 26h58 / R$ 5.529,50. JSON Schema cross-field comparison remains descriptive only and is enforced by Zod.
+
+L16: All four documented real September visits now assert individual minute buckets and amounts, and the monthly 26h58 / R$ 5.529,50 total; independent verifier confirmed the source values and prior test. Node 22.23.4 full check passed 34/34 and audit 0 after replacing synthetic examples and recording start-date rate selection. The optional retainer fee is charged once per monthly summary; tests independently verified the prior implementation. Engine slice awaits native review and CI.

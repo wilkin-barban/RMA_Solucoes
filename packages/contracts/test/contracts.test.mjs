@@ -22,6 +22,9 @@ test('health DTO and generated OpenAPI describe the same status contract', async
   const document = JSON.parse(await readFile(new URL('../openapi.json', import.meta.url), 'utf8'));
   assert.equal(document.openapi, '3.1.0');
   assert.ok(document.paths['/api/health'].get.responses['200']);
+  for (const name of ['RateSchedule', 'VisitCalculation', 'VisitResult', 'ClosingTerms']) assert.ok(document.components.schemas[name], `missing ${name}`);
+  assert.match(document.components.schemas.RateSchedule.description, /normalStart < normalEnd < extraEnd/);
+  assert.match(document.components.schemas.VisitResult.description, /normalMinutes \+ extraMinutes \+ specialMinutes == totalMinutes/);
   assert.doesNotThrow(() => execFileSync(process.execPath, ['scripts/openapi.mjs', '--check'], { cwd: root, stdio: 'pipe' }));
 });
 
