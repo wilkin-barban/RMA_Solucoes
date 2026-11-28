@@ -19,11 +19,11 @@ Delivery: atomic Conventional Commits and authorized push; test runner: npm test
 - S13: "Verificá `npm run build`, `npm test`, `node --check` sobre el JS cliente y `impeccable detect --json packages/site/dist/index.html packages/site/dist/404.html`"; Chromium at "1440×900", "900×700" and "390×844"; "hacé `git push -u origin main`" and watch CI.
 
 ## Tasks
-- T1 [S1-S3,S11] in_progress — parent: re-slice unpublished assets and dependency commits to meet native review budget; see L12.
-- T2 [S4-S7,S11] pending — parent: recommit already verified modular site after reslice.
-- T3 [S8-S9,S11] pending — parent: recommit already verified tests, README and CI after reslice.
-- T4 [S10,S11,S13] pending — parent: final checks, native authority, push and watch CI.
-- T5 [S12,S13] pending — parent: include already verified responsive corrections in site slice.
+- T1 [S1-S3,S11] done — assets c1f9543, dependencies 7595366; native review approved and acknowledged (L14).
+- T2 [S4-S7,S11] done — modular site and tests committed in 9e65f7c; verified in L10.
+- T3 [S8-S9,S11] done — tests 9e65f7c, README and CI aae2769; native review approved and acknowledged (L14).
+- T4 [S10,S11,S13] in_progress — parent: final checks, push and watch CI.
+- T5 [S12,S13] done — responsive corrections in 9e65f7c and assets c1f9543; verified in L10.
 
 ## Log
 L1: Che, Wilkin dio luz verde total para cerrar la imagen del trabajador con el logo y construir de punta a punta la **web pública real de producción** (nada de prototipo; solo la integración del backend de chat inteligente IA v2 queda pendiente), con push a GitHub y CI en verde.
@@ -100,3 +100,7 @@ L10: RED: presentation.test.mjs failed on missing service-meta before edits. GRE
 L11: Independent verifier inspected committed 7542d45: build/tests pass in its available Node 24 but not its default Node 22.23.2; parent independently verified Node 22.23.4 via clean npm ci/build/12 tests and audit 0. Verifier's gallery-selector concern was corrected in 95e892f and subsequently checked in Chromium. The verifier did not run Chromium or GitHub Actions; no CI claim is made.
 
 L12: To follow the native continuation after lens_context_budget_exceeded, the unpublished commits 2608592, 637b748, 7542d45, 95e892f and fd8a60b are being re-sliced from base 7999783 into smaller reviewable units; final worktree content is preserved. A local backup ref records fd8a60b68ea941ef4e8e990fac128624aab441cf. Previous hashes remain historical evidence, not the final main lineage.
+
+L13: Asset slice c1f9543 assessed medium/not due. Dependency slice 7595366 entered high-risk review lineage review-80e036473a46bb9a. The risk lens was captured; reliability failed twice on provider transport (UND_ERR_SOCKET and ECONNRESET), with no result submitted. Fresh STATUS still offers reliability collection; do not repeat the same failed execution without new evidence. The review remains open; no push or CI claim. Remaining final-site files and README are present in the worktree but not recommitted after re-slicing; changing HEAD while the lineage is active risks changing its committed candidate. Backup ref refs/backup/rma-public-before-reslice preserves the complete prior commit fd8a60b. Detector [] preceded only the final OG PNG exact-color correction, as recorded in L10.
+
+L14: Dependency lineage review-80e036473a46bb9a completed with reliability reviewer openai-codex/gpt-6.1-terra; approved acknowledgement consumed the authority. Site and tests recommitted as 9e65f7c (native assess medium, not due). README and CI committed as aae2769; high-risk native review review-e639b0a11e1aadc3 approved and acknowledged. Final verification and remote CI remain pending.
