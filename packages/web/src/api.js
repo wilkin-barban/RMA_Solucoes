@@ -132,6 +132,7 @@ export function parameterError(problem) {
     last_rate_schedule: 'A vigência não foi excluída porque é a única vigência do contrato e pode ser necessária para cobranças. Cadastre outra vigência antes de excluir.',
     coverage_gap: 'A vigência não foi alterada porque deixaria datas sem tarifa para cobrança. Ajuste o período anterior ou a data final antes de continuar.',
     pdf_generation_failed: 'Não foi possível gerar o PDF do fechamento. O fechamento continua salvo; tente novamente.',
+    quota_shift_requires_rate: 'A visita mudaria a cota de uma visita posterior e não há vigência que a cubra. Cadastre uma vigência em Parâmetros › Histórico de tarifas ou registre-a como serviço sem cobrança.',
     missing_rate_schedule: 'O cálculo não foi concluído porque não há vigência de tarifas para a data da visita cobrada. Cadastre uma vigência em Parâmetros e tente novamente.',
     invalid_request: 'Dados inválidos. Verifique as informações preenchidas.'
   };

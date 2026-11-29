@@ -217,3 +217,62 @@ test('an unbilled service with a rate period keeps its worked minutes', async ()
     assert.ok(summary.breakdown.workedMinutes >= 335);
   } finally { await app.close(); }
 });
+
+test('inserting an earlier visit cannot silently push a later visit out of the quota without a rate', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare("UPDATE contracts SET billing_mode = 'RETAINER_WITH_INCLUDED_VISITS', included_visits = 1, retainer_fee_cents = 95000 WHERE id = ?").run(contractId);
+    db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(contractId);
+    const later = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-18' }) });
+    assert.equal(later.statusCode, 201);
+    const earlier = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-10' }) });
+    assert.equal(earlier.statusCode, 409);
+    assert.equal(earlier.json().error, 'quota_shift_requires_rate');
+    assert.match(earlier.json().message, /18\/09\/2026/);
+    assert.match(earlier.json().detail, /vigência/i);
+    assert.equal(db.prepare('SELECT count(*) n FROM service_entries WHERE contract_id = ?').get(contractId).n, 1);
+    const summary = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers });
+    assert.equal(summary.statusCode, 200);
+    assert.equal(summary.json().breakdown.includedUsed, 1);
+  } finally { await app.close(); }
+});
+
+test('an earlier visit is accepted when a rate covers the shifted visit', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare("UPDATE contracts SET billing_mode = 'RETAINER_WITH_INCLUDED_VISITS', included_visits = 1, retainer_fee_cents = 95000 WHERE id = ?").run(contractId);
+    const later = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-18' }) });
+    const earlier = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-10' }) });
+    assert.equal(earlier.statusCode, 201);
+    const summary = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers })).json();
+    assert.equal(summary.breakdown.includedUsed, 1);
+    assert.equal(summary.breakdown.excessVisits, 1);
+    assert.equal(summary.totals.amountCents, 95000 + 116683);
+    assert.equal(summary.breakdown.visits.find(visit => visit.date === '2026-09-18').included, false);
+    assert.equal(later.statusCode, 201);
+  } finally { await app.close(); }
+});
+
+test('hourly contracts keep accepting earlier visits without a rate period', async () => {
+  const { app, headers, contractId } = await setup();
+  try {
+    await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-20' }) });
+    const earlier = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-10' }) });
+    assert.equal(earlier.statusCode, 201);
+  } finally { await app.close(); }
+});
+
+test('moving a visit into an earlier date is rejected when it would shift the quota', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare("UPDATE contracts SET billing_mode = 'RETAINER_WITH_INCLUDED_VISITS', included_visits = 1, retainer_fee_cents = 95000 WHERE id = ?").run(contractId);
+    db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(contractId);
+    const september = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-18' }) });
+    const august = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-08-20' }) });
+    const moved = await app.inject({ method: 'PUT', url: `/api/entries/${august.json().id}`, headers, payload: entryPayload({ contractId, clientUuid: august.json().clientUuid, date: '2026-09-10' }) });
+    assert.equal(moved.statusCode, 409);
+    assert.equal(moved.json().error, 'quota_shift_requires_rate');
+    assert.equal(db.prepare('SELECT date FROM service_entries WHERE id = ?').get(august.json().id).date, '2026-08-20');
+    assert.equal(september.statusCode, 201);
+  } finally { await app.close(); }
+});

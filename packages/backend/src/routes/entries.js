@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { serviceEntrySchema } from '@rma/contracts';
-import { calculateEntry } from '../services/calculation.js';
+import { calculateEntry, resolveSchedule } from '../services/calculation.js';
 
 const now = () => new Date().toISOString();
 const idParam = z.object({ id: z.uuid() });
@@ -34,6 +34,28 @@ function loadEntry(db, id) {
 }
 
 export function registerEntries(app, { db }) {
+  const dateBR = iso => iso ? iso.split('-').reverse().join('/') : '';
+  const quotaShiftBlocked = (contractId, date, excludeId = '') => {
+    const contract = db.prepare('SELECT billing_mode, included_visits FROM contracts WHERE id = ?').get(contractId);
+    if (!contract || contract.billing_mode !== 'RETAINER_WITH_INCLUDED_VISITS' || contract.included_visits <= 0) return null;
+    const month = date.slice(0, 7);
+    const later = db.prepare(`SELECT 1 FROM service_entries WHERE contract_id = ? AND attendance = 'BILLED'
+      AND date >= ? AND date <= ? AND date > ? AND id != ? LIMIT 1`).get(contractId, `${month}-01`, `${month}-31`, date, excludeId);
+    if (!later) return null;
+    const rows = db.prepare(`SELECT id, date FROM service_entries WHERE contract_id = ? AND date >= ? AND date <= ?
+      AND attendance = 'BILLED' ORDER BY date, rowid`).all(contractId, `${month}-01`, `${month}-31`);
+    for (let index = contract.included_visits; index < rows.length; index += 1) {
+      try { resolveSchedule(db, contractId, rows[index].date); }
+      catch (problem) { if (problem.code === 'missing_rate_schedule') return rows[index].date; throw problem; }
+    }
+    return null;
+  };
+  const quotaShiftError = affectedDate => reply => reply.code(409).send({
+    error: 'quota_shift_requires_rate',
+    message: `A visita de ${dateBR(affectedDate)} passaria a ser excedente e não há vigência que cubra essa data.`,
+    detail: 'Cadastre uma vigência em Parâmetros › Histórico de tarifas ou registre a visita como serviço sem cobrança e tente novamente.'
+  });
+
   app.register(async api => {
     api.addHook('onRequest', app.authenticate);
 
@@ -85,13 +107,17 @@ export function registerEntries(app, { db }) {
         if (!db.prepare('SELECT 1 FROM equipments WHERE id = ?').get(equipmentId)) return reply.code(400).send({ error: 'unknown_equipment', equipmentId });
       }
       const id = entry.data.id;
-      db.transaction(() => {
+      let affectedDate = null;
+      try { db.transaction(() => {
         db.prepare(`INSERT INTO service_entries (id, client_uuid, contract_id, date, attendance, start_time, end_time, lunch, dinner, holiday, note, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
           .run(id, entry.data.clientUuid, entry.data.contractId, entry.data.date, entry.data.attendance, entry.data.start ?? null, entry.data.end ?? null, Number(entry.data.lunch ?? false), Number(entry.data.dinner ?? false), Number(entry.data.holiday ?? false), entry.data.note ?? null, now(), now());
         for (const equipmentId of parsed.data.equipmentIds) db.prepare('INSERT INTO entry_equipments (entry_id, equipment_id) VALUES (?, ?)').run(id, equipmentId);
         for (const material of parsed.data.materials) db.prepare('INSERT INTO entry_materials (id, entry_id, description, quantity, unit_price_cents) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), id, material.description, material.quantity, material.unitPriceCents ?? null);
-      })();
+        affectedDate = quotaShiftBlocked(entry.data.contractId, entry.data.date);
+        if (affectedDate) throw Object.assign(new Error('quota shift'), { code: 'quota_shift_requires_rate' });
+      })(); } catch (problem) { if (problem.code !== 'quota_shift_requires_rate') throw problem; }
+      if (affectedDate) return quotaShiftError(affectedDate)(reply);
       return reply.code(201).send(loadEntry(db, id));
     });
 
@@ -104,14 +130,18 @@ export function registerEntries(app, { db }) {
       if (closed(db, current.contract_id, current.date) || closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
       const entry = serviceEntrySchema.safeParse({ id: params.data.id, ...parsed.data });
       if (!entry.success) return bad(reply, entry.error.issues);
-      db.transaction(() => {
+      let affectedDate = null;
+      try { db.transaction(() => {
         db.prepare(`UPDATE service_entries SET contract_id = ?, date = ?, attendance = ?, start_time = ?, end_time = ?, lunch = ?, dinner = ?, holiday = ?, note = ?, updated_at = ? WHERE id = ?`)
           .run(entry.data.contractId, entry.data.date, entry.data.attendance, entry.data.start ?? null, entry.data.end ?? null, Number(entry.data.lunch ?? false), Number(entry.data.dinner ?? false), Number(entry.data.holiday ?? false), entry.data.note ?? null, now(), params.data.id);
         db.prepare('DELETE FROM entry_equipments WHERE entry_id = ?').run(params.data.id);
         db.prepare('DELETE FROM entry_materials WHERE entry_id = ?').run(params.data.id);
         for (const equipmentId of parsed.data.equipmentIds) db.prepare('INSERT INTO entry_equipments (entry_id, equipment_id) VALUES (?, ?)').run(params.data.id, equipmentId);
         for (const material of parsed.data.materials) db.prepare('INSERT INTO entry_materials (id, entry_id, description, quantity, unit_price_cents) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), params.data.id, material.description, material.quantity, material.unitPriceCents ?? null);
-      })();
+        affectedDate = quotaShiftBlocked(entry.data.contractId, entry.data.date, params.data.id);
+        if (affectedDate) throw Object.assign(new Error('quota shift'), { code: 'quota_shift_requires_rate' });
+      })(); } catch (problem) { if (problem.code !== 'quota_shift_requires_rate') throw problem; }
+      if (affectedDate) return quotaShiftError(affectedDate)(reply);
       return loadEntry(db, params.data.id);
     });
 
