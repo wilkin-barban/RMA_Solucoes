@@ -89,7 +89,7 @@ export function buildClosingPdf({ clientName, closing, summary }) {
   row(['Total a faturar', '', '', BRL(model.totalCents)], true);
   if (model.visitRows.length) {
     section('Visitas');
-    line(model.includedQuota == null ? 'Sem abono mensal neste contrato.' : `Incluídas utilizadas: ${model.includedVisits.length} de ${model.includedQuota} · Excedentes: ${model.excessVisits ?? 0}`);
+    line(!classified ? 'Abono mensal: informação indisponível neste fechamento antigo.' : model.includedQuota == null ? 'Sem abono mensal neste contrato.' : `Incluídas utilizadas: ${model.includedVisits.length} de ${model.includedQuota} · Excedentes: ${model.excessVisits ?? 0}`);
     for (const visit of model.visitRows) line(`${dateBR(visit.date)} · ${visit.start ?? '—'}–${visit.end ?? '—'}${visit.workedMinutes ? ` · ${hours(visit.workedMinutes)}` : ''} · ${visit.label} · ${BRL(visit.amountCents)}`);
   } else line('Nenhuma visita registrada no mês.');
   section('Como foi calculado');
