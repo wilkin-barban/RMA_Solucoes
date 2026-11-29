@@ -36,3 +36,17 @@ test('PDF é binário PDF', async () => {
   const output = await pdf.buildClosingPdf({ ...options, summary });
   assert.equal(output.subarray(0, 5).toString(), '%PDF-');
 });
+
+test('a hora contract lists absences, unbilled services and hourly visits with their records', () => {
+  const rows = [
+    { id: 'h1', date: '2026-01-02', start: '08:00', end: '12:00', attendance: 'BILLED', included: false, normalMinutes: 240, extraMinutes: 0, specialMinutes: 0, amountCents: 40000, schedule: { effectiveFrom: '2026-01-01', normalRateCents: 10000, extraRateCents: 15000, specialRateCents: 20000 } },
+    { id: 'h2', date: '2026-01-05', start: '08:00', end: '10:00', attendance: 'UNBILLED_SERVICE', included: false, normalMinutes: 120, extraMinutes: 0, specialMinutes: 0, amountCents: 0, schedule: null },
+    { id: 'h3', date: '2026-01-06', start: null, end: null, attendance: 'ABSENCE', included: false, normalMinutes: 0, extraMinutes: 0, specialMinutes: 0, amountCents: 0, schedule: null }
+  ];
+  const hourly = { month: '2026-01', entries: rows, totals: { normalMinutes: 360, extraMinutes: 0, specialMinutes: 0, totalMinutes: 360, amountCents: 40000 }, breakdown: { modality: 'HOURLY_FROM_FIRST_VISIT', retainerFeeCents: 0, includedVisits: 0, includedUsed: 0, excessVisits: 0, bands: { normal: { minutes: 360, rateCents: 10000, amountCents: 60000 }, extra: { minutes: 0, rateCents: null, amountCents: 0 }, special: { minutes: 0, rateCents: null, amountCents: 0 } }, visits: rows } };
+  const model = pdf.invoiceModel(hourly, { clientName: 'Cliente teste', closing: { id: 'abcdef12', created_at: '2026-02-02T10:00:00.000Z' } });
+  assert.equal(model.retainerFeeCents, null);
+  assert.equal(model.excessVisits, null);
+  assert.deepEqual(model.visitRows.map(row => row.label), ['cobrada', 'sem cobrança', 'ausência']);
+  assert.deepEqual(model.visitRows.map(row => row.amountCents), [40000, 0, 0]);
+});
