@@ -111,14 +111,17 @@ export function createScopeRefresh(load, onFailure, onSuccess = () => {}) {
 }
 
 export function parameterError(problem) {
+  const code = problem?.payload?.error ?? problem?.message;
   const messages = {
     client_has_contracts: 'Não é possível excluir o cliente: existem contratos vinculados.',
     client_has_equipments: 'Não é possível excluir o cliente: existem equipamentos vinculados.',
     duplicate_effective_from: 'Já existe uma vigência nesta data. Escolha outra data.',
     closed_month_immutable: 'A alteração afeta um mês fechado. Reabra o fechamento antes de continuar.',
-    overlapping_rate_schedule: 'A vigência se sobrepõe a outra. Revise a data informada.'
+    overlapping_rate_schedule: 'A vigência se sobrepõe a outra. Revise a data informada.',
+    last_rate_schedule: 'Não é possível excluir a única vigência do contrato.',
+    invalid_request: 'Dados inválidos. Verifique as informações preenchidas.'
   };
-  return messages[problem.message] ?? 'Não foi possível concluir a operação. Verifique os dados e tente novamente.';
+  return messages[code] ?? messages[problem?.message] ?? 'Não foi possível concluir a operação. Verifique os dados e tente novamente.';
 }
 
 export function validateRate(rate) {
@@ -147,13 +150,17 @@ export const api = {
   deleteClient: id => request(`/clients/${id}`, { method: 'DELETE' }),
   contracts: clientId => request(`/contracts${clientId ? `?clientId=${clientId}` : ''}`),
   createContract: body => request('/contracts', { method: 'POST', body }),
+  updateContract: (id, body) => request(`/contracts/${id}`, { method: 'PUT', body }),
   rates: contractId => request(`/contracts/${contractId}/rates`),
   createRate: (contractId, body) => request(`/contracts/${contractId}/rates`, { method: 'POST', body }),
+  updateRate: (contractId, rateId, body) => request(`/contracts/${contractId}/rates/${rateId}`, { method: 'PUT', body }),
+  deleteRate: (contractId, rateId) => request(`/contracts/${contractId}/rates/${rateId}`, { method: 'DELETE' }),
   equipments: clientId => request(`/equipments${clientId ? `?clientId=${clientId}` : ''}`),
   createEquipment: body => request('/equipments', { method: 'POST', body }),
   deleteEquipment: id => request(`/equipments/${id}`, { method: 'DELETE' }),
   holidays: () => request('/holidays'),
   createHoliday: body => request('/holidays', { method: 'POST', body }),
+  deleteHoliday: date => request(`/holidays/${date}`, { method: 'DELETE' }),
   entries: (contractId, month) => request(`/entries?contractId=${contractId}&month=${month}`),
   createEntry: body => request('/entries', { method: 'POST', body }),
   createPreview: body => request('/entries/preview', { method: 'POST', body }),

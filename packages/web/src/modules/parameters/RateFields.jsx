@@ -1,0 +1,30 @@
+const labels = {
+  effectiveFrom: ['Vigente desde', { type: 'date' }],
+  normal: ['Normal (R$/h)', { type: 'number', min: '0', step: '0.01', className: 'tabular' }],
+  extra: ['Extra (R$/h)', { type: 'number', min: '0', step: '0.01', className: 'tabular' }],
+  special: ['Especial (R$/h)', { type: 'number', min: '0', step: '0.01', className: 'tabular' }],
+  normalStart: ['Início normal', { type: 'time' }],
+  normalEnd: ['Fim normal', { type: 'time' }],
+  extraEnd: ['Fim extra', { type: 'time' }]
+};
+
+export default function RateFields({ value, onChange }) {
+  return (
+    <>
+      {Object.entries(labels).map(([key, [label, input]]) => (
+        <label key={key} className="text-xs text-[#9FB3BF]">
+          {label}
+          <input
+            className={`field mt-1${input.className ? ` ${input.className}` : ''}`}
+            type={input.type}
+            min={input.min}
+            step={input.step}
+            required
+            value={value[key]}
+            onChange={event => onChange(key, event.target.value)}
+          />
+        </label>
+      ))}
+    </>
+  );
+}
