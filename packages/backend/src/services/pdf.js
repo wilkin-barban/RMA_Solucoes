@@ -1,55 +1,92 @@
 import PDFDocument from 'pdfkit';
 
-const BRL = cents => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100);
+const BRL = cents => cents == null ? 'Não disponível' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100);
 const hours = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}h${String(minutes % 60).padStart(2, '0')}`;
-const dateBR = iso => iso.split('-').reverse().join('/');
-const monthBR = month => `${month.slice(5, 7)}/${month.slice(0, 4)}`;
+const dateBR = iso => iso ? iso.slice(0, 10).split('-').reverse().join('/') : 'Não informada';
+const bands = [['normal', 'Normal'], ['extra', 'Extra'], ['special', 'Especial']];
 
-export function buildClosingPdf({ clientName, contractId, summary }) {
-  const document = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Fechamento ${summary.month}`, Author: 'RMA Soluções Industriais' } });
-  const chunks = [];
-  document.on('data', chunk => chunks.push(chunk));
-  const done = new Promise((resolve, reject) => {
-    document.on('end', () => resolve(Buffer.concat(chunks)));
-    document.on('error', reject);
-  });
-
-  document.font('Helvetica-Bold').fontSize(16).fillColor('#0F2942').text('RMA Solução e Prestação de Serviços Ltda.');
-  document.font('Helvetica').fontSize(9).fillColor('#334155');
-  document.text('CNPJ 22.248.823/0001-73 · IE 9096270876');
-  document.text('Rua Pedro Floriano Sobrinho, 894 - Fazendinha, Curitiba/PR - 81330-620');
-  document.text('(41) 99776-0585 · rmasolucoes@outlook.com.br');
-  document.moveDown(1);
-  document.font('Helvetica-Bold').fontSize(13).fillColor('#0F2942').text(`Fechamento mensal · ${monthBR(summary.month)}`);
-  document.font('Helvetica').fontSize(10).fillColor('#0F2942');
-  document.text(`Cliente: ${clientName}`);
-  document.text(`Contrato: ${contractId}`);
-  document.text(`Situação: ${summary.state}`);
-  document.moveDown(1);
-
-  const columns = [48, 92, 132, 186, 232, 276, 330, 390, 460];
-  const header = ['Data', 'Tipo', 'Início', 'Fim', 'Normal', 'Extra', 'Especial', 'Total', 'Valor'];
-  let y = document.y;
-  document.font('Helvetica-Bold').fontSize(8);
-  header.forEach((label, index) => document.text(label, columns[index], y, { width: index === 8 ? 88 : 44 }));
-  y += 14;
-  document.moveTo(48, y - 3).lineTo(547, y - 3).strokeColor('#CBD5E1').stroke();
-  document.font('Helvetica').fontSize(8);
-  for (const entry of summary.entries) {
-    if (y > 740) { document.addPage(); y = 48; }
-    const values = [dateBR(entry.date), entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança', entry.start ?? '—', entry.end ?? '—', hours(entry.normalMinutes), hours(entry.extraMinutes), hours(entry.specialMinutes), hours(entry.totalMinutes), BRL(entry.amountCents)];
-    values.forEach((value, index) => document.text(String(value), columns[index], y, { width: index === 8 ? 88 : 44, align: index >= 4 ? 'right' : 'left' }));
-    y += 13;
+// Older snapshots have no breakdown; only derive values supported by the snapshot.
+function deriveBand(visits, name) {
+  let minutes = 0, weighted = 0, unknown = false;
+  const rates = new Set();
+  for (const visit of visits) {
+    const count = visit[`${name}Minutes`] ?? 0;
+    minutes += count;
+    if (!count) continue;
+    const rate = visit.schedule?.[`${name}RateCents`];
+    if (rate == null) unknown = true;
+    else { rates.add(rate); weighted += count * rate; }
   }
-  document.moveTo(48, y + 2).lineTo(547, y + 2).strokeColor('#CBD5E1').stroke();
-  y += 10;
-  document.font('Helvetica-Bold').fontSize(9);
-  const totals = summary.totals;
-  document.text(`Horas: normal ${hours(totals.normalMinutes)} · extra ${hours(totals.extraMinutes)} · especial ${hours(totals.specialMinutes)} · total ${hours(totals.totalMinutes)}`, 48, y, { width: 499 });
-  y += 16;
-  document.fontSize(11).text(`Total: ${BRL(totals.amountCents)}`, 48, y, { width: 499, align: 'right' });
-  document.font('Helvetica').fontSize(7).fillColor('#64748B');
-  document.text('Documento gerado pelo sistema de fechamento RMA. Valores calculados conforme a vigência de tarifas do contrato.', 48, 790, { width: 499 });
-  document.end();
+  return { minutes, rateCents: !unknown && rates.size === 1 ? [...rates][0] : null,
+    ...(rates.size > 1 && !unknown ? { mixedRates: true } : {}),
+    amountCents: unknown ? null : Math.floor((weighted + 30) / 60) };
+}
+
+export function invoiceModel(summary, { clientName, closing = {} }) {
+  const breakdown = summary.breakdown;
+  const visits = breakdown?.visits ?? summary.entries ?? [];
+  const includedVisits = visits.filter(visit => visit.included).map(({ date, start, end }) => ({ date, start, end, label: 'incluída na cota' }));
+  const visitRows = visits.filter(visit => visit.attendance === 'BILLED').map(visit => ({ date: visit.date, start: visit.start, end: visit.end, workedMinutes: visit.workedMinutes, included: Boolean(visit.included), amountCents: visit.amountCents, label: visit.included ? 'incluída na cota' : 'excedente' }));
+  const fee = breakdown?.retainerFeeCents;
+  const modality = breakdown?.modality;
+  const notes = ['A vigência é selecionada pela data de início de cada visita.', 'Arredondamento por visita: meio centavo para cima. As faixas são agregadas antes do arredondamento e podem diferir da soma das visitas.'];
+  for (const visit of visits) {
+    if (visit.schedule?.effectiveFrom) notes.push(`Visita ${visit.date}: vigência a partir de ${visit.schedule.effectiveFrom}.`);
+    else if (visit.included) notes.push(`Visita ${visit.date}: incluída na cota, sem aplicação de tarifa.`);
+    else if (visit.attendance === 'BILLED') notes.push(`Visita ${visit.date}: vigência não disponível no registro.`);
+  }
+  return {
+    number: closing.id?.slice(0, 8) ?? 'Não informado', issueDate: (closing.created_at ?? closing.createdAt ?? new Date().toISOString()).slice(0, 10),
+    period: summary.month, client: clientName,
+    modality: modality === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono com visitas incluídas' : modality === 'HOURLY_FROM_FIRST_VISIT' ? 'Por hora desde a primeira visita' : 'Não informada no fechamento',
+    bands: bands.map(([name, label]) => ({ label, ...(breakdown?.bands?.[name] ?? deriveBand(visits, name)) })),
+    retainerFeeCents: modality === 'RETAINER_WITH_INCLUDED_VISITS' ? fee : null,
+    includedVisits, visitRows, includedQuota: breakdown?.includedVisits ?? null,
+    excessVisits: breakdown?.excessVisits ?? visits.filter(visit => visit.attendance === 'BILLED' && visit.included === false).length,
+    totalCents: summary.totals.amountCents, notes,
+    footer: ['RMA Solução e Prestação de Serviços Ltda.', 'CNPJ 22.248.823/0001-73 · IE 9096270876', 'Simples Nacional · WhatsApp (41) 99776-0585 · rmasolucoes@outlook.com.br']
+  };
+}
+
+export function buildClosingPdf({ clientName, closing, summary }) {
+  const model = invoiceModel(summary, { clientName, closing });
+  const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Fechamento ${summary.month}`, Author: 'RMA Soluções Industriais' } });
+  const chunks = [];
+  doc.on('data', chunk => chunks.push(chunk));
+  const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
+  const left = 48, width = 499;
+  const ensure = height => { if (doc.y + height > 790) doc.addPage(); };
+  const section = title => { ensure(45); doc.moveDown(0.7); doc.font('Helvetica-Bold').fontSize(12).fillColor('#0F2942').text(title, left, doc.y, { width }); doc.moveDown(0.3); };
+  const line = text => { ensure(20); doc.font('Helvetica').fontSize(10).fillColor('#334155').text(text, left, doc.y, { width }); };
+  doc.font('Helvetica-Bold').fontSize(16).fillColor('#0F2942').text('RMA Solução e Prestação de Serviços Ltda.');
+  doc.font('Helvetica').fontSize(10).fillColor('#334155').text(model.footer[1]).text(model.footer[2]);
+  section('FATURA DE SERVIÇOS');
+  line(`Número: ${model.number}    Emissão: ${dateBR(model.issueDate)}    Competência: ${model.period.slice(5, 7)}/${model.period.slice(0, 4)}`);
+  line(`Cliente: ${model.client}`);
+  line(`Modalidade: ${model.modality}`);
+  section('Detalhamento dos serviços');
+  ensure(30);
+  const row = (values, bold = false) => {
+    ensure(22);
+    const y = doc.y;
+    doc.font(bold ? 'Helvetica-Bold' : 'Courier').fontSize(10).fillColor('#0F2942');
+    const x = [48, 180, 280, 410], widths = [130, 95, 125, 137];
+    values.forEach((value, i) => doc.text(String(value), x[i], y, { width: widths[i], align: i ? 'right' : 'left', lineBreak: false }));
+    doc.y = y + 19;
+  };
+  row(['Faixa', 'Tempo', 'Tarifa/h', 'Valor'], true);
+  for (const band of model.bands) row([band.label, hours(band.minutes), band.mixedRates ? 'tarifas misturadas' : band.rateCents == null ? '—' : BRL(band.rateCents), BRL(band.amountCents)]);
+  if (model.retainerFeeCents != null) row(['Abono mensal', '', '', BRL(model.retainerFeeCents)]);
+  row(['Total', '', '', BRL(model.totalCents)], true);
+  if (model.visitRows.length) {
+    section('Visitas');
+    line(`Utilizadas: ${model.includedVisits.length}${model.includedQuota == null ? '' : ` de ${model.includedQuota}`} · Excedentes: ${model.excessVisits}`);
+    for (const visit of model.visitRows) line(`${dateBR(visit.date)} · ${visit.start ?? '—'}–${visit.end ?? '—'}${visit.workedMinutes ? ` · ${hours(visit.workedMinutes)}` : ''} · ${visit.label} · ${BRL(visit.amountCents)}`);
+  } else line(`Visitas excedentes: ${model.excessVisits}`);
+  section('Como foi calculado');
+  for (const note of model.notes) line(note);
+  section('Prestador');
+  for (const item of model.footer) line(item);
+  doc.end();
   return done;
 }

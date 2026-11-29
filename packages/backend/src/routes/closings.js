@@ -93,7 +93,7 @@ export function registerClosings(app, { db }) {
       const row = db.prepare('SELECT c.*, cl.name AS client_name FROM monthly_closings c JOIN contracts ct ON ct.id = c.contract_id JOIN clients cl ON cl.id = ct.client_id WHERE c.id = ?').get(params.data.id);
       if (!row) return missing(reply);
       const summary = row.snapshot_json ? JSON.parse(row.snapshot_json) : summarizeMonth(db, row.contract_id, row.month);
-      const pdf = await buildClosingPdf({ clientName: row.client_name, contractId: row.contract_id, summary: { ...summary, state: row.state } });
+      const pdf = await buildClosingPdf({ clientName: row.client_name, closing: row, summary: { ...summary, state: row.state } });
       return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="fechamento-${row.month}.pdf"`).send(pdf);
     });
   }, { prefix: '/api' });

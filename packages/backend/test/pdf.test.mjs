@@ -1,0 +1,38 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as pdf from '../src/services/pdf.js';
+
+const visits = [
+  { id: 'v1', date: '2026-01-03', start: '08:00', end: '10:00', attendance: 'BILLED', included: true, normalMinutes: 0, extraMinutes: 0, specialMinutes: 0, amountCents: 0, schedule: null },
+  { id: 'v2', date: '2026-01-10', start: '08:00', end: '09:30', attendance: 'BILLED', included: false, normalMinutes: 90, extraMinutes: 0, specialMinutes: 0, amountCents: 15000, schedule: { effectiveFrom: '2026-01-01', normalRateCents: 10000, extraRateCents: 15000, specialRateCents: 20000 } }
+];
+const summary = { month: '2026-01', entries: visits, totals: { normalMinutes: 90, extraMinutes: 0, specialMinutes: 0, totalMinutes: 90, amountCents: 115000 }, breakdown: { modality: 'RETAINER_WITH_INCLUDED_VISITS', retainerFeeCents: 100000, includedVisits: 1, includedUsed: 1, excessVisits: 1, bands: { normal: { minutes: 90, rateCents: 10000, amountCents: 15000 }, extra: { minutes: 0, rateCents: null, amountCents: 0 }, special: { minutes: 0, rateCents: null, amountCents: 0 } }, visits } };
+const options = { clientName: 'Cliente teste', closing: { id: '12345678-abcd', created_at: '2026-02-02T10:00:00.000Z' } };
+
+test('modelo de fatura explica abono, visitas, faixas e identidade sem endereço', () => {
+  const model = pdf.invoiceModel(summary, options);
+  assert.equal(model.number, '12345678');
+  assert.equal(model.issueDate, '2026-02-02');
+  assert.equal(model.period, '2026-01');
+  assert.equal(model.client, 'Cliente teste');
+  assert.equal(model.retainerFeeCents, 100000);
+  assert.equal(model.excessVisits, 1);
+  assert.deepEqual(model.includedVisits.map(({ date, start, end }) => ({ date, start, end })), [{ date: '2026-01-03', start: '08:00', end: '10:00' }]);
+  assert.match(JSON.stringify(model.includedVisits), /incluída na cota/i);
+  assert.deepEqual(model.bands[0], { label: 'Normal', minutes: 90, rateCents: 10000, amountCents: 15000 });
+  assert.equal(model.totalCents, 115000);
+  const text = JSON.stringify(model);
+  for (const term of ['CNPJ', 'IE', 'Simples Nacional', 'WhatsApp', 'vigência', 'arredondamento', '2026-01-01']) assert.match(text, new RegExp(term, 'i'));
+  assert.doesNotMatch(text, /endereço|endereco|rua pedro|81330-620/i);
+});
+
+test('faturas antigas sem breakdown derivam faixas e tarifas mistas das visitas', () => {
+  const second = { ...visits[1], id: 'v3', normalMinutes: 60, amountCents: 12000, schedule: { ...visits[1].schedule, effectiveFrom: '2026-01-15', normalRateCents: 12000 } };
+  const model = pdf.invoiceModel({ month: '2026-01', entries: [...visits, second], totals: { amountCents: 27000 } }, options);
+  assert.deepEqual(model.bands[0], { label: 'Normal', minutes: 150, rateCents: null, mixedRates: true, amountCents: 27000 });
+});
+
+test('PDF é binário PDF', async () => {
+  const output = await pdf.buildClosingPdf({ ...options, summary });
+  assert.equal(output.subarray(0, 5).toString(), '%PDF-');
+});
