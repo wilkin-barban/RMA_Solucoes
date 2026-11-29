@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { brl, hours, monthLabel, share } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, ErrorBox as StateBox } from '../components/State.jsx';
+import { HelpButton } from '../components/HelpDialog.jsx';
 
 const metrics = [['Normal', 'normalMinutes'], ['Extra', 'extraMinutes'], ['Especial', 'specialMinutes']];
 
@@ -21,7 +22,13 @@ export default function Overview({ shared }) {
 
   return (
     <section aria-labelledby="overview-title">
-      <div className="module-head"><h1 id="overview-title">Visão geral</h1><span>{monthLabel(month)}</span></div>
+      <div className="module-head">
+        <h1 id="overview-title">Visão geral</h1>
+        <div className="flex items-center gap-3">
+          <span>{monthLabel(month)}</span>
+          <HelpButton moduleId="overview" />
+        </div>
+      </div>
       <Scope shared={shared} />
       {contracts.length === 0 && (
         <p className="rounded-lg border border-dashed border-[#2B4B59] px-4 py-8 text-center text-sm text-[#9FB3BF]">

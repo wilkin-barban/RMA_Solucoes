@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, ErrorBox as StateBox, Empty } from '../components/State.jsx';
+import { HelpButton } from '../components/HelpDialog.jsx';
 
 const categories = [['flow', 'Linha / Flow'], ['fria', 'Refrigeração'], ['other', 'Outros']];
 
@@ -29,7 +30,13 @@ export default function Equipment({ shared }) {
   const visible = (items ?? []).filter(item => filter === 'all' || item.category === filter);
   return (
     <section aria-labelledby="equipment-title">
-      <div className="module-head"><h1 id="equipment-title">Equipamentos</h1><span>{items ? `${items.length} na frota` : "Carregando"}</span></div>
+      <div className="module-head">
+        <h1 id="equipment-title">Equipamentos</h1>
+        <div className="flex items-center gap-3">
+          <span>{items ? `${items.length} na frota` : "Carregando"}</span>
+          <HelpButton moduleId="equipment" />
+        </div>
+      </div>
       <Scope shared={shared} withMonth={false} />
       {error && <StateBox message={error} />}
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtro de frota">

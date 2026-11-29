@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { brl, hours, whatsappSummary } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, ErrorBox as StateBox, Empty } from '../components/State.jsx';
+import { HelpButton } from '../components/HelpDialog.jsx';
 
 const next = { DRAFT: 'SENT', SENT: 'BILLED', BILLED: 'PAID' };
 
@@ -50,7 +51,13 @@ export default function Closing({ shared }) {
   const message = summary ? whatsappSummary({ clientName, month, totals: summary.totals }) : '';
   return (
     <section aria-labelledby="closing-title">
-      <div className="module-head"><h1 id="closing-title">Fechamento</h1><span>{month}</span></div>
+      <div className="module-head">
+        <h1 id="closing-title">Fechamento</h1>
+        <div className="flex items-center gap-3">
+          <span>{month}</span>
+          <HelpButton moduleId="closing" />
+        </div>
+      </div>
       <Scope shared={shared} />
       {error && <StateBox message={error} />}
       {!summary && !error && <Loading />}

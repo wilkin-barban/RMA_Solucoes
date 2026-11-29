@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { brl, dateBR, hours } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, ErrorBox as StateBox, Empty } from '../components/State.jsx';
+import { HelpButton } from '../components/HelpDialog.jsx';
 
 const localDate = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const blank = { date: localDate(), start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [], materials: 0 };
@@ -52,7 +53,13 @@ export default function Entries({ shared }) {
 
   return (
     <section aria-labelledby="entries-title">
-      <div className="module-head"><h1 id="entries-title">Lançamentos</h1><span>{month}</span></div>
+      <div className="module-head">
+        <h1 id="entries-title">Lançamentos</h1>
+        <div className="flex items-center gap-3">
+          <span>{month}</span>
+          <HelpButton moduleId="entries" />
+        </div>
+      </div>
       <Scope shared={shared} />
       {error && <StateBox message={error} />}
       <div className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
