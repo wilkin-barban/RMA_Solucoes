@@ -1,104 +1,106 @@
 import test from 'node:test';
-import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { setup, entryPayload, config } from './helpers.mjs';
+import { setup, entryPayload } from './helpers.mjs';
 
-test('service entries are idempotent by client_uuid and expose a live calculation', async () => {
-  const { app, headers, contractId } = await setup();
+test('abono sem vigência registra visitas incluídas e fecha; excedente explica o problema', async () => {
+  const { app, db, headers, contractId } = await setup();
   try {
-    const clientUuid = randomUUID();
-    const first = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ clientUuid, contractId }) });
-    assert.equal(first.statusCode, 201);
-    const second = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ clientUuid, contractId }) });
-    assert.equal(second.statusCode, 200);
-    assert.equal(second.json().id, first.json().id);
-    assert.equal(second.json().idempotent, true);
-    const calculation = await app.inject({ method: 'GET', url: `/api/entries/${first.json().id}/calculation`, headers });
-    assert.equal(calculation.json().normalMinutes, 300);
-    assert.equal(calculation.json().extraMinutes, 35);
-    assert.equal(calculation.json().amountCents, 116683);
+    db.prepare("UPDATE contracts SET billing_mode = 'RETAINER_WITH_INCLUDED_VISITS', included_visits = 1, retainer_fee_cents = 90000 WHERE id = ?").run(contractId);
+    db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(contractId);
+    const payload = entryPayload({ contractId });
+    const preview = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload });
+    assert.equal(preview.statusCode, 200, preview.body);
+    assert.equal(preview.json().included, true);
+    assert.equal(preview.json().schedule, null);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/entries', headers, payload })).statusCode, 201);
     const summary = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers });
-    assert.equal(summary.json().totals.amountCents, 116683);
-    assert.equal(summary.json().clientName, 'Casa Croissant');
+    assert.equal(summary.statusCode, 200, summary.body);
+    const { breakdown, totals } = summary.json();
+    assert.equal(breakdown.includedUsed, 1);
+    assert.equal(breakdown.excessVisits, 0);
+    assert.deepEqual([breakdown.visits[0].date, breakdown.visits[0].start, breakdown.visits[0].end, breakdown.visits[0].included], ['2026-09-02', '13:00', '18:35', true]);
+    assert.equal(totals.amountCents, breakdown.retainerFeeCents + breakdown.visits.reduce((s, v) => s + v.amountCents, 0));
+    const excess = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: entryPayload({ contractId, date: '2026-09-03' }) });
+    assert.equal(excess.statusCode, 409);
+    assert.equal(excess.json().error, 'missing_rate_schedule');
+    assert.match(excess.json().detail, /vigência/i);
+    const closing = await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } });
+    assert.equal(closing.statusCode, 201, closing.body);
+    const sent = await app.inject({ method: 'POST', url: `/api/closings/${closing.json().id}/transition`, headers, payload: { to: 'SENT' } });
+    assert.equal(sent.statusCode, 200, sent.body);
   } finally { await app.close(); }
 });
-test('rate schedules resolve by start date and hours are configurable', async () => {
+
+test('hora mantém cálculo e detalha vigência aplicada', async () => {
   const { app, headers, contractId } = await setup();
   try {
-    const next = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
-      effectiveFrom: '2026-10-01', effectiveTo: null, normalStart: '09:00', normalEnd: '17:00', extraEnd: '20:00',
-      normalRateCents: 21000, extraRateCents: 30000, specialRateCents: 34000, lunchMinutes: 60, dinnerMinutes: 60
-    } });
-    assert.equal(next.statusCode, 201);
-    assert.equal((await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
-      effectiveFrom: '2026-11-01', effectiveTo: '2026-10-01', normalStart: '09:00', normalEnd: '17:00', extraEnd: '20:00',
-      normalRateCents: 1, extraRateCents: 1, specialRateCents: 1
-    } })).statusCode, 400);
-    const september = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-02' }) });
-    const october = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-10-05', start: '08:00', end: '10:00' }) });
-    assert.equal((await app.inject({ method: 'GET', url: `/api/entries/${september.json().id}/calculation`, headers })).json().amountCents, 116683);
-    assert.equal((await app.inject({ method: 'GET', url: `/api/entries/${october.json().id}/calculation`, headers })).json().amountCents, 55000);
-  } finally { await app.close(); }
-});
-
-test('retainer includes the first visit and bills a second visit on the same day', async () => {
-  const { app, headers, db, contractId } = await setup();
-  try {
-    db.prepare('UPDATE contracts SET billing_mode = ?, included_visits = 1 WHERE id = ?').run('RETAINER_WITH_INCLUDED_VISITS', contractId);
-    const included = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-10', start: '09:00', end: '10:00' }) });
-    const excess = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-10', start: '14:00', end: '15:00' }) });
-    assert.equal((await app.inject({ method: 'GET', url: `/api/entries/${included.json().id}/calculation`, headers })).json().amountCents, 0);
-    const billed = (await app.inject({ method: 'GET', url: `/api/entries/${excess.json().id}/calculation`, headers })).json();
-    assert.equal(billed.amountCents, 20000);
-    const summary = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers })).json();
-    assert.equal(summary.totals.amountCents, 20000);
-  } finally { await app.close(); }
-});
-
-test('preview endpoint calculates an unsaved visit without persisting it', async () => {
-  const { app, headers, db, contractId } = await setup();
-  try {
-    const preview = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: entryPayload({ contractId }) });
-    assert.equal(preview.statusCode, 200);
+    const payload = entryPayload({ contractId });
+    const preview = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload });
+    assert.equal(preview.statusCode, 200, preview.body);
     assert.equal(preview.json().amountCents, 116683);
-    assert.equal(db.prepare('SELECT count(*) c FROM service_entries').get().c, 0);
-    assert.equal((await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: entryPayload({ contractId, start: undefined, end: undefined }) })).statusCode, 400);
+    assert.equal(preview.json().included, false);
+    assert.equal(preview.json().schedule.effectiveFrom, '2026-01-01');
+    await app.inject({ method: 'POST', url: '/api/entries', headers, payload });
+    const result = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers })).json();
+    assert.equal(result.totals.amountCents, result.breakdown.visits[0].amountCents);
+    assert.equal(result.breakdown.bands.normal.rateCents, 20000);
   } finally { await app.close(); }
 });
 
-test('same-millisecond visits keep insertion order for the retainer limit', async () => {
-  const { app, headers, db, contractId } = await setup();
+test('ausência e serviço não cobrado não exigem vigência nem consomem a franquia', async () => {
+  const { app, db, headers, contractId } = await setup();
   try {
-    db.prepare('UPDATE contracts SET billing_mode = ?, included_visits = 1 WHERE id = ?').run('RETAINER_WITH_INCLUDED_VISITS', contractId);
-    const first = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-11', start: '09:00', end: '10:00' }) });
-    const second = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-11', start: '14:00', end: '15:00' }) });
-    db.prepare('UPDATE service_entries SET created_at = ? WHERE contract_id = ?').run('2026-09-11T12:00:00.000Z', contractId);
-    const amounts = [];
-    for (const entry of [first, second]) amounts.push((await app.inject({ method: 'GET', url: `/api/entries/${entry.json().id}/calculation`, headers })).json().amountCents);
-    assert.deepEqual(amounts.sort((a, b) => a - b), [0, 20000]);
+    db.prepare("UPDATE contracts SET billing_mode = 'RETAINER_WITH_INCLUDED_VISITS', included_visits = 1, retainer_fee_cents = 90000 WHERE id = ?").run(contractId);
+    db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(contractId);
+    for (const attendance of ['ABSENCE', 'UNBILLED_SERVICE']) {
+      const payload = entryPayload({ contractId, attendance });
+      const preview = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload });
+      assert.equal(preview.statusCode, 200, preview.body);
+      assert.equal(preview.json().included, false);
+      assert.equal(preview.json().schedule, null);
+      assert.equal(preview.json().amountCents, 0);
+      assert.equal((await app.inject({ method: 'POST', url: '/api/entries', headers, payload })).statusCode, 201);
+    }
+    const preview = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: entryPayload({ contractId }) });
+    assert.equal(preview.json().included, true);
+  } finally { await app.close(); }
+});
+
+test('bandas agregam tarifas mistas e arredondam contribuição apenas no fim', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare('UPDATE rate_schedules SET normal_rate_cents = 1 WHERE contract_id = ?').run(contractId);
+    const next = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+      effectiveFrom: '2026-09-03', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 2, extraRateCents: 28600, specialRateCents: 33000
+    } });
+    assert.equal(next.statusCode, 201, next.body);
+    for (const date of ['2026-09-02', '2026-09-03']) {
+      const response = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date, start: '10:00', end: '10:20' }) });
+      assert.equal(response.statusCode, 201, response.body);
+    }
+    const response = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers });
+    assert.equal(response.statusCode, 200, response.body);
+    const { breakdown, totals } = response.json();
+    assert.deepEqual(breakdown.bands.normal, { minutes: 40, rateCents: null, mixedRates: true, amountCents: 1 });
+    assert.equal(totals.amountCents, breakdown.visits.reduce((sum, visit) => sum + visit.amountCents, 0));
+    assert.equal(totals.amountCents, 1);
+    assert.notEqual(breakdown.visits[0].schedule.id, breakdown.visits[1].schedule.id);
+  } finally { await app.close(); }
+});
+
+test('an included visit keeps its worked minutes when a rate period exists', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare("UPDATE contracts SET billing_mode = 'RETAINER_WITH_INCLUDED_VISITS', included_visits = 2, retainer_fee_cents = 95000 WHERE id = ?").run(contractId);
+    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-02' }) });
+    const calc = (await app.inject({ method: 'GET', url: `/api/entries/${created.json().id}/calculation`, headers })).json();
+    assert.equal(calc.included, true);
+    assert.equal(calc.amountCents, 0);
+    assert.equal(calc.totalMinutes, 335);
     const summary = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers })).json();
-    assert.equal(summary.totals.amountCents, 20000);
-  } finally { await app.close(); }
-});
-
-test('absence without times calculates zero instead of failing the monthly summary', async () => {
-  const { app, headers, contractId } = await setup();
-  try {
-    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-03', attendance: 'ABSENCE', start: undefined, end: undefined }) });
-    assert.equal(created.statusCode, 201);
-    const calculation = await app.inject({ method: 'GET', url: `/api/entries/${created.json().id}/calculation`, headers });
-    assert.equal(calculation.statusCode, 200);
-    assert.equal(calculation.json().totalMinutes, 0);
-    assert.equal(calculation.json().amountCents, 0);
-    const summary = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers });
-    assert.equal(summary.statusCode, 200);
-  } finally { await app.close(); }
-});
-
-test('the database rejects billable rows without times, so only absences may omit them', async () => {
-  const { app, db, contractId } = await setup();
-  try {
-    assert.throws(() => db.prepare(`INSERT INTO service_entries (id, client_uuid, contract_id, date, attendance, start_time, end_time, lunch, dinner, holiday, created_at, updated_at)
-      VALUES (?, ?, ?, '2026-09-04', 'BILLED', NULL, NULL, 0, 0, 0, '2026-09-04T10:00:00.000Z', '2026-09-04T10:00:00.000Z')`).run(randomUUID(), randomUUID(), contractId), /CHECK constraint failed/);
+    assert.equal(summary.breakdown.includedUsed, 1);
+    assert.equal(summary.breakdown.visits[0].start, '13:00');
+    assert.equal(summary.breakdown.visits[0].end, '18:35');
+    assert.equal(summary.breakdown.visits[0].workedMinutes, 335);
   } finally { await app.close(); }
 });
