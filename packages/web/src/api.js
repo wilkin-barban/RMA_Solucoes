@@ -190,6 +190,8 @@ export const api = {
   deleteRate: (contractId, rateId) => request(`/contracts/${contractId}/rates/${rateId}`, { method: 'DELETE' }),
   equipments: clientId => request(`/equipments${clientId ? `?clientId=${clientId}` : ''}`),
   createEquipment: body => request('/equipments', { method: 'POST', body }),
+  updateEquipment: (id, body) => request(`/equipments/${id}`, { method: 'PUT', body }),
+  equipmentUsage: id => request(`/equipments/${id}/usage`),
   deleteEquipment: id => request(`/equipments/${id}`, { method: 'DELETE' }),
   holidays: () => request('/holidays'),
   createHoliday: body => request('/holidays', { method: 'POST', body }),

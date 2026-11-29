@@ -733,3 +733,21 @@ test('scoped list queries reject invalid ids instead of returning every record',
     assert.equal((await app.inject({ method: 'GET', url: '/api/closings?contractId=not-a-uuid', headers })).statusCode, 400);
   } finally { await app.close(); }
 });
+
+test('equipment list exposes usage and the detail endpoint lists visits', async () => {
+  const { app, headers, contractId, equipmentId } = await setup();
+  try {
+    const entry = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, equipmentIds: [equipmentId] }) });
+    assert.equal(entry.statusCode, 201);
+    const list = await app.inject({ method: 'GET', url: `/api/equipments`, headers });
+    const item = list.json().find(row => row.id === equipmentId);
+    assert.equal(item.usage.visits, 1);
+    assert.equal(item.usage.lastVisit, '2026-09-02');
+    assert.deepEqual(item.usage.contractIds, [contractId]);
+    const detail = await app.inject({ method: 'GET', url: `/api/equipments/${equipmentId}/usage`, headers });
+    assert.equal(detail.statusCode, 200);
+    assert.equal(detail.json().visits.length, 1);
+    assert.equal(detail.json().visits[0].contractId, contractId);
+    assert.equal(detail.json().visits[0].workedMinutes, 335);
+  } finally { await app.close(); }
+});

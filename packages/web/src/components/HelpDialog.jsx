@@ -91,6 +91,22 @@ export const helpTopics = {
         explanation: 'Permite filtrar a visualização por categoria de equipamento ou exibir todas as máquinas simultaneamente.'
       },
       {
+        label: 'Uso e histórico',
+        explanation: 'Cada máquina mostra quantas visitas já recebeu, a data da última visita e os contratos em que apareceu. Esse vínculo vem dos lançamentos; o equipamento pertence ao cliente, não ao contrato.'
+      },
+      {
+        label: 'Contrato no histórico',
+        explanation: 'Filtra a frota pelas máquinas que já apareceram em visitas do contrato escolhido. Não altera a propriedade nem a disponibilidade do equipamento para outros contratos.'
+      },
+      {
+        label: 'Busca e ordenação',
+        explanation: 'A busca filtra pelo nome da máquina. A ordenação pode priorizar última visita, quantidade de visitas, nome ou categoria.'
+      },
+      {
+        label: 'Editar equipamento',
+        explanation: 'Permite corrigir nome e categoria. Se a máquina já tiver histórico, o sistema não permite movê-la para outro cliente.'
+      },
+      {
         label: 'Adicionar Máquina',
         explanation: 'Cadastra um novo ativo para o cliente ativo no sistema.'
       },

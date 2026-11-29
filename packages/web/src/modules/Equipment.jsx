@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../api.js';
+import { dateBR, hours } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
-import { useErrorState } from '../components/DialogProvider.jsx';
+import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
 const categories = [
@@ -11,6 +12,12 @@ const categories = [
   { value: 'other', label: 'Outros', hint: 'Apoio e utilidades', icon: 'box' }
 ];
 const labelFor = value => categories.find(category => category.value === value)?.label ?? value;
+const sortOptions = [
+  { value: 'recent', label: 'Última visita' },
+  { value: 'visits', label: 'Mais visitas' },
+  { value: 'name', label: 'Nome' },
+  { value: 'category', label: 'Categoria' }
+];
 
 function CategoryIcon({ category }) {
   if (category === 'flow') return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h18M5 17V9h14v8M8 9V6h8v3M9 13h6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -18,13 +25,36 @@ function CategoryIcon({ category }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
+const usageOf = item => item?.usage ?? (item?.visits ? { visits: item.visits.length, lastVisit: item.visits[0]?.date ?? null, contractIds: [...new Set(item.visits.map(visit => visit.contractId))] } : { visits: 0, lastVisit: null, contractIds: [] });
+
+function UsageSummary({ usage, contracts }) {
+  const labels = usage.contractIds.map(id => {
+    const contract = contracts.find(item => item.id === id);
+    return contract ? `${contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · ${id.slice(0, 8)}` : id.slice(0, 8);
+  });
+  return <div className="equipment-usage-summary">
+    <div><span>Visitas</span><strong className="tabular">{usage.visits}</strong></div>
+    <div><span>Última visita</span><strong className="tabular">{usage.lastVisit ? dateBR(usage.lastVisit) : 'Sem histórico'}</strong></div>
+    <div><span>Contratos no histórico</span><strong>{labels.length ? labels.join(' · ') : 'Nenhum vínculo'}</strong></div>
+  </div>;
+}
+
 export default function Equipment({ shared }) {
-  const { clientId, refreshScope } = shared;
+  const { clientId, refreshScope, contracts, clients, openModule } = shared;
   const [items, setItems] = useState(null);
   const [filter, setFilter] = useState('all');
+  const [contractFilter, setContractFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState('recent');
   const [name, setName] = useState('');
   const [category, setCategory] = useState('flow');
+  const [selectedId, setSelectedId] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [detailBusy, setDetailBusy] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [editForm, setEditForm] = useState(null);
   const [error, setError] = useErrorState();
+  const dialog = useDialog();
   const loadToken = useRef(0);
 
   const load = () => {
@@ -33,49 +63,107 @@ export default function Equipment({ shared }) {
   };
   useEffect(() => {
     let alive = true;
-    if (!clientId) { loadToken.current += 1; setItems(null); setError(''); return () => { alive = false; }; }
-    setItems(null); setError(''); load();
+    if (!clientId) { loadToken.current += 1; setItems(null); setSelectedId(null); setError(''); return () => { alive = false; }; }
+    setItems(null); setSelectedId(null); setContractFilter('all'); setError(''); load();
     return () => { alive = false; loadToken.current += 1; };
   }, [clientId]);
+
+  useEffect(() => {
+    let alive = true;
+    if (!selectedId) { setDetail(null); setDetailError(''); return () => { alive = false; }; }
+    setDetailBusy(true); setDetailError('');
+    api.equipmentUsage(selectedId).then(data => {
+      if (!alive) return;
+      setDetail(data);
+      setEditForm({ name: data.name, category: data.category });
+    }).catch(problem => { if (alive) setDetailError(parameterError(problem)); }).finally(() => { if (alive) setDetailBusy(false); });
+    return () => { alive = false; };
+  }, [selectedId]);
 
   async function create(event) {
     event.preventDefault();
     setError('');
-    try { await api.createEquipment({ clientId, name, category }); setName(''); await load(); refreshScope(); } catch (problem) { setError(parameterError(problem)); }
+    try {
+      const created = await api.createEquipment({ clientId, name, category });
+      setName(''); await load(); refreshScope();
+      if (created?.id) setSelectedId(created.id);
+    } catch (problem) { setError(parameterError(problem)); }
   }
-  async function remove(id) {
+
+  async function update(event) {
+    event.preventDefault();
+    if (!selectedId || !editForm) return;
     setError('');
-    try { await api.deleteEquipment(id); await load(); } catch (problem) { setError(parameterError(problem)); }
+    try {
+      const updated = await api.updateEquipment(selectedId, { clientId, name: editForm.name, category: editForm.category });
+      setDetail(previous => previous ? { ...previous, ...updated } : previous);
+      setEditForm({ name: updated.name, category: updated.category });
+      await load();
+    } catch (problem) { setError(parameterError(problem)); }
+  }
+
+  async function remove(item) {
+    if (!await dialog.confirm(`Excluir ${item.name} da frota?`, 'Excluir equipamento')) return;
+    setError('');
+    try {
+      await api.deleteEquipment(item.id);
+      if (selectedId === item.id) setSelectedId(null);
+      await load();
+    } catch (problem) { setError(parameterError(problem)); }
+  }
+
+  function select(item) {
+    setSelectedId(item.id);
+    setEditForm({ name: item.name, category: item.category });
   }
 
   const fleet = items ?? [];
-  const extraCategories = [...new Set(fleet.map(item => item.category))].filter(value => !categories.some(category => category.value === value)).map(value => ({ value, label: value, hint: 'Categoria existente', icon: 'box' }));
+  const clientContracts = contracts.filter(contract => contract.clientId === clientId);
+  const extraCategories = [...new Set(fleet.map(item => item.category))].filter(value => !categories.some(categoryItem => categoryItem.value === value)).map(value => ({ value, label: value, hint: 'Categoria existente', icon: 'box' }));
   const filters = [{ value: 'all', label: 'Todas', hint: 'Frota completa' }, ...categories, ...extraCategories];
   const countFor = value => value === 'all' ? fleet.length : fleet.filter(item => item.category === value).length;
-  const visible = fleet.filter(item => filter === 'all' || item.category === filter);
+  const filtered = fleet
+    .filter(item => filter === 'all' || item.category === filter)
+    .filter(item => contractFilter === 'all' || usageOf(item).contractIds.includes(contractFilter))
+    .filter(item => item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+    .sort((a, b) => {
+      if (sort === 'visits') return usageOf(b).visits - usageOf(a).visits || a.name.localeCompare(b.name);
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      if (sort === 'category') return labelFor(a.category).localeCompare(labelFor(b.category)) || a.name.localeCompare(b.name);
+      return (usageOf(b).lastVisit ?? '').localeCompare(usageOf(a).lastVisit ?? '') || a.name.localeCompare(b.name);
+    });
+  const selected = fleet.find(item => item.id === selectedId) ?? null;
+  const clientName = clients.find(client => client.id === clientId)?.name;
 
   return (
     <section aria-labelledby="equipment-title">
       <div className="module-head">
         <h1 id="equipment-title">Equipamentos</h1>
         <div className="flex items-center gap-3">
-          <span>{items ? `${items.length} ${items.length === 1 ? 'máquina na frota' : 'máquinas na frota'}` : 'Carregando'}</span>
+          <span>{items ? `${items.length} ${items.length === 1 ? 'máquina' : 'máquinas'}` : 'Carregando'} · {clientName ?? 'sem cliente'}</span>
           <HelpButton moduleId="equipment" />
         </div>
       </div>
-      <Scope shared={shared} withMonth={false} />
+      <Scope shared={shared} withMonth={false} withContract={false} />
       <aside className="equipment-note mb-4" aria-label="Como os equipamentos entram no cálculo">
         <span className="equipment-note-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M12 10v6M12 7v.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></span>
         <div>
-          <h2 className="text-sm font-semibold">Como o equipamento entra no cálculo</h2>
-          <p className="mt-1 text-xs text-[#CFE0E9]">O equipamento identifica <strong>onde</strong> o serviço foi feito. Ele não altera o valor da visita.</p>
+          <h2 className="text-sm font-semibold">A frota pertence ao cliente</h2>
+          <p className="mt-1 text-xs text-[#CFE0E9]">O equipamento identifica <strong>onde</strong> o serviço foi feito e não altera o valor da visita. O vínculo com contratos aparece nas visitas.</p>
           <ul className="equipment-note-list">
             <li>O valor vem do contrato: vigência, horas, refeições e feriado.</li>
             <li>Marcar a máquina em Lançamentos vincula o atendimento ao ativo e preserva o histórico.</li>
-            <li>Equipamento sem lançamento não gera cobrança; máquina com histórico não pode ser excluída.</li>
+            <li>Equipamento sem lançamento não gera cobrança; máquina com histórico não pode ser excluída nem movida.</li>
           </ul>
         </div>
       </aside>
+
+      <div className="equipment-toolbar mb-4">
+        <label className="equipment-search">Buscar máquina<input className="field" type="search" placeholder="Nome do equipamento" value={search} onChange={event => setSearch(event.target.value)} /></label>
+        <label className="text-xs text-[#9FB3BF]">Contrato no histórico<select className="field mt-1" value={contractFilter} onChange={event => setContractFilter(event.target.value)}><option value="all">Todos os contratos</option>{clientContracts.map(contract => <option key={contract.id} value={contract.id}>{contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · {contract.id.slice(0, 8)}</option>)}</select></label>
+        <label className="text-xs text-[#9FB3BF]">Ordenar por<select className="field mt-1" value={sort} onChange={event => setSort(event.target.value)}>{sortOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+      </div>
+
       <div className="equipment-filters mb-4" role="group" aria-label="Filtrar frota">
         {filters.map(option => (
           <button key={option.value} type="button" className="equipment-filter" aria-pressed={filter === option.value} onClick={() => setFilter(option.value)}>
@@ -85,6 +173,7 @@ export default function Equipment({ shared }) {
           </button>
         ))}
       </div>
+
       <form onSubmit={create} className="panel equipment-form mb-4">
         <div className="equipment-form-copy">
           <h2 className="text-sm font-semibold">Adicionar equipamento</h2>
@@ -96,26 +185,55 @@ export default function Equipment({ shared }) {
           <button className="btn btn-primary" type="submit">Adicionar à frota</button>
         </div>
       </form>
-      {!items && !error && <Loading />}
-      {items && visible.length === 0 && <Empty>Nenhum equipamento {filter === 'all' ? 'na frota' : `em ${labelFor(filter)}`}. Adicione uma máquina acima para começar.</Empty>}
-      {visible.length > 0 && (
-        <div className="equipment-grid">
-          {visible.map(item => (
-            <article key={item.id} className="panel equipment-card">
-              <div className="equipment-card-main">
-                <span className={`equipment-category equipment-category--${item.category}`}><CategoryIcon category={item.category} /></span>
-                <div className="equipment-card-copy">
-                  <h2 className="text-sm font-semibold">{item.name}</h2>
-                  <p className="mt-1 text-xs text-[#9FB3BF]">{labelFor(item.category)}</p>
-                </div>
-              </div>
-              <button type="button" className="equipment-remove" onClick={() => remove(item.id)} aria-label={`Remover ${item.name}`}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              </button>
-            </article>
-          ))}
+
+      {selected && <section className="panel equipment-detail mb-4" aria-labelledby="equipment-detail-title">
+        <div className="equipment-detail-head">
+          <div className="equipment-card-main">
+            <span className={`equipment-category equipment-category--${selected.category}`}><CategoryIcon category={selected.category} /></span>
+            <div><h2 id="equipment-detail-title" className="text-sm font-semibold">{selected.name}</h2><p className="mt-1 text-xs text-[#9FB3BF]">{labelFor(selected.category)} · histórico de uso</p></div>
+          </div>
+          <button type="button" className="btn text-xs" onClick={() => setSelectedId(null)}>Fechar</button>
         </div>
-      )}
+        <div className="equipment-detail-grid">
+          <form onSubmit={update} className="equipment-edit-form">
+            <h3>Identificação</h3>
+            <label className="text-xs text-[#9FB3BF]">Nome<input className="field mt-1" required maxLength="200" value={editForm?.name ?? ''} onChange={event => setEditForm(previous => ({ ...previous, name: event.target.value }))} /></label>
+            <label className="text-xs text-[#9FB3BF]">Categoria<select className="field mt-1" value={editForm?.category ?? selected.category} onChange={event => setEditForm(previous => ({ ...previous, category: event.target.value }))}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+            <div className="flex flex-wrap gap-2"><button className="btn btn-primary text-xs" type="submit">Salvar equipamento</button><button className="btn text-xs" type="button" onClick={() => setEditForm({ name: selected.name, category: selected.category })}>Desfazer</button></div>
+          </form>
+          <div>
+            <UsageSummary usage={usageOf(detail ?? selected)} contracts={contracts} />
+            {detailBusy && <Loading label="Carregando histórico…" />}
+            {detailError && <p className="mt-3 text-xs text-[#FCA5A5]" role="alert">{detailError}</p>}
+            {detail && !detailBusy && <div className="mt-3"><h3 className="text-xs font-semibold text-[#CFE0E9]">Visitas vinculadas</h3>{detail.visits.length === 0 ? <p className="mt-2 text-xs text-[#9FB3BF]">Nenhuma visita registrada.</p> : <ul className="equipment-visits">{detail.visits.map(visit => <li key={visit.id}><span><strong className="tabular">{dateBR(visit.date)}</strong> · {visit.start ?? '—'}–{visit.end ?? '—'} · {hours(visit.workedMinutes)}</span><span>{contracts.find(contract => contract.id === visit.contractId)?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · {visit.contractId.slice(0, 8)}</span></li>)}</ul>}</div>}
+            {openModule && <button type="button" className="btn mt-3 text-xs" onClick={() => openModule('entries')}>Abrir Lançamentos</button>}
+          </div>
+        </div>
+      </section>}
+
+      {!items && !error && <Loading />}
+      {items && filtered.length === 0 && <Empty>{fleet.length === 0 ? 'Nenhum equipamento na frota.' : 'Nenhum equipamento corresponde a estes filtros.'}</Empty>}
+      {filtered.length > 0 && <div className="equipment-grid">
+        {filtered.map(item => {
+          const usage = usageOf(item);
+          return <article key={item.id} className={`panel equipment-card${selectedId === item.id ? ' is-selected' : ''}`}>
+            <div className="equipment-card-main">
+              <span className={`equipment-category equipment-category--${item.category}`}><CategoryIcon category={item.category} /></span>
+              <div className="equipment-card-copy">
+                <div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-semibold">{item.name}</h2><span className={`equipment-status${usage.visits ? ' has-history' : ''}`}>{usage.visits ? 'Em uso' : 'Sem histórico'}</span></div>
+                <p className="mt-1 text-xs text-[#9FB3BF]">{labelFor(item.category)}</p>
+                <p className="mt-2 text-xs text-[#CFE0E9]">{usage.visits ? `${usage.visits} ${usage.visits === 1 ? 'visita' : 'visitas'} · última ${dateBR(usage.lastVisit)}` : 'Nenhuma visita registrada'}</p>
+                {usage.contractIds.length > 0 && <div className="equipment-contract-chips">{usage.contractIds.slice(0, 3).map(id => <span key={id}>{contracts.find(contract => contract.id === id)?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · {id.slice(0, 8)}</span>)}</div>}
+              </div>
+            </div>
+            <div className="equipment-card-actions">
+              <button type="button" className="btn text-xs" onClick={() => select(item)}>Ver histórico</button>
+              <button type="button" className="btn text-xs" onClick={() => select(item)}>Editar</button>
+              <button type="button" className="equipment-remove" onClick={() => remove(item)} aria-label={`Remover ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+            </div>
+          </article>;
+        })}
+      </div>}
     </section>
   );
 }

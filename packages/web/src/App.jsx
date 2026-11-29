@@ -106,7 +106,7 @@ export default function App() {
     scopeRef.current = { clientId: '', contractId: '' };
     setClientId(''); setContractId('');
   };
-  const shared = { clients, contracts, clientId, setClientId, contractId, setContractId, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, user, onUserChange: setUser, onLogout: logout };
+  const shared = { clients, contracts, clientId, setClientId, contractId, setContractId, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, user, onUserChange: setUser, onLogout: logout, openModule: setActive };
 
   return (
     <div className="flex h-full min-h-screen flex-col">

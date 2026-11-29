@@ -105,7 +105,15 @@ export function registerResources(app, { db }) {
       const rows = query.data.clientId
         ? db.prepare('SELECT * FROM equipments WHERE client_id = ? ORDER BY name').all(query.data.clientId)
         : db.prepare('SELECT * FROM equipments ORDER BY name').all();
-      return rows.map(mapEquipment);
+      const usageRows = db.prepare(`SELECT ee.equipment_id AS equipmentId, count(DISTINCT ee.entry_id) AS visits,
+        max(se.date) AS lastVisit, group_concat(DISTINCT se.contract_id) AS contractIds
+        FROM entry_equipments ee JOIN service_entries se ON se.id = ee.entry_id
+        GROUP BY ee.equipment_id`).all();
+      const usage = new Map(usageRows.map(row => [row.equipmentId, row]));
+      return rows.map(row => {
+        const stats = usage.get(row.id);
+        return { ...mapEquipment(row), usage: { visits: stats?.visits ?? 0, lastVisit: stats?.lastVisit ?? null, contractIds: stats?.contractIds ? stats.contractIds.split(',') : [] } };
+      });
     });
     api.post('/equipments', async (request, reply) => {
       const parsed = equipmentInput.safeParse(request.body);
@@ -115,6 +123,26 @@ export function registerResources(app, { db }) {
       db.prepare('INSERT INTO equipments (id, client_id, name, category, created_at) VALUES (?, ?, ?, ?, ?)').run(record.id, record.clientId, record.name, record.category, now());
       return reply.code(201).send(record);
     });
+    api.get('/equipments/:id/usage', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const equipment = db.prepare('SELECT * FROM equipments WHERE id = ?').get(params.data.id);
+      if (!equipment) return missing(reply);
+      const visits = db.prepare(`SELECT se.id, se.date, se.start_time AS start, se.end_time AS end, se.attendance,
+        se.contract_id AS contractId, c.billing_mode AS billingMode
+        FROM entry_equipments ee JOIN service_entries se ON se.id = ee.entry_id
+        JOIN contracts c ON c.id = se.contract_id
+        WHERE ee.equipment_id = ? ORDER BY se.date DESC, se.created_at DESC`).all(params.data.id);
+      const worked = visit => {
+        if (visit.attendance === 'ABSENCE' || !visit.start || !visit.end) return 0;
+        const [sh, sm] = visit.start.split(':').map(Number);
+        const [eh, em] = visit.end.split(':').map(Number);
+        const raw = eh * 60 + em - (sh * 60 + sm);
+        return raw <= 0 ? raw + 1440 : raw;
+      };
+      return { ...mapEquipment(equipment), visits: visits.map(visit => ({ ...visit, workedMinutes: worked(visit) })) };
+    });
+
     api.put('/equipments/:id', async (request, reply) => {
       const params = idParam.safeParse(request.params);
       const parsed = equipmentInput.safeParse(request.body);

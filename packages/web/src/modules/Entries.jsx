@@ -196,7 +196,7 @@ export default function Entries({ shared }) {
           {entries && entries.length > 0 && (
             <div className="overflow-x-auto">
               <table className="table">
-                <thead><tr><th>Data</th><th>Tipo</th><th>Início</th><th>Fim</th><th className="num">Valor</th><th>Ações</th></tr></thead>
+                <thead><tr><th>Data</th><th>Tipo</th><th>Início</th><th>Fim</th><th>Equipamentos</th><th className="num">Valor</th><th>Ações</th></tr></thead>
                 <tbody>
                   {entries.map(entry => (
                     <tr key={`${entry.id}:${entry.date}:${entry.start}:${entry.end}:${entry.attendance}:${entry.lunch}:${entry.dinner}:${entry.holiday}`}>
@@ -204,6 +204,7 @@ export default function Entries({ shared }) {
                       <td>{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
                       <td className="tabular">{entry.start ?? '—'}</td>
                       <td className="tabular">{entry.end ?? '—'}</td>
+                      <td><span className="entry-equipment-names">{entry.equipmentIds?.length ? entry.equipmentIds.map(id => equipments.find(item => item.id === id)?.name ?? id.slice(0, 8)).join(', ') : '—'}</span></td>
                       <td className="num"><EntryAmount id={entry.id} refreshKey={revision} /></td>
                       <td><div className="flex flex-wrap gap-1.5"><button className="btn text-xs" type="button" onClick={() => startEdit(entry)}>Editar</button><button className="btn text-xs" type="button" onClick={() => removeEntry(entry)}>Excluir</button></div></td>
                     </tr>
