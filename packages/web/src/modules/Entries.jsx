@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api } from '../api.js';
+import { api, parameterError } from '../api.js';
+import { VisitCalculation } from './Overview.jsx';
 import { brl, dateBR, hours } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
@@ -9,16 +10,29 @@ import { HelpButton } from '../components/HelpDialog.jsx';
 const localDate = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const blank = { date: localDate(), start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [], materials: 0 };
 
+export function PreviewContext({ breakdown, preview, date, attendance, month }) {
+  if (!breakdown) return <p className="mt-2 text-[#9FB3BF]">Contexto mensal indisponível. Tente novamente.</p>;
+  return <div className="mt-2 leading-relaxed text-[#CFE0E9]">
+    <p>Contexto de {month}, antes desta prévia: abono mensal {brl(breakdown.retainerFeeCents)}; visitas incluídas utilizadas: {breakdown.includedUsed} de {breakdown.includedVisits}; visitas excedentes: {breakdown.excessVisits}.</p>
+    {date.slice(0, 7) !== month ? <p>A data da visita pertence a outro mês. Selecione esse mês para consultar sua posição e contexto.</p> : breakdown.modality === 'RETAINER_WITH_INCLUDED_VISITS' && attendance === 'BILLED' && (() => {
+      const position = (breakdown.visits ?? []).filter(visit => visit.attendance === 'BILLED' && visit.date <= date).length + 1;
+      return <p>{position}ª visita cobrada do mês: {preview.included ? 'incluída no abono' : `${Math.max(1, position - breakdown.includedVisits)}ª visita excedente`}. A posição considera a data e os lançamentos já registrados; inserir uma visita anterior pode alterar as seguintes.</p>;
+    })()}
+  </div>;
+}
+
 export default function Entries({ shared }) {
   const { contractId, month, clients } = shared;
   const [entries, setEntries] = useState(null);
   const [equipments, setEquipments] = useState([]);
   const [form, setForm] = useState(blank);
   const [preview, setPreview] = useState(null);
+  const [previewError, setPreviewError] = useState('');
+  const [summary, setSummary] = useState(null);
   const [error, setError] = useErrorState();
   const [busy, setBusy] = useState(false);
 
-  const load = () => api.entries(contractId, month).then(setEntries).catch(problem => setError(problem.message));
+  const load = () => api.entries(contractId, month).then(setEntries).catch(problem => setError(parameterError(problem)));
   useEffect(() => {
     if (!contractId) return;
     setEntries(null); setError('');
@@ -26,6 +40,13 @@ export default function Entries({ shared }) {
     const clientId = shared.contracts.find(contract => contract.id === contractId)?.clientId;
     api.equipments(clientId).then(setEquipments).catch(() => setEquipments([]));
   }, [contractId, month]);
+
+  useEffect(() => {
+    let active = true;
+    setSummary(null);
+    if (contractId && month) api.summary(contractId, month).then(data => { if (active) setSummary(data); }).catch(problem => { if (active) setError(parameterError(problem)); });
+    return () => { active = false; };
+  }, [contractId, month, entries]);
 
   const payload = useMemo(() => ({
     clientUuid: crypto.randomUUID(), contractId, date: form.date, attendance: form.attendance,
@@ -35,16 +56,18 @@ export default function Entries({ shared }) {
   }), [form, contractId]);
 
   useEffect(() => {
-    if (!contractId || form.attendance === 'ABSENCE' || !form.start || !form.end) { setPreview(null); return; }
-    const timer = setTimeout(() => { api.createPreview?.(payload).then(setPreview).catch(() => setPreview(null)); }, 250);
-    return () => clearTimeout(timer);
+    if (!contractId || form.attendance === 'ABSENCE' || !form.start || !form.end) { setPreview(null); setPreviewError(''); return; }
+    let active = true;
+    setPreview(null); setPreviewError('');
+    const timer = setTimeout(() => { api.createPreview(payload).then(data => { if (active) setPreview(data); }).catch(problem => { if (active) { setPreview(null); setPreviewError(parameterError(problem)); } }); }, 250);
+    return () => { active = false; clearTimeout(timer); };
   }, [payload, contractId]);
 
   async function submit(event) {
     event.preventDefault();
     setBusy(true); setError('');
     try { await api.createEntry(payload); setForm({ ...blank, date: form.date }); await load(); }
-    catch (problem) { setError(problem.message); }
+    catch (problem) { setError(parameterError(problem)); }
     finally { setBusy(false); }
   }
 
@@ -98,9 +121,12 @@ export default function Entries({ shared }) {
             <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={Boolean(form.materials)} onChange={event => update('materials', event.target.checked ? 1 : 0)} /> Registrar material</label>
             <div className="flex items-end justify-end"><button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar lançamento'}</button></div>
           </form>
+          {previewError && <p className="mt-4 text-sm text-[#E6B78B]" role="status">{previewError}</p>}
           {preview && (
             <div className="mt-4 rounded-lg border border-[#2B4B59] bg-[#102B37] p-3 text-xs" aria-live="polite">
-              <p className="mb-1 font-semibold text-[#CFE0E9]">Prévia do cálculo</p>
+              <p className="mb-1 font-semibold text-[#CFE0E9]">Como este total foi calculado — prévia da visita</p>
+              <PreviewContext breakdown={summary?.breakdown} preview={preview} date={form.date} attendance={form.attendance} month={month} />
+              <VisitCalculation visit={{ ...preview, date: form.date, start: form.start, end: form.end, attendance: form.attendance }} />
               <p className="tabular text-[#9FB3BF]">Normal {hours(preview.normalMinutes)} · Extra {hours(preview.extraMinutes)} · Especial {hours(preview.specialMinutes)} · Total {hours(preview.totalMinutes)}</p>
               <p className="tabular mt-1 text-base font-semibold text-[#8ED9B6]">{brl(preview.amountCents)}</p>
             </div>

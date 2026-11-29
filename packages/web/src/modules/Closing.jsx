@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api.js';
+import { api, parameterError } from '../api.js';
+import { BillingBreakdown } from './Overview.jsx';
 import { brl, hours, whatsappSummary } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
@@ -23,29 +24,29 @@ export default function Closing({ shared }) {
       const current = list.find(item => item.month === month) ?? null;
       setClosing(current);
       setSummary(await api.summary(contractId, month));
-    } catch (problem) { setError(problem.message); }
+    } catch (problem) { setError(parameterError(problem)); }
   };
   useEffect(() => { if (contractId) load(); }, [contractId, month]);
 
   async function create() {
     setBusy(true);
-    try { const created = await api.createClosing({ contractId, month }); setClosing(created); await load(); } catch (problem) { setError(problem.message); } finally { setBusy(false); }
+    try { const created = await api.createClosing({ contractId, month }); setClosing(created); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); }
   }
   async function advance() {
     setBusy(true);
-    try { await api.transition(closing.id, next[closing.state]); await load(); } catch (problem) { setError(problem.message); } finally { setBusy(false); }
+    try { await api.transition(closing.id, next[closing.state]); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); }
   }
   async function reopen(event) {
     event.preventDefault();
     setBusy(true);
-    try { await api.reopen(closing.id, reason); setReason(''); await load(); } catch (problem) { setError(problem.message); } finally { setBusy(false); }
+    try { await api.reopen(closing.id, reason); setReason(''); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); }
   }
   async function openPdf() {
     try {
       const response = await api.closingPdf(closing.id);
       if (!response.ok) throw new Error('Falha ao gerar PDF');
       window.open(URL.createObjectURL(await response.blob()), '_blank', 'noopener');
-    } catch (problem) { setError(problem.message); }
+    } catch (problem) { setError(parameterError(problem)); }
   }
 
   const clientName = clients.find(client => client.id === contracts.find(contract => contract.id === contractId)?.clientId)?.name ?? '';
@@ -74,6 +75,7 @@ export default function Closing({ shared }) {
               <div><dt className="text-xs text-[#9FB3BF]">Especial</dt><dd className="tabular">{hours(summary.totals.specialMinutes)}</dd></div>
               <div><dt className="text-xs text-[#9FB3BF]">Total</dt><dd className="tabular font-semibold text-[#8ED9B6]">{brl(summary.totals.amountCents)}</dd></div>
             </dl>
+            <BillingBreakdown breakdown={summary.breakdown} total={summary.totals.amountCents} />
             <div className="mt-4 flex flex-wrap gap-2">
               {!closing && <button className="btn btn-primary" type="button" onClick={create} disabled={busy}>Criar rascunho</button>}
               {closing && next[closing.state] && <button className="btn btn-primary" type="button" onClick={advance} disabled={busy}>Avançar para {next[closing.state]}</button>}

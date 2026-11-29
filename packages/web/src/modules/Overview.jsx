@@ -1,12 +1,46 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api.js';
-import { brl, hours, monthLabel, share } from '../format.js';
+import { api, parameterError } from '../api.js';
+import { brl, dateBR, hours, monthLabel, share } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading } from '../components/State.jsx';
 import { useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
 const metrics = [['Normal', 'normalMinutes'], ['Extra', 'extraMinutes'], ['Especial', 'specialMinutes']];
+const bands = [['Normal', 'normalMinutes', 'normalRateCents'], ['Extra', 'extraMinutes', 'extraRateCents'], ['Especial', 'specialMinutes', 'specialRateCents']];
+
+export function VisitCalculation({ visit }) {
+  return <div className="mt-2 text-xs leading-relaxed text-[#CFE0E9]">
+    <p>{dateBR(visit.date)} · {visit.start ?? '—'}–{visit.end ?? '—'}{visit.workedMinutes ? ` · ${hours(visit.workedMinutes)} registradas` : ''} {visit.included ? '— visita incluída no abono' : visit.attendance && visit.attendance !== 'BILLED' ? '— sem cobrança' : '— visita cobrada'}</p>
+    {visit.schedule ? <>
+      <p>Vigência desde {dateBR(visit.schedule.effectiveFrom)} (pela data de início da visita).</p>
+      <ul>{bands.map(([label, minutes, rate]) => <li key={minutes}>{label}: {visit[minutes] ?? 0} min × {brl(visit.schedule[rate])}/hora</li>)}</ul>
+      {visit.included && <p>Visita incluída: os minutos são informativos, sem cobrança adicional.</p>}
+      <p>Valor da visita: {brl(visit.amountCents)}</p>
+    </> : <p>{visit.included ? 'Sem tarifa adicional: esta visita está incluída no abono.' : 'Nenhuma vigência aplicada a esta visita.'}</p>}
+  </div>;
+}
+
+export function BillingBreakdown({ breakdown, total }) {
+  return <section className="panel my-4 p-4" aria-label="Como este total foi calculado">
+    <h2 className="text-sm font-semibold">Como este total foi calculado</h2>
+    {!breakdown ? <p className="mt-2 text-xs text-[#9FB3BF]">O detalhamento não está disponível. Atualize os dados ou tente novamente mais tarde.</p> : <>
+      {breakdown.modality === 'RETAINER_WITH_INCLUDED_VISITS' && <p className="mt-2 text-sm">Abono mensal: {brl(breakdown.retainerFeeCents)}. Visitas incluídas utilizadas: {breakdown.includedUsed} de {breakdown.includedVisits}. Visitas excedentes: {breakdown.excessVisits}.</p>}
+      {breakdown.bands && <div className="mt-3 text-xs leading-relaxed text-[#CFE0E9]">
+        <h3 className="font-semibold">Faixas do mês</h3>
+        <ul>{[['Normal', 'normal'], ['Extra', 'extra'], ['Especial', 'special']].map(([label, key]) => {
+          const band = breakdown.bands[key];
+          return band && <li key={key}>{label}: {band.minutes} min × {band.mixedRates ? 'tarifas misturadas' : band.rateCents === null ? 'sem tarifa aplicada' : `${brl(band.rateCents)}/hora`} — {brl(band.amountCents)}</li>;
+        })}</ul>
+        <p className="text-[#9FB3BF]">As faixas incluem minutos de visitas incluídas e são informativas; não representam necessariamente a cobrança. O total usa o valor de cada visita.</p>
+        <p className="text-[#9FB3BF]">Horas registradas no mês: {hours(breakdown.workedMinutes ?? 0)}. Sem vigência não há classificação por faixa; a duração fica registrada em cada visita.</p>
+      </div>}
+      {breakdown.visits?.length ? <ul className="mt-2 space-y-2">{breakdown.visits.map(visit => <li key={visit.id} className="border-t border-[#274755] pt-2"><VisitCalculation visit={visit} /></li>)}</ul> : <p className="mt-2 text-xs text-[#9FB3BF]">Nenhuma visita no mês.</p>}
+      <p className="mt-3 text-xs text-[#9FB3BF]">O valor de cada visita é arredondado individualmente; o total soma as visitas cobradas ao abono mensal.</p>
+      <p className="mt-2 font-semibold text-[#8ED9B6]">Total: {brl(total)}</p>
+    </>}
+  </section>;
+}
 
 export default function Overview({ shared }) {
   const { contractId, month, contracts } = shared;
@@ -17,7 +51,7 @@ export default function Overview({ shared }) {
     if (!contractId) return;
     let alive = true;
     setSummary(null); setError('');
-    api.summary(contractId, month).then(data => { if (alive) setSummary(data); }).catch(problem => { if (alive) setError(problem.message); });
+    api.summary(contractId, month).then(data => { if (alive) setSummary(data); }).catch(problem => { if (alive) setError(parameterError(problem)); });
     return () => { alive = false; };
   }, [contractId, month]);
 
@@ -53,6 +87,12 @@ export default function Overview({ shared }) {
               <p className="tabular text-[11px] text-[#9FB3BF]">{hours(summary.totals.totalMinutes)} · {monthLabel(month)}</p>
             </article>
           </div>
+          <BillingBreakdown breakdown={summary.breakdown} total={summary.totals.amountCents} />
+          {summary.totals.totalMinutes === 0 && (summary.breakdown?.workedMinutes ?? 0) > 0 && (
+            <p className="mb-4 rounded-lg border border-[#274755] px-4 py-3 text-xs text-[#9FB3BF]">
+              Sem vigência aplicada: {hours(summary.breakdown.workedMinutes)} registradas não entram nas faixas porque não há tarifa para classificá-las. Cadastre uma vigência em Parâmetros para ver a divisão normal/extra/especial.
+            </p>
+          )}
           <div className="panel mb-4 p-4">
             <div className="mb-2 flex items-center justify-between text-xs text-[#9FB3BF]"><span>Participação por categoria</span><span className="tabular">{summary.clientName}</span></div>
             <div className="flex h-3 overflow-hidden rounded-full bg-[#0F2632]" role="img" aria-label={`Normal ${share(summary.totals.normalMinutes, summary.totals.totalMinutes)}%, extra ${share(summary.totals.extraMinutes, summary.totals.totalMinutes)}%, especial ${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%`}>
@@ -62,7 +102,7 @@ export default function Overview({ shared }) {
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
               <div><dt className="text-[#9FB3BF]">Lançamentos</dt><dd className="tabular">{summary.entries.length}</dd></div>
-              <div><dt className="text-[#9FB3BF]">Cobrados</dt><dd className="tabular">{summary.entries.filter(entry => entry.attendance === 'BILLED').length}</dd></div>
+              <div><dt className="text-[#9FB3BF]">Cobrados</dt><dd className="tabular">{summary.entries.filter(entry => entry.attendance === 'BILLED' && entry.amountCents > 0).length}</dd></div>
               <div><dt className="text-[#9FB3BF]">Sem cobrança</dt><dd className="tabular">{summary.entries.filter(entry => entry.attendance === 'UNBILLED_SERVICE').length}</dd></div>
               <div><dt className="text-[#9FB3BF]">Situação</dt><dd><span className={`status status-${summary.state}`}>{summary.state}</span></dd></div>
             </dl>

@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { build } from 'esbuild';
+import { parameterError } from '../src/api.js';
+
+const require = createRequire(import.meta.url);
+const bundle = await build({ entryPoints: ['packages/web/src/modules/Overview.jsx'], bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*'] });
+const module = { exports: {} };
+new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, module, module.exports);
+
+test('monthly explanation identifies included visits and charged visits with their own rates', () => {
+  const breakdown = { modality: 'RETAINER_WITH_INCLUDED_VISITS', retainerFeeCents: 10000, includedVisits: 1, includedUsed: 1, excessVisits: 1, visits: [
+    { id: 'a', date: '2026-01-02', start: '08:00', end: '09:00', attendance: 'BILLED', included: true },
+    { id: 'b', date: '2026-01-03', start: '08:00', end: '09:00', attendance: 'BILLED', included: false, normalMinutes: 60, extraMinutes: 0, specialMinutes: 0, amountCents: 20000, schedule: { effectiveFrom: '2026-01-01', normalRateCents: 20000, extraRateCents: 30000, specialRateCents: 40000 } }
+  ] };
+  const html = renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown, total: 30000 }));
+  for (const value of ['Como este total foi calculado', '02/01/2026', '08:00', '09:00', '03/01/2026', '01/01/2026', '60 min', '200,00', '300,00']) assert.ok(html.includes(value), value);
+});
+
+test('included-only month does not invent a rate or charge', () => {
+  const breakdown = { modality: 'RETAINER_WITH_INCLUDED_VISITS', retainerFeeCents: 10000, includedVisits: 2, includedUsed: 1, excessVisits: 0, visits: [{ id: 'a', date: '2026-01-02', start: '08:00', end: '09:00', included: true, schedule: null }] };
+  const html = renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown, total: 10000 }));
+  assert.match(html, /Sem tarifa adicional/);
+  assert.doesNotMatch(html, /Vigência desde/);
+  assert.match(html, /Visitas excedentes: 0/);
+});
+
+test('monthly band totals identify mixed tariffs and included minutes are not charged', () => {
+  const breakdown = { modality: 'RETAINER_WITH_INCLUDED_VISITS', retainerFeeCents: 10000, includedVisits: 1, includedUsed: 1, excessVisits: 0, bands: { normal: { minutes: 90, rateCents: null, mixedRates: true, amountCents: 15000 }, extra: { minutes: 0, rateCents: null, amountCents: 0 }, special: { minutes: 0, rateCents: null, amountCents: 0 } }, visits: [{ id: 'a', date: '2026-01-02', start: '08:00', end: '09:00', included: true, amountCents: 0, normalMinutes: 60, schedule: { effectiveFrom: '2026-01-01', normalRateCents: 20000, extraRateCents: 30000, specialRateCents: 40000 } }] };
+  const html = renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown, total: 10000 }));
+  assert.match(html, /tarifas misturadas/i);
+  assert.match(html, /90 min/);
+  assert.match(html, /visita incluída[^<]*/i);
+  assert.match(html, /sem cobrança adicional/i);
+});
+
+test('preview monthly context reports position by date and existing monthly totals', async () => {
+  const bundle = await build({ entryPoints: ['packages/web/src/modules/Entries.jsx'], bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*'] });
+  const entriesModule = { exports: {} };
+  new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, entriesModule, entriesModule.exports);
+  const breakdown = { modality: 'RETAINER_WITH_INCLUDED_VISITS', retainerFeeCents: 10000, includedVisits: 2, includedUsed: 2, excessVisits: 1, visits: [{ date: '2026-01-01', attendance: 'BILLED' }, { date: '2026-01-20', attendance: 'BILLED' }, { date: '2026-01-21', attendance: 'BILLED' }] };
+  const html = renderToStaticMarkup(React.createElement(entriesModule.exports.PreviewContext, { breakdown, preview: { included: true }, date: '2026-01-10', attendance: 'BILLED', month: '2026-01' }));
+  for (const text of ['2ª', 'incluída', '100,00', '2 de 2', 'excedentes: 1']) assert.ok(html.includes(text), text);
+  assert.match(html, /antes desta prévia/i);
+  const excess = renderToStaticMarkup(React.createElement(entriesModule.exports.PreviewContext, { breakdown, preview: { included: false }, date: '2026-01-22', attendance: 'BILLED', month: '2026-01' }));
+  assert.match(excess, /2ª visita excedente/);
+  const otherMonth = renderToStaticMarkup(React.createElement(entriesModule.exports.PreviewContext, { breakdown, preview: { included: true }, date: '2026-02-01', attendance: 'BILLED', month: '2026-01' }));
+  assert.match(otherMonth, /outro mês/);
+  assert.doesNotMatch(otherMonth, /visita cobrada do mês/);
+});
+
+test('missing schedule errors retain the actionable detail returned by the API', () => {
+  assert.match(parameterError({ payload: { error: 'missing_rate_schedule', detail: 'Não há vigência em 2026-01-10; cadastre uma vigência para essa data.' } }), /2026-01-10/);
+});
+
+test('billing errors explain the cause and action', () => {
+  for (const code of ['missing_rate_schedule', 'closed_month_immutable', 'coverage_gap', 'duplicate_effective_from', 'last_rate_schedule', 'client_trashed']) {
+    const message = parameterError({ payload: { error: code } });
+    assert.ok(message.length > 75, `${code}: ${message}`);
+    assert.doesNotMatch(message, /Não foi possível concluir a operação/);
+  }
+});

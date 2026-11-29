@@ -118,18 +118,20 @@ export function createScopeRefresh(load, onFailure, onSuccess = () => {}) {
 
 export function parameterError(problem) {
   const code = problem?.payload?.error ?? problem?.message;
+  if (code === 'missing_rate_schedule' && typeof problem?.payload?.detail === 'string' && problem.payload.detail.trim()) return `O cálculo não foi concluído. ${problem.payload.detail}`;
   const messages = {
     contract_has_entries: 'Não é possível excluir o contrato: existem lançamentos vinculados.',
     contract_has_closings: 'Não é possível excluir o contrato: existem fechamentos ou eventos de fechamento vinculados.',
     client_has_contracts: 'Não é possível excluir o cliente: existem contratos vinculados.',
     client_has_equipments: 'Não é possível excluir o cliente: existem equipamentos vinculados.',
-    client_trashed: 'Restaure o cliente antes de restaurar o contrato.',
+    client_trashed: 'O contrato não foi restaurado porque seu cliente está na lixeira. Restaure o cliente primeiro e tente novamente.',
     purge_blocked: 'Não é possível esvaziar clientes que ainda possuem contratos. Esvazie os contratos primeiro.',
-    duplicate_effective_from: 'Já existe uma vigência nesta data. Escolha outra data.',
-    closed_month_immutable: 'A alteração afeta um mês fechado. Reabra o fechamento antes de continuar.',
+    duplicate_effective_from: 'A vigência não foi salva porque já existe outra com esta data de início. Escolha outra data ou edite a vigência existente.',
+    closed_month_immutable: 'A alteração não foi realizada porque afeta um mês fechado. Reabra o fechamento antes de tentar novamente.',
     overlapping_rate_schedule: 'A vigência se sobrepõe a outra. Revise a data informada.',
-    last_rate_schedule: 'Não é possível excluir a única vigência do contrato.',
-    coverage_gap: 'Essa alteração deixaria datas sem tarifa. Ajuste o período anterior ou a data final antes de continuar.',
+    last_rate_schedule: 'A vigência não foi excluída porque é a única vigência do contrato e pode ser necessária para cobranças. Cadastre outra vigência antes de excluir.',
+    coverage_gap: 'A vigência não foi alterada porque deixaria datas sem tarifa para cobrança. Ajuste o período anterior ou a data final antes de continuar.',
+    missing_rate_schedule: 'O cálculo não foi concluído porque não há vigência de tarifas para a data da visita cobrada. Cadastre uma vigência em Parâmetros e tente novamente.',
     invalid_request: 'Dados inválidos. Verifique as informações preenchidas.'
   };
   return messages[code] ?? messages[problem?.message] ?? 'Não foi possível concluir a operação. Verifique os dados e tente novamente.';

@@ -32,6 +32,8 @@ export default function RatesPanel({
         Cada vigência vale a partir da data «Vigente desde» até você cadastrar uma nova — não é necessário lançar uma por dia. Uma nova vigência nunca altera meses já fechados.
       </p>
 
+      {activeContract?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' && <p className="mb-3 text-xs leading-relaxed text-[#CFE0E9]">No abono, estas tarifas calculam somente as visitas excedentes; as visitas incluídas fazem parte do valor mensal.</p>}
+      {activeContract?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' && rates?.length === 0 && <p className="mb-3 text-xs leading-relaxed text-[#E6B78B]" role="status">Este contrato de abono não possui vigência. O abono e as visitas incluídas podem ser fechados sem tarifa, mas cadastre uma vigência antes de cobrar visitas excedentes.</p>}
       <div className="overflow-x-auto" role="region" aria-label="Histórico de tarifas por vigência" tabIndex={0}>
         <table className="table">
           <thead>
