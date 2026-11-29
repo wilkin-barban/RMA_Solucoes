@@ -51,6 +51,7 @@ export default function Trash({ shared }) {
   const dialog = useDialog();
   const [data, setData] = useState(null);
   const [events, setEvents] = useState(null);
+  const [moreAudit, setMoreAudit] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -63,6 +64,7 @@ export default function Trash({ shared }) {
       if (!current) return;
       setData(trash.status === 'fulfilled' ? trash.value : null);
       setEvents(audit.status === 'fulfilled' ? audit.value : null);
+      setMoreAudit(audit.status === 'fulfilled' && audit.value.length === 100);
       if (trash.status === 'rejected' || audit.status === 'rejected') setError('Não foi possível carregar todos os dados da lixeira. Tente novamente.');
     });
     return () => { current = false; };
@@ -80,9 +82,9 @@ export default function Trash({ shared }) {
   return <section aria-labelledby="trash-title">
     <div className="module-head"><h1 id="trash-title">Lixeira</h1><span>Recuperação e histórico</span></div>
     {error && <div role="alert" className="mb-4 text-sm text-[#FCA5A5]">{error} <button type="button" className="btn text-xs" onClick={() => setRevision(value => value + 1)}>Tentar novamente</button></div>}
-    {data ? <TrashContents data={data} events={events} saving={saving} moreAudit={events?.length === 100} onMoreAudit={async () => {
+    {data ? <TrashContents data={data} events={events} saving={saving} moreAudit={moreAudit} onMoreAudit={async () => {
       const next = await api.audit(events.length);
-      if (active.current && next.length) setEvents(current => [...(current ?? []), ...next]);
+      if (active.current && next.length) { setEvents(current => [...(current ?? []), ...next]); setMoreAudit(next.length === 100); }
     }} onRestore={(kind, item) => run(item.id, kind === 'clients' ? 'client' : 'contract', () => kind === 'clients' ? api.restoreClient(item.id) : api.restoreContract(item.id))} onPurge={kind => run(kind, 'purge', () => api.purgeTrash(kind))} /> : !error && <p role="status">Carregando lixeira…</p>}
   </section>;
 }

@@ -6,7 +6,7 @@ import { resolveSchedule } from '../src/services/calculation.js';
 import { openDatabase } from '../src/db.js';
 import { buildApp } from '../src/app.js';
 import Database from 'better-sqlite3';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -679,4 +679,19 @@ test('an empty purge does not create a backup', async () => {
     assert.deepEqual(response.json().removed, { clients: 0, contracts: 0 });
     assert.equal(response.json().backup, null);
   } finally { await app.close(); }
+});
+
+test('purge backups are private to the service user', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'rma-perm-'));
+  const { app, db, headers, clientId, contractId } = await setup();
+  const previous = app.config.backupDir; app.config.backupDir = directory;
+  try {
+    db.prepare('DELETE FROM equipments WHERE client_id = ?').run(clientId);
+    await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers });
+    await app.inject({ method: 'DELETE', url: `/api/clients/${clientId}`, headers });
+    const response = await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'all' } });
+    const backupPath = response.json().backup;
+    assert.equal(statSync(directory).mode & 0o777, 0o700);
+    assert.equal(statSync(backupPath).mode & 0o777, 0o600);
+  } finally { app.config.backupDir = previous; await app.close(); rmSync(directory, { recursive: true, force: true }); }
 });
