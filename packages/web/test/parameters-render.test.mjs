@@ -50,3 +50,33 @@ test('rate creation is enabled only for a contract belonging to the selected cli
   assert.match(render({ clientId: 'a', contractId: 'x', contracts }), /<button class="btn btn-primary" type="submit">Nova vigência<\/button>/);
   assert.match(render({ clientId: 'b', contractId: 'x', contracts }), /<button[^>]*disabled=""[^>]*>Nova vigência<\/button>/);
 });
+
+test('Parameters renders the explicit chain from client to contract to rates', () => {
+  const clients = [{ id: 'c1', name: 'Padaria Central' }];
+  const contracts = [{ id: 'ct1', clientId: 'c1', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 4, retainerFeeCents: 150000 }];
+  const html = render({ clients, contracts, clientId: 'c1', contractId: 'ct1' });
+  assert.match(html, /Cadeia operacional|Cadeia de parametrização/i);
+  assert.match(html, /Padaria Central/);
+  assert.match(html, /Abono/);
+  assert.match(html, /pertencem ao contrato/i);
+});
+
+test('Parameters renders contract summary and edit affordance for active contract', () => {
+  const clients = [{ id: 'c1', name: 'Padaria Central' }];
+  const contracts = [{ id: 'ct1', clientId: 'c1', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 4, retainerFeeCents: 150000 }];
+  const html = render({ clients, contracts, clientId: 'c1', contractId: 'ct1' });
+  assert.match(html, /Editar contrato/i);
+  assert.match(html, /Visitas incluídas/i);
+  assert.match(html, /Abono mensal/i);
+});
+
+test('Parameters explains that holidays are global and mark hours as special', () => {
+  const html = render({ clientId: '', contractId: '' });
+  assert.match(html, /feriados são globais/i);
+  assert.match(html, /especia/i);
+});
+
+test('Parameters renders the HelpButton in module header', () => {
+  const html = render({ clientId: '', contractId: '' });
+  assert.match(html, /<button[^>]*aria-haspopup="dialog"[^>]*>.*Ajuda.*<\/button>/);
+});

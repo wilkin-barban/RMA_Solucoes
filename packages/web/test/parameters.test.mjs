@@ -121,9 +121,34 @@ test('client edits and deletes use the authenticated resource endpoints', async 
 test('known conflicts explain the action in Portuguese', () => {
   for (const [code, expected] of [
     ['client_has_contracts', /contratos/i], ['client_has_equipments', /equipamentos/i],
-    ['duplicate_effective_from', /vigência.*data/i], ['closed_month_immutable', /mês.*fechado/i]
+    ['duplicate_effective_from', /vigência.*data/i], ['closed_month_immutable', /mês.*fechado/i],
+    ['last_rate_schedule', /única vigência/i], ['invalid_request', /inválid/i]
   ]) assert.match(parameterError(new Error(code)), expected);
   assert.match(parameterError(new Error('unknown_code')), /não foi possível/i);
+});
+
+test('contract and rate mutations and holiday delete use expected endpoints', async () => {
+  const calls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, options) => { calls.push({ url, ...options }); return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }); };
+  try {
+    await api.updateContract('contract-1', { billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 0, retainerFeeCents: 0 });
+    assert.equal(calls[0].url, '/api/contracts/contract-1');
+    assert.equal(calls[0].method, 'PUT');
+    assert.deepEqual(JSON.parse(calls[0].body), { billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 0, retainerFeeCents: 0 });
+
+    await api.updateRate('contract-1', 'rate-1', { effectiveFrom: '2026-10-01', normalRateCents: 20000 });
+    assert.equal(calls[1].url, '/api/contracts/contract-1/rates/rate-1');
+    assert.equal(calls[1].method, 'PUT');
+
+    await api.deleteRate('contract-1', 'rate-1');
+    assert.equal(calls[2].url, '/api/contracts/contract-1/rates/rate-1');
+    assert.equal(calls[2].method, 'DELETE');
+
+    await api.deleteHoliday('2026-12-25');
+    assert.equal(calls[3].url, '/api/holidays/2026-12-25');
+    assert.equal(calls[3].method, 'DELETE');
+  } finally { globalThis.fetch = original; }
 });
 
 test('rates require a real date, ordered bands and finite nonnegative values', () => {
