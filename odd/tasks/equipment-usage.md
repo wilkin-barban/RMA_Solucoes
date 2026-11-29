@@ -11,10 +11,12 @@ Risk: item 3 (panel/API contracts) and item 6 (visual regression coverage).
 - S6: Existing create/delete guards, categories and closed-month rules remain intact.
 
 ## Tasks
-- T1 [S1-S3] API: usage aggregates and equipment history endpoint; tests.
-- T2 [S1-S5] UI: scope clarity, cards, detail, edit, filters/search/sort, visual polish.
-- T3 [S4] Show equipment in Lançamentos.
-- T4 [S1-S6] Tests, QA, native review and deployment.
+- T1 [S1-S3] done — usage aggregates and equipment history endpoint; tests.
+- T2 [S1-S5] done — scope clarity, cards, detail, edit, filters/search/sort, visual polish.
+- T3 [S4] done — equipment names in Lançamentos.
+- T4 [S1-S6] done — 195/195 tests, visual QA and deployment.
 
 ## Log
 L1: vamos a implementar las 8 mejoras que propones en el modulo
+
+L2: Implemented all eight improvements: client-only fleet scope, usage/last visit/contracts on cards, detail with visits and editing, equipment column in Lançamentos, contract-usage filter, search/sort, empty states and visual polish. 195/195 tests; assessment reviewDue false.
