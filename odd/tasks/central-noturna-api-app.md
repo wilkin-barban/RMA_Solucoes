@@ -11,7 +11,17 @@ Risk: items 1 (persistent records and closings), 2 (authentication and secrets),
 - S6: "Integración Docker/Nginx `/app` + `/api`, CI y verificación en vivo"; "`/app/` SPA fallback a `/app/index.html`"; "`/api/` proxy a `http://api:3000` preservando `X-Forwarded-Proto` del borde sin pisar `https`"; CI, secrets, publication and exact requirements in L1.
 - S7: "todo en `main` con slices atómicos revisables (Ideal ≤ 400 líneas por commit para que la revisión nativa no exceda presupuesto, cero `Co-Authored-By`, sin trackear `.xlsx`)"; "pasando build, tests y CI en verde en cada hito o cierre de unidad"; "No cierres el panel."
 
+- S8: "Verificá que no existan ni `contracts` (`409 client_has_contracts`) ni `equipments` (`409 client_has_equipments`) antes de borrar"; "mantené `PUT /api/clients/:id`."
+- S9: "Rechazá duplicados con el mismo `effectiveFrom` para un mismo contrato (`409 duplicate_effective_from`)"; "No rompas bases SQLite existentes"; "En transacción atómica" proteger meses cerrados, cerrar vigencia anterior abierta al día previo y limitar nueva vigencia a la siguiente; rechazar rangos explícitos solapados; "Ordená `resolveSchedule` por `effective_from DESC, created_at DESC LIMIT 1`."
+- S10: "Agregá tests reales cubriendo: edición/borrado de cliente, `409 client_has_equipments`, rechazo de `effectiveFrom` duplicado, auto-cierre de `effectiveTo` y bloqueo por mes cerrado."
+- S11: "Agregá botones para **Editar** inline el nombre del cliente (`Salvar` / `Cancelar`) y **Excluir** cliente"; mantener selección consistente y errores claros en portugués.
+- S12: "Deshabilitá `Nova vigência` ... cuando no haya contrato seleccionado"; "Criar contrato" cuando `!clientId`; "Cada vigência vale a partir da data «Vigente desde» até você cadastrar uma nova — não é necessário lançar uma por dia."; validar `normalStart < normalEnd < extraEnd`, fecha y valores; traducir códigos de error solicitados.
+- S13: "Probá el flujo completo en Chromium (`1440×900` y `390×844`" sobre DB efímera; ejecutar check, audit, detect, reconstruir preservando volumen, limpiar QA, commits en `main` <=400 líneas, push y CI verde; dejar panel y sesión abiertos.
+
 ## Tasks
+- T7 [S8-S10] done — backend worker, independent verification and native review; commit 4b7cfc0.
+- T8 [S11-S12] done — panel worker, independent verification and native review; commits 06d5b5b and 67b257d.
+- T9 [S13] in_progress — isolated browser flows passed; final checks, deployment and CI pending; route parent.
 - T1 [S1,S7] done — unit 1: foundation 60139cf and bdab8b6; business DTOs and generated OpenAPI committed separately for review budget; all documented checks in L26.
 - T2 [S2,S7] done — unit 1: engine dc5acd5; meal fallback correction 4debc5e; reviews and parity checks in L16-L19.
 - T3 [S3,S7] done — storage/auth in 505278e; independent verification passed after the same-day retainer fix in 90fa8ce.
@@ -20,6 +30,12 @@ Risk: items 1 (persistent records and closings), 2 (authentication and secrets),
 - T6 [S6,S7] done — containers, edge integration and CI in 022967f; live at https://rmasolucoes.duckdns.org/app/ with /api/health 200.
 
 ## Log
+L42: Final Node 22.23.4 check passed 86/86; production audit 0; impeccable detect [] with app asset paths resolved. Compose rebuilt and recreated web/API without removing rma_solucoes_rma-data; both healthy, live / /app/ /api/health 200 and /no-existe 404. Read-only postdeployment counts match predeployment (one user, two clients, two contracts, one closed month). CI and QA cleanup remain pending; automatic deletion of QA workspace was blocked by environment safety policy. DESIGN.md is an unrelated concurrent modification and was not staged.
+
+L41: Backend 4b7cfc0: focused tests 13/13, independent verification passed with legacy-fixture and month-boundary limitations; native review review-7bacaed517530fe9 approved, advisory R3-001 notes historic duplicate-start tie-break risk. Read-only production counts: one user, two clients, two contracts, one closed month, one duplicate-start group; old/new selected schedules match across 30 closed days, zero service entries. No production records were changed. Frontend 06d5b5b and 67b257d: independent verification passed, native review review-435189904e12fed3 approved with four informational refresh/error advisories. Isolated Chromium flow passed at 1440x900 and 390x844 after fixing mobile rates overflow; no document overflow or browser errors. Final checks and delivery remain pending. Unrelated DESIGN.md modification was observed and preserved.
+
+L40: User requested client edit/delete with linked-record conflicts, atomic nonoverlapping rate schedules with closed-month protection, Portuguese UX and validation, isolated Chromium verification at both viewports, and production delivery on main; exact requirements are S8–S13.
+
 L1: Excelente cierre de la Fase 1: quedaron en verde los dos CI (`46167051553` en RMA_Solucoes y `46166883841` en Portafolio) y la web pública ya corre por HTTPS.
 
 Arranquemos ahora la Fase 2 del proyecto: construir `/api` y el panel `/app` (Opción 4 Central Noturna) siguiendo `PRODUCT.md`, `DESIGN.md`, `docs/architecture.md`, `docs/domain-specification.md`, `docs/spreadsheet-analysis.md` y `prototypes/app-4.html` / `prototypes/app-calc.js`, manteniendo cero acoplamiento con otros proyectos y todo en `main` con slices atómicos revisables (Ideal ≤ 400 líneas por commit para que la revisión nativa no exceda presupuesto, cero `Co-Authored-By`, sin trackear `.xlsx`).
