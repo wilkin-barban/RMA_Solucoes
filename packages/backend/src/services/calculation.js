@@ -25,10 +25,15 @@ export function priorVisitCount(db, contractId, date, { id = '' } = {}) {
 export function calculateEntry(db, contractId, entry) {
   const contract = db.prepare('SELECT billing_mode, included_visits FROM contracts WHERE id = ?').get(contractId);
   if (!contract) throw Object.assign(new Error('Contract not found'), { statusCode: 404, code: 'contract_not_found' });
-  const schedule = resolveSchedule(db, contractId, entry.date);
+  if (entry.attendance !== 'ABSENCE' && (!entry.start_time || !entry.end_time)) {
+    throw Object.assign(new Error('Billable visits require start and end times'), { statusCode: 422, code: 'invalid_visit_times' });
+  }
+  const schedule = entry.attendance === 'ABSENCE' && (!entry.start_time || !entry.end_time)
+    ? { normalStart: '00:00', normalEnd: '00:01', extraEnd: '00:02', normalRateCents: 0, extraRateCents: 0, specialRateCents: 0, lunchMinutes: 0, dinnerMinutes: 0 }
+    : resolveSchedule(db, contractId, entry.date);
   const holiday = entry.holiday === 1 || Boolean(db.prepare('SELECT 1 FROM holidays WHERE date = ?').get(entry.date));
   const result = calculateVisit({
-    date: entry.date, start: entry.start_time, end: entry.end_time, attendance: entry.attendance,
+    date: entry.date, start: entry.start_time ?? undefined, end: entry.end_time ?? undefined, attendance: entry.attendance,
     billingMode: contract.billing_mode, priorVisits: priorVisitCount(db, contractId, entry.date, { id: entry.id }),
     includedVisits: contract.included_visits, holidays: holiday ? [entry.date] : [],
     lunch: entry.lunch === 1, dinner: entry.dinner === 1

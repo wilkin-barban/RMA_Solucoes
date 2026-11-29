@@ -12,7 +12,7 @@ export const rateScheduleSchema = z.strictObject({
   .describe('Resolve the schedule by the visit start date, including overnight visits. Cross-field validation enforced by the application, not by JSON Schema: normalStart < normalEnd < extraEnd.');
 export type RateSchedule = z.infer<typeof rateScheduleSchema>;
 export const visitCalculationSchema = z.strictObject({
-  date, start: time, end: time, attendance: attendanceTypeSchema, billingMode: billingModeSchema,
+  date, start: time.optional(), end: time.optional(), attendance: attendanceTypeSchema, billingMode: billingModeSchema,
   priorVisits: nonnegative, includedVisits: nonnegative, holidays: z.array(date), lunch: z.boolean(), dinner: z.boolean()
 });
 export type VisitCalculation = z.infer<typeof visitCalculationSchema>;
@@ -34,7 +34,10 @@ export function calculateVisit(rawVisit: VisitCalculation, rawSchedule: RateSche
   const schedule = rateScheduleSchema.parse(rawSchedule);
   const bucket = [0, 0, 0];
   const nonworkingBucket = [0, 0, 0];
-  const start = minutes(visit.start), end = minutes(visit.end);
+  if (visit.attendance !== 'ABSENCE' && (!visit.start || !visit.end)) {
+    throw Object.assign(new Error('Billable visits require start and end times'), { code: 'invalid_visit_times' });
+  }
+  const start = visit.start ? minutes(visit.start) : 0, end = visit.end ? minutes(visit.end) : 0;
   const startDate = new Date(`${visit.date}T00:00:00.000Z`);
   const holidays = new Set(visit.holidays);
   const duration = visit.attendance === 'ABSENCE' ? 0 : end < start ? end + 1440 - start : end - start;

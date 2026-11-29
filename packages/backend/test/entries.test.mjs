@@ -80,3 +80,25 @@ test('same-millisecond visits keep insertion order for the retainer limit', asyn
     assert.equal(summary.totals.amountCents, 20000);
   } finally { await app.close(); }
 });
+
+test('absence without times calculates zero instead of failing the monthly summary', async () => {
+  const { app, headers, contractId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-03', attendance: 'ABSENCE', start: undefined, end: undefined }) });
+    assert.equal(created.statusCode, 201);
+    const calculation = await app.inject({ method: 'GET', url: `/api/entries/${created.json().id}/calculation`, headers });
+    assert.equal(calculation.statusCode, 200);
+    assert.equal(calculation.json().totalMinutes, 0);
+    assert.equal(calculation.json().amountCents, 0);
+    const summary = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers });
+    assert.equal(summary.statusCode, 200);
+  } finally { await app.close(); }
+});
+
+test('the database rejects billable rows without times, so only absences may omit them', async () => {
+  const { app, db, contractId } = await setup();
+  try {
+    assert.throws(() => db.prepare(`INSERT INTO service_entries (id, client_uuid, contract_id, date, attendance, start_time, end_time, lunch, dinner, holiday, created_at, updated_at)
+      VALUES (?, ?, ?, '2026-09-04', 'BILLED', NULL, NULL, 0, 0, 0, '2026-09-04T10:00:00.000Z', '2026-09-04T10:00:00.000Z')`).run(randomUUID(), randomUUID(), contractId), /CHECK constraint failed/);
+  } finally { await app.close(); }
+});

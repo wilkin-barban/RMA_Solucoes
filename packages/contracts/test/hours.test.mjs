@@ -69,3 +69,9 @@ test('monthly summary sums rounded visit amounts and all minutes', () => {
   const oneMinute = calculateVisit(visit('2026-09-02', '08:00', '08:01'), schedule);
   assert.equal(summarizeVisits([oneMinute, oneMinute]).amountCents, 666);
 });
+
+test('absence without times is a zero visit and billable visits still require times', () => {
+  const absence = { date: '2026-11-28', attendance: 'ABSENCE', billingMode: 'HOURLY_FROM_FIRST_VISIT', priorVisits: 0, includedVisits: 0, holidays: [], lunch: false, dinner: false };
+  assert.deepEqual(calculateVisit(absence, schedule), { normalMinutes: 0, extraMinutes: 0, specialMinutes: 0, totalMinutes: 0, amountCents: 0 });
+  assert.throws(() => calculateVisit({ ...absence, attendance: 'BILLED' }, schedule), /start and end times/);
+});

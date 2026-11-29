@@ -165,8 +165,6 @@
         },
         "required": [
           "date",
-          "start",
-          "end",
           "attendance",
           "billingMode",
           "priorVisits",
