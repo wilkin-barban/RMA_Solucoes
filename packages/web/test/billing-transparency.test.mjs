@@ -25,7 +25,9 @@ test('included-only month does not invent a rate or charge', () => {
   const html = renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown, total: 10000 }));
   assert.match(html, /Sem tarifa adicional/);
   assert.doesNotMatch(html, /Vigência desde/);
-  assert.match(html, /Visitas excedentes: 0/);
+  assert.match(html, /Visitas excedentes<\/span><strong[^>]*>0</);
+  assert.match(html, /<details class="billing-details">/);
+  assert.doesNotMatch(html, /<details[^>]*open/);
 });
 
 test('monthly band totals identify mixed tariffs and included minutes are not charged', () => {

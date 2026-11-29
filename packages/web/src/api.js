@@ -128,6 +128,7 @@ export function parameterError(problem) {
     contract_has_closings: 'Não é possível excluir o contrato: existem fechamentos ou eventos de fechamento vinculados.',
     client_has_contracts: 'Não é possível excluir o cliente: existem contratos vinculados.',
     client_has_equipments: 'Não é possível excluir o cliente: existem equipamentos vinculados.',
+    equipment_has_entries: 'Este equipamento possui lançamentos vinculados e não pode ser excluído. O histórico das visitas precisa ser preservado.',
     client_trashed: 'O contrato não foi restaurado porque seu cliente está na lixeira. Restaure o cliente primeiro e tente novamente.',
     purge_blocked: 'Não é possível esvaziar clientes que ainda possuem contratos. Esvazie os contratos primeiro.',
     duplicate_effective_from: 'A vigência não foi salva porque já existe outra com esta data de início. Escolha outra data ou edite a vigência existente.',

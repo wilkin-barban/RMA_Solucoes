@@ -695,3 +695,17 @@ test('purge backups are private to the service user', async () => {
     assert.equal(statSync(backupPath).mode & 0o777, 0o600);
   } finally { app.config.backupDir = previous; await app.close(); rmSync(directory, { recursive: true, force: true }); }
 });
+
+test('equipment with linked visits cannot be deleted', async () => {
+  const { app, db, headers, contractId, equipmentId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, equipmentIds: [equipmentId] }) });
+    assert.equal(created.statusCode, 201);
+    const removed = await app.inject({ method: 'DELETE', url: `/api/equipments/${equipmentId}`, headers });
+    assert.equal(removed.statusCode, 409);
+    assert.equal(removed.json().error, 'equipment_has_entries');
+    assert.match(removed.json().message, /lançamentos vinculados/);
+    assert.equal(db.prepare('SELECT 1 FROM equipments WHERE id = ?').get(equipmentId) !== undefined, true);
+    assert.equal(db.prepare('SELECT 1 FROM entry_equipments WHERE equipment_id = ?').get(equipmentId) !== undefined, true);
+  } finally { await app.close(); }
+});

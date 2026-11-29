@@ -96,7 +96,11 @@ export const helpTopics = {
       },
       {
         label: 'Remover Máquina',
-        explanation: 'Exclui o equipamento da frota do cliente. O sistema bloqueia a exclusão de clientes se houver equipamentos vinculados.'
+        explanation: 'Exclui o equipamento da frota do cliente. Se a máquina já tiver lançamentos vinculados, a exclusão é bloqueada para preservar o histórico das visitas.'
+      },
+      {
+        label: 'Como o equipamento entra no cálculo',
+        explanation: 'O equipamento identifica onde o serviço foi feito; ele não altera o valor da visita. O valor vem do contrato: vigência, horas, refeições e feriado. Equipamento sem lançamento não gera cobrança.'
       }
     ]
   },
@@ -156,7 +160,7 @@ export const helpTopics = {
       },
       {
         label: 'Gerar PDF do Fechamento',
-        explanation: 'Gera o espelho oficial de horas e valores em formato PDF com o logotipo da RMA, detalhamento dos atendimentos, equipamentos e totais para envio formal ao cliente.'
+        explanation: 'Gera o espelho oficial de horas e valores em formato PDF com o logotipo da RMA, detalhamento dos atendimentos e totais para envio formal ao cliente.'
       },
       {
         label: 'Resumo para WhatsApp',

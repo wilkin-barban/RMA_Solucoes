@@ -78,7 +78,7 @@ export default function Closing({ shared }) {
               <div><dt className="text-xs text-[#9FB3BF]">Especial</dt><dd className="tabular">{hours(summary.totals.specialMinutes)}</dd></div>
               <div><dt className="text-xs text-[#9FB3BF]">Total</dt><dd className="tabular font-semibold text-[#8ED9B6]">{brl(summary.totals.amountCents)}</dd></div>
             </dl>
-            <BillingBreakdown breakdown={summary.breakdown} total={summary.totals.amountCents} />
+            <BillingBreakdown breakdown={summary.breakdown} total={summary.totals.amountCents} embedded />
             <div className="mt-4 flex flex-wrap gap-2">
               {!closing && <button className="btn btn-primary" type="button" onClick={create} disabled={busy}>Criar rascunho</button>}
               {closing && next[closing.state] && <button className="btn btn-primary" type="button" onClick={advance} disabled={busy}>Avançar para {next[closing.state]}</button>}

@@ -10,35 +10,65 @@ const metrics = [['Normal', 'normalMinutes'], ['Extra', 'extraMinutes'], ['Espec
 const bands = [['Normal', 'normalMinutes', 'normalRateCents'], ['Extra', 'extraMinutes', 'extraRateCents'], ['Especial', 'specialMinutes', 'specialRateCents']];
 
 export function VisitCalculation({ visit }) {
-  return <div className="mt-2 text-xs leading-relaxed text-[#CFE0E9]">
-    <p>{dateBR(visit.date)} · {visit.start ?? '—'}–{visit.end ?? '—'}{visit.workedMinutes ? ` · ${hours(visit.workedMinutes)} registradas` : ''} {visit.included ? '— visita incluída no abono' : visit.attendance && visit.attendance !== 'BILLED' ? '— sem cobrança' : '— visita cobrada'}</p>
+  const status = visit.included ? 'visita incluída no abono' : visit.attendance && visit.attendance !== 'BILLED' ? 'sem cobrança' : 'visita cobrada';
+  return <div className="visit-calculation">
+    <p className="visit-head">{dateBR(visit.date)} · {visit.start ?? '—'}–{visit.end ?? '—'}{visit.workedMinutes ? ` · ${hours(visit.workedMinutes)} registradas` : ''} — {status}</p>
     {visit.schedule ? <>
-      <p>Vigência desde {dateBR(visit.schedule.effectiveFrom)} (pela data de início da visita).</p>
-      <ul>{bands.map(([label, minutes, rate]) => <li key={minutes}>{label}: {visit[minutes] ?? 0} min × {brl(visit.schedule[rate])}/hora</li>)}</ul>
-      {visit.included && <p>Visita incluída: os minutos são informativos, sem cobrança adicional.</p>}
-      <p>Valor da visita: {brl(visit.amountCents)}</p>
-    </> : <p>{visit.included ? 'Sem tarifa adicional: esta visita está incluída no abono.' : 'Nenhuma vigência aplicada a esta visita.'}</p>}
+      <p className="visit-schedule">Vigência desde {dateBR(visit.schedule.effectiveFrom)} (pela data de início da visita).</p>
+      <p className="visit-bands">{bands.map(([label, minutes, rate], index) => <span key={minutes}>{index > 0 && ' · '}{label}: {visit[minutes] ?? 0} min × {brl(visit.schedule[rate])}/hora</span>)}</p>
+      {visit.included && <p className="visit-note">Visita incluída: os minutos são informativos, sem cobrança adicional.</p>}
+      <p className="visit-value">Valor da visita: <strong className="tabular">{brl(visit.amountCents)}</strong></p>
+    </> : <p className="visit-note">{visit.included ? 'Sem tarifa adicional: esta visita está incluída no abono.' : 'Nenhuma vigência aplicada a esta visita.'}</p>}
   </div>;
 }
 
-export function BillingBreakdown({ breakdown, total }) {
-  return <section className="panel my-4 p-4" aria-label="Como este total foi calculado">
-    <h2 className="text-sm font-semibold">Como este total foi calculado</h2>
-    {!breakdown ? <p className="mt-2 text-xs text-[#9FB3BF]">O detalhamento não está disponível. Atualize os dados ou tente novamente mais tarde.</p> : <>
-      {breakdown.modality === 'RETAINER_WITH_INCLUDED_VISITS' && <p className="mt-2 text-sm">Abono mensal: {brl(breakdown.retainerFeeCents)}. Visitas incluídas utilizadas: {breakdown.includedUsed} de {breakdown.includedVisits}. Visitas excedentes: {breakdown.excessVisits}.</p>}
-      {breakdown.bands && <div className="mt-3 text-xs leading-relaxed text-[#CFE0E9]">
-        <h3 className="font-semibold">Faixas do mês</h3>
-        <ul>{[['Normal', 'normal'], ['Extra', 'extra'], ['Especial', 'special']].map(([label, key]) => {
-          const band = breakdown.bands[key];
-          return band && <li key={key}>{label}: {band.minutes} min × {band.mixedRates ? 'tarifas misturadas' : band.rateCents === null ? 'sem tarifa aplicada' : `${brl(band.rateCents)}/hora`} — {brl(band.amountCents)}</li>;
-        })}</ul>
-        <p className="text-[#9FB3BF]">As faixas incluem minutos de visitas incluídas e são informativas; não representam necessariamente a cobrança. O total usa o valor de cada visita.</p>
-        <p className="text-[#9FB3BF]">Horas registradas no mês: {hours(breakdown.workedMinutes ?? 0)}. Sem vigência não há classificação por faixa; a duração fica registrada em cada visita.</p>
-      </div>}
-      {breakdown.visits?.length ? <ul className="mt-2 space-y-2">{breakdown.visits.map(visit => <li key={visit.id} className="border-t border-[#274755] pt-2"><VisitCalculation visit={visit} /></li>)}</ul> : <p className="mt-2 text-xs text-[#9FB3BF]">Nenhuma visita no mês.</p>}
-      <p className="mt-3 text-xs text-[#9FB3BF]">O valor de cada visita é arredondado individualmente; o total soma as visitas cobradas ao abono mensal.</p>
-      <p className="mt-2 font-semibold text-[#8ED9B6]">Total: {brl(total)}</p>
-    </>}
+export function BillingBreakdown({ breakdown, total, embedded = false }) {
+  const retainer = breakdown?.modality === 'RETAINER_WITH_INCLUDED_VISITS';
+  return <section className={`billing-explainer ${embedded ? 'billing-explainer--embedded' : 'panel my-4'}`} aria-label="Como este total foi calculado">
+    <details className="billing-details">
+      <summary className="billing-summary">
+        <span className="billing-summary-copy">
+          <h2 className="billing-title">Como este total foi calculado</h2>
+          <span className="billing-hint">Abono, faixas e cada visita, sem precisar procurar.</span>
+        </span>
+        <span className="billing-summary-side">
+          <span className="billing-summary-total"><span>Total do mês</span><strong className="tabular">{brl(total)}</strong></span>
+          <span className="billing-toggle"><span className="billing-when-closed">Ver detalhamento</span><span className="billing-when-open">Ocultar detalhamento</span><svg className="billing-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+        </span>
+      </summary>
+      <div className="billing-body">
+        {!breakdown ? <p className="billing-note">O detalhamento não está disponível. Atualize os dados ou tente novamente mais tarde.</p> : <>
+          <div className="billing-facts">
+            <div><span>Modalidade</span><strong>{retainer ? 'Abono com visitas incluídas' : 'Por hora desde a primeira visita'}</strong></div>
+            {retainer && <div><span>Abono mensal</span><strong className="tabular">{brl(breakdown.retainerFeeCents)}</strong></div>}
+            {retainer && <div><span>Visitas incluídas</span><strong className="tabular">{breakdown.includedUsed} de {breakdown.includedVisits}</strong></div>}
+            <div><span>{retainer ? 'Visitas excedentes' : 'Horas registradas'}</span><strong className="tabular">{retainer ? breakdown.excessVisits : hours(breakdown.workedMinutes ?? 0)}</strong></div>
+          </div>
+          {breakdown.bands && <div className="billing-section">
+            <h3>Faixas do mês</h3>
+            <div className="billing-band-grid">
+              {[['Normal', 'normal'], ['Extra', 'extra'], ['Especial', 'special']].map(([label, key]) => {
+                const band = breakdown.bands[key];
+                return band && <div key={key} className="billing-band">
+                  <span>{label}</span>
+                  <strong className="tabular">{band.minutes} min</strong>
+                  <small>{band.mixedRates ? 'tarifas misturadas' : band.rateCents === null ? 'sem tarifa aplicada' : `${brl(band.rateCents)}/hora`}</small>
+                  <b className="tabular">{brl(band.amountCents)}</b>
+                </div>;
+              })}
+            </div>
+            <p className="billing-note">As faixas incluem minutos de visitas incluídas e são informativas; não representam necessariamente a cobrança. O total usa o valor de cada visita.</p>
+            <p className="billing-note">Horas registradas no mês: {hours(breakdown.workedMinutes ?? 0)}. Sem vigência não há classificação por faixa; a duração fica registrada em cada visita.</p>
+          </div>}
+          <div className="billing-section">
+            <h3>Visitas do mês</h3>
+            {breakdown.visits?.length ? <ul className="billing-visits">{breakdown.visits.map(visit => <li key={visit.id}><VisitCalculation visit={visit} /></li>)}</ul> : <p className="billing-note">Nenhuma visita no mês.</p>}
+          </div>
+          <p className="billing-note">O valor de cada visita é arredondado individualmente; o total soma as visitas cobradas ao abono mensal.</p>
+          <p className="billing-total-row"><span>Total do mês</span><strong className="tabular">{brl(total)}</strong></p>
+        </>}
+      </div>
+    </details>
   </section>;
 }
 
