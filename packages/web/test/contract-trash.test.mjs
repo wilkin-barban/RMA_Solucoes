@@ -4,47 +4,53 @@ import { createRequire } from 'node:module';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { build } from 'esbuild';
+import { readFile } from 'node:fs/promises';
 import { api } from '../src/api.js';
 
-async function loadPanel() {
-  const bundle = await build({ entryPoints: ['packages/web/src/modules/parameters/TrashPanel.jsx'], bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*'] });
+async function loadTrash() {
+  const bundle = await build({ entryPoints: ['packages/web/src/modules/Trash.jsx'], bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*'] });
   const module = { exports: {} };
   new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
   return module.exports;
 }
 
-test('trash API lists and restores contracts', async () => {
+test('unified trash API uses the specified endpoints and purge body', async () => {
   const original = globalThis.fetch, calls = [];
-  globalThis.fetch = async (url, options) => { calls.push([url, options.method]); return new Response('{}', { status: 200 }); };
+  globalThis.fetch = async (url, options) => { calls.push([url, options.method, options.body]); return new Response('{}'); };
   try {
-    await api.contractTrash();
-    await api.restoreContract('c1');
-    assert.deepEqual(calls, [['/api/contracts/trash', 'GET'], ['/api/contracts/c1/restore', 'POST']]);
+    await api.trash(); await api.restoreClient('a'); await api.restoreContract('b'); await api.purgeTrash('all'); await api.audit();
+    assert.deepEqual(calls, [['/api/trash', 'GET', undefined], ['/api/clients/a/restore', 'POST', undefined], ['/api/contracts/b/restore', 'POST', undefined], ['/api/trash/purge', 'POST', '{"kind":"all"}'], ['/api/audit?limit=100', 'GET', undefined]]);
   } finally { globalThis.fetch = original; }
 });
 
-test('trash panel renders audit details, empty state and native disclosure', async () => {
-  const { TrashContents, default: TrashPanel } = await loadPanel();
-  const item = { id: 'c1', clientName: 'Padaria', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', deletedAt: '2025-01-02T12:00:00Z', deletedBy: 'operador' };
-  const html = renderToStaticMarkup(React.createElement(TrashContents, { items: [item], onRestore() {} }));
-  for (const value of ['Padaria', 'Abono com visitas incluídas', '02/01/2025 12:00 (UTC)', 'operador', 'Restaurar']) assert.ok(html.includes(value), value);
-  assert.match(renderToStaticMarkup(React.createElement(TrashContents, { items: [] })), /lixeira está vazia/i);
-  assert.match(renderToStaticMarkup(React.createElement(TrashPanel, { refreshScope() {} })), /<details[^>]*>.*<summary/);
+test('trash displays distinct kinds, audit history and accessible actions', async () => {
+  const { TrashContents } = await loadTrash();
+  const html = renderToStaticMarkup(React.createElement(TrashContents, { data: { clients: [{ id: 'a', name: 'Padaria' }], contracts: [{ id: 'b', clientName: 'Padaria', clientTrashed: true }] }, events: [{ id: 'e', entity: 'client', entityId: 'a', action: 'client.trashed', actor: 'Ana', createdAt: '2025-01-02T12:00:00Z' }], onRestore() {}, onPurge() {} }));
+  for (const text of ['Clientes', 'Contratos', 'Cliente', 'Contrato', 'Histórico', 'Ana', 'client.trashed', 'Restaurar', 'Esvaziar']) assert.ok(html.includes(text), text);
+  assert.match(html, /restaurar o cliente primeiro/i);
+  assert.match(html, /<button[^>]*type="button"/);
 });
 
-test('restore requires confirmation, removes row and refreshes scope only on success', async () => {
-  const { restoreTrashContract } = await loadPanel();
+test('navigation exposes Lixeira independently of Parâmetros', async () => {
+  const app = await readFile('packages/web/src/App.jsx', 'utf8');
+  const parameters = await readFile('packages/web/src/modules/Parameters.jsx', 'utf8');
+  assert.match(app, /id: 'trash', label: 'Lixeira'/);
+  assert.match(app, /active === 'trash' && <Trash/);
+  assert.doesNotMatch(parameters, /TrashPanel/);
+  assert.match(parameters, /shared\.clearDeletedClient\(client\.id\)/);
+});
+
+test('restore and purge require confirmation and refresh only after success', async () => {
+  const { performTrashAction } = await loadTrash();
   const calls = [];
-  const item = { id: 'c1', clientName: 'Padaria' };
-  const deps = { confirm: async () => false, restore: async id => calls.push(['restore', id]), remove: id => calls.push(['remove', id]), refreshScope: async () => calls.push(['refresh']) };
-  await restoreTrashContract(item, deps);
-  assert.deepEqual(calls, []);
-  deps.confirm = async (message, title) => { calls.push(['confirm', message, title]); return true; };
-  await restoreTrashContract(item, deps);
-  assert.match(calls[0][1], /Padaria/);
-  assert.deepEqual(calls.slice(1), [['restore', 'c1'], ['remove', 'c1'], ['refresh']]);
+  const deps = { confirm: async () => false, mutate: async () => calls.push('mutate'), refresh: async () => calls.push('refresh') };
+  await performTrashAction('all', 'purge', deps); assert.deepEqual(calls, []);
+  deps.confirm = async message => { calls.push(message); return true; };
+  await performTrashAction('all', 'purge', deps);
+  assert.match(calls[0], /backup automátic/i); assert.deepEqual(calls.slice(1), ['mutate', 'refresh']);
   calls.length = 0;
-  deps.restore = async () => { throw new Error('failed'); };
-  await assert.rejects(restoreTrashContract(item, deps), /failed/);
-  assert.equal(calls.length, 1);
+  await performTrashAction('a', 'client', deps);
+  assert.match(calls[0], /Restaurar este cliente/); assert.deepEqual(calls.slice(1), ['mutate', 'refresh']);
+  calls.length = 0; deps.mutate = async () => { throw new Error('failed'); };
+  await assert.rejects(performTrashAction('a', 'client', deps), /failed/); assert.equal(calls.length, 1);
 });

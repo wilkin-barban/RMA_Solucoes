@@ -1,0 +1,82 @@
+import { useEffect, useRef, useState } from 'react';
+import { api, parameterError } from '../api.js';
+import { dateBR } from '../format.js';
+import { useDialog } from '../components/DialogProvider.jsx';
+
+const labels = { clients: 'clientes', contracts: 'contratos', all: 'toda a lixeira' };
+const timestamp = value => value ? `${dateBR(value.slice(0, 10))} ${value.slice(11, 16)} (UTC)` : 'Data indisponível';
+
+export async function performTrashAction(target, action, { confirm, mutate, refresh }) {
+  const message = action === 'purge'
+    ? `Esvaziar ${labels[target]}? A exclusão é permanente. Um backup automático será criado antes da operação.`
+    : `Restaurar ${action === 'client' ? 'este cliente' : 'este contrato'}?`;
+  if (!await confirm(message, action === 'purge' ? 'Esvaziar lixeira' : 'Restaurar')) return;
+  await mutate();
+  await refresh();
+}
+
+export function TrashContents({ data, events, onRestore, onPurge, saving }) {
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-[#9FB3BF]">Restaure registros ou exclua-os definitivamente. A exclusão definitiva cria um backup automático.</p>
+      <button type="button" className="btn" disabled={saving || (!data.clients.length && !data.contracts.length)} onClick={() => onPurge('all')}>Esvaziar toda a lixeira</button>
+    </div>
+    <div className="grid gap-4 xl:grid-cols-2">
+      {['clients', 'contracts'].map(kind => <section key={kind} className="panel min-w-0 p-4" aria-labelledby={`trash-${kind}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id={`trash-${kind}`} className="font-semibold text-[#E6EEF3]">{kind === 'clients' ? 'Clientes' : 'Contratos'} ({data[kind].length})</h2>
+          <button type="button" className="btn text-xs" disabled={saving || !data[kind].length} onClick={() => onPurge(kind)}>Esvaziar {labels[kind]}</button>
+        </div>
+        {!data[kind].length ? <p className="mt-3 text-sm text-[#9FB3BF]">Nenhum registro nesta seção.</p> : <ul className="mt-3 space-y-2">{data[kind].map(item => <li key={item.id} className="rounded-lg border border-[#1D3A47] bg-[#0F2430] p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3"><div>
+            <p className="font-semibold text-[#E6EEF3]">{kind === 'clients' ? 'Cliente' : 'Contrato'}: {item.name || item.clientName}</p>
+            {kind === 'contracts' && <p className="text-[#CFE0E9]">{item.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono com visitas incluídas' : 'Por hora desde a primeira visita'}</p>}
+            <p className="mt-1 text-xs text-[#9FB3BF]">Excluído em {timestamp(item.deletedAt)} · Operador: {item.deletedByName || 'Não informado'}</p>
+            {item.clientTrashed && <p className="mt-1 text-xs text-[#FCA5A5]">É necessário restaurar o cliente primeiro.</p>}
+          </div><button type="button" className="btn text-xs" disabled={saving || item.clientTrashed} onClick={() => onRestore(kind, item)} aria-label={`Restaurar ${kind === 'clients' ? 'cliente' : 'contrato de'} ${item.name || item.clientName}`}>Restaurar</button></div>
+        </li>)}</ul>}
+      </section>)}
+    </div>
+    <section className="panel min-w-0 p-4" aria-labelledby="audit-title">
+      <h2 id="audit-title" className="font-semibold text-[#E6EEF3]">Histórico de auditoria</h2>
+      {events === null ? <p className="mt-3 text-sm text-[#9FB3BF]">Histórico indisponível. Tente atualizar.</p> : !events.length ? <p className="mt-3 text-sm text-[#9FB3BF]">Nenhum evento registrado.</p> : <ul className="mt-3 divide-y divide-[#1D3A47]">{events.map(event => <li key={event.id} className="py-3 text-sm"><p className="text-[#E6EEF3]">{event.action} · {event.entity} {event.entityId}</p><p className="text-xs text-[#9FB3BF]">{timestamp(event.createdAt)} · Operador: {event.actor || 'Não informado'}</p></li>)}</ul>}
+    </section>
+  </div>;
+}
+
+export default function Trash({ shared }) {
+  const dialog = useDialog();
+  const [data, setData] = useState(null);
+  const [events, setEvents] = useState(null);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const active = useRef(true);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  useEffect(() => {
+    let current = true;
+    setError('');
+    Promise.allSettled([api.trash(), api.audit()]).then(([trash, audit]) => {
+      if (!current) return;
+      setData(trash.status === 'fulfilled' ? trash.value : null);
+      setEvents(audit.status === 'fulfilled' ? audit.value : null);
+      if (trash.status === 'rejected' || audit.status === 'rejected') setError('Não foi possível carregar todos os dados da lixeira. Tente novamente.');
+    });
+    return () => { current = false; };
+  }, [revision]);
+  const run = async (target, action, mutate) => {
+    setSaving(true); setError('');
+    try {
+      await performTrashAction(target, action, { confirm: dialog.confirm, mutate, refresh: async () => {
+        await shared.refreshScope();
+        if (active.current) setRevision(value => value + 1);
+      } });
+    } catch (problem) { if (active.current) setError(parameterError(problem)); }
+    finally { if (active.current) setSaving(false); }
+  };
+  return <section aria-labelledby="trash-title">
+    <div className="module-head"><h1 id="trash-title">Lixeira</h1><span>Recuperação e histórico</span></div>
+    {error && <div role="alert" className="mb-4 text-sm text-[#FCA5A5]">{error} <button type="button" className="btn text-xs" onClick={() => setRevision(value => value + 1)}>Tentar novamente</button></div>}
+    {data ? <TrashContents data={data} events={events} saving={saving} onRestore={(kind, item) => run(item.id, kind === 'clients' ? 'client' : 'contract', () => kind === 'clients' ? api.restoreClient(item.id) : api.restoreContract(item.id))} onPurge={kind => run(kind, 'purge', () => api.purgeTrash(kind))} /> : !error && <p role="status">Carregando lixeira…</p>}
+  </section>;
+}
