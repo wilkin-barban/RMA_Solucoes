@@ -241,3 +241,15 @@ body {
 }
 .entry-equipment-names { display: block; max-width: 15rem; color: #cfe0e9; font-size: .68rem; line-height: 1.4; overflow-wrap: anywhere; }
 .equipment-edit-notice { color: #8ed9b6; font-size: .7rem; }
+
+/* Compact equipment detail facts and footer */
+.equipment-facts { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 1rem; padding: .7rem 0; border-top: 1px solid #1e3d4b; border-bottom: 1px solid #1e3d4b; }
+.equipment-facts > div { display: grid; gap: .1rem; min-width: 0; }
+.equipment-facts span { color: #9fb3bf; font-size: .68rem; }
+.equipment-facts strong { color: #e6eef3; font-size: .8rem; font-weight: 600; }
+.equipment-detail-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem; margin-top: .9rem; padding-top: .8rem; border-top: 1px solid #1e3d4b; }
+.equipment-detail-footer .btn { min-height: 34px; }
+@media (max-width: 600px) {
+  .equipment-facts { gap: .75rem 1.2rem; }
+  .equipment-facts > div { flex: 1 1 30%; }
+}

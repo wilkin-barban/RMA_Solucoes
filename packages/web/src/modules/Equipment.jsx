@@ -27,15 +27,11 @@ function CategoryIcon({ category }) {
 
 const usageOf = item => item?.usage ?? (item?.visits ? { visits: item.visits.length, lastVisit: item.visits[0]?.date ?? null, contractIds: [...new Set(item.visits.map(visit => visit.contractId))] } : { visits: 0, lastVisit: null, contractIds: [] });
 
-function UsageSummary({ usage, contracts }) {
-  const labels = usage.contractIds.map(id => {
-    const contract = contracts.find(item => item.id === id);
-    return contract ? `${contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · ${id.slice(0, 8)}` : id.slice(0, 8);
-  });
-  return <div className="equipment-usage-summary">
+function UsageSummary({ usage }) {
+  return <div className="equipment-facts">
     <div><span>Visitas</span><strong className="tabular">{usage.visits}</strong></div>
     <div><span>Última visita</span><strong className="tabular">{usage.lastVisit ? dateBR(usage.lastVisit) : 'Sem histórico'}</strong></div>
-    <div><span>Contratos no histórico</span><strong>{labels.length ? labels.join(' · ') : 'Nenhum vínculo'}</strong></div>
+    <div><span>Contratos no histórico</span><strong>{usage.contractIds.length} {usage.contractIds.length === 1 ? 'contrato' : 'contratos'}</strong></div>
   </div>;
 }
 
@@ -130,6 +126,12 @@ export default function Equipment({ shared }) {
 
   const fleet = items ?? [];
   const clientContracts = contracts.filter(contract => contract.clientId === clientId);
+  const contractLabel = id => {
+    const index = clientContracts.findIndex(contract => contract.id === id);
+    if (index < 0) return 'Contrato removido';
+    const contract = clientContracts[index];
+    return `Contrato ${index + 1} · ${contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'}`;
+  };
   const extraCategories = [...new Set(fleet.map(item => item.category))].filter(value => !categories.some(categoryItem => categoryItem.value === value)).map(value => ({ value, label: value, hint: 'Categoria existente', icon: 'box' }));
   const filters = [{ value: 'all', label: 'Todas', hint: 'Frota completa' }, ...categories, ...extraCategories];
   const countFor = value => value === 'all' ? fleet.length : fleet.filter(item => item.category === value).length;
@@ -171,7 +173,7 @@ export default function Equipment({ shared }) {
 
       <div className="equipment-toolbar mb-4">
         <label className="equipment-search">Buscar máquina<input className="field" type="search" placeholder="Nome do equipamento" value={search} onChange={event => setSearch(event.target.value)} /></label>
-        <label className="text-xs text-[#9FB3BF]">Contrato no histórico<select className="field mt-1" value={contractFilter} onChange={event => setContractFilter(event.target.value)}><option value="all">Todos os contratos</option>{clientContracts.map(contract => <option key={contract.id} value={contract.id}>{contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · {contract.id.slice(0, 8)}</option>)}</select></label>
+        <label className="text-xs text-[#9FB3BF]">Contrato no histórico<select className="field mt-1" value={contractFilter} onChange={event => setContractFilter(event.target.value)}><option value="all">Todos os contratos</option>{clientContracts.map(contract => <option key={contract.id} value={contract.id}>{contractLabel(contract.id)}</option>)}</select></label>
         <label className="text-xs text-[#9FB3BF]">Ordenar por<select className="field mt-1" value={sort} onChange={event => setSort(event.target.value)}>{sortOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
       </div>
 
@@ -209,19 +211,14 @@ export default function Equipment({ shared }) {
           <button type="button" className="btn text-xs" onClick={() => setSelectedId(null)}>Fechar</button>
         </div>
 
-        <UsageSummary usage={usageOf(detail ?? selected)} contracts={contracts} />
+        <UsageSummary usage={usageOf(detail ?? selected)} />
 
         <div className="equipment-detail-grid">
-          <form onSubmit={update} className="equipment-detail-section">
+          <form id="equipment-edit-form" onSubmit={update} className="equipment-detail-section">
             <div className="equipment-section-head"><h3>Identificação</h3><span>Nome e categoria</span></div>
             <div className="equipment-edit-fields">
               <label className="text-xs text-[#9FB3BF]">Nome<input className="field mt-1" required maxLength="200" value={editForm?.name ?? ''} onChange={event => { setEditNotice(''); setEditForm(previous => ({ ...previous, name: event.target.value })); }} /></label>
               <label className="text-xs text-[#9FB3BF]">Categoria<select className="field mt-1" value={editForm?.category ?? selected.category} onChange={event => { setEditNotice(''); setEditForm(previous => ({ ...previous, category: event.target.value })); }}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-            </div>
-            <div className="equipment-edit-actions">
-              <button className="btn btn-primary text-xs" type="submit">Salvar equipamento</button>
-              <button className="btn text-xs" type="button" onClick={resetEdit}>Desfazer alterações</button>
-              {editNotice && <span className="equipment-edit-notice" role="status">{editNotice}</span>}
             </div>
           </form>
 
@@ -230,9 +227,17 @@ export default function Equipment({ shared }) {
             {detailBusy && <Loading label="Carregando histórico…" />}
             {detailError && <p className="text-xs text-[#FCA5A5]" role="alert">{detailError}</p>}
             {detail && !detailBusy && detail.visits.length === 0 && <p className="equipment-history-empty">Nenhuma visita registrada para este equipamento.</p>}
-            {detail && !detailBusy && detail.visits.length > 0 && <ul className="equipment-visits">{detail.visits.map(visit => <li key={visit.id}><span><strong className="tabular">{dateBR(visit.date)}</strong> · {visit.start ?? '—'}–{visit.end ?? '—'} · {hours(visit.workedMinutes)}</span><span>{contracts.find(contract => contract.id === visit.contractId)?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · {visit.contractId.slice(0, 8)}</span></li>)}</ul>}
-            {openModule && <button type="button" className="btn equipment-history-action" onClick={() => openModule('entries')}>Abrir Lançamentos</button>}
+            {detail && !detailBusy && detail.visits.length > 0 && <ul className="equipment-visits">{detail.visits.map(visit => <li key={visit.id}><span><strong className="tabular">{dateBR(visit.date)}</strong> · {visit.start ?? '—'}–{visit.end ?? '—'} · {hours(visit.workedMinutes)}</span><span>{contractLabel(visit.contractId)}</span></li>)}</ul>}
           </div>
+        </div>
+
+        <div className="equipment-detail-footer">
+          <div className="flex flex-wrap items-center gap-2">
+            <button className="btn btn-primary text-xs" type="submit" form="equipment-edit-form">Salvar equipamento</button>
+            <button className="btn text-xs" type="button" onClick={resetEdit}>Desfazer alterações</button>
+            {editNotice && <span className="equipment-edit-notice" role="status">{editNotice}</span>}
+          </div>
+          {openModule && <button type="button" className="btn text-xs" onClick={() => openModule('entries')}>Abrir Lançamentos</button>}
         </div>
       </section>}
 
@@ -248,7 +253,6 @@ export default function Equipment({ shared }) {
                 <div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-semibold">{item.name}</h2><span className={`equipment-status${usage.visits ? ' has-history' : ''}`}>{usage.visits ? 'Em uso' : 'Sem histórico'}</span></div>
                 <p className="mt-1 text-xs text-[#9FB3BF]">{labelFor(item.category)}</p>
                 <p className="mt-2 text-xs text-[#CFE0E9]">{usage.visits ? `${usage.visits} ${usage.visits === 1 ? 'visita' : 'visitas'} · última ${dateBR(usage.lastVisit)}` : 'Nenhuma visita registrada'}</p>
-                {usage.contractIds.length > 0 && <div className="equipment-contract-chips">{usage.contractIds.slice(0, 3).map(id => <span key={id}>{contracts.find(contract => contract.id === id)?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · {id.slice(0, 8)}</span>)}</div>}
               </div>
             </div>
             <div className="equipment-card-actions">
