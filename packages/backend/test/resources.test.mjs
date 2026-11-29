@@ -327,3 +327,40 @@ test('deleting the last period is rejected and closed months protect deletion', 
     assert.equal((await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers })).json().length, 2);
   } finally { await app.close(); }
 });
+
+test('editing the rate of a period used by a closed month is rejected', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const date = new Date().toISOString();
+    db.prepare("INSERT INTO monthly_closings (id, contract_id, month, state, created_at, updated_at) VALUES (?, ?, '2026-09', 'SENT', ?, ?)").run(randomUUID(), contractId, date, date);
+    const only = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers })).json()[0];
+    const before = db.prepare('SELECT * FROM rate_schedules WHERE id = ?').get(only.id);
+    const response = await app.inject({ method: 'PUT', url: `/api/contracts/${contractId}/rates/${only.id}`, headers, payload: {
+      effectiveFrom: '2026-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25500, extraRateCents: 28600, specialRateCents: 33000
+    } });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, 'closed_month_immutable');
+    assert.deepEqual(db.prepare('SELECT * FROM rate_schedules WHERE id = ?').get(only.id), before);
+  } finally { await app.close(); }
+});
+
+test('moving a period start keeps earlier dates covered or is rejected', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const only = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers })).json()[0];
+    const gap = await app.inject({ method: 'PUT', url: `/api/contracts/${contractId}/rates/${only.id}`, headers, payload: {
+      effectiveFrom: '2026-01-15', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000
+    } });
+    assert.equal(gap.statusCode, 409);
+    assert.equal(gap.json().error, 'coverage_gap');
+    const second = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+      effectiveFrom: '2026-10-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 21000, extraRateCents: 30000, specialRateCents: 34000
+    } });
+    const moved = await app.inject({ method: 'PUT', url: `/api/contracts/${contractId}/rates/${second.json().id}`, headers, payload: {
+      effectiveFrom: '2026-10-10', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 21000, extraRateCents: 30000, specialRateCents: 34000
+    } });
+    assert.equal(moved.statusCode, 200);
+    assert.equal(resolveSchedule(db, contractId, '2026-10-01').normalRateCents, 20000);
+    assert.equal(resolveSchedule(db, contractId, '2026-10-10').normalRateCents, 21000);
+  } finally { await app.close(); }
+});
