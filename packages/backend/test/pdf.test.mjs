@@ -61,6 +61,17 @@ test('mixed rates itemize each visit bands in the invoice', () => {
   const model = pdf.invoiceModel(mixed, { clientName: 'Cliente teste', closing: { id: 'fedcba98', created_at: '2026-02-02T10:00:00.000Z' } });
   assert.equal(model.mixedRates, true);
   assert.equal(model.includedQuota, null);
-  assert.match(model.visitRows[0].detail, /06h00 × R\$\s*100,00/);
-  assert.match(model.visitRows[1].detail, /06h00 × R\$\s*120,00/);
+  assert.match(model.visitRows[0].detail, /Normal 06h00 × R\$\s*100,00/);
+  assert.match(model.visitRows[1].detail, /Normal 06h00 × R\$\s*120,00/);
+});
+
+test('old snapshots without breakdown do not assert a charge classification', () => {
+  const rows = [
+    { id: 'o1', date: '2026-01-02', start: '08:00', end: '12:00', attendance: 'BILLED', normalMinutes: 240, extraMinutes: 0, specialMinutes: 0, amountCents: 0, schedule: null }
+  ];
+  const legacy = { month: '2026-01', entries: rows, totals: { normalMinutes: 240, extraMinutes: 0, specialMinutes: 0, totalMinutes: 240, amountCents: 0 } };
+  const model = pdf.invoiceModel(legacy, { clientName: 'Cliente teste', closing: { id: '01234567', created_at: '2026-02-02T10:00:00.000Z' } });
+  assert.equal(model.classified, false);
+  assert.equal(model.visitRows[0].label, 'classificação indisponível');
+  assert.equal(model.visitRows[0].amountCents, 0);
 });

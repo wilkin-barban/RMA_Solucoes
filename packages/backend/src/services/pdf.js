@@ -35,13 +35,14 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
     included: Boolean(visit.included), amountCents: visit.amountCents,
     label: visit.attendance === 'ABSENCE' ? 'ausência'
       : visit.attendance === 'UNBILLED_SERVICE' ? 'sem cobrança'
-        : !classified || !retainer ? 'cobrada'
-          : visit.included ? 'incluída na cota' : 'excedente',
+        : !classified ? 'classificação indisponível'
+          : !retainer ? 'cobrada'
+            : visit.included ? 'incluída na cota' : 'excedente',
     detail: visit.schedule ? [
       ['Normal', visit.normalMinutes, visit.schedule.normalRateCents],
       ['Extra', visit.extraMinutes, visit.schedule.extraRateCents],
       ['Especial', visit.specialMinutes, visit.schedule.specialRateCents]
-    ].map(([name, minutes, rate]) => rateLabel(minutes, rate)).filter(Boolean).join(' · ') : ''
+    ].map(([name, minutes, rate]) => { const text = rateLabel(minutes, rate); return text ? `${name} ${text}` : null; }).filter(Boolean).join(' · ') : ''
   }));
   const fee = breakdown?.retainerFeeCents;
   const notes = ['A vigência é selecionada pela data de início de cada visita.', 'Arredondamento por visita: meio centavo para cima. As faixas são agregadas antes do arredondamento e podem diferir da soma das visitas.'];
