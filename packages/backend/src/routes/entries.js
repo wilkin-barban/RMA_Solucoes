@@ -114,7 +114,7 @@ export function registerEntries(app, { db }) {
           .run(id, entry.data.clientUuid, entry.data.contractId, entry.data.date, entry.data.attendance, entry.data.start ?? null, entry.data.end ?? null, Number(entry.data.lunch ?? false), Number(entry.data.dinner ?? false), Number(entry.data.holiday ?? false), entry.data.note ?? null, now(), now());
         for (const equipmentId of parsed.data.equipmentIds) db.prepare('INSERT INTO entry_equipments (entry_id, equipment_id) VALUES (?, ?)').run(id, equipmentId);
         for (const material of parsed.data.materials) db.prepare('INSERT INTO entry_materials (id, entry_id, description, quantity, unit_price_cents) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), id, material.description, material.quantity, material.unitPriceCents ?? null);
-        affectedDate = quotaShiftBlocked(entry.data.contractId, entry.data.date);
+        affectedDate = entry.data.attendance === 'BILLED' ? quotaShiftBlocked(entry.data.contractId, entry.data.date) : null;
         if (affectedDate) throw Object.assign(new Error('quota shift'), { code: 'quota_shift_requires_rate' });
       })(); } catch (problem) { if (problem.code !== 'quota_shift_requires_rate') throw problem; }
       if (affectedDate) return quotaShiftError(affectedDate)(reply);
@@ -138,7 +138,7 @@ export function registerEntries(app, { db }) {
         db.prepare('DELETE FROM entry_materials WHERE entry_id = ?').run(params.data.id);
         for (const equipmentId of parsed.data.equipmentIds) db.prepare('INSERT INTO entry_equipments (entry_id, equipment_id) VALUES (?, ?)').run(params.data.id, equipmentId);
         for (const material of parsed.data.materials) db.prepare('INSERT INTO entry_materials (id, entry_id, description, quantity, unit_price_cents) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), params.data.id, material.description, material.quantity, material.unitPriceCents ?? null);
-        affectedDate = quotaShiftBlocked(entry.data.contractId, entry.data.date, params.data.id);
+        affectedDate = entry.data.attendance === 'BILLED' ? quotaShiftBlocked(entry.data.contractId, entry.data.date, params.data.id) : null;
         if (affectedDate) throw Object.assign(new Error('quota shift'), { code: 'quota_shift_requires_rate' });
       })(); } catch (problem) { if (problem.code !== 'quota_shift_requires_rate') throw problem; }
       if (affectedDate) return quotaShiftError(affectedDate)(reply);

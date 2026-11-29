@@ -276,3 +276,16 @@ test('moving a visit into an earlier date is rejected when it would shift the qu
     assert.equal(september.statusCode, 201);
   } finally { await app.close(); }
 });
+
+test('an earlier absence or unbilled service never triggers the quota shift check', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare("UPDATE contracts SET billing_mode = 'RETAINER_WITH_INCLUDED_VISITS', included_visits = 1, retainer_fee_cents = 95000 WHERE id = ?").run(contractId);
+    db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(contractId);
+    await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-25' }) });
+    const absence = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-05', attendance: 'ABSENCE', start: undefined, end: undefined }) });
+    assert.equal(absence.statusCode, 201);
+    const unbilled = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-06', attendance: 'UNBILLED_SERVICE' }) });
+    assert.equal(unbilled.statusCode, 201);
+  } finally { await app.close(); }
+});
