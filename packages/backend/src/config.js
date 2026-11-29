@@ -13,6 +13,7 @@ export function loadConfig(env = process.env) {
     databasePath: env.DATABASE_PATH ?? 'data/rma.db',
     photosDir: env.PHOTOS_DIR ?? 'data/photos',
     auditDir: env.AUDIT_DIR ?? '',
+    backupDir: env.BACKUP_DIR ?? '/app/data/backups',
     jwtSecret: secret || 'development-only-secret-not-for-production',
     accessTokenTtl: env.ACCESS_TOKEN_TTL ?? '15m',
     refreshDays: Number(env.REFRESH_TOKEN_DAYS ?? 30),

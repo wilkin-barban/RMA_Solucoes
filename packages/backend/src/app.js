@@ -8,6 +8,7 @@ import { registerResources } from './routes/resources.js';
 import { registerEntries } from './routes/entries.js';
 import { registerClosings } from './routes/closings.js';
 import { registerAttachments } from './routes/attachments.js';
+import { registerTrash } from './routes/trash.js';
 
 export function buildApp({ config = loadConfig(), db, audit } = {}) {
   const database = db ?? openDatabase(config.databasePath);
@@ -29,6 +30,33 @@ export function buildApp({ config = loadConfig(), db, audit } = {}) {
       return reply.code(401).send({ error: 'unauthorized' });
     }
   });
+  // These routes live in separate plugins; protect both the current and destination
+  // parents before their handlers can mutate or calculate against archived data.
+  app.addHook('preHandler', async (request, reply) => {
+    const route = request.routeOptions.url;
+    const method = request.method;
+    const body = request.body && typeof request.body === 'object' ? request.body : {};
+    const id = request.params?.id;
+    const trashedClient = value => typeof value === 'string' && database.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NOT NULL').get(value);
+    const trashedContract = value => typeof value === 'string' && database.prepare(`SELECT 1 FROM contracts c JOIN clients cl ON cl.id = c.client_id WHERE c.id = ? AND (c.deleted_at IS NOT NULL OR cl.deleted_at IS NOT NULL)`).get(value);
+    let blocked = false;
+    if (route === '/api/contracts' && method === 'POST') blocked = trashedClient(body.clientId);
+    if (route?.startsWith('/api/equipments') && method !== 'GET') {
+      const current = typeof id === 'string' && database.prepare('SELECT client_id FROM equipments WHERE id = ?').get(id);
+      blocked = trashedClient(body.clientId) || trashedClient(current?.client_id);
+    }
+    if (route?.startsWith('/api/contracts/:id') && route !== '/api/contracts/:id/restore' && (method !== 'GET' || route.endsWith('/summary'))) blocked ||= trashedContract(id);
+    if (route?.startsWith('/api/entries') && method !== 'GET') {
+      const current = typeof id === 'string' && database.prepare('SELECT contract_id FROM service_entries WHERE id = ?').get(id);
+      const duplicate = typeof body.clientUuid === 'string' && database.prepare('SELECT contract_id FROM service_entries WHERE client_uuid = ?').get(body.clientUuid);
+      blocked ||= trashedContract(body.contractId) || trashedContract(current?.contract_id) || trashedContract(duplicate?.contract_id);
+    }
+    if (route?.startsWith('/api/closings') && method !== 'GET') {
+      const current = typeof id === 'string' && database.prepare('SELECT contract_id FROM monthly_closings WHERE id = ?').get(id);
+      blocked ||= trashedContract(body.contractId) || trashedContract(current?.contract_id);
+    }
+    if (blocked) return reply.code(404).send({ error: 'not_found' });
+  });
   app.addHook('onClose', async () => { if (!db) database.close(); });
   app.get('/api/health', async () => {
     database.prepare('SELECT 1 AS ok').get();
@@ -36,6 +64,7 @@ export function buildApp({ config = loadConfig(), db, audit } = {}) {
   });
   registerAuth(app, { db: database, config });
   registerResources(app, { db: database });
+  registerTrash(app, { db: database, config });
   registerEntries(app, { db: database });
   registerClosings(app, { db: database });
   registerAttachments(app, { db: database, config });

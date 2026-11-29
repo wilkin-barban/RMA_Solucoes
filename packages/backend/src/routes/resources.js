@@ -47,7 +47,11 @@ export function registerResources(app, { db }) {
   app.register(async api => {
     api.addHook('onRequest', app.authenticate);
 
-    api.get('/clients', async () => db.prepare('SELECT id, name FROM clients ORDER BY name').all().map(mapClient));
+    api.get('/trash', async () => ({
+      clients: db.prepare(`SELECT c.id, c.name, c.deleted_at AS deletedAt, u.name AS deletedByName FROM clients c LEFT JOIN users u ON u.id = c.deleted_by WHERE c.deleted_at IS NOT NULL ORDER BY c.deleted_at DESC, c.id`).all(),
+      contracts: db.prepare(`SELECT c.id, c.client_id AS clientId, cl.name AS clientName, c.billing_mode AS billingMode, c.included_visits AS includedVisits, c.retainer_fee_cents AS retainerFeeCents, c.deleted_at AS deletedAt, u.name AS deletedByName, cl.deleted_at AS clientDeletedAt FROM contracts c JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.deleted_by WHERE c.deleted_at IS NOT NULL ORDER BY c.deleted_at DESC, c.id`).all().map(({ clientDeletedAt, ...row }) => ({ ...row, clientTrashed: clientDeletedAt !== null }))
+    }));
+    api.get('/clients', async () => db.prepare('SELECT id, name FROM clients WHERE deleted_at IS NULL ORDER BY name').all().map(mapClient));
     api.post('/clients', async (request, reply) => {
       const parsed = clientInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
@@ -59,20 +63,40 @@ export function registerResources(app, { db }) {
       const params = idParam.safeParse(request.params);
       const parsed = clientInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const result = db.prepare('UPDATE clients SET name = ? WHERE id = ?').run(parsed.data.name, params.data.id);
+      const result = db.prepare('UPDATE clients SET name = ? WHERE id = ? AND deleted_at IS NULL').run(parsed.data.name, params.data.id);
       return result.changes ? { id: params.data.id, name: parsed.data.name } : missing(reply);
     });
     api.delete('/clients/:id', async (request, reply) => {
       const params = idParam.safeParse(request.params);
       if (!params.success) return bad(reply, params.error.issues);
       const result = db.transaction(() => {
-        if (db.prepare('SELECT 1 FROM contracts WHERE client_id = ?').get(params.data.id)) return 'client_has_contracts';
+        if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(params.data.id)) return 'not_found';
+        if (db.prepare('SELECT 1 FROM contracts WHERE client_id = ? AND deleted_at IS NULL').get(params.data.id)) return 'client_has_contracts';
         if (db.prepare('SELECT 1 FROM equipments WHERE client_id = ?').get(params.data.id)) return 'client_has_equipments';
-        return db.prepare('DELETE FROM clients WHERE id = ?').run(params.data.id).changes ? null : 'not_found';
+        const timestamp = now();
+        db.prepare('UPDATE clients SET deleted_at = ?, deleted_by = ? WHERE id = ?').run(timestamp, request.user.sub, params.data.id);
+        db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'client', params.data.id, 'client.trashed', request.user.sub, timestamp);
+        return null;
       }).immediate();
       if (result === 'not_found') return missing(reply);
       if (result) return reply.code(409).send({ error: result });
       return reply.code(204).send();
+    });
+
+    api.post('/clients/:id/restore', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const result = db.transaction(() => {
+        const client = db.prepare('SELECT * FROM clients WHERE id = ?').get(params.data.id);
+        if (!client) return { error: 'not_found' };
+        if (!client.deleted_at) return { error: 'client_not_deleted' };
+        db.prepare('UPDATE clients SET deleted_at = NULL, deleted_by = NULL WHERE id = ?').run(client.id);
+        db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'client', client.id, 'client.restored', request.user.sub, now());
+        return { client: mapClient(client) };
+      }).immediate();
+      if (result.error === 'not_found') return missing(reply);
+      if (result.error) return reply.code(409).send({ error: result.error });
+      return result.client;
     });
 
     api.get('/equipments', async request => {
@@ -85,7 +109,7 @@ export function registerResources(app, { db }) {
     api.post('/equipments', async (request, reply) => {
       const parsed = equipmentInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
-      if (!db.prepare('SELECT 1 FROM clients WHERE id = ?').get(parsed.data.clientId)) return missing(reply);
+      if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(parsed.data.clientId)) return missing(reply);
       const record = { id: randomUUID(), ...parsed.data };
       db.prepare('INSERT INTO equipments (id, client_id, name, category, created_at) VALUES (?, ?, ?, ?, ?)').run(record.id, record.clientId, record.name, record.category, now());
       return reply.code(201).send(record);
@@ -94,6 +118,7 @@ export function registerResources(app, { db }) {
       const params = idParam.safeParse(request.params);
       const parsed = equipmentInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
+      if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(parsed.data.clientId)) return missing(reply);
       const result = db.prepare('UPDATE equipments SET client_id = ?, name = ?, category = ? WHERE id = ?').run(parsed.data.clientId, parsed.data.name, parsed.data.category, params.data.id);
       return result.changes ? { id: params.data.id, ...parsed.data } : missing(reply);
     });
@@ -119,8 +144,8 @@ export function registerResources(app, { db }) {
     api.get('/contracts', async request => {
       const clientId = z.uuid().optional().safeParse(request.query.clientId);
       const rows = clientId.success && clientId.data
-        ? db.prepare('SELECT * FROM contracts WHERE client_id = ? AND deleted_at IS NULL ORDER BY created_at').all(clientId.data)
-        : db.prepare('SELECT * FROM contracts WHERE deleted_at IS NULL ORDER BY created_at').all();
+        ? db.prepare('SELECT * FROM contracts WHERE client_id = ? AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM clients WHERE id = contracts.client_id AND deleted_at IS NULL) ORDER BY created_at').all(clientId.data)
+        : db.prepare('SELECT * FROM contracts WHERE deleted_at IS NULL AND EXISTS (SELECT 1 FROM clients WHERE id = contracts.client_id AND deleted_at IS NULL) ORDER BY created_at').all();
       return rows.map(mapContract);
     });
     api.get('/contracts/trash', async () => db.prepare(`SELECT c.*, clients.name AS client_name, users.name AS deleted_by_name FROM contracts c
@@ -134,7 +159,7 @@ export function registerResources(app, { db }) {
       if (!parsed.success) return bad(reply, parsed.error.issues);
       const contract = contractSchema.safeParse({ id: randomUUID(), ...parsed.data });
       if (!contract.success) return bad(reply, contract.error.issues);
-      if (!db.prepare('SELECT 1 FROM clients WHERE id = ?').get(parsed.data.clientId)) return missing(reply);
+      if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(parsed.data.clientId)) return missing(reply);
       db.prepare('INSERT INTO contracts (id, client_id, billing_mode, included_visits, retainer_fee_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)')
         .run(contract.data.id, contract.data.clientId, contract.data.billingMode, contract.data.includedVisits, contract.data.retainerFeeCents, now());
       return reply.code(201).send({ ...contract.data, active: true });
@@ -167,6 +192,7 @@ export function registerResources(app, { db }) {
         const contract = db.prepare('SELECT * FROM contracts WHERE id = ?').get(params.data.id);
         if (!contract) return { error: 'not_found' };
         if (!contract.deleted_at) return { error: 'contract_not_deleted' };
+        if (db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NOT NULL').get(contract.client_id)) return { error: 'client_trashed' };
         const timestamp = now();
         db.prepare('UPDATE contracts SET deleted_at = NULL, deleted_by = NULL WHERE id = ?').run(contract.id);
         db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')

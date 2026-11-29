@@ -97,6 +97,9 @@ export function migrate(db) {
       db.exec(schema);
       db.pragma('user_version = 1');
     }
+    const clientColumns = db.pragma('table_info(clients)').map(column => column.name);
+    if (clientColumns.length && !clientColumns.includes('deleted_at')) db.exec('ALTER TABLE clients ADD COLUMN deleted_at TEXT');
+    if (clientColumns.length && !clientColumns.includes('deleted_by')) db.exec('ALTER TABLE clients ADD COLUMN deleted_by TEXT');
     const columns = db.pragma('table_info(contracts)').map(column => column.name);
     if (!columns.includes('deleted_at')) db.exec('ALTER TABLE contracts ADD COLUMN deleted_at TEXT');
     if (!columns.includes('deleted_by')) db.exec('ALTER TABLE contracts ADD COLUMN deleted_by TEXT');

@@ -6,7 +6,7 @@ import { resolveSchedule } from '../src/services/calculation.js';
 import { openDatabase } from '../src/db.js';
 import { buildApp } from '../src/app.js';
 import Database from 'better-sqlite3';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -43,6 +43,111 @@ test('client edit and delete protect linked equipment and contracts', async () =
     db.prepare('DELETE FROM equipments WHERE client_id = ?').run(id);
     assert.equal((await app.inject({ method: 'DELETE', url: `/api/clients/${id}`, headers })).statusCode, 204);
     assert.equal((await app.inject({ method: 'DELETE', url: `/api/clients/${id}`, headers })).statusCode, 404);
+  } finally { await app.close(); }
+});
+
+test('client trash permits trashed contracts and guards contract restore', async () => {
+  const { app, db, headers, clientId, contractId } = await setup();
+  try {
+    db.prepare('DELETE FROM equipments WHERE client_id = ?').run(clientId);
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers })).statusCode, 204);
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/clients/${clientId}`, headers })).statusCode, 204);
+    assert.deepEqual((await app.inject({ method: 'GET', url: '/api/clients', headers })).json(), []);
+    const trash = (await app.inject({ method: 'GET', url: '/api/trash', headers })).json();
+    assert.equal(trash.clients[0].id, clientId);
+    assert.equal(trash.contracts[0].clientTrashed, true);
+    assert.equal((await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/restore`, headers })).json().error, 'client_trashed');
+    assert.equal((await app.inject({ method: 'POST', url: `/api/clients/${clientId}/restore`, headers })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/restore`, headers })).statusCode, 200);
+  } finally { await app.close(); }
+});
+
+test('purge backs up, deletes in dependency order and lists audit actors', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'rma-purge-'));
+  const { app, db, headers, clientId, contractId } = await setup();
+  const previous = app.config.backupDir;
+  app.config.backupDir = directory;
+  try {
+    db.prepare('DELETE FROM equipments WHERE client_id = ?').run(clientId);
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers })).statusCode, 204);
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/clients/${clientId}`, headers })).statusCode, 204);
+    const blocked = await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'clients' } });
+    assert.equal(blocked.statusCode, 409);
+    assert.equal(blocked.json().error, 'purge_blocked');
+    assert.ok(db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(contractId));
+    const response = await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'all' } });
+    assert.equal(response.statusCode, 200, response.body);
+    assert.deepEqual(response.json().removed, { clients: 1, contracts: 1 });
+    const snapshot = new Database(response.json().backup, { readonly: true, fileMustExist: true });
+    assert.ok(snapshot.prepare('SELECT 1 FROM clients WHERE id = ?').get(clientId));
+    assert.ok(snapshot.prepare('SELECT 1 FROM rate_schedules WHERE contract_id = ?').get(contractId));
+    snapshot.close();
+    assert.equal(db.prepare('SELECT count(*) n FROM clients WHERE id = ?').get(clientId).n, 0);
+    assert.equal(db.prepare('SELECT count(*) n FROM rate_schedules WHERE contract_id = ?').get(contractId).n, 0);
+    const audit = (await app.inject({ method: 'GET', url: '/api/audit?limit=100', headers })).json();
+    assert.ok(audit.some(row => row.action === 'client.purged' && row.actor === 'Operador'));
+    assert.ok(audit.some(row => row.action === 'contract.purged' && row.actor === 'Operador'));
+    assert.ok(audit.every((row, i) => !i || audit[i - 1].createdAt >= row.createdAt));
+    assert.equal((await app.inject({ method: 'GET', url: '/api/audit?limit=1', headers })).json().length, 1);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/audit' })).statusCode, 401);
+    for (let i = 0; i < 6; i++) assert.equal((await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'contracts' } })).statusCode, 200);
+    assert.equal(readdirSync(directory).length, 5);
+  } finally { app.config.backupDir = previous; await app.close(); rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('purge leaves data intact if backup or audit fails', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'rma-purge-fail-'));
+  const { app, db, headers, contractId } = await setup();
+  const previous = app.config.backupDir;
+  try {
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers })).statusCode, 204);
+    // A regular file cannot be used as a backup directory.
+    const { writeFileSync } = await import('node:fs');
+    app.config.backupDir = join(directory, 'not-a-directory');
+    writeFileSync(app.config.backupDir, 'x');
+    assert.equal((await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'contracts' } })).statusCode, 500);
+    assert.ok(db.prepare('SELECT 1 FROM rate_schedules WHERE contract_id = ?').get(contractId));
+    app.config.backupDir = directory;
+    db.exec("CREATE TRIGGER fail_purge BEFORE INSERT ON audit_events WHEN NEW.action = 'contract.purged' BEGIN SELECT RAISE(ABORT, 'audit failure'); END");
+    assert.equal((await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'contracts' } })).statusCode, 500);
+    assert.ok(db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(contractId));
+    assert.ok(db.prepare('SELECT 1 FROM rate_schedules WHERE contract_id = ?').get(contractId));
+  } finally { app.config.backupDir = previous; await app.close(); rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('trashed parents reject operations across resources', async () => {
+  const { app, db, headers, clientId, contractId, equipmentId } = await setup();
+  try {
+    const entry = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    const entryId = entry.json().id;
+    const closing = await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } });
+    const closingId = closing.json().id;
+    db.prepare("UPDATE clients SET deleted_at = '2026-01-01' WHERE id = ?").run(clientId);
+    assert.deepEqual((await app.inject({ method: 'GET', url: '/api/contracts', headers })).json(), []);
+    const cases = [
+      ['POST', '/api/contracts', { clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT' }],
+      ['POST', '/api/equipments', { clientId, name: 'x' }],
+      ['PUT', `/api/equipments/${equipmentId}`, { clientId, name: 'x' }],
+      ['DELETE', `/api/equipments/${equipmentId}`],
+      ['POST', '/api/entries', entryPayload({ contractId })],
+      ['POST', '/api/entries/preview', entryPayload({ contractId })],
+      ['PUT', `/api/entries/${entryId}`, entryPayload({ contractId })],
+      ['DELETE', `/api/entries/${entryId}`],
+      ['GET', `/api/contracts/${contractId}/months/2026-09/summary`],
+      ['POST', '/api/closings', { contractId, month: '2026-10' }],
+      ['POST', `/api/closings/${closingId}/transition`, { to: 'SENT' }],
+      ['POST', `/api/contracts/${contractId}/rates`, {}]
+    ];
+    for (const [method, url, payload] of cases) {
+      const response = await app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
+      assert.equal(response.statusCode, 404, `${method} ${url}: ${response.body}`);
+    }
+    db.prepare('UPDATE clients SET deleted_at = NULL WHERE id = ?').run(clientId);
+    db.prepare("UPDATE contracts SET deleted_at = '2026-01-01' WHERE id = ?").run(contractId);
+    for (const [method, url, payload] of cases.slice(4)) {
+      const response = await app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
+      assert.equal(response.statusCode, 404, `${method} ${url}: ${response.body}`);
+    }
   } finally { await app.close(); }
 });
 
