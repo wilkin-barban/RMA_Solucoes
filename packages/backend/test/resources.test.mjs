@@ -90,7 +90,12 @@ test('purge backs up, deletes in dependency order and lists audit actors', async
     assert.ok(audit.every((row, i) => !i || audit[i - 1].createdAt >= row.createdAt));
     assert.equal((await app.inject({ method: 'GET', url: '/api/audit?limit=1', headers })).json().length, 1);
     assert.equal((await app.inject({ method: 'GET', url: '/api/audit' })).statusCode, 401);
-    for (let i = 0; i < 6; i++) assert.equal((await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'contracts' } })).statusCode, 200);
+    for (let i = 0; i < 6; i++) {
+      const owner = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: `Purga ${i}` } });
+      const extra = await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId: owner.json().id, billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 0, retainerFeeCents: 0 } });
+      await app.inject({ method: 'DELETE', url: `/api/contracts/${extra.json().id}`, headers });
+      assert.equal((await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'contracts' } })).statusCode, 200);
+    }
     assert.equal(readdirSync(directory).length, 5);
   } finally { app.config.backupDir = previous; await app.close(); rmSync(directory, { recursive: true, force: true }); }
 });
@@ -648,5 +653,30 @@ test('trash lists the operator name for audit', async () => {
     const item = trash.find(entry => entry.id === created.json().id);
     assert.equal(item.deletedByName, 'Operador');
     assert.ok(item.deletedAt);
+  } finally { await app.close(); }
+});
+
+test('audit history pages with offset', async () => {
+  const { app, headers, clientId } = await setup();
+  try {
+    for (let index = 0; index < 3; index += 1) {
+      const created = await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 0, retainerFeeCents: 0 } });
+      await app.inject({ method: 'DELETE', url: `/api/contracts/${created.json().id}`, headers });
+    }
+    const first = (await app.inject({ method: 'GET', url: '/api/audit?limit=2', headers })).json();
+    const second = (await app.inject({ method: 'GET', url: '/api/audit?limit=2&offset=2', headers })).json();
+    assert.equal(first.length, 2);
+    assert.ok(second.length >= 1);
+    assert.notEqual(first[0].id, second[0].id);
+  } finally { await app.close(); }
+});
+
+test('an empty purge does not create a backup', async () => {
+  const { app, headers } = await setup();
+  try {
+    const response = await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'all' } });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.json().removed, { clients: 0, contracts: 0 });
+    assert.equal(response.json().backup, null);
   } finally { await app.close(); }
 });

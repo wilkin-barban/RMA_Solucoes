@@ -1,3 +1,4 @@
+import { unlinkSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { backupDatabase } from '../src/services/backup.js';
 
@@ -8,16 +9,25 @@ if (!process.argv.includes('--yes')) {
   // Open an existing database without running forward migrations.
   const db = new Database(process.env.DATABASE_PATH ?? 'data/rma.db', { fileMustExist: true });
   try {
-    const backup = await backupDatabase(db, process.env.BACKUP_DIR ?? '/app/data/backups');
-    db.transaction(() => {
-      db.exec('DROP TABLE IF EXISTS audit_events');
-      for (const table of ['clients', 'contracts']) {
-        const columns = db.pragma(`table_info(${table})`).map(column => column.name);
-        for (const column of ['deleted_at', 'deleted_by']) {
-          if (columns.includes(column)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+    // The snapshot must describe exactly the state the rollback mutates: detect
+    // writes from other connections between snapshot and schema change.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const externalRevision = db.pragma('data_version', { simple: true });
+      const backup = await backupDatabase(db, process.env.BACKUP_DIR ?? '/app/data/backups');
+      const done = db.transaction(() => {
+        if (externalRevision !== db.pragma('data_version', { simple: true })) return false;
+        db.exec('DROP TABLE IF EXISTS audit_events');
+        for (const table of ['clients', 'contracts']) {
+          const columns = db.pragma(`table_info(${table})`).map(column => column.name);
+          for (const column of ['deleted_at', 'deleted_by']) {
+            if (columns.includes(column)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+          }
         }
-      }
-    }).immediate();
-    process.stdout.write(`${backup}\n`);
+        return true;
+      }).immediate();
+      if (done) { process.stdout.write(`${backup}\n`); break; }
+      try { unlinkSync(backup); } catch { /* snapshot already gone */ }
+      if (attempt === 2) throw new Error('Concurrent writes detected; stop the application and retry.');
+    }
   } finally { db.close(); }
 }

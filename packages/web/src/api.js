@@ -166,7 +166,7 @@ export const api = {
   trash: () => request('/trash'),
   restoreClient: id => request(`/clients/${id}/restore`, { method: 'POST' }),
   purgeTrash: kind => request('/trash/purge', { method: 'POST', body: { kind } }),
-  audit: () => request('/audit?limit=100'),
+  audit: (offset = 0) => request(`/audit?limit=100&offset=${offset}`),
   restoreContract: id => request(`/contracts/${id}/restore`, { method: 'POST' }),
   rates: contractId => request(`/contracts/${contractId}/rates`),
   createRate: (contractId, body) => request(`/contracts/${contractId}/rates`, { method: 'POST', body }),

@@ -19,7 +19,7 @@ test('unified trash API uses the specified endpoints and purge body', async () =
   globalThis.fetch = async (url, options) => { calls.push([url, options.method, options.body]); return new Response('{}'); };
   try {
     await api.trash(); await api.restoreClient('a'); await api.restoreContract('b'); await api.purgeTrash('all'); await api.audit();
-    assert.deepEqual(calls, [['/api/trash', 'GET', undefined], ['/api/clients/a/restore', 'POST', undefined], ['/api/contracts/b/restore', 'POST', undefined], ['/api/trash/purge', 'POST', '{"kind":"all"}'], ['/api/audit?limit=100', 'GET', undefined]]);
+    assert.deepEqual(calls, [['/api/trash', 'GET', undefined], ['/api/clients/a/restore', 'POST', undefined], ['/api/contracts/b/restore', 'POST', undefined], ['/api/trash/purge', 'POST', '{"kind":"all"}'], ['/api/audit?limit=100&offset=0', 'GET', undefined]]);
   } finally { globalThis.fetch = original; }
 });
 

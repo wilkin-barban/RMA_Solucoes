@@ -15,7 +15,7 @@ export async function performTrashAction(target, action, { confirm, mutate, refr
   await refresh();
 }
 
-export function TrashContents({ data, events, onRestore, onPurge, saving }) {
+export function TrashContents({ data, events, onRestore, onPurge, saving, onMoreAudit, moreAudit }) {
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-[#9FB3BF]">Restaure registros ou exclua-os definitivamente. A exclusão definitiva cria um backup automático.</p>
@@ -38,7 +38,10 @@ export function TrashContents({ data, events, onRestore, onPurge, saving }) {
       </section>)}
     </div>
     <section className="panel min-w-0 p-4" aria-labelledby="audit-title">
-      <h2 id="audit-title" className="font-semibold text-[#E6EEF3]">Histórico de auditoria</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="audit-title" className="font-semibold text-[#E6EEF3]">Histórico de auditoria</h2>
+        {moreAudit && <button type="button" className="btn text-xs" onClick={onMoreAudit}>Carregar mais</button>}
+      </div>
       {events === null ? <p className="mt-3 text-sm text-[#9FB3BF]">Histórico indisponível. Tente atualizar.</p> : !events.length ? <p className="mt-3 text-sm text-[#9FB3BF]">Nenhum evento registrado.</p> : <ul className="mt-3 divide-y divide-[#1D3A47]">{events.map(event => <li key={event.id} className="py-3 text-sm"><p className="text-[#E6EEF3]">{event.action} · {event.entity} {event.entityId}</p><p className="text-xs text-[#9FB3BF]">{timestamp(event.createdAt)} · Operador: {event.actor || 'Não informado'}</p></li>)}</ul>}
     </section>
   </div>;
@@ -77,6 +80,9 @@ export default function Trash({ shared }) {
   return <section aria-labelledby="trash-title">
     <div className="module-head"><h1 id="trash-title">Lixeira</h1><span>Recuperação e histórico</span></div>
     {error && <div role="alert" className="mb-4 text-sm text-[#FCA5A5]">{error} <button type="button" className="btn text-xs" onClick={() => setRevision(value => value + 1)}>Tentar novamente</button></div>}
-    {data ? <TrashContents data={data} events={events} saving={saving} onRestore={(kind, item) => run(item.id, kind === 'clients' ? 'client' : 'contract', () => kind === 'clients' ? api.restoreClient(item.id) : api.restoreContract(item.id))} onPurge={kind => run(kind, 'purge', () => api.purgeTrash(kind))} /> : !error && <p role="status">Carregando lixeira…</p>}
+    {data ? <TrashContents data={data} events={events} saving={saving} moreAudit={events?.length === 100} onMoreAudit={async () => {
+      const next = await api.audit(events.length);
+      if (active.current && next.length) setEvents(current => [...(current ?? []), ...next]);
+    }} onRestore={(kind, item) => run(item.id, kind === 'clients' ? 'client' : 'contract', () => kind === 'clients' ? api.restoreClient(item.id) : api.restoreContract(item.id))} onPurge={kind => run(kind, 'purge', () => api.purgeTrash(kind))} /> : !error && <p role="status">Carregando lixeira…</p>}
   </section>;
 }
