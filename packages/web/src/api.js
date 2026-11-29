@@ -119,6 +119,7 @@ export function parameterError(problem) {
     closed_month_immutable: 'A alteração afeta um mês fechado. Reabra o fechamento antes de continuar.',
     overlapping_rate_schedule: 'A vigência se sobrepõe a outra. Revise a data informada.',
     last_rate_schedule: 'Não é possível excluir a única vigência do contrato.',
+    coverage_gap: 'Essa alteração deixaria datas sem tarifa. Ajuste o período anterior ou a data final antes de continuar.',
     invalid_request: 'Dados inválidos. Verifique as informações preenchidas.'
   };
   return messages[code] ?? messages[problem?.message] ?? 'Não foi possível concluir a operação. Verifique os dados e tente novamente.';
