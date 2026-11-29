@@ -7,7 +7,6 @@ import Equipment from './modules/Equipment.jsx';
 import Parameters from './modules/Parameters.jsx';
 import Closing from './modules/Closing.jsx';
 import { currentMonth } from './format.js';
-import BrandMark from './components/BrandMark.jsx';
 import { useDialog } from './components/DialogProvider.jsx';
 
 const modules = [
@@ -102,7 +101,7 @@ export default function App() {
     <div className="flex h-full min-h-screen flex-col">
       <header className="flex items-center justify-between gap-4 border-b border-[#1E3D4B] bg-[color:var(--color-header)] px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <BrandMark size={32} />
+          <img src={`${import.meta.env.BASE_URL}favicon-192.png`} width="32" height="32" alt="" aria-hidden="true" className="rounded-[9px]" />
           <div>
             <p className="text-sm font-semibold tracking-wide">Central Noturna</p>
             <p className="text-[11px] text-[#9FB3BF]">RMA · Painel operacional</p>
