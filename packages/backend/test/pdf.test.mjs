@@ -47,6 +47,20 @@ test('a hora contract lists absences, unbilled services and hourly visits with t
   const model = pdf.invoiceModel(hourly, { clientName: 'Cliente teste', closing: { id: 'abcdef12', created_at: '2026-02-02T10:00:00.000Z' } });
   assert.equal(model.retainerFeeCents, null);
   assert.equal(model.excessVisits, null);
+  assert.equal(model.includedQuota, null);
   assert.deepEqual(model.visitRows.map(row => row.label), ['cobrada', 'sem cobrança', 'ausência']);
   assert.deepEqual(model.visitRows.map(row => row.amountCents), [40000, 0, 0]);
+});
+
+test('mixed rates itemize each visit bands in the invoice', () => {
+  const rows = [
+    { id: 'm1', date: '2026-01-02', start: '08:00', end: '14:00', attendance: 'BILLED', included: false, normalMinutes: 360, extraMinutes: 0, specialMinutes: 0, amountCents: 60000, schedule: { effectiveFrom: '2026-01-01', normalRateCents: 10000, extraRateCents: 15000, specialRateCents: 20000 } },
+    { id: 'm2', date: '2026-01-20', start: '08:00', end: '14:00', attendance: 'BILLED', included: false, normalMinutes: 360, extraMinutes: 0, specialMinutes: 0, amountCents: 72000, schedule: { effectiveFrom: '2026-01-16', normalRateCents: 12000, extraRateCents: 15000, specialRateCents: 20000 } }
+  ];
+  const mixed = { month: '2026-01', entries: rows, totals: { normalMinutes: 720, extraMinutes: 0, specialMinutes: 0, totalMinutes: 720, amountCents: 132000 }, breakdown: { modality: 'HOURLY_FROM_FIRST_VISIT', retainerFeeCents: 0, includedVisits: 0, includedUsed: 0, excessVisits: 0, bands: { normal: { minutes: 720, rateCents: null, mixedRates: true, amountCents: 132000 }, extra: { minutes: 0, rateCents: null, amountCents: 0 }, special: { minutes: 0, rateCents: null, amountCents: 0 } }, visits: rows } };
+  const model = pdf.invoiceModel(mixed, { clientName: 'Cliente teste', closing: { id: 'fedcba98', created_at: '2026-02-02T10:00:00.000Z' } });
+  assert.equal(model.mixedRates, true);
+  assert.equal(model.includedQuota, null);
+  assert.match(model.visitRows[0].detail, /06h00 × R\$\s*100,00/);
+  assert.match(model.visitRows[1].detail, /06h00 × R\$\s*120,00/);
 });
