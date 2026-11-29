@@ -92,9 +92,16 @@ export function openDatabase(path) {
 
 export function migrate(db) {
   const version = db.pragma('user_version', { simple: true });
-  if (version >= 1) return;
   db.transaction(() => {
-    db.exec(schema);
-    db.pragma('user_version = 1');
+    if (version < 1) {
+      db.exec(schema);
+      db.pragma('user_version = 1');
+    }
+    const columns = db.pragma('table_info(contracts)').map(column => column.name);
+    if (!columns.includes('deleted_at')) db.exec('ALTER TABLE contracts ADD COLUMN deleted_at TEXT');
+    if (!columns.includes('deleted_by')) db.exec('ALTER TABLE contracts ADD COLUMN deleted_by TEXT');
+    db.exec(`CREATE TABLE IF NOT EXISTS audit_events (
+      id TEXT PRIMARY KEY, entity TEXT, entity_id TEXT, action TEXT, actor_id TEXT, created_at TEXT
+    )`);
   })();
 }

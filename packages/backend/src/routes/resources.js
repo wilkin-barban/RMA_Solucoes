@@ -119,10 +119,16 @@ export function registerResources(app, { db }) {
     api.get('/contracts', async request => {
       const clientId = z.uuid().optional().safeParse(request.query.clientId);
       const rows = clientId.success && clientId.data
-        ? db.prepare('SELECT * FROM contracts WHERE client_id = ? ORDER BY created_at').all(clientId.data)
-        : db.prepare('SELECT * FROM contracts ORDER BY created_at').all();
+        ? db.prepare('SELECT * FROM contracts WHERE client_id = ? AND deleted_at IS NULL ORDER BY created_at').all(clientId.data)
+        : db.prepare('SELECT * FROM contracts WHERE deleted_at IS NULL ORDER BY created_at').all();
       return rows.map(mapContract);
     });
+    api.get('/contracts/trash', async () => db.prepare(`SELECT c.*, clients.name AS client_name, users.name AS deleted_by_name FROM contracts c
+      JOIN clients ON clients.id = c.client_id LEFT JOIN users ON users.id = c.deleted_by
+      WHERE c.deleted_at IS NOT NULL ORDER BY c.deleted_at DESC, c.id`).all().map(row => ({
+        id: row.id, clientId: row.client_id, clientName: row.client_name, billingMode: row.billing_mode,
+        includedVisits: row.included_visits, retainerFeeCents: row.retainer_fee_cents, deletedAt: row.deleted_at, deletedBy: row.deleted_by, deletedByName: row.deleted_by_name ?? null
+      })));
     api.post('/contracts', async (request, reply) => {
       const parsed = contractInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
@@ -139,17 +145,37 @@ export function registerResources(app, { db }) {
       if (!params.success) return bad(reply, params.error.issues);
       const result = db.transaction(() => {
         const id = params.data.id;
-        if (!db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(id)) return 'not_found';
+        if (!db.prepare('SELECT 1 FROM contracts WHERE id = ? AND deleted_at IS NULL').get(id)) return 'not_found';
         if (db.prepare('SELECT 1 FROM service_entries WHERE contract_id = ?').get(id)) return 'contract_has_entries';
         // Events belong to a closing, so retaining every closing also retains its events.
         if (db.prepare('SELECT 1 FROM monthly_closings WHERE contract_id = ?').get(id)) return 'contract_has_closings';
-        db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(id);
-        db.prepare('DELETE FROM contracts WHERE id = ?').run(id);
+        const timestamp = now();
+        db.prepare('UPDATE contracts SET deleted_at = ?, deleted_by = ? WHERE id = ?').run(timestamp, request.user.sub, id);
+        db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(randomUUID(), 'contract', id, 'contract.trashed', request.user.sub, timestamp);
         return null;
       }).immediate();
       if (result === 'not_found') return missing(reply);
       if (result) return reply.code(409).send({ error: result });
       return reply.code(204).send();
+    });
+
+    api.post('/contracts/:id/restore', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const result = db.transaction(() => {
+        const contract = db.prepare('SELECT * FROM contracts WHERE id = ?').get(params.data.id);
+        if (!contract) return { error: 'not_found' };
+        if (!contract.deleted_at) return { error: 'contract_not_deleted' };
+        const timestamp = now();
+        db.prepare('UPDATE contracts SET deleted_at = NULL, deleted_by = NULL WHERE id = ?').run(contract.id);
+        db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(randomUUID(), 'contract', contract.id, 'contract.restored', request.user.sub, timestamp);
+        return { contract: mapContract(contract) };
+      }).immediate();
+      if (result.error === 'not_found') return missing(reply);
+      if (result.error) return reply.code(409).send({ error: result.error });
+      return result.contract;
     });
 
     api.get('/contracts/:id/rates', async (request, reply) => {
@@ -192,7 +218,7 @@ export function registerResources(app, { db }) {
       const params = idParam.safeParse(request.params);
       const parsed = contractUpdateInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const existing = db.prepare('SELECT client_id FROM contracts WHERE id = ?').get(params.data.id);
+      const existing = db.prepare('SELECT client_id FROM contracts WHERE id = ? AND deleted_at IS NULL').get(params.data.id);
       if (!existing) return missing(reply);
       const contract = contractSchema.safeParse({ id: params.data.id, clientId: existing.client_id, ...parsed.data });
       if (!contract.success) return bad(reply, contract.error.issues);
@@ -210,7 +236,7 @@ export function registerResources(app, { db }) {
       const params = rateParams.safeParse(request.params);
       const parsed = rateUpdateInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const target = db.prepare('SELECT * FROM rate_schedules WHERE id = ? AND contract_id = ?').get(params.data.rateId, params.data.id);
+      const target = db.prepare('SELECT * FROM rate_schedules WHERE id = ? AND contract_id = ? AND EXISTS (SELECT 1 FROM contracts WHERE id = ? AND deleted_at IS NULL)').get(params.data.rateId, params.data.id, params.data.id);
       if (!target) return missing(reply);
       const schedule = effectiveRateScheduleSchema.safeParse({
         id: target.id, contractId: params.data.id, effectiveFrom: parsed.data.effectiveFrom, effectiveTo: parsed.data.effectiveTo,
@@ -261,7 +287,7 @@ export function registerResources(app, { db }) {
     api.delete('/contracts/:id/rates/:rateId', async (request, reply) => {
       const params = rateParams.safeParse(request.params);
       if (!params.success) return bad(reply, params.error.issues);
-      const target = db.prepare('SELECT * FROM rate_schedules WHERE id = ? AND contract_id = ?').get(params.data.rateId, params.data.id);
+      const target = db.prepare('SELECT * FROM rate_schedules WHERE id = ? AND contract_id = ? AND EXISTS (SELECT 1 FROM contracts WHERE id = ? AND deleted_at IS NULL)').get(params.data.rateId, params.data.id, params.data.id);
       if (!target) return missing(reply);
       const result = db.transaction(() => {
         const rates = db.prepare('SELECT id, effective_from, effective_to FROM rate_schedules WHERE contract_id = ? ORDER BY effective_from DESC, created_at DESC, id DESC').all(params.data.id);
@@ -290,7 +316,7 @@ export function registerResources(app, { db }) {
       const params = idParam.safeParse(request.params);
       const parsed = rateInput.safeParse({ ...request.body, contractId: request.params.id });
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const contract = db.prepare('SELECT client_id FROM contracts WHERE id = ?').get(params.data.id);
+      const contract = db.prepare('SELECT client_id FROM contracts WHERE id = ? AND deleted_at IS NULL').get(params.data.id);
       if (!contract) return missing(reply);
       const { contractId: _contractId, ...flat } = parsed.data;
       const schedule = effectiveRateScheduleSchema.safeParse({

@@ -21,7 +21,7 @@ export function registerClosings(app, { db }) {
     api.get('/contracts/:id/months/:month/summary', async (request, reply) => {
       const params = monthParam.safeParse(request.params);
       if (!params.success) return bad(reply, params.error.issues);
-      const contract = db.prepare('SELECT client_id FROM contracts WHERE id = ?').get(params.data.id);
+      const contract = db.prepare('SELECT client_id FROM contracts WHERE id = ? AND deleted_at IS NULL').get(params.data.id);
       if (!contract) return missing(reply);
       const client = db.prepare('SELECT name FROM clients WHERE id = ?').get(contract.client_id);
       return { ...summarizeMonth(db, params.data.id, params.data.month), clientName: client?.name ?? null };
@@ -44,7 +44,7 @@ export function registerClosings(app, { db }) {
     api.post('/closings', async (request, reply) => {
       const parsed = createInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
-      if (!db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(parsed.data.contractId)) return missing(reply);
+      if (!db.prepare('SELECT 1 FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId)) return missing(reply);
       if (db.prepare('SELECT 1 FROM monthly_closings WHERE contract_id = ? AND month = ?').get(parsed.data.contractId, parsed.data.month)) return reply.code(409).send({ error: 'closing_exists' });
       const summary = summarizeMonth(db, parsed.data.contractId, parsed.data.month);
       const id = randomUUID(), timestamp = now();

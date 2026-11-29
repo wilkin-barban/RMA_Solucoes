@@ -46,17 +46,34 @@ test('client edit and delete protect linked equipment and contracts', async () =
   } finally { await app.close(); }
 });
 
-test('contract deletion removes its rates and returns 404 for unknown contracts', async () => {
-  const { app, db, headers, contractId } = await setup();
+test('trash preserves rates, records actor and restores contracts', async () => {
+  const { app, db, headers, clientId, contractId } = await setup();
   try {
-    assert.equal(db.prepare('SELECT count(*) AS n FROM rate_schedules WHERE contract_id = ?').get(contractId).n, 1);
-    const response = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers });
-    assert.equal(response.statusCode, 204);
-    assert.equal(db.prepare('SELECT count(*) AS n FROM contracts WHERE id = ?').get(contractId).n, 0);
-    assert.equal(db.prepare('SELECT count(*) AS n FROM rate_schedules WHERE contract_id = ?').get(contractId).n, 0);
-    const missing = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers });
-    assert.equal(missing.statusCode, 404);
-    assert.equal(missing.json().error, 'not_found');
+    const actor = db.prepare('SELECT id FROM users').get().id;
+    const rates = db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId);
+    const active = (await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/restore`, headers }));
+    assert.equal(active.statusCode, 409);
+    assert.equal(active.json().error, 'contract_not_deleted');
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers })).statusCode, 204);
+    assert.deepEqual(db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId), rates);
+    assert.deepEqual((await app.inject({ method: 'GET', url: '/api/contracts', headers })).json(), []);
+    assert.deepEqual((await app.inject({ method: 'GET', url: `/api/contracts?clientId=${clientId}`, headers })).json(), []);
+    const trash = (await app.inject({ method: 'GET', url: '/api/contracts/trash', headers })).json();
+    assert.equal(trash.length, 1);
+    assert.equal(trash[0].clientName, 'Casa Croissant');
+    assert.equal(trash[0].deletedBy, actor);
+    assert.ok(!Number.isNaN(Date.parse(trash[0].deletedAt)));
+    const payload = { effectiveFrom: '2027-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000 };
+    for (const [method, url] of [['POST', `/api/contracts/${contractId}/rates`], ['PUT', `/api/contracts/${contractId}/rates/${rates[0].id}`], ['DELETE', `/api/contracts/${contractId}/rates/${rates[0].id}`]]) {
+      assert.equal((await app.inject({ method, url, headers, ...(method === 'DELETE' ? {} : { payload }) })).statusCode, 404);
+    }
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers })).statusCode, 404);
+    const restored = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/restore`, headers });
+    assert.equal(restored.statusCode, 200);
+    assert.equal(restored.json().id, contractId);
+    assert.deepEqual((await app.inject({ method: 'GET', url: '/api/contracts/trash', headers })).json(), []);
+    assert.deepEqual(db.prepare('SELECT action, actor_id FROM audit_events ORDER BY rowid').all(), [{ action: 'contract.trashed', actor_id: actor }, { action: 'contract.restored', actor_id: actor }]);
+    assert.equal((await app.inject({ method: 'POST', url: `/api/contracts/${randomUUID()}/restore`, headers })).statusCode, 404);
   } finally { await app.close(); }
 });
 
@@ -92,14 +109,14 @@ test('contract deletion preserves draft closings and their events', async () => 
   } finally { await app.close(); }
 });
 
-test('contract deletion rolls back rate removal on failure', async () => {
+test('contract deletion rolls back on audit failure', async () => {
   const { app, db, headers, contractId } = await setup();
   try {
     const rates = db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId);
-    db.exec("CREATE TRIGGER fail_contract_delete BEFORE DELETE ON contracts BEGIN SELECT RAISE(ABORT, 'forced failure'); END");
+    db.exec("CREATE TRIGGER fail_contract_delete BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT, 'forced failure'); END");
     const response = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers });
     assert.equal(response.statusCode, 500);
-    assert.ok(db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(contractId));
+    assert.equal(db.prepare('SELECT deleted_at FROM contracts WHERE id = ?').get(contractId).deleted_at, null);
     assert.deepEqual(db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId), rates);
   } finally { await app.close(); }
 });
@@ -497,5 +514,34 @@ test('deleting one of two legacy duplicate-start periods does not fail', async (
     const response = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}/rates/${duplicate}`, headers });
     assert.equal(response.statusCode, 204);
     assert.equal(resolveSchedule(db, contractId, '2026-12-01').normalRateCents, 20000);
+  } finally { await app.close(); }
+});
+
+test('a trashed contract rejects new entries, previews and closings', async () => {
+  const { app, db, headers, clientId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 0, retainerFeeCents: 0 } });
+    const contractId = created.json().id;
+    await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers });
+    const entry = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, clientUuid: randomUUID() }) });
+    assert.equal(entry.statusCode, 404);
+    const preview = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: entryPayload({ contractId, clientUuid: randomUUID() }) });
+    assert.equal(preview.statusCode, 404);
+    const closing = await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } });
+    assert.equal(closing.statusCode, 404);
+    const summary = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers });
+    assert.equal(summary.statusCode, 404);
+  } finally { await app.close(); }
+});
+
+test('trash lists the operator name for audit', async () => {
+  const { app, headers, clientId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 0, retainerFeeCents: 0 } });
+    await app.inject({ method: 'DELETE', url: `/api/contracts/${created.json().id}`, headers });
+    const trash = (await app.inject({ method: 'GET', url: '/api/contracts/trash', headers })).json();
+    const item = trash.find(entry => entry.id === created.json().id);
+    assert.equal(item.deletedByName, 'Operador');
+    assert.ok(item.deletedAt);
   } finally { await app.close(); }
 });

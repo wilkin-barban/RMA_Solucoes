@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase } from '../src/db.js';
+import Database from 'better-sqlite3';
 import { loadConfig } from '../src/config.js';
 import { buildApp } from '../src/app.js';
 
@@ -27,6 +28,23 @@ test('file database uses WAL and survives reopening without duplicating schema',
     const second = openDatabase(path);
     assert.equal(second.prepare("SELECT count(*) c FROM sqlite_master WHERE name='clients'").get().c, 1);
     second.close();
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('legacy on-disk contracts migrate idempotently without losing data', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'rma-legacy-'));
+  try {
+    const path = join(directory, 'legacy.db');
+    const legacy = new Database(path);
+    legacy.exec("CREATE TABLE contracts (id TEXT PRIMARY KEY, client_id TEXT, billing_mode TEXT, included_visits INTEGER, retainer_fee_cents INTEGER, active INTEGER, created_at TEXT); INSERT INTO contracts VALUES ('old', 'client', 'HOURLY_FROM_FIRST_VISIT', 0, 0, 1, '2020'); PRAGMA user_version = 1;");
+    legacy.close();
+    for (let i = 0; i < 2; i++) {
+      const db = openDatabase(path);
+      try {
+        assert.deepEqual(db.prepare('SELECT id, deleted_at, deleted_by FROM contracts').get(), { id: 'old', deleted_at: null, deleted_by: null });
+        assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audit_events'").get());
+      } finally { db.close(); }
+    }
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 

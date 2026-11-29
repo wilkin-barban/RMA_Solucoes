@@ -65,7 +65,7 @@ export function registerEntries(app, { db }) {
       if (!parsed.success) return bad(reply, parsed.error.issues);
       const entry = serviceEntrySchema.safeParse({ id: randomUUID(), ...parsed.data });
       if (!entry.success) return bad(reply, entry.error.issues);
-      if (!db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(parsed.data.contractId)) return missing(reply);
+      if (!db.prepare('SELECT 1 FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId)) return missing(reply);
       return calculateEntry(db, parsed.data.contractId, {
         date: parsed.data.date, start_time: parsed.data.start ?? null, end_time: parsed.data.end ?? null,
         attendance: parsed.data.attendance, lunch: Number(parsed.data.lunch), dinner: Number(parsed.data.dinner), holiday: Number(parsed.data.holiday)
@@ -79,7 +79,7 @@ export function registerEntries(app, { db }) {
       if (!entry.success) return bad(reply, entry.error.issues);
       const existing = db.prepare('SELECT * FROM service_entries WHERE client_uuid = ?').get(parsed.data.clientUuid);
       if (existing) return reply.code(200).send({ ...loadEntry(db, existing.id), idempotent: true });
-      if (!db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(parsed.data.contractId)) return missing(reply);
+      if (!db.prepare('SELECT 1 FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId)) return missing(reply);
       if (closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
       for (const equipmentId of parsed.data.equipmentIds) {
         if (!db.prepare('SELECT 1 FROM equipments WHERE id = ?').get(equipmentId)) return reply.code(400).send({ error: 'unknown_equipment', equipmentId });
