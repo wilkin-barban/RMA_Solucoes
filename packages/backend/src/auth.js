@@ -3,6 +3,9 @@ import { z } from 'zod';
 
 const KEY_LENGTH = 64;
 const credentialsSchema = z.strictObject({ email: z.email().max(200), password: z.string().min(8).max(200) });
+const profileSchema = z.strictObject({ name: z.string().trim().min(1).max(120), email: z.email().max(200), currentPassword: z.string().max(200).optional() });
+const passwordSchema = z.strictObject({ currentPassword: z.string().min(1).max(200), newPassword: z.string().min(8).max(200) });
+const normalizeEmail = value => value.trim().toLowerCase();
 const refreshSchema = z.strictObject({ refreshToken: z.string().regex(/^[0-9a-f]{64}$/) });
 const now = () => new Date().toISOString();
 const hashToken = token => createHash('sha256').update(token).digest('hex');
@@ -39,7 +42,7 @@ export function registerAuth(app, { db, config }) {
     auth.post('/login', async (request, reply) => {
       const parsed = credentialsSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-      const user = db.prepare('SELECT id, name, email, password_hash FROM users WHERE email = ?').get(parsed.data.email);
+      const user = db.prepare('SELECT id, name, email, password_hash FROM users WHERE lower(email) = ?').get(normalizeEmail(parsed.data.email));
       if (!user || !verifyPassword(parsed.data.password, user.password_hash)) {
         return reply.code(401).send({ error: 'invalid_credentials' });
       }
@@ -79,6 +82,44 @@ export function registerAuth(app, { db, config }) {
       const user = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(request.user.sub);
       if (!user) return reply.code(401).send({ error: 'unauthorized' });
       return publicUser(user);
+    });
+
+    auth.put('/me', { preHandler: app.authenticate }, async (request, reply) => {
+      const parsed = profileSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
+      const current = db.prepare('SELECT id, name, email, password_hash FROM users WHERE id = ?').get(request.user.sub);
+      if (!current) return reply.code(401).send({ error: 'unauthorized' });
+      const email = normalizeEmail(parsed.data.email);
+      if (email !== normalizeEmail(current.email)) {
+        if (!parsed.data.currentPassword || !verifyPassword(parsed.data.currentPassword, current.password_hash)) {
+          return reply.code(400).send({ error: 'invalid_current_password' });
+        }
+        if (db.prepare('SELECT 1 FROM users WHERE lower(email) = ? AND id != ?').get(email, current.id)) {
+          return reply.code(409).send({ error: 'email_in_use' });
+        }
+      }
+      try {
+        db.prepare('UPDATE users SET name = ?, email = ? WHERE id = ?').run(parsed.data.name, email, current.id);
+      } catch (problem) {
+        if (String(problem.code).includes('SQLITE_CONSTRAINT')) return reply.code(409).send({ error: 'email_in_use' });
+        throw problem;
+      }
+      return publicUser(db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(current.id));
+    });
+
+    auth.put('/me/password', { preHandler: app.authenticate }, async (request, reply) => {
+      const parsed = passwordSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
+      const current = db.prepare('SELECT id, password_hash FROM users WHERE id = ?').get(request.user.sub);
+      if (!current) return reply.code(401).send({ error: 'unauthorized' });
+      if (!verifyPassword(parsed.data.currentPassword, current.password_hash)) return reply.code(400).send({ error: 'invalid_current_password' });
+      if (verifyPassword(parsed.data.newPassword, current.password_hash)) return reply.code(409).send({ error: 'password_unchanged' });
+      const hash = hashPassword(parsed.data.newPassword);
+      db.transaction(() => {
+        db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, current.id);
+        revokeFamily(db, current.id);
+      })();
+      return { success: true };
     });
   }, { prefix: '/api/auth' });
 }

@@ -92,3 +92,72 @@ test('logout revokes a refresh token and expired tokens stay unusable', async ()
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: expiredToken } })).statusCode, 401);
   } finally { await app.close(); }
 });
+
+test('profile update requires the current password when the access email changes', async () => {
+  const { app, db } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const headers = { authorization: `Bearer ${login.json().accessToken}` };
+    const nameOnly = await app.inject({ method: 'PUT', url: '/api/auth/me', headers, payload: { name: 'Ronaldo Mendes', email: 'operator@example.com' } });
+    assert.equal(nameOnly.statusCode, 200);
+    assert.equal(nameOnly.json().name, 'Ronaldo Mendes');
+    const withoutPassword = await app.inject({ method: 'PUT', url: '/api/auth/me', headers, payload: { name: 'Ronaldo Mendes', email: 'novo@example.com' } });
+    assert.equal(withoutPassword.statusCode, 400);
+    assert.equal(withoutPassword.json().error, 'invalid_current_password');
+    const changed = await app.inject({ method: 'PUT', url: '/api/auth/me', headers, payload: { name: 'Ronaldo Mendes', email: 'Novo@Example.com', currentPassword: password } });
+    assert.equal(changed.statusCode, 200);
+    assert.equal(changed.json().email, 'novo@example.com');
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'NOVO@example.com', password } })).statusCode, 200);
+  } finally { await app.close(); }
+});
+
+test('profile update rejects an email already used by another operator', async () => {
+  const { app, db } = setup();
+  try {
+    db.prepare('INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), 'other@example.com', 'Outro', hashPassword(password), new Date().toISOString());
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const response = await app.inject({ method: 'PUT', url: '/api/auth/me', headers: { authorization: `Bearer ${login.json().accessToken}` }, payload: { name: 'Operador', email: 'other@example.com', currentPassword: password } });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, 'email_in_use');
+  } finally { await app.close(); }
+});
+
+test('password change verifies the current password and revokes refresh sessions', async () => {
+  const { app, db, id } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const headers = { authorization: `Bearer ${login.json().accessToken}` };
+    const wrong = await app.inject({ method: 'PUT', url: '/api/auth/me/password', headers, payload: { currentPassword: 'wrong-password', newPassword: 'new-password-123' } });
+    assert.equal(wrong.statusCode, 400);
+    assert.equal(wrong.json().error, 'invalid_current_password');
+    const same = await app.inject({ method: 'PUT', url: '/api/auth/me/password', headers, payload: { currentPassword: password, newPassword: password } });
+    assert.equal(same.statusCode, 409);
+    const changed = await app.inject({ method: 'PUT', url: '/api/auth/me/password', headers, payload: { currentPassword: password, newPassword: 'new-password-123' } });
+    assert.equal(changed.statusCode, 200);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: login.json().refreshToken } })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password: 'new-password-123' } })).statusCode, 200);
+    assert.equal(verifyPassword('new-password-123', db.prepare('SELECT password_hash FROM users WHERE id = ?').get(id).password_hash), true);
+  } finally { await app.close(); }
+});
+
+test('profile and password updates require a session', async () => {
+  const { app } = setup();
+  try {
+    assert.equal((await app.inject({ method: 'PUT', url: '/api/auth/me', payload: { name: 'X', email: 'x@example.com' } })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'PUT', url: '/api/auth/me/password', payload: { currentPassword: password, newPassword: 'new-password-123' } })).statusCode, 401);
+  } finally { await app.close(); }
+});
+
+test('a legacy uppercase email can save a name-only change without the password', async () => {
+  const { app, db } = setup();
+  try {
+    db.prepare('UPDATE users SET email = ? WHERE email = ?').run('Operator@Example.com', 'operator@example.com');
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const response = await app.inject({ method: 'PUT', url: '/api/auth/me', headers: { authorization: `Bearer ${login.json().accessToken}` }, payload: { name: 'Ronaldo Mendes', email: 'Operator@Example.com' } });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().email, 'operator@example.com');
+    assert.equal(db.prepare('SELECT name FROM users WHERE email = ?').get('operator@example.com').name, 'Ronaldo Mendes');
+  } finally { await app.close(); }
+});

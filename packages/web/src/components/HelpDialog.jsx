@@ -138,6 +138,16 @@ export const helpTopics = {
       }
     ]
   },
+  account: {
+    title: 'Minha conta',
+    summary: 'Dados de acesso do operador: nome exibido, e-mail de login e senha.',
+    sections: [
+      { label: 'Nome completo', explanation: 'Nome exibido no cabeçalho e nos registros de operação. Pode ser alterado sem confirmação de senha.' },
+      { label: 'E-mail de acesso', explanation: 'É o identificador usado no login. Ao alterar o e-mail, informe a senha atual para confirmar a mudança. O novo e-mail precisa ser único.' },
+      { label: 'Senha atual', explanation: 'Confirma alterações sensíveis. No formulário de dados, só é necessária quando o e-mail muda.' },
+      { label: 'Alterar senha', explanation: 'Exige a senha atual, uma nova senha com pelo menos 8 caracteres e a confirmação. Ao concluir, todas as sessões são encerradas e é necessário entrar novamente.' }
+    ]
+  },
   closing: {
     title: 'Fechamento',
     summary: 'Demonstrativo mensal, conferência de horas, transição de status, geração de PDF e WhatsApp.',

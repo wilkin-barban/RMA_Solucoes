@@ -139,6 +139,9 @@ export function parameterError(problem) {
     pdf_generation_failed: 'Não foi possível gerar o PDF do fechamento. O fechamento continua salvo; tente novamente.',
     quota_shift_requires_rate: 'A visita mudaria a cota de uma visita posterior e não há vigência que a cubra. Cadastre uma vigência em Parâmetros › Histórico de tarifas ou registre-a como serviço sem cobrança.',
     missing_rate_schedule: 'O cálculo não foi concluído porque não há vigência de tarifas para a data da visita cobrada. Cadastre uma vigência em Parâmetros e tente novamente.',
+    invalid_current_password: 'A senha atual não confere. Verifique e tente novamente.',
+    email_in_use: 'Este e-mail já está em uso por outro acesso. Escolha outro e-mail.',
+    password_unchanged: 'A nova senha precisa ser diferente da senha atual.',
     invalid_request: 'Dados inválidos. Verifique as informações preenchidas.'
   };
   return messages[code] ?? messages[problem?.message] ?? 'Não foi possível concluir a operação. Verifique os dados e tente novamente.';
@@ -164,6 +167,8 @@ export const api = {
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
   logout: () => request('/auth/logout', { method: 'POST', body: { refreshToken } }),
   me: () => request('/auth/me'),
+  updateProfile: body => request('/auth/me', { method: 'PUT', body }),
+  changePassword: body => request('/auth/me/password', { method: 'PUT', body }),
   clients: () => request('/clients'),
   createClient: name => request('/clients', { method: 'POST', body: { name } }),
   updateClient: (id, name) => request(`/clients/${id}`, { method: 'PUT', body: { name } }),

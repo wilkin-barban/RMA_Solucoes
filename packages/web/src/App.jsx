@@ -6,6 +6,7 @@ import Entries from './modules/Entries.jsx';
 import Equipment from './modules/Equipment.jsx';
 import Parameters from './modules/Parameters.jsx';
 import Trash from './modules/Trash.jsx';
+import Account from './modules/Account.jsx';
 import Closing from './modules/Closing.jsx';
 import { currentMonth } from './format.js';
 import { useDialog } from './components/DialogProvider.jsx';
@@ -16,7 +17,8 @@ const modules = [
   { id: 'equipment', label: 'Equipamentos', Icon: IconGear },
   { id: 'parameters', label: 'Parâmetros', Icon: IconSlider },
   { id: 'closing', label: 'Fechamento', Icon: IconFile },
-  { id: 'trash', label: 'Lixeira', Icon: IconTrash }
+  { id: 'trash', label: 'Lixeira', Icon: IconTrash },
+  { id: 'account', label: 'Minha conta', Icon: IconUser }
 ];
 
 function IconGrid() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="2" y="2" width="6" height="6" stroke="currentColor" strokeWidth="1.5" /><rect x="10" y="2" width="6" height="6" stroke="currentColor" strokeWidth="1.5" /><rect x="2" y="10" width="6" height="6" stroke="currentColor" strokeWidth="1.5" /><rect x="10" y="10" width="6" height="6" stroke="currentColor" strokeWidth="1.5" /></svg>; }
@@ -24,6 +26,7 @@ function IconClock() { return <svg width="18" height="18" viewBox="0 0 18 18" fi
 function IconGear() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="3" stroke="currentColor" strokeWidth="1.5" /><path d="M9 1.8v2.1M9 14.1v2.1M1.8 9h2.1M14.1 9h2.1M3.9 3.9l1.5 1.5M12.6 12.6l1.5 1.5M14.1 3.9l-1.5 1.5M5.4 12.6l-1.5 1.5" stroke="currentColor" strokeWidth="1.5" /></svg>; }
 function IconSlider() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M2 5h14M2 9h14M2 13h14" stroke="currentColor" strokeWidth="1.5" /><circle cx="6" cy="5" r="1.8" fill="currentColor" /><circle cx="12" cy="9" r="1.8" fill="currentColor" /><circle cx="8" cy="13" r="1.8" fill="currentColor" /></svg>; }
 function IconTrash() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 5h12M7 2h4M5 5l.7 10h6.6L13 5M7.5 7.5v5M10.5 7.5v5" stroke="currentColor" strokeWidth="1.5" /></svg>; }
+function IconUser() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="6" r="2.7" stroke="currentColor" strokeWidth="1.5" /><path d="M3.8 15c.5-2.7 2.3-4.1 5.2-4.1s4.7 1.4 5.2 4.1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>; }
 function IconFile() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4 2h6l4 4v10H4z" stroke="currentColor" strokeWidth="1.5" /><path d="M10 2v4h4M6.5 11h5M6.5 13.5h3" stroke="currentColor" strokeWidth="1.5" /></svg>; }
 
 export default function App() {
@@ -103,7 +106,7 @@ export default function App() {
     scopeRef.current = { clientId: '', contractId: '' };
     setClientId(''); setContractId('');
   };
-  const shared = { clients, contracts, clientId, setClientId, contractId, setContractId, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, user };
+  const shared = { clients, contracts, clientId, setClientId, contractId, setContractId, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, user, onUserChange: setUser, onLogout: logout };
 
   return (
     <div className="flex h-full min-h-screen flex-col">
@@ -116,7 +119,9 @@ export default function App() {
           </div>
         </div>
         <div className="flex items-center gap-3 text-xs">
-          <span className="hidden text-[#9FB3BF] sm:inline">{user.name}</span>
+          <button type="button" className="account-trigger" onClick={() => setActive('account')} aria-label="Abrir minha conta">
+            <IconUser /><span className="hidden sm:inline">{user.name}</span>
+          </button>
           <button type="button" className="btn" onClick={logout}>Sair</button>
         </div>
       </header>
@@ -143,6 +148,7 @@ export default function App() {
           {active === 'parameters' && <Parameters shared={shared} />}
           {active === 'closing' && <Closing shared={shared} />}
           {active === 'trash' && <Trash shared={shared} />}
+          {active === 'account' && <Account shared={shared} />}
           </>}
         </main>
       </div>
