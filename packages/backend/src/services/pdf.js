@@ -45,7 +45,7 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
     else if (visit.attendance === 'BILLED') notes.push(`Visita ${visit.date}: vigência não disponível no registro.`);
   }
   return {
-    number: closing.id?.slice(0, 8) ?? 'Não informado', issueDate: (closing.created_at ?? closing.createdAt ?? new Date().toISOString()).slice(0, 10),
+    classified, number: closing.id?.slice(0, 8) ?? 'Não informado', issueDate: (closing.created_at ?? closing.createdAt ?? new Date().toISOString()).slice(0, 10),
     period: summary.month, client: clientName,
     modality: modality === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono com visitas incluídas' : modality === 'HOURLY_FROM_FIRST_VISIT' ? 'Por hora desde a primeira visita' : 'Não informada no fechamento',
     bands: bands.map(([name, label]) => ({ label, ...(breakdown?.bands?.[name] ?? deriveBand(visits, name)) })),
@@ -89,7 +89,7 @@ export function buildClosingPdf({ clientName, closing, summary }) {
   row(['Total a faturar', '', '', BRL(model.totalCents)], true);
   if (model.visitRows.length) {
     section('Visitas');
-    line(!classified ? 'Abono mensal: informação indisponível neste fechamento antigo.' : model.includedQuota == null ? 'Sem abono mensal neste contrato.' : `Incluídas utilizadas: ${model.includedVisits.length} de ${model.includedQuota} · Excedentes: ${model.excessVisits ?? 0}`);
+    line(!model.classified ? 'Abono mensal: informação indisponível neste fechamento antigo.' : model.includedQuota == null ? 'Sem abono mensal neste contrato.' : `Incluídas utilizadas: ${model.includedVisits.length} de ${model.includedQuota} · Excedentes: ${model.excessVisits ?? 0}`);
     for (const visit of model.visitRows) line(`${dateBR(visit.date)} · ${visit.start ?? '—'}–${visit.end ?? '—'}${visit.workedMinutes ? ` · ${hours(visit.workedMinutes)}` : ''} · ${visit.label} · ${BRL(visit.amountCents)}`);
   } else line('Nenhuma visita registrada no mês.');
   section('Como foi calculado');
