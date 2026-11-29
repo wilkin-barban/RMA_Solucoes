@@ -364,3 +364,16 @@ test('moving a period start keeps earlier dates covered or is rejected', async (
     assert.equal(resolveSchedule(db, contractId, '2026-10-10').normalRateCents, 21000);
   } finally { await app.close(); }
 });
+
+test('closing an open-ended period is rejected when nothing covers the tail', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const only = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers })).json()[0];
+    const response = await app.inject({ method: 'PUT', url: `/api/contracts/${contractId}/rates/${only.id}`, headers, payload: {
+      effectiveFrom: '2026-01-01', effectiveTo: '2026-06-30', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000
+    } });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, 'coverage_gap');
+    assert.equal(db.prepare('SELECT effective_to FROM rate_schedules WHERE id = ?').get(only.id).effective_to, null);
+  } finally { await app.close(); }
+});
