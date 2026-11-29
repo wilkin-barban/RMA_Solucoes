@@ -8,6 +8,7 @@ import Parameters from './modules/Parameters.jsx';
 import Closing from './modules/Closing.jsx';
 import { currentMonth } from './format.js';
 import BrandMark from './components/BrandMark.jsx';
+import { useDialog } from './components/DialogProvider.jsx';
 
 const modules = [
   { id: 'overview', label: 'Visão geral', Icon: IconGrid },
@@ -34,11 +35,16 @@ export default function App() {
   const [scopeError, setScopeError] = useState(false);
   const [scopeLoading, setScopeLoading] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
+  const dialog = useDialog();
+  const dialogRef = useRef(dialog);
+  dialogRef.current = dialog;
+  const clearContractOnRefresh = useRef(false);
   const scopeRef = useRef({ clientId, contractId });
   scopeRef.current = { clientId, contractId };
 
   const resetScope = useCallback(() => {
     scopeRef.current = { clientId: '', contractId: '' };
+    clearContractOnRefresh.current = false;
     setClients([]); setContracts([]); setClientId(''); setContractId(''); setScopeError(false);
   }, []);
 
@@ -47,13 +53,15 @@ export default function App() {
     (_error, initial) => {
       if (initial === true) { clearSession(); setUser(null); return; }
       setClients([]); setContracts([]); setClientId(''); setContractId(''); setScopeError(true);
+      dialogRef.current?.notify('Não foi possível atualizar clientes e contratos. A alteração pode ter sido salva; atualize a lista antes de continuar.');
     },
     ([clientList, contractList]) => {
       setClients(clientList);
       setContracts(contractList);
       const selection = reconcileScope(clientList, contractList, scopeRef.current.clientId, scopeRef.current.contractId);
       setClientId(selection.clientId);
-      setContractId(selection.contractId);
+      setContractId(clearContractOnRefresh.current && !scopeRef.current.contractId ? '' : selection.contractId);
+      clearContractOnRefresh.current = false;
       setScopeError(false);
       setScopeLoading(false);
     }
@@ -82,7 +90,13 @@ export default function App() {
   }
 
   const visibleContracts = contracts.filter(contract => !clientId || contract.clientId === clientId);
-  const shared = { clients, contracts, clientId, setClientId, contractId, setContractId, month, setMonth, visibleContracts, refreshScope, user };
+  const clearDeletedContract = id => {
+    if (!refreshScope.isActive() || scopeRef.current.contractId !== id) return;
+    scopeRef.current = { ...scopeRef.current, contractId: '' };
+    clearContractOnRefresh.current = true;
+    setContractId('');
+  };
+  const shared = { clients, contracts, clientId, setClientId, contractId, setContractId, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, user };
 
   return (
     <div className="flex h-full min-h-screen flex-col">
@@ -114,7 +128,7 @@ export default function App() {
           </div>
         </nav>
         <main className="min-w-0 flex-1 p-4 sm:p-6">
-          {scopeError && <div role="alert" className="mb-4 rounded-lg border border-[#8A3A2A] bg-[#2A1712] p-4 text-sm text-[#F3B7A4]">Não foi possível atualizar clientes e contratos. A alteração pode ter sido salva; atualize a lista antes de continuar. <button className="btn ml-2" type="button" onClick={() => refreshScope()}>Tentar novamente</button></div>}
+          {scopeError && <button className="btn mb-4" type="button" onClick={() => refreshScope()}>Tentar atualizar clientes e contratos novamente</button>}
           {scopeLoading ? <p role="status">Carregando clientes e contratos…</p> : <>
           {active === 'overview' && <Overview shared={shared} />}
           {active === 'entries' && <Entries shared={shared} />}

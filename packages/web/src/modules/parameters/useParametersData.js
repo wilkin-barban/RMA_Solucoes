@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, createLatestRequest, createLifetimeGuard, parameterError } from '../../api.js';
+import { useErrorState } from '../../components/DialogProvider.jsx';
 
 export default function useParametersData(contractId) {
   const [rateResult, setRateResult] = useState(null);
   const [holidays, setHolidays] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorState();
 
   const lifetime = useRef(null);
   if (!lifetime.current) lifetime.current = createLifetimeGuard();

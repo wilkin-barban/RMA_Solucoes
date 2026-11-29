@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { brl, dateBR, hours } from '../format.js';
 import Scope from '../components/Scope.jsx';
-import { Loading, ErrorBox as StateBox, Empty } from '../components/State.jsx';
+import { Loading, Empty } from '../components/State.jsx';
+import { useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
 const localDate = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -14,7 +15,7 @@ export default function Entries({ shared }) {
   const [equipments, setEquipments] = useState([]);
   const [form, setForm] = useState(blank);
   const [preview, setPreview] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorState();
   const [busy, setBusy] = useState(false);
 
   const load = () => api.entries(contractId, month).then(setEntries).catch(problem => setError(problem.message));
@@ -61,7 +62,6 @@ export default function Entries({ shared }) {
         </div>
       </div>
       <Scope shared={shared} />
-      {error && <StateBox message={error} />}
       <div className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
         <div className="panel p-4">
           <h2 className="mb-3 text-sm font-semibold">Novo atendimento · {clientName}</h2>

@@ -83,6 +83,11 @@ export function createLifetimeGuard() {
   };
 }
 
+export async function deleteContractAndClearSelection(id, remove, clearSelection) {
+  await remove(id);
+  clearSelection(id);
+}
+
 export function completeScopeMutation(lifetime, updateLocal, refreshScope) {
   lifetime.run(updateLocal);
   return refreshScope();
@@ -107,12 +112,15 @@ export function createScopeRefresh(load, onFailure, onSuccess = () => {}) {
   refresh.invalidate = () => { generation += 1; };
   refresh.deactivate = () => { active = false; refresh.invalidate(); };
   refresh.activate = () => { active = true; };
+  refresh.isActive = () => active;
   return refresh;
 }
 
 export function parameterError(problem) {
   const code = problem?.payload?.error ?? problem?.message;
   const messages = {
+    contract_has_entries: 'Não é possível excluir o contrato: existem lançamentos vinculados.',
+    contract_has_closings: 'Não é possível excluir o contrato: existem fechamentos ou eventos de fechamento vinculados.',
     client_has_contracts: 'Não é possível excluir o cliente: existem contratos vinculados.',
     client_has_equipments: 'Não é possível excluir o cliente: existem equipamentos vinculados.',
     duplicate_effective_from: 'Já existe uma vigência nesta data. Escolha outra data.',
@@ -152,6 +160,7 @@ export const api = {
   contracts: clientId => request(`/contracts${clientId ? `?clientId=${clientId}` : ''}`),
   createContract: body => request('/contracts', { method: 'POST', body }),
   updateContract: (id, body) => request(`/contracts/${id}`, { method: 'PUT', body }),
+  deleteContract: id => request(`/contracts/${id}`, { method: 'DELETE' }),
   rates: contractId => request(`/contracts/${contractId}/rates`),
   createRate: (contractId, body) => request(`/contracts/${contractId}/rates`, { method: 'POST', body }),
   updateRate: (contractId, rateId, body) => request(`/contracts/${contractId}/rates/${rateId}`, { method: 'PUT', body }),

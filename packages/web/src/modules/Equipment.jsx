@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import Scope from '../components/Scope.jsx';
-import { Loading, ErrorBox as StateBox, Empty } from '../components/State.jsx';
+import { Loading, Empty } from '../components/State.jsx';
+import { useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
 const categories = [['flow', 'Linha / Flow'], ['fria', 'Refrigeração'], ['other', 'Outros']];
@@ -12,7 +13,7 @@ export default function Equipment({ shared }) {
   const [filter, setFilter] = useState('all');
   const [name, setName] = useState('');
   const [category, setCategory] = useState('flow');
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorState();
 
   const load = () => api.equipments(clientId).then(setItems).catch(problem => setError(problem.message));
   useEffect(() => { if (clientId) { setItems(null); setError(''); load(); } }, [clientId]);
@@ -38,7 +39,6 @@ export default function Equipment({ shared }) {
         </div>
       </div>
       <Scope shared={shared} withMonth={false} />
-      {error && <StateBox message={error} />}
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtro de frota">
         {[['all', 'Todas'], ...categories].map(([value, label]) => (
           <button key={value} type="button" className="btn" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>

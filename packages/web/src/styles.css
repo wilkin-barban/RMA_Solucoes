@@ -27,6 +27,11 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
+.dialog-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 1rem; background: rgba(8, 20, 31, .82); }
+.dialog-panel { width: min(100%, 30rem); max-height: calc(100vh - 2rem); overflow: auto; background: var(--color-card); border: 1px solid #33586A; border-top: 3px solid var(--color-accent); border-radius: 12px; padding: 1.35rem; box-shadow: 0 18px 50px rgba(0, 0, 0, .4); }
+.dialog-title { color: #E6EEF3; font-size: 1.1rem; font-weight: 600; }
+.dialog-message { margin-top: .75rem; color: #CFE0E9; font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .6rem; margin-top: 1.4rem; }
 .tabular { font-variant-numeric: tabular-nums; }
 .panel { background: var(--color-card); border: 1px solid #244451; border-radius: 12px; }
 .rail-link { display: flex; align-items: center; gap: .65rem; padding: .6rem .75rem; border-radius: 10px; color: #B9CBD5; font-size: .875rem; text-align: left; width: 100%; }

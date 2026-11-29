@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { brl, hours, monthLabel, share } from '../format.js';
 import Scope from '../components/Scope.jsx';
-import { Loading, ErrorBox as StateBox } from '../components/State.jsx';
+import { Loading } from '../components/State.jsx';
+import { useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
 const metrics = [['Normal', 'normalMinutes'], ['Extra', 'extraMinutes'], ['Especial', 'specialMinutes']];
@@ -10,7 +11,7 @@ const metrics = [['Normal', 'normalMinutes'], ['Extra', 'extraMinutes'], ['Espec
 export default function Overview({ shared }) {
   const { contractId, month, contracts } = shared;
   const [summary, setSummary] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorState();
 
   useEffect(() => {
     if (!contractId) return;
@@ -35,7 +36,6 @@ export default function Overview({ shared }) {
           Nenhum contrato cadastrado. Cadastre um cliente e um contrato em Parâmetros para começar os lançamentos.
         </p>
       )}
-      {error && <StateBox message={error} />}
       {!summary && !error && contractId && <Loading />}
       {summary && (
         <>

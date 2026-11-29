@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useDialog } from './DialogProvider.jsx';
 
 export const helpTopics = {
   overview: {
@@ -283,6 +284,10 @@ export function HelpDialog({ topic, isOpen, onClose }) {
 
 export function HelpButton({ moduleId, className = '' }) {
   const [isOpen, setIsOpen] = useState(false);
+  const dialog = useDialog();
+  const setHelpOpen = dialog?.setHelpOpen;
+  const close = useCallback(() => { setIsOpen(false); setHelpOpen?.(false); }, [setHelpOpen]);
+  useEffect(() => () => { if (isOpen) setHelpOpen?.(false); }, [isOpen, setHelpOpen]);
   const topic = helpTopics[moduleId];
 
   if (!topic) return null;
@@ -295,7 +300,7 @@ export function HelpButton({ moduleId, className = '' }) {
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-label={`Ajuda: ${topic.title}`}
-        onClick={() => setIsOpen(true)}
+        onClick={() => { if (dialog?.appDialogOpen) return; setHelpOpen?.(true); setIsOpen(true); }}
       >
         <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#E86F1A] text-[10px] font-bold text-[#08141F]" aria-hidden="true">?</span>
         <span>Ajuda</span>
@@ -303,7 +308,7 @@ export function HelpButton({ moduleId, className = '' }) {
       <HelpDialog
         topic={topic}
         isOpen={isOpen}
-        onClose={() => setIsOpen(false)}
+        onClose={close}
       />
     </>
   );

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import BrandMark from '../components/BrandMark.jsx';
+import { useErrorState } from '../components/DialogProvider.jsx';
 
 export default function Login({ onSuccess }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorState();
   const [busy, setBusy] = useState(false);
 
   async function submit(event) {
@@ -31,7 +32,6 @@ export default function Login({ onSuccess }) {
         <label className="mb-4 block text-xs font-medium text-[#B9CBD5]">Senha
           <input className="field mt-1" type="password" autoComplete="current-password" required minLength={8} value={password} onChange={event => setPassword(event.target.value)} />
         </label>
-        {error && <p role="alert" className="mb-3 rounded-md border border-[#8A3A2A] bg-[#2A1712] px-3 py-2 text-xs text-[#F3B7A4]">{error}</p>}
         <button className="btn btn-primary w-full" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
       </form>
     </main>

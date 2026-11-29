@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { api, completeScopeMutation, parameterError, validateRate } from '../api.js';
+import { api, completeScopeMutation, deleteContractAndClearSelection, parameterError, validateRate } from '../api.js';
 import { dateBR } from '../format.js';
-import { Loading, ErrorBox } from '../components/State.jsx';
+import { Loading } from '../components/State.jsx';
+import { useDialog } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 import ChainBanner from './parameters/ChainBanner.jsx';
 import ClientPanel from './parameters/ClientPanel.jsx';
@@ -10,13 +11,14 @@ import RatesPanel from './parameters/RatesPanel.jsx';
 import HolidaysPanel from './parameters/HolidaysPanel.jsx';
 import useParametersData from './parameters/useParametersData.js';
 import {
-  blankContract, blankHoliday, blankRate, confirmDeletion,
+  blankContract, blankHoliday, blankRate,
   contractDraft, contractPayload, newRatePayload, rateDraft, ratePayload
 } from './parameters/forms.js';
 
 export default function Parameters({ shared }) {
   const { clients, clientId, setClientId, contractId, setContractId, contracts, refreshScope } = shared;
   const { rates, holidays, error, setError, reload, lifetime } = useParametersData(contractId);
+  const dialog = useDialog();
 
   const [clientName, setClientName] = useState('');
   const [editingClient, setEditingClient] = useState(null);
@@ -66,8 +68,8 @@ export default function Parameters({ shared }) {
       .finally(() => lifetime.current.run(() => setSavingClient(false)));
   };
 
-  const deleteClient = client => {
-    if (!confirmDeletion(`Excluir o cliente ${client.name}?`)) return;
+  const deleteClient = async client => {
+    if (!await dialog.confirm(`Excluir o cliente ${client.name}?`)) return;
     setSavingClient(true);
     return scopeChanged(
       () => { if (editingClient?.id === client.id) setEditingClient(null); reload(); },
@@ -91,6 +93,15 @@ export default function Parameters({ shared }) {
     ).finally(() => lifetime.current.run(() => setSavingContract(false)));
   };
 
+  const deleteContract = async contract => {
+    if (!await dialog.confirm('Excluir este contrato? As vigências vinculadas também serão excluídas.', 'Excluir contrato')) return;
+    setSavingContract(true);
+    return scopeChanged(
+      () => { if (editingContract?.id === contract.id) setEditingContract(null); reload(); },
+      () => deleteContractAndClearSelection(contract.id, api.deleteContract, shared.clearDeletedContract)
+    ).finally(() => lifetime.current.run(() => setSavingContract(false)));
+  };
+
   const createRate = event => {
     event.preventDefault();
     if (!canCreateRate) { setError('Selecione um contrato antes de cadastrar uma vigência.'); return; }
@@ -111,8 +122,8 @@ export default function Parameters({ shared }) {
     ).finally(() => lifetime.current.run(() => setSavingRate(false)));
   };
 
-  const deleteRate = item => {
-    if (!contractId || !confirmDeletion(`Excluir a vigência com início em ${dateBR(item.effectiveFrom)}?`)) return;
+  const deleteRate = async item => {
+    if (!contractId || !await dialog.confirm(`Excluir a vigência com início em ${dateBR(item.effectiveFrom)}?`)) return;
     return runLocally(() => api.deleteRate(contractId, item.id), reload);
   };
 
@@ -121,8 +132,8 @@ export default function Parameters({ shared }) {
     return runLocally(() => api.createHoliday(holiday), () => { setHoliday(blankHoliday()); reload(); });
   };
 
-  const deleteHoliday = item => {
-    if (!confirmDeletion(`Excluir o feriado ${item.name} (${dateBR(item.date)})?`)) return;
+  const deleteHoliday = async item => {
+    if (!await dialog.confirm(`Excluir o feriado ${item.name} (${dateBR(item.date)})?`)) return;
     return runLocally(() => api.deleteHoliday(item.date), reload);
   };
 
@@ -138,7 +149,6 @@ export default function Parameters({ shared }) {
 
       <ChainBanner activeClient={activeClient} activeContract={activeContract} rates={rates} />
 
-      {error && <ErrorBox message={error} />}
       {!holidays && !error && <Loading />}
 
       <div className="grid gap-4 xl:grid-cols-2">
@@ -167,6 +177,7 @@ export default function Parameters({ shared }) {
           saving={savingContract}
           newContract={newContract}
           onActivate={id => setContractId?.(id)}
+          onDelete={deleteContract}
           onStartEdit={contract => { setError(''); setEditingContract(contractDraft(contract)); }}
           onChangeEditing={(key, value) => setEditingContract({ ...editingContract, [key]: value })}
           onSave={saveContract}

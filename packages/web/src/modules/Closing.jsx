@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { brl, hours, whatsappSummary } from '../format.js';
 import Scope from '../components/Scope.jsx';
-import { Loading, ErrorBox as StateBox, Empty } from '../components/State.jsx';
+import { Loading, Empty } from '../components/State.jsx';
+import { useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
 const next = { DRAFT: 'SENT', SENT: 'BILLED', BILLED: 'PAID' };
@@ -11,7 +12,7 @@ export default function Closing({ shared }) {
   const { contractId, month, clients, contracts } = shared;
   const [closing, setClosing] = useState(null);
   const [summary, setSummary] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorState();
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
 
@@ -59,7 +60,6 @@ export default function Closing({ shared }) {
         </div>
       </div>
       <Scope shared={shared} />
-      {error && <StateBox message={error} />}
       {!summary && !error && <Loading />}
       {summary && (
         <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">

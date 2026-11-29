@@ -12,6 +12,7 @@ export default function ContractPanel({
   newContract,
   onActivate,
   onStartEdit,
+  onDelete,
   onChangeEditing,
   onSave,
   onCancelEdit,
@@ -94,14 +95,10 @@ export default function ContractPanel({
                         <span className="text-[#9FB3BF]">Cobrança direta de todas as horas trabalhadas</span>
                       )}
                     </div>
-                    <button
-                      className="btn text-xs"
-                      type="button"
-                      disabled={saving}
-                      onClick={() => onStartEdit(contract)}
-                    >
-                      Editar contrato
-                    </button>
+                    <div className="flex gap-2">
+                      <button className="btn text-xs" type="button" disabled={saving} onClick={() => onStartEdit(contract)}>Editar contrato</button>
+                      <button className="btn text-xs" type="button" disabled={saving} onClick={() => onDelete(contract)}>Excluir contrato</button>
+                    </div>
                   </div>
                 </div>
               )}
