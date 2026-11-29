@@ -17,3 +17,5 @@ Risk: items 1 (credentials and access) and 3 (authentication contract).
 L1: crea tambien un modulo conde Ronaldo pueda actualizar sus datos, nombre completo, correo de acceso y senha
 
 L2: Implemented PUT /api/auth/me (name/email; current password required only when the email changes; normalized unique email) and PUT /api/auth/me/password (current password, different password, revokes all refresh tokens). Added the Minha conta module with profile and password forms, header shortcut, help and error messages. Verified UI with a temporary DB: name/email update, current-password confirmation, password change and forced sign-out. 180/180 tests.
+
+L3: Verified the module in a temporary DB at 1440 and 390: name and email updates, current-password confirmation, password change, forced sign-out and old/new login checks. Native review approved lineage review-6fd1fcd938c505c7. Advisories left as later test work: interaction-level UI tests and multiple concurrent refresh sessions after a password change. 181/181 tests.
