@@ -25,8 +25,8 @@ test('unified trash API uses the specified endpoints and purge body', async () =
 
 test('trash displays distinct kinds, audit history and accessible actions', async () => {
   const { TrashContents } = await loadTrash();
-  const html = renderToStaticMarkup(React.createElement(TrashContents, { data: { clients: [{ id: 'a', name: 'Padaria' }], contracts: [{ id: 'b', clientName: 'Padaria', clientTrashed: true }] }, events: [{ id: 'e', entity: 'client', entityId: 'a', action: 'client.trashed', actor: 'Ana', createdAt: '2025-01-02T12:00:00Z' }], onRestore() {}, onPurge() {} }));
-  for (const text of ['Clientes', 'Contratos', 'Cliente', 'Contrato', 'Histórico', 'Ana', 'client.trashed', 'Restaurar', 'Esvaziar']) assert.ok(html.includes(text), text);
+  const html = renderToStaticMarkup(React.createElement(TrashContents, { data: { clients: [{ id: 'a', name: 'Padaria' }], contracts: [{ id: 'b', clientName: 'Padaria', clientTrashed: true }] }, events: [{ id: 'e', entity: 'client', entityId: 'a', action: 'Cliente movido para a lixeira', actor: 'Ana', createdAt: '2025-01-02T12:00:00Z' }], onRestore() {}, onPurge() {} }));
+  for (const text of ['Clientes', 'Contratos', 'Cliente', 'Contrato', 'Histórico', 'Ana', 'Cliente movido para a lixeira', 'Restaurar', 'Esvaziar']) assert.ok(html.includes(text), text);
   assert.match(html, /restaurar o cliente primeiro/i);
   assert.match(html, /<button[^>]*type="button"/);
 });

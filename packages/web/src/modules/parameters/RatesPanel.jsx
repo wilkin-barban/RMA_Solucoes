@@ -118,12 +118,12 @@ export default function RatesPanel({
         </table>
       </div>
 
-      <form onSubmit={onCreate} className="mt-4 grid items-end gap-2 sm:grid-cols-4">
+      <form onSubmit={onCreate} className="rate-create-form mt-4"><div className="rate-create-head"><h3>Cadastrar nova vigência</h3><span>Os valores passam a valer a partir da data informada.</span></div><div className="rate-create-fields">
         <RateFields value={newRate} onChange={onChangeNew} />
         <button className="btn btn-primary" type="submit" disabled={!canCreate}>
           Nova vigência
         </button>
-      </form>
+      </div></form>
     </div>
   );
 }

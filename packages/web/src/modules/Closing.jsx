@@ -8,6 +8,8 @@ import { useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
 const next = { DRAFT: 'SENT', SENT: 'BILLED', BILLED: 'PAID' };
+const stateLabels = { DRAFT: 'Rascunho', SENT: 'Enviado', BILLED: 'Faturado', PAID: 'Pago' };
+const advanceLabels = { DRAFT: 'Enviar para conferência', SENT: 'Marcar como faturado', BILLED: 'Marcar como pago' };
 
 export default function Closing({ shared }) {
   const { contractId, month, clients, contracts } = shared;
@@ -74,11 +76,11 @@ export default function Closing({ shared }) {
       <Scope shared={shared} />
       {!summary && !error && <Loading />}
       {summary && (
-        <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
+        <div className="grid items-start gap-4 xl:grid-cols-[1.2fr_1fr]">
           <div className="panel p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold">{clientName} · {month}</h2>
-              <span className={`status status-${closing?.state ?? summary.state}`}>{closing?.state ?? summary.state}</span>
+              <span className={`status status-${closing?.state ?? summary.state}`} title={`Situação ${closing?.state ?? summary.state}`}>{stateLabels[closing?.state ?? summary.state] ?? (closing?.state ?? summary.state)}</span>
             </div>
             <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
               <div><dt className="text-xs text-[#9FB3BF]">Normal</dt><dd className="tabular">{hours(summary.totals.normalMinutes)}</dd></div>
@@ -89,7 +91,7 @@ export default function Closing({ shared }) {
             <BillingBreakdown breakdown={summary.breakdown} total={summary.totals.amountCents} embedded />
             <div className="mt-4 flex flex-wrap gap-2">
               {!closing && <button className="btn btn-primary" type="button" onClick={create} disabled={busy}>Criar rascunho</button>}
-              {closing && next[closing.state] && <button className="btn btn-primary" type="button" onClick={advance} disabled={busy}>Avançar para {next[closing.state]}</button>}
+              {closing && next[closing.state] && <button className="btn btn-primary" type="button" onClick={advance} disabled={busy}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
               {closing && <button className="btn" type="button" onClick={openPdf}>Abrir PDF A4</button>}
               {message && <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">Resumo para WhatsApp</a>}
             </div>
@@ -126,8 +128,9 @@ function History({ id }) {
   return (
     <ol className="space-y-2 text-xs">
       {detail.events.map((event, index) => (
-        <li key={`${event.createdAt}-${index}`} className="flex items-start justify-between gap-3 border-b border-[#1D3A47] pb-2">
-          <span><span className="font-semibold">{event.action}</span>{event.toState ? ` → ${event.toState}` : ''}{event.reason ? <span className="block text-[#9FB3BF]">{event.reason}</span> : null}</span>
+        <li key={`${event.createdAt}-${index}`} className="history-event">
+          <span className="history-dot" aria-hidden="true" />
+          <span className="history-copy"><span className="font-semibold">{event.action === 'CREATE' ? 'Rascunho criado' : event.action === 'REOPEN' ? 'Fechamento reaberto' : 'Mudança de situação'}</span>{event.toState ? <span className="history-transition">{event.fromState ? `${stateLabels[event.fromState] ?? event.fromState} → ` : ''}{stateLabels[event.toState] ?? event.toState}</span> : null}{event.reason ? <span className="block text-[#9FB3BF]">{event.reason}</span> : null}</span>
           <time className="tabular whitespace-nowrap text-[#9FB3BF]" dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString('pt-BR')}</time>
         </li>
       ))}

@@ -143,7 +143,7 @@ export default function Entries({ shared }) {
         </div>
       </div>
       <Scope shared={shared} />
-      <div className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
+      <div className="grid items-start gap-4 xl:grid-cols-[1.1fr_1fr]">
         <div className="panel p-4">
           <h2 className="mb-3 text-sm font-semibold">{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">

@@ -4,6 +4,12 @@ import { dateBR } from '../format.js';
 import { useDialog } from '../components/DialogProvider.jsx';
 
 const labels = { clients: 'clientes', contracts: 'contratos', all: 'toda a lixeira' };
+const auditLabels = {
+  'client.trashed': 'Cliente movido para a lixeira', 'client.restored': 'Cliente restaurado', 'client.purged': 'Cliente excluído definitivamente',
+  'contract.trashed': 'Contrato movido para a lixeira', 'contract.restored': 'Contrato restaurado', 'contract.purged': 'Contrato excluído definitivamente'
+};
+const entityLabels = { client: 'Cliente', contract: 'Contrato' };
+const shortId = id => id ? `${id.slice(0, 8)}…` : '—';
 const timestamp = value => value ? `${dateBR(value.slice(0, 10))} ${value.slice(11, 16)} (UTC)` : 'Data indisponível';
 
 export async function performTrashAction(target, action, { confirm, mutate, refresh }) {
@@ -42,7 +48,7 @@ export function TrashContents({ data, events, onRestore, onPurge, saving, onMore
         <h2 id="audit-title" className="font-semibold text-[#E6EEF3]">Histórico de auditoria</h2>
         {moreAudit && <button type="button" className="btn text-xs" onClick={onMoreAudit}>Carregar mais</button>}
       </div>
-      {events === null ? <p className="mt-3 text-sm text-[#9FB3BF]">Histórico indisponível. Tente atualizar.</p> : !events.length ? <p className="mt-3 text-sm text-[#9FB3BF]">Nenhum evento registrado.</p> : <ul className="mt-3 divide-y divide-[#1D3A47]">{events.map(event => <li key={event.id} className="py-3 text-sm"><p className="text-[#E6EEF3]">{event.action} · {event.entity} {event.entityId}</p><p className="text-xs text-[#9FB3BF]">{timestamp(event.createdAt)} · Operador: {event.actor || 'Não informado'}</p></li>)}</ul>}
+      {events === null ? <p className="mt-3 text-sm text-[#9FB3BF]">Histórico indisponível. Tente atualizar.</p> : !events.length ? <p className="mt-3 text-sm text-[#9FB3BF]">Nenhum evento registrado.</p> : <ul className="mt-3 divide-y divide-[#1D3A47]">{events.map(event => <li key={event.id} className="trash-audit-row"><p className="text-[#E6EEF3]">{auditLabels[event.action] ?? event.action}</p><p className="text-xs text-[#9FB3BF]">{entityLabels[event.entity] ?? event.entity} {shortId(event.entityId)} · {timestamp(event.createdAt)} · Operador: {event.actor || 'Não informado'}</p></li>)}</ul>}
     </section>
   </div>;
 }

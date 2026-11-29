@@ -114,7 +114,7 @@ export default function ContractPanel({
 
       <form onSubmit={onCreate} className="grid items-end gap-2 border-t border-[#1D3A47] pt-3 sm:grid-cols-2">
         <ContractFields value={newContract} onChange={onChangeNew} />
-        <button className="btn btn-primary" type="submit" disabled={!clientId}>
+        <button className="btn btn-primary contract-create-button" type="submit" disabled={!clientId}>
           Criar contrato
         </button>
       </form>
