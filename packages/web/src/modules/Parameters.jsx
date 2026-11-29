@@ -7,6 +7,7 @@ import { HelpButton } from '../components/HelpDialog.jsx';
 import ChainBanner from './parameters/ChainBanner.jsx';
 import ClientPanel from './parameters/ClientPanel.jsx';
 import ContractPanel from './parameters/ContractPanel.jsx';
+import TrashPanel from './parameters/TrashPanel.jsx';
 import RatesPanel from './parameters/RatesPanel.jsx';
 import HolidaysPanel from './parameters/HolidaysPanel.jsx';
 import useParametersData from './parameters/useParametersData.js';
@@ -25,6 +26,7 @@ export default function Parameters({ shared }) {
   const [savingClient, setSavingClient] = useState(false);
   const [editingContract, setEditingContract] = useState(null);
   const [savingContract, setSavingContract] = useState(false);
+  const [trashRevision, setTrashRevision] = useState(0);
   const [newContract, setNewContract] = useState(blankContract);
   const [editingRate, setEditingRate] = useState(null);
   const [savingRate, setSavingRate] = useState(false);
@@ -94,10 +96,10 @@ export default function Parameters({ shared }) {
   };
 
   const deleteContract = async contract => {
-    if (!await dialog.confirm('Excluir este contrato? As vigências vinculadas também serão excluídas.', 'Excluir contrato')) return;
+    if (!await dialog.confirm('Mover este contrato para a lixeira? Suas vigências serão preservadas e poderão ser restauradas.', 'Mover para a lixeira')) return;
     setSavingContract(true);
     return scopeChanged(
-      () => { if (editingContract?.id === contract.id) setEditingContract(null); reload(); },
+      () => { if (editingContract?.id === contract.id) setEditingContract(null); setTrashRevision(value => value + 1); reload(); },
       () => deleteContractAndClearSelection(contract.id, api.deleteContract, shared.clearDeletedContract)
     ).finally(() => lifetime.current.run(() => setSavingContract(false)));
   };
@@ -185,6 +187,8 @@ export default function Parameters({ shared }) {
           onChangeNew={(key, value) => setNewContract({ ...newContract, [key]: value })}
           onCreate={createContract}
         />
+
+        <TrashPanel refreshScope={refreshScope} revision={trashRevision} />
 
         <RatesPanel
           rates={rates}

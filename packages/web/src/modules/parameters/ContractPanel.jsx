@@ -97,7 +97,7 @@ export default function ContractPanel({
                     </div>
                     <div className="flex gap-2">
                       <button className="btn text-xs" type="button" disabled={saving} onClick={() => onStartEdit(contract)}>Editar contrato</button>
-                      <button className="btn text-xs" type="button" disabled={saving} onClick={() => onDelete(contract)}>Excluir contrato</button>
+                      <button className="btn text-xs" type="button" disabled={saving} onClick={() => onDelete(contract)}>Mover para a lixeira</button>
                     </div>
                   </div>
                 </div>

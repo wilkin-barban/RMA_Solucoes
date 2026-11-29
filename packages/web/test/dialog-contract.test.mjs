@@ -28,7 +28,7 @@ test('contract deletion uses DELETE and explains protected billing history', asy
 test('contract panel offers deletion for each contract', async () => {
   const { default: ContractPanel } = await load('packages/web/src/modules/parameters/ContractPanel.jsx');
   const html = renderToStaticMarkup(React.createElement(ContractPanel, { clientContracts: [{ id: 'contract-1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }], newContract: {}, contractId: 'contract-1' }));
-  assert.match(html, /Excluir contrato/);
+  assert.match(html, /Mover para a lixeira/);
 });
 
 test('identical failures notify twice after the first notification closes', async () => {
