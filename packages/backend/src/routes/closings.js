@@ -93,7 +93,12 @@ export function registerClosings(app, { db }) {
       const row = db.prepare('SELECT c.*, cl.name AS client_name FROM monthly_closings c JOIN contracts ct ON ct.id = c.contract_id JOIN clients cl ON cl.id = ct.client_id WHERE c.id = ?').get(params.data.id);
       if (!row) return missing(reply);
       const summary = row.snapshot_json ? JSON.parse(row.snapshot_json) : summarizeMonth(db, row.contract_id, row.month);
-      const pdf = await buildClosingPdf({ clientName: row.client_name, closing: row, summary: { ...summary, state: row.state } });
+      let pdf;
+      try { pdf = await buildClosingPdf({ clientName: row.client_name, closing: row, summary: { ...summary, state: row.state } }); }
+      catch (problem) {
+        try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'closing', row.id, 'closing.pdf_failed', request.user.sub, now()); } catch { /* audit must not mask the failure */ }
+        throw Object.assign(new Error('Não foi possível gerar o PDF do fechamento.'), { statusCode: 500, code: 'pdf_generation_failed', exposeDetail: true, detail: `O fechamento ${row.month} (${row.id.slice(0, 8)}) continua salvo. Tente novamente; se persistir, informe este código ao suporte.` });
+      }
       return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="fechamento-${row.month}.pdf"`).send(pdf);
     });
   }, { prefix: '/api' });

@@ -15,9 +15,10 @@ export function buildApp({ config = loadConfig(), db, audit } = {}) {
   const app = Fastify({ logger: config.production ? { redact: ['req.headers.authorization', 'req.headers.cookie'] } : false, bodyLimit: 2 * 1024 * 1024 });
   app.setErrorHandler((error, request, reply) => {
     const statusCode = error.statusCode ?? 500;
-    const body = { error: error.code ?? 'internal_error', message: statusCode >= 500 ? 'Erro interno. Tente novamente ou entre em contato com o suporte.' : error.message };
-    if (statusCode < 500 && error.detail != null) body.detail = error.detail;
-    if (statusCode < 500 && (error.issues ?? error.validation) != null) body.issues = error.issues ?? error.validation;
+    const exposed = statusCode < 500 || error.exposeDetail === true;
+    const body = { error: error.code ?? 'internal_error', message: exposed ? error.message : 'Erro interno. Tente novamente ou entre em contato com o suporte.' };
+    if (exposed && error.detail != null) body.detail = error.detail;
+    if (exposed && (error.issues ?? error.validation) != null) body.issues = error.issues ?? error.validation;
     return reply.code(statusCode).send(body);
   });
   if (audit) app.addHook('onResponse', async (request, reply) => {

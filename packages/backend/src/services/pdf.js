@@ -52,7 +52,10 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
     else if (visit.attendance === 'BILLED') notes.push(`Visita ${visit.date}: vigência não disponível no registro.`);
   }
   return {
-    classified, number: closing.id?.slice(0, 8) ?? 'Não informado', issueDate: (closing.created_at ?? closing.createdAt ?? new Date().toISOString()).slice(0, 10),
+    classified, number: closing.id?.slice(0, 8) ?? 'Não informado',
+    contractId: (summary.contractId ?? closing.contract_id)?.slice(0, 8) ?? 'Não informado',
+    state: closing.state ?? summary.state ?? null,
+    draft: (closing.state ?? summary.state) === 'DRAFT', issueDate: (closing.created_at ?? closing.createdAt ?? new Date().toISOString()).slice(0, 10),
     period: summary.month, client: clientName,
     modality: modality === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono com visitas incluídas' : modality === 'HOURLY_FROM_FIRST_VISIT' ? 'Por hora desde a primeira visita' : 'Não informada no fechamento',
     bands: bands.map(([name, label]) => ({ label, ...(breakdown?.bands?.[name] ?? deriveBand(visits, name)) })),
@@ -81,6 +84,8 @@ export function buildClosingPdf({ clientName, closing, summary }) {
   line(`Número: ${model.number}    Emissão: ${dateBR(model.issueDate)}    Competência: ${model.period.slice(5, 7)}/${model.period.slice(0, 4)}`);
   line(`Cliente: ${model.client}`);
   line(`Modalidade: ${model.modality}`);
+  line(`Contrato: ${model.contractId}    Situação: ${model.state ?? 'Não informada'}`);
+  if (model.draft) { ensure(26); doc.font('Helvetica-Bold').fontSize(10).fillColor('#8A3A2A').text('Documento de conferência — não é fatura definitiva.', left, doc.y, { width }); doc.moveDown(0.5); }
   section('Detalhamento dos serviços');
   ensure(30);
   const row = (values, bold = false) => {

@@ -44,9 +44,12 @@ export default function Closing({ shared }) {
   async function openPdf() {
     try {
       const response = await api.closingPdf(closing.id);
-      if (!response.ok) throw new Error('Falha ao gerar PDF');
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw { payload, message: payload?.detail ?? payload?.message ?? 'Falha ao gerar PDF' };
+      }
       window.open(URL.createObjectURL(await response.blob()), '_blank', 'noopener');
-    } catch (problem) { setError(parameterError(problem)); }
+    } catch (problem) { setError(problem?.payload?.detail ?? parameterError(problem)); }
   }
 
   const clientName = clients.find(client => client.id === contracts.find(contract => contract.id === contractId)?.clientId)?.name ?? '';

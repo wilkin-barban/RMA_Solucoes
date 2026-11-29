@@ -54,3 +54,18 @@ test('monthly closing exposes a real A4 PDF with verified company data', async (
     assert.match(strings, /04h00|00h35|05h35/, 'worked-hour buckets present');
   } finally { await app.close(); }
 });
+
+test('a broken snapshot reports an actionable PDF failure and audits it', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } });
+    db.prepare("UPDATE monthly_closings SET snapshot_json = '{}' WHERE id = ?").run(created.json().id);
+    const response = await app.inject({ method: 'GET', url: `/api/closings/${created.json().id}/pdf`, headers });
+    assert.equal(response.statusCode, 500);
+    assert.equal(response.json().error, 'pdf_generation_failed');
+    assert.match(response.json().detail, /continua salvo/);
+    assert.match(response.json().detail, /informe este código/);
+    const event = db.prepare("SELECT action FROM audit_events WHERE entity = 'closing' AND action = 'closing.pdf_failed'").get();
+    assert.ok(event);
+  } finally { await app.close(); }
+});

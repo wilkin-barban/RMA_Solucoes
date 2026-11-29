@@ -75,3 +75,12 @@ test('old snapshots without breakdown do not assert a charge classification', ()
   assert.equal(model.visitRows[0].label, 'classificação indisponível');
   assert.equal(model.visitRows[0].amountCents, 0);
 });
+
+test('invoice shows the contract identifier, closing state and draft warning', () => {
+  const model = pdf.invoiceModel({ ...summary, contractId: 'abcdef12-0000' }, { clientName: 'Cliente teste', closing: { id: '12345678-abcd', state: 'DRAFT', created_at: '2026-02-02T10:00:00.000Z' } });
+  assert.equal(model.contractId, 'abcdef12');
+  assert.equal(model.state, 'DRAFT');
+  assert.equal(model.draft, true);
+  const sent = pdf.invoiceModel({ ...summary, contractId: 'abcdef12-0000' }, { clientName: 'Cliente teste', closing: { id: '12345678-abcd', state: 'SENT', created_at: '2026-02-02T10:00:00.000Z' } });
+  assert.equal(sent.draft, false);
+});
