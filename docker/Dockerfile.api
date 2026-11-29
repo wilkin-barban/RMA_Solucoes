@@ -21,7 +21,7 @@ COPY packages/web/package.json packages/web/package.json
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/packages/contracts/dist packages/contracts/dist
 COPY packages/backend packages/backend
-RUN mkdir -p /app/data/photos && chown -R node:node /app/data
+RUN mkdir -p /app/data/photos /app/audit && chown -R node:node /app/data /app/audit && chmod 700 /app/audit
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

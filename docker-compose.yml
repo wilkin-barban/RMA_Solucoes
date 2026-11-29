@@ -16,6 +16,8 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    volumes:
+      - rma-audit-web:/var/log/nginx/audit
 
   api:
     build:
@@ -28,9 +30,13 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       DATABASE_PATH: /app/data/rma.db
       PHOTOS_DIR: /app/data/photos
+      AUDIT_DIR: /app/audit
     volumes:
       - rma-data:/app/data
+      - rma-audit:/app/audit
     restart: unless-stopped
 
 volumes:
   rma-data:
+  rma-audit:
+  rma-audit-web:
