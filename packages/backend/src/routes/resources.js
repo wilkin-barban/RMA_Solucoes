@@ -54,8 +54,14 @@ export function registerResources(app, { db }) {
     api.delete('/clients/:id', async (request, reply) => {
       const params = idParam.safeParse(request.params);
       if (!params.success) return bad(reply, params.error.issues);
-      if (db.prepare('SELECT 1 FROM contracts WHERE client_id = ?').get(params.data.id)) return reply.code(409).send({ error: 'client_has_contracts' });
-      return db.prepare('DELETE FROM clients WHERE id = ?').run(params.data.id).changes ? reply.code(204).send() : missing(reply);
+      const result = db.transaction(() => {
+        if (db.prepare('SELECT 1 FROM contracts WHERE client_id = ?').get(params.data.id)) return 'client_has_contracts';
+        if (db.prepare('SELECT 1 FROM equipments WHERE client_id = ?').get(params.data.id)) return 'client_has_equipments';
+        return db.prepare('DELETE FROM clients WHERE id = ?').run(params.data.id).changes ? null : 'not_found';
+      }).immediate();
+      if (result === 'not_found') return missing(reply);
+      if (result) return reply.code(409).send({ error: result });
+      return reply.code(204).send();
     });
 
     api.get('/equipments', async request => {
@@ -138,14 +144,49 @@ export function registerResources(app, { db }) {
         }
       });
       if (!schedule.success) return bad(reply, schedule.error.issues);
-      const closing = db.prepare(`SELECT 1 FROM monthly_closings WHERE contract_id = ? AND state != 'DRAFT'
-        AND month >= substr(?, 1, 7) AND month <= coalesce(substr(?, 1, 7), '9999-12')`).get(params.data.id, parsed.data.effectiveFrom, parsed.data.effectiveTo);
-      if (closing) return reply.code(409).send({ error: 'closed_month_immutable' });
-      db.prepare(`INSERT INTO rate_schedules (id, contract_id, effective_from, effective_to, normal_start, normal_end, extra_end,
-        normal_rate_cents, extra_rate_cents, special_rate_cents, lunch_minutes, dinner_minutes, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(schedule.data.id, params.data.id, schedule.data.effectiveFrom, schedule.data.effectiveTo ?? null, schedule.data.parameters.normalStart, schedule.data.parameters.normalEnd, schedule.data.parameters.extraEnd, schedule.data.parameters.normalRateCents, schedule.data.parameters.extraRateCents, schedule.data.parameters.specialRateCents, schedule.data.parameters.lunchMinutes, schedule.data.parameters.dinnerMinutes, now());
-      return reply.code(201).send({ ...schedule.data, effectiveTo: schedule.data.effectiveTo ?? null });
+      const result = db.transaction(() => {
+        const from = schedule.data.effectiveFrom;
+        if (db.prepare('SELECT 1 FROM rate_schedules WHERE contract_id = ? AND effective_from = ?').get(params.data.id, from)) return { error: 'duplicate_effective_from' };
+        const previous = db.prepare(`SELECT * FROM rate_schedules WHERE contract_id = ? AND effective_from < ?
+          ORDER BY effective_from DESC, created_at DESC, id DESC LIMIT 1`).get(params.data.id, from);
+        const next = db.prepare(`SELECT effective_from FROM rate_schedules WHERE contract_id = ? AND effective_from > ?
+          ORDER BY effective_from LIMIT 1`).get(params.data.id, from);
+        const dayBefore = date => db.prepare("SELECT date(?, '-1 day') AS day").get(date).day;
+        const end = schedule.data.effectiveTo ?? (next ? dayBefore(next.effective_from) : null);
+        if (next && end >= next.effective_from) return { error: 'overlapping_rate_schedule' };
+        const autoClose = schedule.data.effectiveTo == null && previous?.effective_to === null;
+        const overlap = db.prepare(`SELECT 1 FROM rate_schedules WHERE contract_id = ? AND id != ?
+          AND effective_from <= coalesce(?, '9999-12-31') AND (effective_to IS NULL OR effective_to >= ?) LIMIT 1`)
+          .get(params.data.id, autoClose ? previous.id : '', end, from);
+        if (overlap) return { error: 'overlapping_rate_schedule' };
+        // Compare the selected schedule on every closed date, including legacy fallback
+        // after a later finite range. No stored rows are changed before this check.
+        const rates = db.prepare(`SELECT id, effective_from, effective_to FROM rate_schedules WHERE contract_id = ?
+          ORDER BY effective_from DESC, created_at DESC, id DESC`).all(params.data.id);
+        const projected = rates.map(rate => autoClose && rate.id === previous.id
+          ? { ...rate, effective_to: dayBefore(from) } : rate);
+        projected.push({ id: schedule.data.id, effective_from: from, effective_to: end });
+        // The new start is unique; stable sorting keeps the SQL tie order of legacy rows.
+        projected.sort((a, b) => b.effective_from.localeCompare(a.effective_from));
+        const selected = (rows, day) => rows.find(rate => rate.effective_from <= day && (!rate.effective_to || rate.effective_to >= day))?.id;
+        const closed = db.prepare("SELECT month FROM monthly_closings WHERE contract_id = ? AND state != 'DRAFT' AND month >= substr(?, 1, 7)").all(params.data.id, from);
+        const daysInMonth = db.prepare(`WITH RECURSIVE days(day) AS (
+          SELECT date(? || '-01') UNION ALL SELECT date(day, '+1 day') FROM days WHERE substr(date(day, '+1 day'), 1, 7) = ?
+        ) SELECT day FROM days`);
+        for (const { month } of closed) {
+          for (const { day } of daysInMonth.all(month, month)) {
+            if (selected(rates, day) !== selected(projected, day)) return { error: 'closed_month_immutable' };
+          }
+        }
+        if (autoClose) db.prepare('UPDATE rate_schedules SET effective_to = ? WHERE id = ?').run(dayBefore(from), previous.id);
+        db.prepare(`INSERT INTO rate_schedules (id, contract_id, effective_from, effective_to, normal_start, normal_end, extra_end,
+          normal_rate_cents, extra_rate_cents, special_rate_cents, lunch_minutes, dinner_minutes, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(schedule.data.id, params.data.id, from, end, schedule.data.parameters.normalStart, schedule.data.parameters.normalEnd, schedule.data.parameters.extraEnd, schedule.data.parameters.normalRateCents, schedule.data.parameters.extraRateCents, schedule.data.parameters.specialRateCents, schedule.data.parameters.lunchMinutes, schedule.data.parameters.dinnerMinutes, now());
+        return { end };
+      }).immediate();
+      if (result.error) return reply.code(409).send({ error: result.error });
+      return reply.code(201).send({ ...schedule.data, effectiveTo: result.end });
     });
   }, { prefix: '/api' });
 }

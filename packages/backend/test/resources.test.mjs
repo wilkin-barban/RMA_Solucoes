@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, entryPayload, config } from './helpers.mjs';
+import { randomUUID } from 'node:crypto';
+import { resolveSchedule } from '../src/services/calculation.js';
+import { openDatabase } from '../src/db.js';
+import { buildApp } from '../src/app.js';
+import Database from 'better-sqlite3';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('private routes reject missing sessions and CRUD requires valid payloads', async () => {
   const { app, headers, clientId, equipmentId } = await setup();
@@ -17,5 +25,248 @@ test('private routes reject missing sessions and CRUD requires valid payloads', 
     assert.equal((await app.inject({ method: 'DELETE', url: `/api/equipments/${equipmentId}`, headers })).statusCode, 204);
     assert.equal((await app.inject({ method: 'POST', url: '/api/holidays', headers, payload: { date: '2026-09-07', name: 'Independência', scope: 'national' } })).statusCode, 201);
     assert.equal((await app.inject({ method: 'GET', url: '/api/holidays', headers })).json()[0].date, '2026-09-07');
+  } finally { await app.close(); }
+});
+
+test('client edit and delete protect linked equipment and contracts', async () => {
+  const { app, db, headers, clientId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Cliente' } });
+    const id = created.json().id;
+    const updated = await app.inject({ method: 'PUT', url: `/api/clients/${id}`, headers, payload: { name: 'Novo nome' } });
+    assert.equal(updated.json().name, 'Novo nome');
+    await app.inject({ method: 'POST', url: '/api/equipments', headers, payload: { clientId: id, name: 'Forno' } });
+    const conflict = await app.inject({ method: 'DELETE', url: `/api/clients/${id}`, headers });
+    assert.equal(conflict.statusCode, 409);
+    assert.equal(conflict.json().error, 'client_has_equipments');
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/clients/${clientId}`, headers })).json().error, 'client_has_contracts');
+    db.prepare('DELETE FROM equipments WHERE client_id = ?').run(id);
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/clients/${id}`, headers })).statusCode, 204);
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/clients/${id}`, headers })).statusCode, 404);
+  } finally { await app.close(); }
+});
+
+test('rate vintages reject duplicates and overlaps and close adjacent open ranges', async () => {
+  const { app, db, headers, contractId } = await setup();
+  const post = (effectiveFrom, effectiveTo = null) => app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+    effectiveFrom, effectiveTo, normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000
+  } });
+  try {
+    const initial = db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId);
+    let response = await post('2026-01-01');
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, 'duplicate_effective_from');
+    assert.deepEqual(db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId), initial);
+    response = await post('2026-09-01');
+    assert.equal(response.statusCode, 201);
+    assert.equal(db.prepare('SELECT effective_to FROM rate_schedules WHERE contract_id = ? AND effective_from = ?').get(contractId, '2026-01-01').effective_to, '2026-08-31');
+    response = await post('2026-05-01');
+    assert.equal(response.statusCode, 409);
+    response = await post('2027-01-01');
+    assert.equal(response.statusCode, 201);
+    const beforeOverlap = db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ? ORDER BY effective_from').all(contractId);
+    response = await post('2026-12-01', '2027-02-01');
+    assert.equal(response.statusCode, 409);
+    assert.deepEqual(db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ? ORDER BY effective_from').all(contractId), beforeOverlap);
+    assert.equal(db.prepare('SELECT effective_to FROM rate_schedules WHERE contract_id = ? AND effective_from = ?').get(contractId, '2026-09-01').effective_to, '2026-12-31');
+    assert.equal(resolveSchedule(db, contractId, '2026-10-01').normalRateCents, 25000);
+  } finally { await app.close(); }
+});
+
+test('new open rate is bounded by the next vintage and legacy duplicates resolve deterministically', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare("UPDATE rate_schedules SET effective_to = '2026-03-31' WHERE contract_id = ?").run(contractId);
+    const insert = db.prepare(`INSERT INTO rate_schedules (id, contract_id, effective_from, effective_to, normal_start, normal_end, extra_end,
+      normal_rate_cents, extra_rate_cents, special_rate_cents, lunch_minutes, dinner_minutes, created_at)
+      VALUES (?, ?, ?, ?, '08:00', '18:00', '22:00', ?, 30000, 35000, 60, 60, ?)`);
+    insert.run(randomUUID(), contractId, '2026-09-01', null, 30000, '2026-01-01');
+    insert.run(randomUUID(), contractId, '2026-09-01', null, 40000, '2026-02-01');
+    assert.equal(resolveSchedule(db, contractId, '2026-09-02').normalRateCents, 40000);
+    const response = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+      effectiveFrom: '2026-04-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000
+    } });
+    assert.equal(response.statusCode, 201);
+    assert.equal(response.json().effectiveTo, '2026-08-31');
+    assert.equal(resolveSchedule(db, contractId, '2026-08-31').normalRateCents, 25000);
+    assert.equal(resolveSchedule(db, contractId, '2026-09-01').normalRateCents, 40000);
+  } finally { await app.close(); }
+});
+
+test('version 1 on-disk database retains legacy clients and duplicate rates on reopen', async () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'rma-legacy-v1-')), 'legacy.sqlite');
+  const legacy = new Database(path);
+  legacy.exec(`CREATE TABLE clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TABLE contracts (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, billing_mode TEXT NOT NULL, included_visits INTEGER NOT NULL DEFAULT 0, retainer_fee_cents INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+    CREATE TABLE rate_schedules (id TEXT PRIMARY KEY, contract_id TEXT NOT NULL, effective_from TEXT NOT NULL, effective_to TEXT, normal_start TEXT NOT NULL, normal_end TEXT NOT NULL, extra_end TEXT NOT NULL, normal_rate_cents INTEGER NOT NULL, extra_rate_cents INTEGER NOT NULL, special_rate_cents INTEGER NOT NULL, lunch_minutes INTEGER NOT NULL DEFAULT 60, dinner_minutes INTEGER NOT NULL DEFAULT 60, created_at TEXT NOT NULL);
+    PRAGMA user_version = 1;`);
+  const clientId = randomUUID(), contractId = randomUUID();
+  legacy.prepare('INSERT INTO clients VALUES (?, ?, ?)').run(clientId, 'Legacy client', '2020-01-01');
+  legacy.prepare("INSERT INTO contracts (id, client_id, billing_mode, created_at) VALUES (?, ?, 'HOURLY_FROM_FIRST_VISIT', '2020-01-01')").run(contractId, clientId);
+  const add = legacy.prepare("INSERT INTO rate_schedules VALUES (?, ?, '2020-01-01', NULL, '08:00', '18:00', '22:00', ?, 200, 300, 60, 60, ?)");
+  add.run(randomUUID(), contractId, 100, '2020-01-01');
+  add.run(randomUUID(), contractId, 150, '2020-02-01');
+  legacy.close();
+  const db = openDatabase(path);
+  try {
+    assert.equal(db.pragma('user_version', { simple: true }), 1);
+    assert.equal(db.prepare('SELECT name FROM clients WHERE id = ?').get(clientId).name, 'Legacy client');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM rate_schedules').get().n, 2);
+    assert.equal(resolveSchedule(db, contractId, '2026-01-01').normalRateCents, 150);
+    const app = buildApp({ db, config });
+    try {
+      await app.ready();
+      const headers = { authorization: `Bearer ${app.jwt.sign({ sub: randomUUID() })}` };
+      const clients = await app.inject({ method: 'GET', url: '/api/clients', headers });
+      assert.deepEqual(clients.json(), [{ id: clientId, name: 'Legacy client' }]);
+      const rates = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers });
+      assert.equal(rates.statusCode, 200);
+      assert.equal(rates.json().length, 2);
+      const duplicate = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+        effectiveFrom: '2020-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000
+      } });
+      assert.equal(duplicate.statusCode, 409);
+      assert.equal(duplicate.json().error, 'duplicate_effective_from');
+      assert.deepEqual((await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers })).json(), rates.json());
+    } finally { await app.close(); }
+  } finally { db.close(); }
+});
+
+test('complete legacy ties resolve consistently across a closed month', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const insert = db.prepare(`INSERT INTO rate_schedules (id, contract_id, effective_from, effective_to, normal_start, normal_end, extra_end,
+      normal_rate_cents, extra_rate_cents, special_rate_cents, lunch_minutes, dinner_minutes, created_at)
+      VALUES (?, ?, '2026-10-01', NULL, '08:00', '18:00', '22:00', ?, 30000, 35000, 60, 60, '2026-01-01')`);
+    insert.run('ffffffff-ffff-4fff-8fff-ffffffffffff', contractId, 40000);
+    insert.run('00000000-0000-4000-8000-000000000001', contractId, 30000);
+    const date = new Date().toISOString();
+    db.prepare("INSERT INTO monthly_closings (id, contract_id, month, state, created_at, updated_at) VALUES (?, ?, '2026-11', 'SENT', ?, ?)").run(randomUUID(), contractId, date, date);
+    assert.equal(resolveSchedule(db, contractId, '2026-11-01').normalRateCents, 40000);
+    const response = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+      effectiveFrom: '2026-08-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000
+    } });
+    assert.equal(response.statusCode, 201);
+    assert.equal(resolveSchedule(db, contractId, '2026-11-01').normalRateCents, 40000);
+  } finally { await app.close(); }
+});
+
+test('insert failure rolls back the previous rate update through the API', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const url = `/api/contracts/${contractId}/rates`;
+    const before = (await app.inject({ method: 'GET', url, headers })).json();
+    assert.equal(before[0].effectiveTo, null);
+    db.exec("CREATE TRIGGER fail_rate_insert BEFORE INSERT ON rate_schedules WHEN EXISTS (SELECT 1 FROM rate_schedules WHERE contract_id = NEW.contract_id AND effective_to = '2026-07-31') BEGIN SELECT RAISE(ABORT, 'forced insert failure after update'); END");
+    const response = await app.inject({ method: 'POST', url, headers, payload: {
+      effectiveFrom: '2026-08-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000
+    } });
+    assert.equal(response.statusCode, 500);
+    const after = await app.inject({ method: 'GET', url, headers });
+    assert.equal(after.statusCode, 200);
+    assert.deepEqual(after.json(), before);
+  } finally { await app.close(); }
+});
+
+test('explicit range overlapping an open previous rate is rejected without changes', async () => {
+  const { app, headers, contractId } = await setup();
+  try {
+    const url = `/api/contracts/${contractId}/rates`;
+    const before = await app.inject({ method: 'GET', url, headers });
+    assert.equal(before.statusCode, 200);
+    assert.equal(before.json()[0].effectiveTo, null);
+    const response = await app.inject({ method: 'POST', url, headers, payload: {
+      effectiveFrom: '2026-09-01', effectiveTo: '2026-10-31', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000
+    } });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, 'overlapping_rate_schedule');
+    const after = await app.inject({ method: 'GET', url, headers });
+    assert.equal(after.statusCode, 200);
+    assert.deepEqual(after.json(), before.json());
+  } finally { await app.close(); }
+});
+
+test('explicit nonoverlapping range is accepted without changing the preceding rate', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare("UPDATE rate_schedules SET effective_to = '2026-08-31' WHERE contract_id = ?").run(contractId);
+    const url = `/api/contracts/${contractId}/rates`;
+    const before = (await app.inject({ method: 'GET', url, headers })).json();
+    const response = await app.inject({ method: 'POST', url, headers, payload: {
+      effectiveFrom: '2026-09-01', effectiveTo: '2026-10-31', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000
+    } });
+    assert.equal(response.statusCode, 201);
+    assert.equal(response.json().effectiveTo, '2026-10-31');
+    const after = (await app.inject({ method: 'GET', url, headers })).json();
+    assert.deepEqual(after.find(rate => rate.id === before[0].id), before[0]);
+  } finally { await app.close(); }
+});
+
+test('explicit overlapping preceding range is rejected without altering rates', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare("UPDATE rate_schedules SET effective_to = '2026-09-30' WHERE contract_id = ?").run(contractId);
+    const before = db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId);
+    const response = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+      effectiveFrom: '2026-09-01', effectiveTo: '2026-10-31', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000
+    } });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, 'overlapping_rate_schedule');
+    assert.deepEqual(db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId), before);
+  } finally { await app.close(); }
+});
+
+test('closed month beyond the affected range does not prevent insertion', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare(`INSERT INTO rate_schedules (id, contract_id, effective_from, effective_to, normal_start, normal_end, extra_end,
+      normal_rate_cents, extra_rate_cents, special_rate_cents, lunch_minutes, dinner_minutes, created_at)
+      VALUES (?, ?, '2026-10-01', NULL, '08:00', '18:00', '22:00', 30000, 30000, 35000, 60, 60, '2026-01-01')`).run(randomUUID(), contractId);
+    const date = new Date().toISOString();
+    db.prepare("INSERT INTO monthly_closings (id, contract_id, month, state, created_at, updated_at) VALUES (?, ?, '2026-11', 'SENT', ?, ?)").run(randomUUID(), contractId, date, date);
+    const response = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+      effectiveFrom: '2026-08-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000
+    } });
+    assert.equal(response.statusCode, 201);
+    assert.equal(response.json().effectiveTo, '2026-09-30');
+    assert.equal(resolveSchedule(db, contractId, '2026-11-01').normalRateCents, 30000);
+  } finally { await app.close(); }
+});
+
+test('closed legacy fallback after a later finite rate remains protected', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare(`INSERT INTO rate_schedules (id, contract_id, effective_from, effective_to, normal_start, normal_end, extra_end,
+      normal_rate_cents, extra_rate_cents, special_rate_cents, lunch_minutes, dinner_minutes, created_at)
+      VALUES (?, ?, '2026-10-01', '2026-10-31', '08:00', '18:00', '22:00', 30000, 30000, 35000, 60, 60, '2026-01-01')`).run(randomUUID(), contractId);
+    const date = new Date().toISOString();
+    db.prepare("INSERT INTO monthly_closings (id, contract_id, month, state, created_at, updated_at) VALUES (?, ?, '2026-11', 'PAID', ?, ?)").run(randomUUID(), contractId, date, date);
+    const before = db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ? ORDER BY effective_from').all(contractId);
+    const closings = db.prepare('SELECT * FROM monthly_closings WHERE contract_id = ?').all(contractId);
+    const response = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+      effectiveFrom: '2026-08-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000
+    } });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, 'closed_month_immutable');
+    assert.deepEqual(db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ? ORDER BY effective_from').all(contractId), before);
+    assert.deepEqual(db.prepare('SELECT * FROM monthly_closings WHERE contract_id = ?').all(contractId), closings);
+    assert.equal(resolveSchedule(db, contractId, '2026-11-01').normalRateCents, 20000);
+  } finally { await app.close(); }
+});
+
+test('rate insertion is atomic when a closed month would be affected', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const date = new Date().toISOString();
+    db.prepare(`INSERT INTO monthly_closings (id, contract_id, month, state, created_at, updated_at) VALUES (?, ?, '2026-09', 'SENT', ?, ?)`).run(randomUUID(), contractId, date, date);
+    const before = db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId);
+    const closings = db.prepare('SELECT * FROM monthly_closings WHERE contract_id = ?').all(contractId);
+    const response = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+      effectiveFrom: '2026-08-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000
+    } });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, 'closed_month_immutable');
+    assert.deepEqual(db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId), before);
+    assert.deepEqual(db.prepare('SELECT * FROM monthly_closings WHERE contract_id = ?').all(contractId), closings);
   } finally { await app.close(); }
 });

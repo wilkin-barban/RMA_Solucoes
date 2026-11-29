@@ -8,7 +8,7 @@ const toSchedule = row => ({
 
 export function resolveSchedule(db, contractId, date) {
   const row = db.prepare(`SELECT * FROM rate_schedules WHERE contract_id = ? AND effective_from <= ?
-    AND (effective_to IS NULL OR effective_to >= ?) ORDER BY effective_from DESC LIMIT 1`).get(contractId, date, date);
+    AND (effective_to IS NULL OR effective_to >= ?) ORDER BY effective_from DESC, created_at DESC, id DESC LIMIT 1`).get(contractId, date, date);
   if (!row) throw Object.assign(new Error('No rate schedule covers this date'), { statusCode: 409, code: 'missing_rate_schedule' });
   return toSchedule(row);
 }
