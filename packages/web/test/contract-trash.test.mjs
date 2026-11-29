@@ -27,7 +27,7 @@ test('trash panel renders audit details, empty state and native disclosure', asy
   const { TrashContents, default: TrashPanel } = await loadPanel();
   const item = { id: 'c1', clientName: 'Padaria', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', deletedAt: '2025-01-02T12:00:00Z', deletedBy: 'operador' };
   const html = renderToStaticMarkup(React.createElement(TrashContents, { items: [item], onRestore() {} }));
-  for (const value of ['Padaria', 'Abono com visitas incluídas', '02/01/2025', 'operador', 'Restaurar']) assert.match(html, new RegExp(value));
+  for (const value of ['Padaria', 'Abono com visitas incluídas', '02/01/2025 12:00 (UTC)', 'operador', 'Restaurar']) assert.ok(html.includes(value), value);
   assert.match(renderToStaticMarkup(React.createElement(TrashContents, { items: [] })), /lixeira está vazia/i);
   assert.match(renderToStaticMarkup(React.createElement(TrashPanel, { refreshScope() {} })), /<details[^>]*>.*<summary/);
 });

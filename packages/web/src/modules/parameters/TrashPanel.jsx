@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, parameterError } from '../../api.js';
+import { dateBR } from '../../format.js';
 import { useDialog } from '../../components/DialogProvider.jsx';
 
 export async function restoreTrashContract(item, { confirm, restore, remove, refreshScope }) {
@@ -12,8 +13,7 @@ export async function restoreTrashContract(item, { confirm, restore, remove, ref
 export function TrashContents({ items, onRestore, saving }) {
   if (!items.length) return <p className="text-sm text-[#9FB3BF]">A lixeira está vazia.</p>;
   return <ul className="space-y-2">{items.map(item => {
-    const date = new Date(item.deletedAt);
-    const deleted = Number.isNaN(date.getTime()) ? 'Data indisponível' : date.toLocaleString('pt-BR');
+    const deleted = item.deletedAt ? `${dateBR(item.deletedAt.slice(0, 10))} ${item.deletedAt.slice(11, 16)} (UTC)` : 'Data indisponível';
     return <li key={item.id} className="rounded-lg border border-[#1D3A47] bg-[#0F2430] p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
