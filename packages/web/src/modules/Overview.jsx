@@ -72,6 +72,19 @@ export function BillingBreakdown({ breakdown, total, embedded = false }) {
   </section>;
 }
 
+export function CategoryLegend({ totals }) {
+  return <ul className="category-legend" aria-label="Legenda das cores da participação por categoria">
+    {[
+      ['Normal', '#4C8FB0', totals.normalMinutes, 'faixa diurna padrão'],
+      ['Extra', '#E86F1A', totals.extraMinutes, 'faixa estendida'],
+      ['Especial', '#8ED9B6', totals.specialMinutes, 'noturno avançado, domingos e feriados']
+    ].map(([label, color, minutes, meaning]) => <li key={label}>
+      <span className="category-swatch" style={{ backgroundColor: color }} aria-hidden="true" />
+      <span><strong>{label}</strong><small>{hours(minutes)} · {share(minutes, totals.totalMinutes)}% · {meaning}</small></span>
+    </li>)}
+  </ul>;
+}
+
 export default function Overview({ shared }) {
   const { contractId, month, contracts } = shared;
   const [summary, setSummary] = useState(null);
@@ -130,6 +143,7 @@ export default function Overview({ shared }) {
               <span className="bg-[#E86F1A]" style={{ width: `${share(summary.totals.extraMinutes, summary.totals.totalMinutes)}%` }} />
               <span className="bg-[#8ED9B6]" style={{ width: `${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%` }} />
             </div>
+            <CategoryLegend totals={summary.totals} />
             <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
               <div><dt className="text-[#9FB3BF]">Lançamentos</dt><dd className="tabular">{summary.entries.length}</dd></div>
               <div><dt className="text-[#9FB3BF]">Com cobrança</dt><dd className="tabular">{summary.entries.filter(entry => entry.attendance === 'BILLED' && entry.amountCents > 0).length}</dd></div>

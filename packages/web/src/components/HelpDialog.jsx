@@ -24,7 +24,7 @@ export const helpTopics = {
       },
       {
         label: 'Participação por Categoria',
-        explanation: 'Barra visual que indica a proporção percentual entre horas normais, extras e especiais realizadas nos chamados do mês.'
+        explanation: 'Barra visual que indica a proporção percentual entre horas normais, extras e especiais realizadas nos chamados do mês. As cores estão identificadas na legenda: azul = Normal (faixa diurna), laranja = Extra (faixa estendida) e verde = Especial (noturno avançado, domingos e feriados).'
       },
       {
         label: 'Situação Operacional (Status)',

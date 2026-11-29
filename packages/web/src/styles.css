@@ -168,3 +168,9 @@ body {
 .account-trigger { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .45rem; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #cfe0e9; font-size: .75rem; }
 .account-trigger:hover { border-color: #274755; background: #17323e; color: #fff; }
 .account-trigger svg { width: 16px; height: 16px; }
+.category-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin-top: .8rem; }
+.category-legend li { display: flex; align-items: flex-start; gap: .45rem; min-width: 0; }
+.category-swatch { width: 10px; height: 10px; flex: none; margin-top: .2rem; border-radius: 3px; }
+.category-legend strong { display: block; color: #e6eef3; font-size: .75rem; font-weight: 600; }
+.category-legend small { display: block; margin-top: .1rem; color: #9fb3bf; font-size: .7rem; line-height: 1.4; }
+@media (max-width: 900px) { .category-legend { grid-template-columns: 1fr; } }
