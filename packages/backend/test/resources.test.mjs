@@ -377,3 +377,67 @@ test('closing an open-ended period is rejected when nothing covers the tail', as
     assert.equal(db.prepare('SELECT effective_to FROM rate_schedules WHERE id = ?').get(only.id).effective_to, null);
   } finally { await app.close(); }
 });
+
+test('editing a later period never changes a closed month shadowed by a legacy overlap', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const legacy = randomUUID();
+    db.prepare(`INSERT INTO rate_schedules (id, contract_id, effective_from, effective_to, normal_start, normal_end, extra_end, normal_rate_cents, extra_rate_cents, special_rate_cents, lunch_minutes, dinner_minutes, created_at)
+      VALUES (?, ?, '2025-01-15', '2025-01-31', '08:00', '18:00', '22:00', 25000, 28600, 33000, 60, 60, '2025-01-01T00:00:00.000Z')`).run(legacy, contractId);
+    const later = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+      effectiveFrom: '2025-06-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 30000, extraRateCents: 30000, specialRateCents: 33000
+    } });
+    const date = new Date().toISOString();
+    db.prepare("INSERT INTO monthly_closings (id, contract_id, month, state, created_at, updated_at) VALUES (?, ?, '2025-03', 'SENT', ?, ?)").run(randomUUID(), contractId, date, date);
+    const before = db.prepare('SELECT * FROM rate_schedules ORDER BY id').all();
+    const response = await app.inject({ method: 'PUT', url: `/api/contracts/${contractId}/rates/${later.json().id}`, headers, payload: {
+      effectiveFrom: '2025-09-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 30000, extraRateCents: 30000, specialRateCents: 33000
+    } });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, 'closed_month_immutable');
+    assert.deepEqual(db.prepare('SELECT * FROM rate_schedules ORDER BY id').all(), before);
+  } finally { await app.close(); }
+});
+
+test('moving a period past later ones is rejected instead of dropping its old range', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(contractId);
+    const insert = db.prepare(`INSERT INTO rate_schedules (id, contract_id, effective_from, effective_to, normal_start, normal_end, extra_end, normal_rate_cents, extra_rate_cents, special_rate_cents, lunch_minutes, dinner_minutes, created_at)
+      VALUES (?, ?, ?, ?, '08:00', '18:00', '22:00', ?, 28600, 33000, 60, 60, '2025-12-01T00:00:00.000Z')`);
+    const first = randomUUID();
+    insert.run(first, contractId, '2026-01-01', '2026-02-28', 20000);
+    insert.run(randomUUID(), contractId, '2026-03-01', '2026-07-31', 21000);
+    insert.run(randomUUID(), contractId, '2026-08-01', '2026-08-31', 22000);
+    const response = await app.inject({ method: 'PUT', url: `/api/contracts/${contractId}/rates/${first}`, headers, payload: {
+      effectiveFrom: '2026-09-01', effectiveTo: '2026-09-30', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 28600, specialRateCents: 33000
+    } });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, 'coverage_gap');
+    assert.equal(resolveSchedule(db, contractId, '2026-01-15').normalRateCents, 20000);
+  } finally { await app.close(); }
+});
+
+test('deleting a legacy overlapping period keeps later dates covered', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const middle = randomUUID();
+    db.prepare(`INSERT INTO rate_schedules (id, contract_id, effective_from, effective_to, normal_start, normal_end, extra_end, normal_rate_cents, extra_rate_cents, special_rate_cents, lunch_minutes, dinner_minutes, created_at)
+      VALUES (?, ?, '2026-06-01', '2026-07-31', '08:00', '18:00', '22:00', 25000, 28600, 33000, 60, 60, '2026-01-01T00:00:00.000Z')`).run(middle, contractId);
+    const response = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}/rates/${middle}`, headers });
+    assert.equal(response.statusCode, 204);
+    assert.equal(resolveSchedule(db, contractId, '2026-08-01').normalRateCents, 20000);
+  } finally { await app.close(); }
+});
+
+test('deleting one of two legacy duplicate-start periods does not fail', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const duplicate = randomUUID();
+    db.prepare(`INSERT INTO rate_schedules (id, contract_id, effective_from, effective_to, normal_start, normal_end, extra_end, normal_rate_cents, extra_rate_cents, special_rate_cents, lunch_minutes, dinner_minutes, created_at)
+      VALUES (?, ?, '2026-01-01', NULL, '08:00', '18:00', '22:00', 20000, 28600, 33000, 60, 60, '2026-01-01T00:00:00.000Z')`).run(duplicate, contractId);
+    const response = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}/rates/${duplicate}`, headers });
+    assert.equal(response.statusCode, 204);
+    assert.equal(resolveSchedule(db, contractId, '2026-12-01').normalRateCents, 20000);
+  } finally { await app.close(); }
+});

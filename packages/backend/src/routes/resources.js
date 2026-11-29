@@ -147,8 +147,8 @@ export function registerResources(app, { db }) {
       const rate = rows.find(item => item.effective_from <= day && (!item.effective_to || item.effective_to >= day));
       return rate ? signature(rate) : undefined;
     };
-    const unchangedInClosedMonths = (contractId, current, projected, from) => {
-      const months = db.prepare("SELECT month FROM monthly_closings WHERE contract_id = ? AND state != 'DRAFT' AND month >= substr(?, 1, 7)").all(contractId, from);
+    const unchangedInClosedMonths = (contractId, current, projected) => {
+      const months = db.prepare("SELECT month FROM monthly_closings WHERE contract_id = ? AND state != 'DRAFT'").all(contractId);
       const daysInMonth = db.prepare(`WITH RECURSIVE days(day) AS (
         SELECT date(? || '-01') UNION ALL SELECT date(day, '+1 day') FROM days WHERE substr(date(day, '+1 day'), 1, 7) = ?
       ) SELECT day FROM days`);
@@ -158,6 +158,17 @@ export function registerResources(app, { db }) {
         }
       }
       return true;
+    };
+    const coversRange = (rows, start, stop) => {
+      let day = start;
+      for (const rate of [...rows].sort((a, b) => a.effective_from.localeCompare(b.effective_from))) {
+        if (rate.effective_to && rate.effective_to < day) continue;
+        if (rate.effective_from > day) return false;
+        if (!rate.effective_to) return true;
+        if (stop && rate.effective_to >= stop) return true;
+        day = dayAfter(rate.effective_to);
+      }
+      return false;
     };
     api.put('/contracts/:id', async (request, reply) => {
       const params = idParam.safeParse(request.params);
@@ -203,18 +214,6 @@ export function registerResources(app, { db }) {
         const end = schedule.data.effectiveTo ?? (next ? dayBefore(next.effective_from) : null);
         if (next && end && end >= next.effective_from) return { error: 'overlapping_rate_schedule' };
         if (previous && (!previous.effective_to || previous.effective_to >= from)) return { error: 'overlapping_rate_schedule' };
-        if (from > target.effective_from && !previous) return { error: 'coverage_gap' };
-        const coversRange = (rows, start, stop) => {
-          let day = start;
-          for (const rate of [...rows].sort((a, b) => a.effective_from.localeCompare(b.effective_from))) {
-            if (rate.effective_to && rate.effective_to < day) continue;
-            if (rate.effective_from > day) return false;
-            if (!rate.effective_to) return true;
-            if (stop && rate.effective_to >= stop) return true;
-            day = dayAfter(rate.effective_to);
-          }
-          return false;
-        };
         const rates = db.prepare(`SELECT id, effective_from, effective_to, normal_start, normal_end, extra_end,
           normal_rate_cents, extra_rate_cents, special_rate_cents, lunch_minutes, dinner_minutes
           FROM rate_schedules WHERE contract_id = ? ORDER BY effective_from DESC, created_at DESC, id DESC`).all(params.data.id);
@@ -223,15 +222,13 @@ export function registerResources(app, { db }) {
             normal_start: schedule.data.parameters.normalStart, normal_end: schedule.data.parameters.normalEnd, extra_end: schedule.data.parameters.extraEnd,
             normal_rate_cents: schedule.data.parameters.normalRateCents, extra_rate_cents: schedule.data.parameters.extraRateCents,
             special_rate_cents: schedule.data.parameters.specialRateCents, lunch_minutes: schedule.data.parameters.lunchMinutes, dinner_minutes: schedule.data.parameters.dinnerMinutes };
-          if (previous && rate.id === previous.id && from > target.effective_from) return { ...rate, effective_to: dayBefore(from) };
+          if (previous && rate.id === previous.id && previous.effective_to !== null && previous.effective_to < dayBefore(from)) return { ...rate, effective_to: dayBefore(from) };
           return rate;
         });
         projected.sort((a, b) => b.effective_from.localeCompare(a.effective_from));
-        if (end && (target.effective_to === null || end < target.effective_to)) {
-          if (!coversRange(projected, dayAfter(end), target.effective_to)) return { error: 'coverage_gap' };
-        }
-        if (!unchangedInClosedMonths(params.data.id, rates, projected, from < target.effective_from ? from : target.effective_from)) return { error: 'closed_month_immutable' };
-        if (previous && from > target.effective_from) db.prepare('UPDATE rate_schedules SET effective_to = ? WHERE id = ?').run(dayBefore(from), previous.id);
+        if (!coversRange(projected, target.effective_from, target.effective_to)) return { error: 'coverage_gap' };
+        if (!unchangedInClosedMonths(params.data.id, rates, projected)) return { error: 'closed_month_immutable' };
+        if (previous && previous.effective_to !== null && previous.effective_to < dayBefore(from)) db.prepare('UPDATE rate_schedules SET effective_to = ? WHERE id = ?').run(dayBefore(from), previous.id);
         db.prepare(`UPDATE rate_schedules SET effective_from = ?, effective_to = ?, normal_start = ?, normal_end = ?, extra_end = ?,
           normal_rate_cents = ?, extra_rate_cents = ?, special_rate_cents = ?, lunch_minutes = ?, dinner_minutes = ? WHERE id = ?`)
           .run(from, end, schedule.data.parameters.normalStart, schedule.data.parameters.normalEnd, schedule.data.parameters.extraEnd,
@@ -253,15 +250,17 @@ export function registerResources(app, { db }) {
         if (rates.length <= 1) return { error: 'last_rate_schedule' };
         const previous = rates.find(rate => rate.id !== target.id && rate.effective_from < target.effective_from);
         const next = [...rates].reverse().find(rate => rate.id !== target.id && rate.effective_from > target.effective_from);
+        const extendTo = previous ? (previous.effective_to === null || target.effective_to === null ? null : (previous.effective_to > target.effective_to ? previous.effective_to : target.effective_to)) : null;
         const projected = rates.filter(rate => rate.id !== target.id).map(rate => {
-          if (previous && rate.id === previous.id) return { ...rate, effective_to: target.effective_to };
+          if (previous && rate.id === previous.id) return { ...rate, effective_to: extendTo };
           if (!previous && next && rate.id === next.id) return { ...rate, effective_from: target.effective_from };
           return rate;
         });
         projected.sort((a, b) => b.effective_from.localeCompare(a.effective_from));
-        if (!unchangedInClosedMonths(params.data.id, rates, projected, target.effective_from)) return { error: 'closed_month_immutable' };
-        if (previous) db.prepare('UPDATE rate_schedules SET effective_to = ? WHERE id = ?').run(target.effective_to, previous.id);
-        else db.prepare('UPDATE rate_schedules SET effective_from = ? WHERE id = ?').run(target.effective_from, next.id);
+        if (!coversRange(projected, target.effective_from, target.effective_to)) return { error: 'coverage_gap' };
+        if (!unchangedInClosedMonths(params.data.id, rates, projected)) return { error: 'closed_month_immutable' };
+        if (previous) db.prepare('UPDATE rate_schedules SET effective_to = ? WHERE id = ?').run(extendTo, previous.id);
+        else if (next) db.prepare('UPDATE rate_schedules SET effective_from = ? WHERE id = ?').run(target.effective_from, next.id);
         db.prepare('DELETE FROM rate_schedules WHERE id = ?').run(target.id);
         return {};
       }).immediate();
