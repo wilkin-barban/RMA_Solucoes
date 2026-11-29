@@ -68,3 +68,27 @@ test('real imagery and interactive contracts remain in the public site', async (
   assert.match(contact, /id="contact-triage"/);
   assert.match(assistant, /data-mode="whatsapp-triage"/);
 });
+
+
+test('surface texture and motion belong to the clay-industrial world and respect reduced motion', async () => {
+  const [css, hero, services, equipment, script] = await Promise.all([
+    read('src/styles/global.css'),
+    read('src/components/HeroSection.astro'),
+    read('src/components/ServiceBento.astro'),
+    read('src/components/EquipmentShowcase.astro'),
+    read('src/scripts/site.mjs')
+  ]);
+  assert.match(css, /radial-gradient\(circle at 1px 1px/);
+  assert.match(css, /\.hero::before[^}]*linear-gradient/);
+  assert.match(css, /\.section-gear/);
+  assert.match(hero, /data-hero/);
+  assert.match(services, /data-reveal/);
+  assert.match(equipment, /data-gallery/);
+  for (const animation of ['title-assemble', 'gear-turn', 'card-in']) assert.match(css, new RegExp(`@keyframes ${animation}`));
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.clay-art[\s\S]*?animation: none !important/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?reveal-ready \[data-reveal\]/);
+  assert.doesNotMatch(css, /feTurbulence/i);
+  assert.match(script, /querySelectorAll\('\[data-reveal\]'\)/);
+  assert.match(script, /is-switching/);
+  assert.match(script, /IntersectionObserver/);
+});

@@ -1,5 +1,6 @@
 import { whatsappUrl } from '../lib/whatsapp.mjs';
 
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const header = document.querySelector('.site-header');
 const menu = document.querySelector('.menu-toggle');
 const nav = document.querySelector('#primary-nav');
@@ -36,20 +37,54 @@ if (progress) {
 }
 document.querySelectorAll('[data-gallery]').forEach(gallery => {
   const image = gallery.querySelector('[data-gallery-image]');
+  let selection = 0;
   gallery.querySelectorAll('[data-image]').forEach(button => button.addEventListener('click', () => {
+    const current = ++selection;
+    image.classList.add('is-switching');
     image.src = button.dataset.image; image.alt = button.dataset.alt;
+    const settle = () => { if (current !== selection) return; requestAnimationFrame(() => { if (current === selection) image.classList.remove('is-switching'); }); };
+    if (typeof image.decode === 'function') image.decode().then(settle, settle); else settle();
     const action = gallery.querySelector('[data-equipment-link]');
     if (action) action.href = whatsappUrl({topic:'Atendimento de equipamento', detail: button.dataset.alt});
     gallery.querySelectorAll('[data-image]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
   }));
 });
-if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+const heroSection = document.querySelector('[data-hero]');
+if (heroSection) {
+  const gear = heroSection.querySelector('.clay-art');
+  if (gear && 'IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => heroSection.classList.toggle('is-live', entry.isIntersecting), { threshold: .15 }).observe(heroSection);
+  }
+  const photo = heroSection.querySelector('.hero-frame img');
+  if (photo && !reducedMotion && matchMedia('(pointer: fine)').matches) {
+    let queued = false;
+    heroSection.addEventListener('pointermove', event => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        const rect = heroSection.getBoundingClientRect();
+        const x = (event.clientX - rect.left) / rect.width - .5;
+        const y = (event.clientY - rect.top) / rect.height - .5;
+        photo.style.setProperty('--photo-x', `${(x * 5).toFixed(2)}px`);
+        photo.style.setProperty('--photo-y', `${(y * 4).toFixed(2)}px`);
+        queued = false;
+      });
+    });
+    heroSection.addEventListener('pointerleave', () => {
+      photo.style.setProperty('--photo-x', '0px');
+      photo.style.setProperty('--photo-y', '0px');
+    });
+  }
+}
+const revealItems = document.querySelectorAll('[data-reveal]');
+if (revealItems.length && 'IntersectionObserver' in window && !reducedMotion) {
+  document.documentElement.classList.add('reveal-ready');
   const reveal = new IntersectionObserver(entries => entries.forEach(entry => {
     if (!entry.isIntersecting) return;
-    if (typeof entry.target.animate === 'function') entry.target.animate([{ opacity: .75, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 550, easing: 'cubic-bezier(.16,1,.3,1)' });
+    entry.target.classList.add('is-visible');
     reveal.unobserve(entry.target);
-  }), { threshold: .12 });
-  document.querySelectorAll('main section').forEach(section => reveal.observe(section));
+  }), { threshold: .16 });
+  revealItems.forEach(item => reveal.observe(item));
 }
 document.querySelectorAll('[data-zone]').forEach(button => button.addEventListener('click', () => {
   document.querySelectorAll('[data-zone]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));

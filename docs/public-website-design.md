@@ -101,3 +101,14 @@ flowchart LR
   - Never blocks scrolling or auto-opens uninvited on first page load.
 - **Anti-Goals (What Must Not Be Faked):**
   - Do **not** fake an "AI typing..." conversation in v1 if no LLM backend is connected; label `"IA em breve"` / `"encaminha para WhatsApp"` transparently so visitors with urgent machine failures never feel tricked.
+
+## Surface Texture and Motion (implemented)
+
+Skills applied: `impeccable` (`animate`, `delight`, `craft-floor`), `frontend-design`, and `gentle-ui-design`.
+
+- **Surface:** warm cream canvas with a fine engineering-paper dot grid, soft peach/lavender ambient washes, and a masked technical grid behind the hero. Equipment and coverage bands use the same measurement-paper texture at lower density. No generic noise or `feTurbulence`.
+- **Focal moment:** the hero assembles once — headline clip-reveal, lead/CTAs rising, photo frame unfolding, and the clay gear starting its slow rotation only while the hero is on screen.
+- **Supporting motion:** service cards stagger when they enter the viewport; the equipment image dims while the newly selected photo decodes, then fades back; arrows shift on hover; the header gains a translucent blurred surface after scroll; FAQ markers rotate.
+- **Hover:** cards keep their position and carry motion in their icon, link arrow, and shadow so pointer targets never move.
+- **Reduced motion:** every entrance, the gear loop, the parallax, and the image crossfade are disabled or paused under `prefers-reduced-motion`, while content remains visible.
+- **Performance:** motion uses transform, opacity, filter, color, clip-path and the nav underline's `right`; no motion library was added.
