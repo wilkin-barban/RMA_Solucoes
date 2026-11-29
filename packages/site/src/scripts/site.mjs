@@ -5,8 +5,8 @@ const menu = document.querySelector('.menu-toggle');
 const nav = document.querySelector('#primary-nav');
 if (header && menu && nav) {
   header.classList.add('menu-ready');
-  const closeMenu = () => { menu.setAttribute('aria-expanded', 'false'); nav.classList.remove('open'); };
-  menu.addEventListener('click', () => { const open = menu.getAttribute('aria-expanded') !== 'true'; menu.setAttribute('aria-expanded', String(open)); nav.classList.toggle('open', open); });
+  const closeMenu = () => { menu.setAttribute('aria-expanded', 'false'); menu.setAttribute('aria-label', 'Abrir menu'); nav.classList.remove('open'); };
+  menu.addEventListener('click', () => { const open = menu.getAttribute('aria-expanded') !== 'true'; menu.setAttribute('aria-expanded', String(open)); menu.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu'); nav.classList.toggle('open', open); });
   nav.addEventListener('click', event => { if (event.target.closest('a')) closeMenu(); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') { closeMenu(); menu.focus(); } });
   const links = [...nav.querySelectorAll('a')];
@@ -36,14 +36,10 @@ if (progress) {
 }
 document.querySelectorAll('[data-gallery]').forEach(gallery => {
   const image = gallery.querySelector('[data-gallery-image]');
-  const description = gallery.querySelector('[data-gallery-description]');
   gallery.querySelectorAll('[data-image]').forEach(button => button.addEventListener('click', () => {
-    if (image.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const previous = image.cloneNode(); previous.classList.add('gallery-previous'); previous.removeAttribute('data-gallery-image'); previous.setAttribute('aria-hidden', 'true'); image.parentElement.append(previous);
-      const animation = previous.animate([{opacity:1},{opacity:0}], {duration:420,easing:'cubic-bezier(.16,1,.3,1)',fill:'forwards'});
-      animation.finished.then(() => previous.remove(), () => previous.remove());
-    }
-    image.src = button.dataset.image; image.alt = button.dataset.alt; description.textContent = button.dataset.description;
+    image.src = button.dataset.image; image.alt = button.dataset.alt;
+    const action = gallery.querySelector('[data-equipment-link]');
+    if (action) action.href = whatsappUrl({topic:'Atendimento de equipamento', detail: button.dataset.alt});
     gallery.querySelectorAll('[data-image]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
   }));
 });
@@ -54,11 +50,6 @@ if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: re
     reveal.unobserve(entry.target);
   }), { threshold: .12 });
   document.querySelectorAll('main section').forEach(section => reveal.observe(section));
-}
-const tilt = document.querySelector('.tilt-card');
-if (tilt) {
-  tilt.addEventListener('pointermove', event => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const rect = tilt.getBoundingClientRect(); tilt.style.setProperty('--rx', `${(.5 - (event.clientY - rect.top) / rect.height) * 5}deg`); tilt.style.setProperty('--ry', `${((event.clientX - rect.left) / rect.width - .5) * 5}deg`); });
-  tilt.addEventListener('pointerleave', () => { tilt.style.setProperty('--rx','0deg'); tilt.style.setProperty('--ry','0deg'); });
 }
 document.querySelectorAll('[data-zone]').forEach(button => button.addEventListener('click', () => {
   document.querySelectorAll('[data-zone]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));

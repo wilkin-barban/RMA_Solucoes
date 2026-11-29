@@ -8,7 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist
 const read = file => readFile(path.join(root, file), 'utf8');
 
 test('static output contains required pages and assets', async () => {
-  for (const file of ['index.html','404.html','favicon.png','apple-touch-icon.png','og-image.png','images/hero-industrial.png','robots.txt','sitemap.xml','fonts/ibm-plex-sans-latin.woff2']) await access(path.join(root,file));
+  for (const file of ['index.html','404.html','favicon.png','apple-touch-icon.png','og-image.png','images/hero-industrial.png','robots.txt','sitemap.xml','fonts/ibm-plex-sans-latin.woff2','fonts/InterVariable.woff2']) await access(path.join(root,file));
   assert.ok((await readdir(path.join(root,'fonts'))).some(file => file.endsWith('.woff2')));
 });
 

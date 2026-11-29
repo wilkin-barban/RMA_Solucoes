@@ -1,25 +1,23 @@
 ---
 import { whatsappUrl } from '../lib/whatsapp.mjs';
 const services = [
- { title:'Manutenção preventiva e corretiva', text:'Reparos e manutenção de máquinas e linhas industriais.', cnae:'33.14-7/99', icon:'gear', feature:true },
- { title:'Refrigeração e câmaras frias', text:'Manutenção de câmaras, compressores e equipamentos de refrigeração.', cnae:'33.14-7/99', icon:'snow' },
- { title:'Elétrica, pneumática e automação', text:'Sistemas elétricos, pneumáticos e componentes de máquinas.', cnae:'33.14-7/99', icon:'bolt' },
- { title:'Peças, ferragens e ferramentas', text:'Comércio de máquinas, partes e peças industriais, ferragens e ferramentas.', cnae:'46.63-0/00 · 47.44-0/01', icon:'box' }
+ { title:'Manutenção preventiva e corretiva', text:'Reparos e manutenção de máquinas e linhas industriais.', icon:'gear' },
+ { title:'Refrigeração e câmaras frias', text:'Manutenção de câmaras, compressores e equipamentos de refrigeração.', icon:'snow' },
+ { title:'Elétrica, pneumática e automação', text:'Sistemas elétricos, pneumáticos e componentes de máquinas.', icon:'bolt' },
+ { title:'Peças, ferragens e ferramentas', text:'Comércio de máquinas, partes e peças industriais, ferragens e ferramentas.', icon:'box' }
 ];
 ---
 <section id="servicos" class="services">
   <div class="section-head"><h2>Quatro frentes para a sua operação</h2><p class="section-lead">Manutenção, refrigeração, elétrica e fornecimento de peças no mesmo atendimento técnico.</p></div>
-  <div class="bento-grid">{services.map(service => <article class:list={['service', service.feature && 'service--feature']}>
-    <div class="service-head">
-      <svg class="service-icon" viewBox="0 0 32 32" aria-hidden="true">
-        {service.icon === 'gear' && <><circle cx="16" cy="16" r="9"/><path d="M16 3v5M16 24v5M3 16h5M24 16h5M13 16h6M16 13v6"/></>}
-        {service.icon === 'snow' && <path d="M16 3v26M5 9l22 14M27 9L5 23M12 5l4 4 4-4M12 27l4-4 4 4"/>}
-        {service.icon === 'bolt' && <path d="M18 3L7 18h8l-1 11 11-16h-8z"/>}
-        {service.icon === 'box' && <path d="M4 9l12-6 12 6v14l-12 6-12-6zM4 9l12 6 12-6M16 15v14"/>}
-      </svg>
-      <h3>{service.title}</h3>
-    </div>
+  <div class="bento-grid">{services.map((service, index) => <article class:list={['service', index === services.length - 1 && 'service--wide']}>
+    <svg class="service-icon" viewBox="0 0 32 32" aria-hidden="true">
+      {service.icon === 'gear' && <><circle cx="16" cy="16" r="9"/><path d="M16 3v5M16 24v5M3 16h5M24 16h5M13 16h6M16 13v6"/></>}
+      {service.icon === 'snow' && <path d="M16 3v26M5 9l22 14M27 9L5 23M12 5l4 4 4-4M12 27l4-4 4 4"/>}
+      {service.icon === 'bolt' && <path d="M18 3L7 18h8l-1 11 11-16h-8z"/>}
+      {service.icon === 'box' && <path d="M4 9l12-6 12 6v14l-12 6-12-6zM4 9l12 6 12-6M16 15v14"/>}
+    </svg>
+    <h3>{service.title}</h3>
     <p>{service.text}</p>
-    <div class="service-meta"><small>CNAE {service.cnae}</small><a href={whatsappUrl({topic:service.title})}>Solicitar atendimento</a></div>
+    <a class="service-link" href={whatsappUrl({topic:service.title})}>Falar no WhatsApp <span aria-hidden="true">↗</span></a>
   </article>)}</div>
 </section>

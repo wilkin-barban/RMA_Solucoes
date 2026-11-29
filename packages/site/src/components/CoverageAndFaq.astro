@@ -1,10 +1,12 @@
 ---
+import { whatsappUrl } from '../lib/whatsapp.mjs';
 const zones = ['Fazendinha','CIC','Araucária','São José dos Pinhais','Região Metropolitana'];
 ---
 <section class="coverage">
   <div class="section-head"><h2>Atendimento em Curitiba e região</h2><p class="section-lead">Selecione a região da sua operação e consulte a disponibilidade pelo WhatsApp.</p></div>
   <div class="zone-controls">{zones.map((zone,i) => <button type="button" data-zone={zone} aria-pressed={i === 0 ? 'true' : 'false'}>{zone}</button>)}</div>
   <p id="zone-result" aria-live="polite">Fazendinha · consulte disponibilidade pelo WhatsApp.</p>
+  <a class="button secondary coverage-cta" href={whatsappUrl({topic:'Consulta de cobertura'})}>Consultar pelo WhatsApp</a>
 </section>
 <section id="duvidas" class="faq on-dark">
   <div class="section-head"><h2>Dúvidas frequentes</h2><p class="section-lead">Respostas diretas sobre atendimento, manutenção preventiva e fornecimento de peças.</p></div>
