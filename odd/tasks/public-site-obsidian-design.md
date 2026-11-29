@@ -14,9 +14,11 @@ Risk: item 3 (existing public-site behavior and shared selectors), item 5 (produ
 ## Tasks
 - T1 [S1-S6] done — production design 7a52e69, tests 9573b5d, reference 23adb13, baseline sync e539e2a.
 - T2 [S1-S7] done — independent verification, Chromium and native review review-fcdb9a9aa16ff9cc approved; see L2.
-- T3 [S7] in_progress — deploy, cleanup, publish and CI; parent; commit pending.
+- T3 [S7] done — deployed and cleaned; CI 46210738781 success on 8a0ccbd; closing documentation commit follows.
 
 ## Log
+L4: CI 46210738781 completed successfully for 8a0ccbd after publication. User-requested source, tests, deployment, live checks and cleanup completed; documentation closeout remains the only follow-up commit.
+
 L3: Compose rebuild and recreation completed with existing rma_solucoes_rma-data mounted; API and web healthy. Live /, /app/ and /api/health returned 200, unknown route 404; neighboring domains returned 200/307/200. Live stylesheet BaseLayout.88o0Njj2.css contains the Obsidian token. `git diff 8d7bda5 -- packages/web` is empty. QA screenshots and temporary browser dependencies created by this session were removed, and the workspace was verified empty. Push and CI remain pending.
 
 L2: Node 22.23.4 check 88/88 and production audit 0; impeccable detect [] for homepage and 404. Independent verifier passed focused checks; Chromium 1440x900 and 390x844 confirmed real photos and logo loaded, no document overflow or console errors, menu and 404; gallery clone no longer doubles viewer height, and tilt rule restored. Desktop CTA visible after retaining requested exact clamp. Native review review-fcdb9a9aa16ff9cc approved and acknowledged; informational R3-001 flagged possible equipment grid clipping just above 820px. Parent checked 820, 821 and 900px: no document overflow or equipment elements outside viewport. Contrast checks are not an exhaustive audit of all interactive states. App source was unchanged. Production deployment and CI remain pending.
