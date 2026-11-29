@@ -28,7 +28,7 @@ export const helpTopics = {
       },
       {
         label: 'Situação Operacional (Status)',
-        explanation: 'Fase do fechamento do mês: DRAFT (aberto para lançamentos e correções), SENT (enviado ao cliente para conferência), BILLED (faturado/nota emitida) ou PAID (pago e liquidado).'
+        explanation: 'Fase do fechamento do mês: DRAFT ou Rascunho (aberto para lançamentos e correções; o cálculo acompanha as alterações), SENT ou Enviado (o cliente recebeu para conferência e o valor é congelado), BILLED ou Faturado (nota emitida e cobrança registrada) e PAID ou Pago (cobrança liquidada; ciclo encerrado). O botão de informação ao lado da situação mostra a mesma explicação no painel.'
       }
     ]
   },
@@ -158,7 +158,7 @@ export const helpTopics = {
       },
       {
         label: 'Fases do Fechamento (Ciclo Operacional)',
-        explanation: 'O fechamento transita por 4 estados: DRAFT (aberto para lançamentos e correções) → SENT (enviado ao cliente para validação, bloqueia alterações) → BILLED (faturado/nota emitida) → PAID (liquidado e arquivado).'
+        explanation: 'O fechamento transita por 4 estados: DRAFT ou Rascunho (aberto para lançamentos e correções; o cálculo acompanha o mês) → SENT ou Enviado (enviado ao cliente; o valor é congelado e alterações ficam bloqueadas) → BILLED ou Faturado (nota emitida e cobrança registrada) → PAID ou Pago (liquidado e arquivado).'
       },
       {
         label: 'Criar Rascunho e Congelamento',

@@ -85,6 +85,31 @@ export function CategoryLegend({ totals }) {
   </ul>;
 }
 
+const statuses = [
+  ['DRAFT', 'Rascunho', 'Mês aberto para lançamentos e correções. O cálculo acompanha as alterações em tempo real.'],
+  ['SENT', 'Enviado', 'Fechamento enviado ao cliente para conferência. O valor é congelado e novas alterações ficam bloqueadas.'],
+  ['BILLED', 'Faturado', 'Nota emitida e cobrança registrada. O mês permanece congelado.'],
+  ['PAID', 'Pago', 'Cobrança liquidada. O ciclo do mês está encerrado.']
+];
+
+export function StatusHelp({ state }) {
+  return <details className="status-guide">
+    <summary className="status-guide-trigger" aria-label="Entenda as situações do fechamento">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M8 7.2v4M8 4.8v.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
+      <span>Entenda as situações</span>
+    </summary>
+    <div className="status-guide-panel">
+      <h3>Situações do fechamento</h3>
+      <dl className="status-guide-list">
+        {statuses.map(([code, label, meaning]) => <div key={code} className={code === state ? 'is-current' : undefined}>
+          <dt><span className={`status status-${code}`}>{code}</span><strong>{label}</strong>{code === state && <em>atual</em>}</dt>
+          <dd>{meaning}</dd>
+        </div>)}
+      </dl>
+    </div>
+  </details>;
+}
+
 export default function Overview({ shared }) {
   const { contractId, month, contracts } = shared;
   const [summary, setSummary] = useState(null);
@@ -150,6 +175,7 @@ export default function Overview({ shared }) {
               <div><dt className="text-[#9FB3BF]">Sem cobrança</dt><dd className="tabular">{summary.entries.filter(entry => !(entry.amountCents > 0)).length}</dd></div>
               <div><dt className="text-[#9FB3BF]">Situação</dt><dd><span className={`status status-${summary.state}`}>{summary.state}</span></dd></div>
             </dl>
+            <StatusHelp state={summary.state} />
           </div>
         </>
       )}
