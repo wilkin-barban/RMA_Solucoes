@@ -252,9 +252,9 @@ export default function Equipment({ shared }) {
               </div>
             </div>
             <div className="equipment-card-actions">
-              <button type="button" className="btn text-xs" onClick={() => select(item)}>Ver histórico</button>
-              <button type="button" className="btn text-xs" onClick={() => select(item)}>Editar</button>
-              <button type="button" className="btn text-xs equipment-remove" onClick={() => remove(item)} aria-label={`Remover ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg><span>Eliminar</span></button>
+              <button type="button" className="equipment-action" onClick={() => select(item)} title="Ver histórico" aria-label={`Ver histórico de ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+              <button type="button" className="equipment-action" onClick={() => select(item)} title="Editar" aria-label={`Editar ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM13 6l4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+              <button type="button" className="equipment-action equipment-action--danger" onClick={() => remove(item)} title="Eliminar" aria-label={`Remover ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
             </div>
           </article>;
         })}

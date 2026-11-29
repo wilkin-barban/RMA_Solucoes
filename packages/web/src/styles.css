@@ -208,8 +208,12 @@ body {
 .equipment-edit-notice { color: #8ed9b6; font-size: .7rem; }
 .equipment-history-empty { color: #9fb3bf; font-size: .72rem; }
 .equipment-history-action { justify-self: start; margin-top: .3rem; }
-.equipment-card-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: .35rem; padding-top: .65rem; border-top: 1px solid #1e3d4b; }
-.equipment-card-actions .btn, .equipment-card-actions .equipment-remove { width: 100%; min-height: 34px; padding: .35rem .35rem; white-space: nowrap; }
+.equipment-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: .4rem; padding-top: .65rem; border-top: 1px solid #1e3d4b; }
+.equipment-action { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid #33586a; border-radius: 8px; background: #122e3a; color: #cfe0e9; }
+.equipment-action:hover { border-color: var(--color-accent); background: #17394a; color: var(--color-accent); }
+.equipment-action svg { width: 16px; height: 16px; }
+.equipment-action--danger { border-color: #5a2a2a; background: #2a1b20; color: #ff9b8a; }
+.equipment-action--danger:hover { border-color: #8f3f3f; background: #3a2028; color: #ffc2b8; }
 .equipment-detail { padding: 1rem; }
 .equipment-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; padding-bottom: .8rem; border-bottom: 1px solid #1e3d4b; }
 .equipment-detail-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1.4rem; padding-top: 1rem; }
