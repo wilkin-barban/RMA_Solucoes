@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { api, clearSession, hasSession, setExpiredHandler, setSession } from './api.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, clearSession, createScopeRefresh, hasSession, reconcileScope, setExpiredHandler, setSession } from './api.js';
 import Login from './modules/Login.jsx';
 import Overview from './modules/Overview.jsx';
 import Entries from './modules/Entries.jsx';
@@ -31,32 +31,54 @@ export default function App() {
   const [month, setMonth] = useState(currentMonth());
   const [clients, setClients] = useState([]);
   const [contracts, setContracts] = useState([]);
+  const [scopeError, setScopeError] = useState(false);
+  const [scopeLoading, setScopeLoading] = useState(false);
+  const [sessionKey, setSessionKey] = useState(0);
+  const scopeRef = useRef({ clientId, contractId });
+  scopeRef.current = { clientId, contractId };
+
+  const resetScope = useCallback(() => {
+    scopeRef.current = { clientId: '', contractId: '' };
+    setClients([]); setContracts([]); setClientId(''); setContractId(''); setScopeError(false);
+  }, []);
+
+  const refreshScope = useMemo(() => createScopeRefresh(
+    () => Promise.all([api.clients(), api.contracts()]),
+    (_error, initial) => {
+      if (initial === true) { clearSession(); setUser(null); return; }
+      setClients([]); setContracts([]); setClientId(''); setContractId(''); setScopeError(true);
+    },
+    ([clientList, contractList]) => {
+      setClients(clientList);
+      setContracts(contractList);
+      const selection = reconcileScope(clientList, contractList, scopeRef.current.clientId, scopeRef.current.contractId);
+      setClientId(selection.clientId);
+      setContractId(selection.contractId);
+      setScopeError(false);
+      setScopeLoading(false);
+    }
+  ), [sessionKey]);
 
   const logout = useCallback(async () => {
+    refreshScope.deactivate(); resetScope(); setScopeLoading(true);
     try { await api.logout(); } catch { /* session may already be gone */ }
     clearSession();
     setUser(null);
-  }, []);
+  }, [refreshScope, resetScope]);
 
-  useEffect(() => { setExpiredHandler(() => setUser(null)); }, []);
-
-  const loadScope = useCallback(async () => {
-    const [clientList, contractList] = await Promise.all([api.clients(), api.contracts()]);
-    setClients(clientList);
-    setContracts(contractList);
-    setClientId(previous => previous || clientList[0]?.id || '');
-    setContractId(previous => previous || contractList[0]?.id || '');
-  }, []);
+  useEffect(() => {
+    setExpiredHandler(() => { refreshScope.deactivate(); resetScope(); setUser(null); });
+  }, [refreshScope, resetScope]);
 
   useEffect(() => {
     if (!user) return;
-    loadScope().catch(() => { clearSession(); setUser(null); });
-  }, [user, loadScope]);
-
-  const refreshScope = useCallback(() => loadScope().catch(() => {}), [loadScope]);
+    refreshScope.activate();
+    refreshScope(true);
+    return () => refreshScope.deactivate();
+  }, [user, refreshScope]);
 
   if (!user) {
-    return <Login onSuccess={session => { setSession(session); setUser(session.user); }} />;
+    return <Login onSuccess={session => { refreshScope.deactivate(); resetScope(); setScopeLoading(true); setSessionKey(key => key + 1); setSession(session); setUser(session.user); }} />;
   }
 
   const visibleContracts = contracts.filter(contract => !clientId || contract.clientId === clientId);
@@ -92,11 +114,14 @@ export default function App() {
           </div>
         </nav>
         <main className="min-w-0 flex-1 p-4 sm:p-6">
+          {scopeError && <div role="alert" className="mb-4 rounded-lg border border-[#8A3A2A] bg-[#2A1712] p-4 text-sm text-[#F3B7A4]">Não foi possível atualizar clientes e contratos. A alteração pode ter sido salva; atualize a lista antes de continuar. <button className="btn ml-2" type="button" onClick={() => refreshScope()}>Tentar novamente</button></div>}
+          {scopeLoading ? <p role="status">Carregando clientes e contratos…</p> : <>
           {active === 'overview' && <Overview shared={shared} />}
           {active === 'entries' && <Entries shared={shared} />}
           {active === 'equipment' && <Equipment shared={shared} />}
           {active === 'parameters' && <Parameters shared={shared} />}
           {active === 'closing' && <Closing shared={shared} />}
+          </>}
         </main>
       </div>
     </div>

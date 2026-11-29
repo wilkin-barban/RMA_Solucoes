@@ -10,7 +10,7 @@ export default function Scope({ shared, withMonth = true }) {
   return (
     <div className="mb-5 flex flex-wrap items-end gap-3">
       {clients.length > 0
-        ? select('Cliente', clientId, value => { setClientId(value); const next = shared.contracts.find(contract => contract.clientId === value); if (next) setContractId(next.id); }, clients.map(client => ({ value: client.id, label: client.name })), 'scope-client')
+        ? select('Cliente', clientId, value => { setClientId(value); const next = shared.contracts.find(contract => contract.clientId === value); setContractId(next?.id ?? ''); }, clients.map(client => ({ value: client.id, label: client.name })), 'scope-client')
         : <label className="text-xs font-medium text-[#9FB3BF]" htmlFor="scope-client">Cliente
             <select id="scope-client" className="field mt-1 min-w-40" value="" disabled>
               <option value="">Nenhum cliente cadastrado</option>

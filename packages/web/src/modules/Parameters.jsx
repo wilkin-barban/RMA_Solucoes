@@ -1,67 +1,120 @@
-import { useEffect, useState } from 'react';
-import { api } from '../api.js';
+import { useEffect, useRef, useState } from 'react';
+import { api, completeScopeMutation, createLatestRequest, createLifetimeGuard, parameterError, validateRate } from '../api.js';
 import { brl, dateBR } from '../format.js';
 import { Loading, ErrorBox, Empty } from '../components/State.jsx';
 
 export default function Parameters({ shared }) {
-  const { clientId, contractId, contracts, refreshScope } = shared;
-  const [clients, setClients] = useState(null);
-  const [rates, setRates] = useState(null);
+  const { clients, clientId, contractId, contracts, refreshScope } = shared;
+  const [rateResult, setRateResult] = useState(null);
+  const lifetime = useRef(null);
+  if (!lifetime.current) lifetime.current = createLifetimeGuard();
+  useEffect(() => {
+    lifetime.current.activate();
+    return () => lifetime.current.deactivate();
+  }, []);
+  const latestReload = useRef(null);
+  const currentContract = useRef(contractId);
+  currentContract.current = contractId;
+  if (!latestReload.current) latestReload.current = createLatestRequest();
+  const rates = rateResult?.contractId === contractId ? rateResult.items : null;
   const [holidays, setHolidays] = useState(null);
   const [error, setError] = useState('');
   const [clientName, setClientName] = useState('');
+  const [editingClient, setEditingClient] = useState(null);
+  const [savingClient, setSavingClient] = useState(false);
   const [holiday, setHoliday] = useState({ date: '', name: '', scope: 'national' });
   const [rate, setRate] = useState({ effectiveFrom: new Date().toISOString().slice(0, 10), normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normal: '200', extra: '286', special: '330' });
   const [newContract, setNewContract] = useState({ mode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: '0', retainer: '0' });
 
   const reload = () => {
+    const contractId = currentContract.current;
     setError('');
-    Promise.all([api.clients(), contractId ? api.rates(contractId) : Promise.resolve([]), api.holidays()]).then(([clientList, rateList, holidayList]) => {
-      setClients(clientList); setRates(rateList); setHolidays(holidayList);
-    }).catch(problem => setError(problem.message));
+    setRateResult(null);
+    return latestReload.current(Promise.all([contractId ? api.rates(contractId) : Promise.resolve([]), api.holidays()]), ([rateList, holidayList]) => {
+      setRateResult({ contractId, items: rateList }); setHolidays(holidayList);
+    }, problem => setError(parameterError(problem)));
   };
-  useEffect(() => { reload(); }, [contractId]);
+  useEffect(() => {
+    reload();
+    return () => latestReload.current.invalidate();
+  }, [contractId]);
 
   async function addClient(event) {
     event.preventDefault();
-    try { await api.createClient(clientName); setClientName(''); reload(); refreshScope(); } catch (problem) { setError(problem.message); }
+    try { await api.createClient(clientName); await completeScopeMutation(lifetime.current, () => { setClientName(''); reload(); }, refreshScope); } catch (problem) { lifetime.current.run(() => setError(parameterError(problem))); }
+  }
+  async function saveClient(event) {
+    event.preventDefault();
+    const name = editingClient.name.trim();
+    if (!name) { setError('Informe o nome do cliente.'); return; }
+    setSavingClient(true);
+    try {
+      await api.updateClient(editingClient.id, name);
+      await completeScopeMutation(lifetime.current, () => { setEditingClient(null); reload(); }, refreshScope);
+    } catch (problem) { lifetime.current.run(() => setError(parameterError(problem))); }
+    finally { lifetime.current.run(() => setSavingClient(false)); }
+  }
+  async function deleteClient(client) {
+    if (!window.confirm(`Excluir o cliente ${client.name}?`)) return;
+    setSavingClient(true);
+    try {
+      await api.deleteClient(client.id);
+      await completeScopeMutation(lifetime.current, () => {
+        if (editingClient?.id === client.id) setEditingClient(null);
+        reload();
+      }, refreshScope);
+    } catch (problem) { lifetime.current.run(() => setError(parameterError(problem))); }
+    finally { lifetime.current.run(() => setSavingClient(false)); }
   }
   async function addHoliday(event) {
     event.preventDefault();
-    try { await api.createHoliday(holiday); setHoliday({ date: '', name: '', scope: 'national' }); reload(); } catch (problem) { setError(problem.message); }
+    try { await api.createHoliday(holiday); lifetime.current.run(() => { setHoliday({ date: '', name: '', scope: 'national' }); reload(); }); } catch (problem) { lifetime.current.run(() => setError(parameterError(problem))); }
   }
   async function addContract(event) {
     event.preventDefault();
+    if (!clientId) { setError('Selecione um cliente antes de criar um contrato.'); return; }
     try {
       await api.createContract({
         clientId, billingMode: newContract.mode,
         includedVisits: newContract.mode === 'RETAINER_WITH_INCLUDED_VISITS' ? Number(newContract.includedVisits) : 0,
         retainerFeeCents: newContract.mode === 'RETAINER_WITH_INCLUDED_VISITS' ? Math.round(Number(newContract.retainer) * 100) : 0
       });
-      reload(); refreshScope();
-    } catch (problem) { setError(problem.message); }
+      await completeScopeMutation(lifetime.current, reload, refreshScope);
+    } catch (problem) { lifetime.current.run(() => setError(parameterError(problem))); }
   }
   async function addRate(event) {
     event.preventDefault();
+    if (!contractId || !contracts.some(item => item.id === contractId && item.clientId === clientId)) { setError('Selecione um contrato antes de cadastrar uma vigência.'); return; }
+    const validationError = validateRate(rate);
+    if (validationError) { setError(validationError); return; }
     try {
       await api.createRate(contractId, {
         effectiveFrom: rate.effectiveFrom, effectiveTo: null,
         normalStart: rate.normalStart, normalEnd: rate.normalEnd, extraEnd: rate.extraEnd,
         normalRateCents: Math.round(Number(rate.normal) * 100), extraRateCents: Math.round(Number(rate.extra) * 100), specialRateCents: Math.round(Number(rate.special) * 100)
       });
-      reload();
-    } catch (problem) { setError(problem.message); }
+      lifetime.current.run(() => reload());
+    } catch (problem) { lifetime.current.run(() => setError(parameterError(problem))); }
   }
 
   return (
     <section aria-labelledby="parameters-title">
-      <div className="module-head"><h1 id="parameters-title">Parâmetros &amp; clientes</h1><span>{clients ? `${clients.length} clientes` : "Carregando"}</span></div>
+      <div className="module-head"><h1 id="parameters-title">Parâmetros &amp; clientes</h1><span>{`${clients.length} clientes`}</span></div>
       {error && <ErrorBox message={error} />}
-      {!clients && !error && <Loading />}
+      {!holidays && !error && <Loading />}
       <div className="grid gap-4 xl:grid-cols-2">
         <div className="panel p-4">
           <h2 className="mb-3 text-sm font-semibold">Clientes</h2>
-          <ul className="mb-3 space-y-1 text-sm">{clients?.map(client => <li key={client.id} className="flex justify-between gap-2 border-b border-[#1D3A47] py-1"><span>{client.name}</span>{client.id === clientId && <span className="text-[11px] text-[#8ED9B6]">selecionado</span>}</li>)}{clients?.length === 0 && <li><Empty>Nenhum cliente.</Empty></li>}</ul>
+          <ul className="mb-3 space-y-1 text-sm">{clients?.map(client => <li key={client.id} className="border-b border-[#1D3A47] py-2">
+            {editingClient?.id === client.id ? <form onSubmit={saveClient} className="flex flex-wrap items-end gap-2">
+              <label className="min-w-0 flex-1 text-xs text-[#9FB3BF]">Nome do cliente<input className="field mt-1" required maxLength={200} value={editingClient.name} onChange={event => setEditingClient({ ...editingClient, name: event.target.value })} /></label>
+              <button className="btn btn-primary" type="submit" disabled={savingClient}>Salvar</button>
+              <button className="btn" type="button" disabled={savingClient} onClick={() => setEditingClient(null)}>Cancelar</button>
+            </form> : <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1 break-words">{client.name} {client.id === clientId && <span className="text-[11px] text-[#8ED9B6]">selecionado</span>}</span>
+              <button className="btn" type="button" disabled={savingClient} aria-label={`Editar ${client.name}`} onClick={() => { setError(''); setEditingClient({ id: client.id, name: client.name }); }}>Editar</button>
+              <button className="btn" type="button" disabled={savingClient} aria-label={`Excluir ${client.name}`} onClick={() => deleteClient(client)}>Excluir</button>
+            </div>}
+          </li>)}{clients?.length === 0 && <li><Empty>Nenhum cliente.</Empty></li>}</ul>
           <form onSubmit={addClient} className="flex items-end gap-2">
             <label className="flex-1 text-xs text-[#9FB3BF]" htmlFor="client-name">Nome do cliente<input id="client-name" className="field mt-1" required maxLength={200} value={clientName} onChange={event => setClientName(event.target.value)} /></label>
             <button className="btn btn-primary" type="submit">Adicionar</button>
@@ -87,13 +140,13 @@ export default function Parameters({ shared }) {
             <button className="btn btn-primary" type="submit">Registrar</button>
           </form>
         </div>
-        <div className="panel p-4 xl:col-span-2">
+        <div className="panel min-w-0 p-4 xl:col-span-2">
           <h2 className="mb-3 text-sm font-semibold">Histórico de tarifas por vigência</h2>
-          <p className="mb-3 text-xs text-[#9FB3BF]">Uma nova vigência nunca altera meses já fechados. Contrato {contracts.find(item => item.id === contractId)?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'com abono' : 'por hora'}.</p>
-          <div className="overflow-x-auto">
+          <p className="mb-3 text-xs text-[#99B3BF]">Cada vigência vale a partir da data «Vigente desde» até você cadastrar uma nova — não é necessário lançar uma por dia. Uma nova vigência nunca altera meses já fechados.</p>
+          <div className="overflow-x-auto" role="region" aria-label="Histórico de tarifas por vigência" tabIndex={0}>
             <table className="table">
               <thead><tr><th>Desde</th><th>Até</th><th className="num">Normal</th><th className="num">Extra</th><th className="num">Especial</th><th>Faixas</th></tr></thead>
-              <tbody>{rates?.map(item => <tr key={item.id}><td className="tabular">{dateBR(item.effectiveFrom)}</td><td className="tabular">{item.effectiveTo ? dateBR(item.effectiveTo) : '—'}</td><td className="num">{brl(item.normalRateCents)}</td><td className="num">{brl(item.extraRateCents)}</td><td className="num">{brl(item.specialRateCents)}</td><td className="tabular text-[#9FB3BF]">{item.normalStart}–{item.normalEnd} · {item.extraEnd}</td></tr>)}{rates?.length === 0 && <tr><td colSpan={6}><Empty>Nenhuma vigência.</Empty></td></tr>}</tbody>
+              <tbody>{!rates && <tr><td colSpan={6}>{error ? 'Não foi possível carregar as vigências.' : 'Carregando vigências…'}</td></tr>}{rates?.map(item => <tr key={item.id}><td className="tabular">{dateBR(item.effectiveFrom)}</td><td className="tabular">{item.effectiveTo ? dateBR(item.effectiveTo) : '—'}</td><td className="num">{brl(item.normalRateCents)}</td><td className="num">{brl(item.extraRateCents)}</td><td className="num">{brl(item.specialRateCents)}</td><td className="tabular text-[#9FB3BF]">{item.normalStart}–{item.normalEnd} · {item.extraEnd}</td></tr>)}{rates?.length === 0 && <tr><td colSpan={6}><Empty>Nenhuma vigência.</Empty></td></tr>}</tbody>
             </table>
           </div>
           <form onSubmit={addRate} className="mt-4 grid items-end gap-2 sm:grid-cols-4">
@@ -104,7 +157,7 @@ export default function Parameters({ shared }) {
             <label className="text-xs text-[#9FB3BF]">Início normal<input className="field mt-1" type="time" required value={rate.normalStart} onChange={event => setRate({ ...rate, normalStart: event.target.value })} /></label>
             <label className="text-xs text-[#9FB3BF]">Fim normal<input className="field mt-1" type="time" required value={rate.normalEnd} onChange={event => setRate({ ...rate, normalEnd: event.target.value })} /></label>
             <label className="text-xs text-[#9FB3BF]">Fim extra<input className="field mt-1" type="time" required value={rate.extraEnd} onChange={event => setRate({ ...rate, extraEnd: event.target.value })} /></label>
-            <button className="btn btn-primary" type="submit">Nova vigência</button>
+            <button className="btn btn-primary" type="submit" disabled={!contractId || !contracts.some(item => item.id === contractId && item.clientId === clientId)}>Nova vigência</button>
           </form>
         </div>
       </div>

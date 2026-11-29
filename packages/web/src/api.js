@@ -59,12 +59,92 @@ export function refresh() {
   return refreshPromise;
 }
 
+export function createLatestRequest() {
+  let generation = 0;
+  const run = async (promise, onSuccess, onError) => {
+    const current = ++generation;
+    try {
+      const result = await promise;
+      if (current === generation) onSuccess(result);
+    } catch (error) {
+      if (current === generation) onError(error);
+    }
+  };
+  run.invalidate = () => { generation += 1; };
+  return run;
+}
+
+export function createLifetimeGuard() {
+  let active = true;
+  return {
+    activate: () => { active = true; },
+    deactivate: () => { active = false; },
+    run: callback => active ? callback() : undefined
+  };
+}
+
+export function completeScopeMutation(lifetime, updateLocal, refreshScope) {
+  lifetime.run(updateLocal);
+  return refreshScope();
+}
+
+export function createScopeRefresh(load, onFailure, onSuccess = () => {}) {
+  let generation = 0;
+  let active = true;
+  const refresh = async (...args) => {
+    if (!active) return false;
+    const current = ++generation;
+    try {
+      const result = await load();
+      if (current !== generation) return false;
+      onSuccess(result);
+      return true;
+    } catch (error) {
+      if (current === generation) onFailure(error, ...args);
+      return false;
+    }
+  };
+  refresh.invalidate = () => { generation += 1; };
+  refresh.deactivate = () => { active = false; refresh.invalidate(); };
+  refresh.activate = () => { active = true; };
+  return refresh;
+}
+
+export function parameterError(problem) {
+  const messages = {
+    client_has_contracts: 'Não é possível excluir o cliente: existem contratos vinculados.',
+    client_has_equipments: 'Não é possível excluir o cliente: existem equipamentos vinculados.',
+    duplicate_effective_from: 'Já existe uma vigência nesta data. Escolha outra data.',
+    closed_month_immutable: 'A alteração afeta um mês fechado. Reabra o fechamento antes de continuar.',
+    overlapping_rate_schedule: 'A vigência se sobrepõe a outra. Revise a data informada.'
+  };
+  return messages[problem.message] ?? 'Não foi possível concluir a operação. Verifique os dados e tente novamente.';
+}
+
+export function validateRate(rate) {
+  const date = rate.effectiveFrom;
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : new Date(NaN);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return 'Informe uma data válida para a vigência.';
+  const time = value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if (![rate.normalStart, rate.normalEnd, rate.extraEnd].every(time) || !(rate.normalStart < rate.normalEnd && rate.normalEnd < rate.extraEnd)) return 'As faixas devem seguir a ordem: início normal, fim normal e fim extra.';
+  if ([rate.normal, rate.extra, rate.special].some(value => String(value).trim() === '' || !Number.isFinite(Number(value)) || Number(value) < 0 || !Number.isSafeInteger(Math.round(Number(value) * 100)))) return 'Informe valores válidos e não negativos para todas as tarifas.';
+  return '';
+}
+
+export function reconcileScope(clients, contracts, clientId, contractId) {
+  const selectedClient = clients.some(client => client.id === clientId) ? clientId : clients[0]?.id ?? '';
+  const available = contracts.filter(contract => contract.clientId === selectedClient);
+  return { clientId: selectedClient, contractId: available.some(contract => contract.id === contractId) ? contractId : available[0]?.id ?? '' };
+}
+
 export const api = {
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
   logout: () => request('/auth/logout', { method: 'POST', body: { refreshToken } }),
   me: () => request('/auth/me'),
   clients: () => request('/clients'),
   createClient: name => request('/clients', { method: 'POST', body: { name } }),
+  updateClient: (id, name) => request(`/clients/${id}`, { method: 'PUT', body: { name } }),
+  deleteClient: id => request(`/clients/${id}`, { method: 'DELETE' }),
   contracts: clientId => request(`/contracts${clientId ? `?clientId=${clientId}` : ''}`),
   createContract: body => request('/contracts', { method: 'POST', body }),
   rates: contractId => request(`/contracts/${contractId}/rates`),
