@@ -25,9 +25,9 @@ Risk: items 1 (billing data and PDF content) and 3 (panel and API contracts).
 `totals.amountCents` must equal `retainerFeeCents + sum(visits.amountCents)`; `includedUsed` counts included visits; `excessVisits` counts billed visits not included. Errors keep their codes and gain an actionable `detail` in Portuguese.
 
 ## Tasks
-- T1 [S1,S5,S6] in_progress — engine: resolve vigência only when chargeable, included marker, breakdown; tests.
-- T2 [S2,S3] in_progress — UI: breakdown in Entries/Overview/Closing, included visits with date and time, why/action error copy; tests.
-- T3 [S1,S4] pending — invoice model and redesigned PDF (logo, invoice number, bands, fee, included visits with date/time, calculation notes, CNPJ/IE/Simples/WhatsApp, no address), legible type; tests.
+- T1 [S1,S5,S6] done — engine: resolve vigência only when chargeable, included marker, breakdown; tests.
+- T2 [S2,S3] done — UI: breakdown in Entries/Overview/Closing, included visits with date and time, why/action error copy; tests.
+- T3 [S1,S4] done — invoice model and redesigned PDF (logo, invoice number, bands, fee, included visits with date/time, calculation notes, CNPJ/IE/Simples/WhatsApp, no address), legible type; tests.
 
 ## Verification plan
 - API tests: retainer with no rates and only included visits closes; excess without rates returns 409 with code and detail; included visits carry date/start/end; totals equal fee plus visits; hourly unchanged.
@@ -43,3 +43,5 @@ L2: Delivered. Engine e86fe71: rate resolution is optional for included and unbi
 L3: Both final advisories addressed in ebe3373: hourly invoices no longer send a quota (render shows "Sem abono mensal neste contrato.") and mixed-rate months itemize each visit with duration × rate under the visit row. Added a regression with two visits at different rates and one absence. 161/161 tests. Native review review-98fc9cadfef1153e approved; rendered the mixed-rate invoice and verified visually. Deployed, CI 46281486864 success. Two new informational advisories remain for later work: the per-visit detail does not prefix the band name (Normal/Extra/Especial), and old snapshots without breakdown label every billed visit as charged instead of unknown.
 
 L4: Both remaining advisories closed in 1f2d433: per-visit mixed-rate detail now prefixes the band name (Normal/Extra/Especial) and legacy snapshots without breakdown label billed visits "classificação indisponível" instead of asserting a charge. Regression for the legacy snapshot added. 162/162. Native review review-e25578c1aaeb185f approved; deployed, CI 46283581426 success on 1f2d433. New informational advisories, intentionally left: the Closing PDF error message is generic, and the redesigned invoice omits the contract identifier and closing state that the previous PDF showed.
+
+L5: Closing advisories closed in 4da8ebc: the invoice now shows the contract identifier and closing state, a DRAFT closing carries "Documento de conferência — não é fatura definitiva", and a PDF failure returns `pdf_generation_failed` with a fixed public message plus the closing code, records `closing.pdf_failed` in audit_events, and the panel shows that detail instead of a generic error. The global error handler only exposes flagged, fixed messages (never stacks or internals). Tests: domain and PDF failure path plus draft/sent identification; 164/164. Native review review-3d670aec4ad9b472 approved; the reviewer refuted a quota-ordering edge (adding an earlier included visit can retroactively exceed the quota without rates) as non-blocking. Rendered the draft invoice and verified contract, state and warning visually.
