@@ -26,7 +26,8 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
   const breakdown = summary.breakdown;
   const visits = breakdown?.visits ?? summary.entries ?? [];
   const includedVisits = visits.filter(visit => visit.included).map(({ date, start, end }) => ({ date, start, end, label: 'incluída na cota' }));
-  const visitRows = visits.filter(visit => visit.attendance === 'BILLED').map(visit => ({ date: visit.date, start: visit.start, end: visit.end, workedMinutes: visit.workedMinutes, included: Boolean(visit.included), amountCents: visit.amountCents, label: visit.included ? 'incluída na cota' : 'excedente' }));
+  const classified = Boolean(breakdown);
+  const visitRows = visits.filter(visit => visit.attendance === 'BILLED').map(visit => ({ date: visit.date, start: visit.start, end: visit.end, workedMinutes: visit.workedMinutes, included: Boolean(visit.included), amountCents: visit.amountCents, label: !classified ? 'cobrada' : visit.included ? 'incluída na cota' : 'excedente' }));
   const fee = breakdown?.retainerFeeCents;
   const modality = breakdown?.modality;
   const notes = ['A vigência é selecionada pela data de início de cada visita.', 'Arredondamento por visita: meio centavo para cima. As faixas são agregadas antes do arredondamento e podem diferir da soma das visitas.'];
@@ -42,8 +43,8 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
     bands: bands.map(([name, label]) => ({ label, ...(breakdown?.bands?.[name] ?? deriveBand(visits, name)) })),
     retainerFeeCents: modality === 'RETAINER_WITH_INCLUDED_VISITS' ? fee : null,
     includedVisits, visitRows, includedQuota: breakdown?.includedVisits ?? null,
-    excessVisits: breakdown?.excessVisits ?? visits.filter(visit => visit.attendance === 'BILLED' && visit.included === false).length,
-    totalCents: summary.totals.amountCents, notes,
+    excessVisits: breakdown?.excessVisits ?? null,
+    totalCents: summary.totals.amountCents, notes: [...notes, 'Os valores por faixa são referenciais e incluem minutos de visitas incluídas; a cobrança é a soma das visitas mais o abono mensal.'],
     footer: ['RMA Solução e Prestação de Serviços Ltda.', 'CNPJ 22.248.823/0001-73 · IE 9096270876', 'Simples Nacional · WhatsApp (41) 99776-0585 · rmasolucoes@outlook.com.br']
   };
 }
@@ -74,15 +75,15 @@ export function buildClosingPdf({ clientName, closing, summary }) {
     values.forEach((value, i) => doc.text(String(value), x[i], y, { width: widths[i], align: i ? 'right' : 'left', lineBreak: false }));
     doc.y = y + 19;
   };
-  row(['Faixa', 'Tempo', 'Tarifa/h', 'Valor'], true);
+  row(['Faixa', 'Tempo', 'Tarifa/h', 'Valor referencial'], true);
   for (const band of model.bands) row([band.label, hours(band.minutes), band.mixedRates ? 'tarifas misturadas' : band.rateCents == null ? '—' : BRL(band.rateCents), BRL(band.amountCents)]);
   if (model.retainerFeeCents != null) row(['Abono mensal', '', '', BRL(model.retainerFeeCents)]);
-  row(['Total', '', '', BRL(model.totalCents)], true);
+  row(['Total a faturar', '', '', BRL(model.totalCents)], true);
   if (model.visitRows.length) {
     section('Visitas');
-    line(`Utilizadas: ${model.includedVisits.length}${model.includedQuota == null ? '' : ` de ${model.includedQuota}`} · Excedentes: ${model.excessVisits}`);
+    line(`Utilizadas: ${model.includedVisits.length}${model.includedQuota == null ? '' : ` de ${model.includedQuota}`}${model.excessVisits == null ? '' : ` · Excedentes: ${model.excessVisits}`}`);
     for (const visit of model.visitRows) line(`${dateBR(visit.date)} · ${visit.start ?? '—'}–${visit.end ?? '—'}${visit.workedMinutes ? ` · ${hours(visit.workedMinutes)}` : ''} · ${visit.label} · ${BRL(visit.amountCents)}`);
-  } else line(`Visitas excedentes: ${model.excessVisits}`);
+  } else line(model.excessVisits == null ? 'Nenhuma visita registrada no mês.' : `Visitas excedentes: ${model.excessVisits}`);
   section('Como foi calculado');
   for (const note of model.notes) line(note);
   section('Prestador');

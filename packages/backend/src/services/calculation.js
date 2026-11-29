@@ -32,9 +32,12 @@ export function calculateEntry(db, contractId, entry) {
   const priorVisits = priorVisitCount(db, contractId, entry.date, { id: entry.id });
   const included = entry.attendance === 'BILLED' && contract.billing_mode === 'RETAINER_WITH_INCLUDED_VISITS' && priorVisits < contract.included_visits;
   let schedule = null;
-  if (entry.attendance === 'BILLED') {
+  if (entry.attendance !== 'ABSENCE') {
     try { schedule = resolveSchedule(db, contractId, entry.date); }
-    catch (problem) { if (!included) throw problem; }
+    catch (problem) {
+      const optional = problem.code === 'missing_rate_schedule' && (included || entry.attendance === 'UNBILLED_SERVICE');
+      if (!optional) throw problem;
+    }
   }
   const holiday = entry.holiday === 1 || Boolean(db.prepare('SELECT 1 FROM holidays WHERE date = ?').get(entry.date));
   // Without an applied schedule there are no defensible time-band or meal deductions.
