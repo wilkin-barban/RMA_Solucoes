@@ -176,7 +176,7 @@ export default function Entries({ shared }) {
               </div>
             </fieldset>
             <label className="text-xs text-[#9FB3BF] sm:col-span-2">Observação<textarea className="field mt-1" rows={2} maxLength={2000} value={form.note} onChange={event => update('note', event.target.value)} /></label>
-            <div className="flex flex-wrap items-end justify-start gap-2">{editing && <button className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
+            <div className="flex flex-wrap items-end justify-end gap-2">{editing && <button className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
           </form>
           {previewError && <p className="mt-4 text-sm text-[#E6B78B]" role="status">{previewError}</p>}
           {preview && (
