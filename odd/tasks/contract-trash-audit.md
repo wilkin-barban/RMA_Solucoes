@@ -23,3 +23,5 @@ Risk: item 1 (persisted billing configuration and schema migration).
 ## Log
 L1: prepara una Papelera y registro de auditoría de qué contrato se eliminó con la posivilidad de recuperarlo si fue eliminado por error
 L2: The current DELETE physically removes the contract and its rate periods after checking entries and closings. No undo and no record of the operator exist.
+
+L3: Implemented soft delete with legacy-safe migration, audit_events, trash listing with operator name and restore; entries, previews, summaries and closings now reject trashed contracts. Panel adds a Lixeira section with restore confirmation; deletion wording moved to "Mover para a lixeira". Verified: 134/134 with Node 22.23.4, production audit 0; isolated Chromium 1440x1000 ran create → trash → list with operator → restore, header renders the brand icon (favicon-192, natural width 192), no console errors. Native review review-f9319581ad1e64c0 approved with one informational advisory about a timezone-dependent test, fixed by rendering UTC timestamps deterministically (c7b4ad1). Deployed healthy; CI 46268492531 success.
