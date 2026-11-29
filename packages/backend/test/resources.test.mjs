@@ -46,6 +46,64 @@ test('client edit and delete protect linked equipment and contracts', async () =
   } finally { await app.close(); }
 });
 
+test('contract deletion removes its rates and returns 404 for unknown contracts', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    assert.equal(db.prepare('SELECT count(*) AS n FROM rate_schedules WHERE contract_id = ?').get(contractId).n, 1);
+    const response = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers });
+    assert.equal(response.statusCode, 204);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM contracts WHERE id = ?').get(contractId).n, 0);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM rate_schedules WHERE contract_id = ?').get(contractId).n, 0);
+    const missing = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers });
+    assert.equal(missing.statusCode, 404);
+    assert.equal(missing.json().error, 'not_found');
+  } finally { await app.close(); }
+});
+
+test('contract deletion preserves service entries and rates', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const entry = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    assert.equal(entry.statusCode, 201);
+    const rates = db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId);
+    const response = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, 'contract_has_entries');
+    assert.ok(db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(contractId));
+    assert.ok(db.prepare('SELECT 1 FROM service_entries WHERE contract_id = ?').get(contractId));
+    assert.deepEqual(db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId), rates);
+  } finally { await app.close(); }
+});
+
+test('contract deletion preserves draft closings and their events', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const date = new Date().toISOString(), closingId = randomUUID();
+    db.prepare("INSERT INTO monthly_closings (id, contract_id, month, state, created_at, updated_at) VALUES (?, ?, '2026-09', 'DRAFT', ?, ?)").run(closingId, contractId, date, date);
+    db.prepare("INSERT INTO closing_events (id, closing_id, action, to_state, created_at) VALUES (?, ?, 'CREATE', 'DRAFT', ?)").run(randomUUID(), closingId, date);
+    const rates = db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId);
+    const response = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, 'contract_has_closings');
+    assert.ok(db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(contractId));
+    assert.ok(db.prepare('SELECT 1 FROM monthly_closings WHERE id = ?').get(closingId));
+    assert.ok(db.prepare('SELECT 1 FROM closing_events WHERE closing_id = ?').get(closingId));
+    assert.deepEqual(db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId), rates);
+  } finally { await app.close(); }
+});
+
+test('contract deletion rolls back rate removal on failure', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const rates = db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId);
+    db.exec("CREATE TRIGGER fail_contract_delete BEFORE DELETE ON contracts BEGIN SELECT RAISE(ABORT, 'forced failure'); END");
+    const response = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers });
+    assert.equal(response.statusCode, 500);
+    assert.ok(db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(contractId));
+    assert.deepEqual(db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ?').all(contractId), rates);
+  } finally { await app.close(); }
+});
+
 test('rate vintages reject duplicates and overlaps and close adjacent open ranges', async () => {
   const { app, db, headers, contractId } = await setup();
   const post = (effectiveFrom, effectiveTo = null) => app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {

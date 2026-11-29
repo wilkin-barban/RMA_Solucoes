@@ -134,6 +134,24 @@ export function registerResources(app, { db }) {
       return reply.code(201).send({ ...contract.data, active: true });
     });
 
+    api.delete('/contracts/:id', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const result = db.transaction(() => {
+        const id = params.data.id;
+        if (!db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(id)) return 'not_found';
+        if (db.prepare('SELECT 1 FROM service_entries WHERE contract_id = ?').get(id)) return 'contract_has_entries';
+        // Events belong to a closing, so retaining every closing also retains its events.
+        if (db.prepare('SELECT 1 FROM monthly_closings WHERE contract_id = ?').get(id)) return 'contract_has_closings';
+        db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(id);
+        db.prepare('DELETE FROM contracts WHERE id = ?').run(id);
+        return null;
+      }).immediate();
+      if (result === 'not_found') return missing(reply);
+      if (result) return reply.code(409).send({ error: result });
+      return reply.code(204).send();
+    });
+
     api.get('/contracts/:id/rates', async (request, reply) => {
       const params = idParam.safeParse(request.params);
       if (!params.success) return bad(reply, params.error.issues);
