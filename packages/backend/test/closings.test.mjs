@@ -59,6 +59,7 @@ test('a broken snapshot reports an actionable PDF failure and audits it', async 
   const { app, db, headers, contractId } = await setup();
   try {
     const created = await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } });
+    await app.inject({ method: 'POST', url: `/api/closings/${created.json().id}/transition`, headers, payload: { to: 'SENT' } });
     db.prepare("UPDATE monthly_closings SET snapshot_json = '{}' WHERE id = ?").run(created.json().id);
     const response = await app.inject({ method: 'GET', url: `/api/closings/${created.json().id}/pdf`, headers });
     assert.equal(response.statusCode, 500);
@@ -67,5 +68,48 @@ test('a broken snapshot reports an actionable PDF failure and audits it', async 
     assert.match(response.json().detail, /informe este código/);
     const event = db.prepare("SELECT action FROM audit_events WHERE entity = 'closing' AND action = 'closing.pdf_failed'").get();
     assert.ok(event);
+  } finally { await app.close(); }
+});
+
+test('a draft stays live and freezes only when the closing is sent', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const first = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    const closing = await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } });
+    assert.equal(closing.statusCode, 201);
+    // Stale snapshots from older draft rows must not win over live data.
+    db.prepare("UPDATE monthly_closings SET snapshot_json = '{\"totals\":{\"amountCents\":1}}' WHERE id = ?").run(closing.json().id);
+    const live = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers });
+    assert.ok(live.json().totals.amountCents > 1);
+    const second = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-03' }) });
+    assert.equal(second.statusCode, 201);
+    const afterInsert = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers });
+    assert.equal(afterInsert.json().entries.length, 2);
+
+    const sent = await app.inject({ method: 'POST', url: `/api/closings/${closing.json().id}/transition`, headers, payload: { to: 'SENT' } });
+    assert.equal(sent.json().state, 'SENT');
+    const frozen = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers });
+    assert.equal(frozen.json().entries.length, 2);
+    assert.equal(frozen.json().totals.amountCents, afterInsert.json().totals.amountCents);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-04' }) })).statusCode, 409);
+
+    const reopened = await app.inject({ method: 'POST', url: `/api/closings/${closing.json().id}/reopen`, headers, payload: { reason: 'Ajuste do cliente' } });
+    assert.equal(reopened.json().state, 'DRAFT');
+    assert.equal((await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-04' }) })).statusCode, 201);
+    const afterReopen = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers });
+    assert.equal(afterReopen.json().entries.length, 3);
+    assert.equal(first.statusCode, 201);
+  } finally { await app.close(); }
+});
+
+test('a draft PDF ignores a stale snapshot and uses the live month', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    const created = await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } });
+    db.prepare("UPDATE monthly_closings SET snapshot_json = '{}' WHERE id = ?").run(created.json().id);
+    const pdf = await app.inject({ method: 'GET', url: `/api/closings/${created.json().id}/pdf`, headers });
+    assert.equal(pdf.statusCode, 200);
+    assert.equal(pdf.rawPayload.subarray(0, 5).toString(), '%PDF-');
   } finally { await app.close(); }
 });

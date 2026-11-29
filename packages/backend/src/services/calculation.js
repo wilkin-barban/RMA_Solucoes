@@ -57,7 +57,8 @@ export function summarizeMonth(db, contractId, month) {
   const contract = db.prepare('SELECT * FROM contracts WHERE id = ?').get(contractId);
   if (!contract) throw Object.assign(new Error('Contrato não encontrado.'), { statusCode: 404, code: 'contract_not_found', detail: 'Confira o contrato selecionado e tente novamente.' });
   const closing = db.prepare('SELECT * FROM monthly_closings WHERE contract_id = ? AND month = ?').get(contractId, month);
-  if (closing?.snapshot_json) return JSON.parse(closing.snapshot_json);
+  // DRAFT stays live; only a closing that left DRAFT is a frozen snapshot.
+  if (closing?.snapshot_json && closing.state !== 'DRAFT') return JSON.parse(closing.snapshot_json);
   const entries = db.prepare(`SELECT * FROM service_entries WHERE contract_id = ? AND date >= ? AND date <= ?
     ORDER BY date, created_at, id`).all(contractId, `${month}-01`, `${month}-31`);
   const calculated = entries.map(entry => ({ id: entry.id, date: entry.date, start: entry.start_time, end: entry.end_time, attendance: entry.attendance, ...calculateEntry(db, contractId, entry) }));

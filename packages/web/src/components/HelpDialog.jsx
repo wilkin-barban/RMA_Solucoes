@@ -151,6 +151,10 @@ export const helpTopics = {
         explanation: 'O fechamento transita por 4 estados: DRAFT (aberto para lançamentos e correções) → SENT (enviado ao cliente para validação, bloqueia alterações) → BILLED (faturado/nota emitida) → PAID (liquidado e arquivado).'
       },
       {
+        label: 'Criar Rascunho e Congelamento',
+        explanation: 'O rascunho acompanha os lançamentos e recalcula o mês em tempo real. O cálculo só é congelado quando o fechamento avança para SENT; a partir daí, alterações exigem reabertura.'
+      },
+      {
         label: 'Avançar Situação',
         explanation: 'Transiciona o fechamento para a próxima etapa do ciclo operacional (DRAFT → SENT → BILLED → PAID).'
       },

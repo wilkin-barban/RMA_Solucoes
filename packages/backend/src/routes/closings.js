@@ -46,11 +46,13 @@ export function registerClosings(app, { db }) {
       if (!parsed.success) return bad(reply, parsed.error.issues);
       if (!db.prepare('SELECT 1 FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId)) return missing(reply);
       if (db.prepare('SELECT 1 FROM monthly_closings WHERE contract_id = ? AND month = ?').get(parsed.data.contractId, parsed.data.month)) return reply.code(409).send({ error: 'closing_exists' });
-      const summary = summarizeMonth(db, parsed.data.contractId, parsed.data.month);
+      // A draft must stay live: validate that the month can be calculated, but
+      // freeze the snapshot only when the closing leaves DRAFT.
+      summarizeMonth(db, parsed.data.contractId, parsed.data.month);
       const id = randomUUID(), timestamp = now();
       db.transaction(() => {
         db.prepare(`INSERT INTO monthly_closings (id, contract_id, month, state, snapshot_json, created_at, updated_at) VALUES (?, ?, ?, 'DRAFT', ?, ?, ?)`)
-          .run(id, parsed.data.contractId, parsed.data.month, JSON.stringify(summary), timestamp, timestamp);
+          .run(id, parsed.data.contractId, parsed.data.month, null, timestamp, timestamp);
         db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, 'CREATE', null, 'DRAFT', timestamp);
       })();
       return reply.code(201).send({ id, contractId: parsed.data.contractId, month: parsed.data.month, state: 'DRAFT' });
@@ -65,7 +67,7 @@ export function registerClosings(app, { db }) {
       if (nextState[row.state] !== parsed.data.to) return reply.code(409).send({ error: 'invalid_transition', from: row.state, to: parsed.data.to });
       const timestamp = now();
       db.transaction(() => {
-        db.prepare('UPDATE monthly_closings SET state = ?, snapshot_json = coalesce(snapshot_json, ?), locked_at = ?, updated_at = ? WHERE id = ?')
+        db.prepare('UPDATE monthly_closings SET state = ?, snapshot_json = ?, locked_at = ?, updated_at = ? WHERE id = ?')
           .run(parsed.data.to, JSON.stringify(summarizeMonth(db, row.contract_id, row.month)), timestamp, timestamp, row.id);
         db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'TRANSITION', row.state, parsed.data.to, parsed.data.reason ?? null, timestamp);
       })();
@@ -92,7 +94,7 @@ export function registerClosings(app, { db }) {
       if (!params.success) return bad(reply, params.error.issues);
       const row = db.prepare('SELECT c.*, cl.name AS client_name FROM monthly_closings c JOIN contracts ct ON ct.id = c.contract_id JOIN clients cl ON cl.id = ct.client_id WHERE c.id = ?').get(params.data.id);
       if (!row) return missing(reply);
-      const summary = row.snapshot_json ? JSON.parse(row.snapshot_json) : summarizeMonth(db, row.contract_id, row.month);
+      const summary = row.state !== 'DRAFT' && row.snapshot_json ? JSON.parse(row.snapshot_json) : summarizeMonth(db, row.contract_id, row.month);
       let pdf;
       try { pdf = await buildClosingPdf({ clientName: row.client_name, closing: row, summary: { ...summary, state: row.state } }); }
       catch (problem) {
