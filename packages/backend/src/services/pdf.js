@@ -22,6 +22,11 @@ function deriveBand(visits, name) {
     amountCents: unknown ? null : Math.floor((weighted + 30) / 60) };
 }
 
+const shortId = value => {
+  if (!value) return 'Não informado';
+  return value.length <= 12 ? value : `${value.slice(0, 8)}…${value.slice(-4)}`;
+};
+
 export function invoiceModel(summary, { clientName, closing = {} }) {
   const breakdown = summary.breakdown;
   const visits = breakdown?.visits ?? summary.entries ?? [];
@@ -53,7 +58,7 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
   }
   return {
     classified, number: closing.id?.slice(0, 8) ?? 'Não informado',
-    contractId: (summary.contractId ?? closing.contract_id)?.slice(0, 8) ?? 'Não informado',
+    contractId: shortId(summary.contractId ?? closing.contract_id),
     state: closing.state ?? summary.state ?? null,
     draft: (closing.state ?? summary.state) === 'DRAFT', issueDate: (closing.created_at ?? closing.createdAt ?? new Date().toISOString()).slice(0, 10),
     period: summary.month, client: clientName,
