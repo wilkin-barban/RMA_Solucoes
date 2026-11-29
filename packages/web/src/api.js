@@ -119,6 +119,10 @@ export function createScopeRefresh(load, onFailure, onSuccess = () => {}) {
 export function parameterError(problem) {
   const code = problem?.payload?.error ?? problem?.message;
   if (code === 'missing_rate_schedule' && typeof problem?.payload?.detail === 'string' && problem.payload.detail.trim()) return `O cálculo não foi concluído. ${problem.payload.detail}`;
+  if (code === 'quota_shift_requires_rate' && typeof problem?.payload?.message === 'string' && problem.payload.message.trim()) {
+    const detail = typeof problem.payload.detail === 'string' ? problem.payload.detail.trim() : '';
+    return [problem.payload.message.trim(), detail].filter(Boolean).join(' ');
+  }
   const messages = {
     contract_has_entries: 'Não é possível excluir o contrato: existem lançamentos vinculados.',
     contract_has_closings: 'Não é possível excluir o contrato: existem fechamentos ou eventos de fechamento vinculados.',

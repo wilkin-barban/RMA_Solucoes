@@ -54,6 +54,9 @@ test('preview monthly context reports position by date and existing monthly tota
 
 test('missing schedule errors retain the actionable detail returned by the API', () => {
   assert.match(parameterError({ payload: { error: 'missing_rate_schedule', detail: 'Não há vigência em 2026-01-10; cadastre uma vigência para essa data.' } }), /2026-01-10/);
+  const quotaShift = parameterError({ payload: { error: 'quota_shift_requires_rate', message: 'A visita de 18/09/2026 passaria a ser excedente e não há vigência que cubra essa data.', detail: 'Cadastre uma vigência.' } });
+  assert.match(quotaShift, /18\/09\/2026/);
+  assert.match(quotaShift, /Cadastre uma vigência/);
 });
 
 test('billing errors explain the cause and action', () => {
