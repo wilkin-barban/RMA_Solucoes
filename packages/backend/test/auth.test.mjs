@@ -127,6 +127,7 @@ test('password change verifies the current password and revokes refresh sessions
   const { app, db, id } = setup();
   try {
     const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const secondLogin = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
     const headers = { authorization: `Bearer ${login.json().accessToken}` };
     const wrong = await app.inject({ method: 'PUT', url: '/api/auth/me/password', headers, payload: { currentPassword: 'wrong-password', newPassword: 'new-password-123' } });
     assert.equal(wrong.statusCode, 400);
@@ -136,6 +137,7 @@ test('password change verifies the current password and revokes refresh sessions
     const changed = await app.inject({ method: 'PUT', url: '/api/auth/me/password', headers, payload: { currentPassword: password, newPassword: 'new-password-123' } });
     assert.equal(changed.statusCode, 200);
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: login.json().refreshToken } })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: secondLogin.json().refreshToken } })).statusCode, 401);
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } })).statusCode, 401);
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password: 'new-password-123' } })).statusCode, 200);
     assert.equal(verifyPassword('new-password-123', db.prepare('SELECT password_hash FROM users WHERE id = ?').get(id).password_hash), true);
