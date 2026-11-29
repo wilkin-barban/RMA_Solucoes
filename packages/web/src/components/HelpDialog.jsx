@@ -62,7 +62,7 @@ export const helpTopics = {
       },
       {
         label: 'Peças e Materiais',
-        explanation: 'Registro de peças de reposição ou insumos aplicados durante o atendimento para inclusão na cobrança.'
+        explanation: 'Peças ou insumos aplicados devem ser descritos no campo Observação, como registro técnico do atendimento. O valor da visita considera apenas horas e contrato; a cobrança separada de materiais é uma funcionalidade futura.'
       },
       {
         label: 'Prévia de Horas e Valor',

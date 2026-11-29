@@ -8,7 +8,7 @@ import { useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
 const localDate = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const blank = { date: localDate(), start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [], materials: 0 };
+const blank = { date: localDate(), start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [] };
 
 export function PreviewContext({ breakdown, preview, date, attendance, month }) {
   if (!breakdown) return <p className="mt-2 text-[#9FB3BF]">Contexto mensal indisponível. Tente novamente.</p>;
@@ -52,7 +52,7 @@ export default function Entries({ shared }) {
     clientUuid: crypto.randomUUID(), contractId, date: form.date, attendance: form.attendance,
     start: form.attendance === 'ABSENCE' ? undefined : form.start, end: form.attendance === 'ABSENCE' ? undefined : form.end,
     lunch: form.lunch, dinner: form.dinner, holiday: form.holiday, note: form.note || undefined,
-    equipmentIds: form.equipmentIds, materials: form.materials ? [{ description: 'Material', quantity: 1 }] : []
+    equipmentIds: form.equipmentIds, materials: []
   }), [form, contractId]);
 
   useEffect(() => {
@@ -118,7 +118,6 @@ export default function Entries({ shared }) {
               </div>
             </fieldset>
             <label className="text-xs text-[#9FB3BF] sm:col-span-2">Observação<textarea className="field mt-1" rows={2} maxLength={2000} value={form.note} onChange={event => update('note', event.target.value)} /></label>
-            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={Boolean(form.materials)} onChange={event => update('materials', event.target.checked ? 1 : 0)} /> Registrar material</label>
             <div className="flex items-end justify-end"><button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar lançamento'}</button></div>
           </form>
           {previewError && <p className="mt-4 text-sm text-[#E6B78B]" role="status">{previewError}</p>}
