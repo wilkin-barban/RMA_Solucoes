@@ -8,9 +8,11 @@ Risk: items 2 (sensitive information in logs), 4 (concurrent writes), 5 (product
 - S3: Diagnose the reported error using observable evidence; do not claim resolution without reproducing it. Preserve production data and existing public-site work.
 
 ## Tasks
-- T1 [S1-S3] in_progress — implement and test secure persistent error logging; worker; commit pending.
-- T2 [S1-S3] pending — independently verify, test and report incident findings; verifier/parent; commit pending.
+- T1 [S1-S3] done — API and Nginx audit logging, rotation and privacy tests in 9f56744 and 54b9f9d.
+- T2 [S1-S3] done — independent verification passed; native review only partially completed, see L3.
 
 ## Log
 L1: tengo un Internal Server Error en la /app, crea un sistema de .log en el proyecto para auditarlo
 L2: Live /app returned 301, /app/ 200, /api/health 200, both RMA containers healthy. The reported failure could not be reproduced from these checks. User was asked for the failing action and approximate time without secrets. Read-only exploration identified Fastify production logging to stdout and no explicit persistent Nginx/API log files; hypotheses are not evidence of cause.
+
+L3: Backend tests 35/35 and deploy tests 4/4; independent verifier found no credentials, tokens, query strings, bodies, IP addresses or stack traces in either audit format, confirmed 1 MiB rotation, 0700/0600 permissions, symlink defenses and separate volumes. Native review lineage review-9411d37317a580ef captured the risk lens but the resilience and reliability lenses exceeded the 120000ms first-output provider bound twice; no approval is claimed. Incident still unreproduced: live /app 301, /app/ 200, /api/health 200. Audit logs will capture future 500s; deployment pending user decision.

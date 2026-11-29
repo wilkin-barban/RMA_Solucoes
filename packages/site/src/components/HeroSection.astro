@@ -8,7 +8,90 @@ import { whatsappUrl } from '../lib/whatsapp.mjs';
     <div class="actions"><a class="button" href={whatsappUrl({topic:'Atendimento industrial'})}>Solicitar atendimento</a><a class="button secondary" href="#servicos">Conheça os serviços</a></div>
     <div class="quick-links" aria-label="Acessos rápidos"><a href={whatsappUrl({topic:'Parada urgente de máquina'})}>Parada urgente</a><a href={whatsappUrl({topic:'Contrato preventivo'})}>Contrato preventivo</a><a href={whatsappUrl({topic:'Peças e ferramentas'})}>Peças e ferramentas</a></div>
   </div>
-  <div class="hero-frame"><img src="/images/hero-industrial.png" alt="Profissional RMA trabalhando em equipamento industrial" width="1376" height="768" fetchpriority="high" /><svg class="prism" viewBox="0 0 300 270" aria-hidden="true"><g fill="#000000" fill-opacity=".72" stroke-width="2"><path stroke="#ff2a2a" d="M28 74l58-31 58 30-58 32z M28 74v64l58 31v-64m58-32v64l-58 32"/><path stroke="#2a7fff" d="M100 122l58-31 58 30-58 32z M100 122v64l58 31v-64m58-32v64l-58 32"/><path stroke="#2aff2a" d="M151 46l48-25 48 25-48 26z M151 46v52l48 26V72m48-26v52l-48 26"/><path stroke="#fffdf9" d="M39 69l58-31 58 30-58 32z M39 69v64l58 31v-64m58-32v64l-58 32 M111 117l58-31 58 30-58 32z M111 117v64l58 31v-64m58-32v64l-58 32 M161 42l48-25 48 25-48 26z M161 42v52l48 26V68m48-26v52l-48 26"/></g></svg><div class="tilt-card"><strong>Manutenção industrial</strong><span>Curitiba · desde 2015</span></div></div>
+  <div class="hero-frame">
+    <img src="/images/hero-industrial.png" alt="Profissional RMA trabalhando em equipamento industrial" width="1376" height="768" fetchpriority="high" />
+    <svg class="clay-art" viewBox="0 0 200 175" width="200" height="175" aria-hidden="true">
+      <defs>
+        <filter id="clay-shadow" x="-20%" y="-20%" width="150%" height="150%">
+          <feDropShadow dx="2" dy="8" stdDeviation="6" flood-color="#120804" flood-opacity="0.32" />
+        </filter>
+        <radialGradient id="clay-bearing-body" cx="38%" cy="32%" r="65%">
+          <stop offset="0%" stop-color="#3d6b6b" />
+          <stop offset="55%" stop-color="#1a3a3a" />
+          <stop offset="100%" stop-color="#0e2323" />
+        </radialGradient>
+        <radialGradient id="clay-bearing-race" cx="45%" cy="40%" r="60%">
+          <stop offset="0%" stop-color="#142c2c" />
+          <stop offset="85%" stop-color="#234747" />
+          <stop offset="100%" stop-color="#0d1e1e" />
+        </radialGradient>
+        <radialGradient id="clay-ball-grad" cx="30%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="#ffffff" />
+          <stop offset="35%" stop-color="#c5dada" />
+          <stop offset="80%" stop-color="#557d7d" />
+          <stop offset="100%" stop-color="#213d3d" />
+        </radialGradient>
+        <radialGradient id="clay-gear-grad" cx="35%" cy="30%" r="65%">
+          <stop offset="0%" stop-color="#ffcaa8" />
+          <stop offset="40%" stop-color="#ff8a69" />
+          <stop offset="85%" stop-color="#d65737" />
+          <stop offset="100%" stop-color="#99361e" />
+        </radialGradient>
+        <radialGradient id="clay-gear-recess" cx="40%" cy="35%" r="60%">
+          <stop offset="0%" stop-color="#b83f23" />
+          <stop offset="70%" stop-color="#e86b4a" />
+          <stop offset="100%" stop-color="#ff997a" />
+        </radialGradient>
+        <linearGradient id="clay-nut-top" x1="20%" y1="10%" x2="80%" y2="90%">
+          <stop offset="0%" stop-color="#e8dfff" />
+          <stop offset="45%" stop-color="#b8a4ed" />
+          <stop offset="100%" stop-color="#846db8" />
+        </linearGradient>
+        <linearGradient id="clay-nut-facet1" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#846db8" />
+          <stop offset="100%" stop-color="#54417d" />
+        </linearGradient>
+        <linearGradient id="clay-nut-facet2" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#6b5599" />
+          <stop offset="100%" stop-color="#403061" />
+        </linearGradient>
+      </defs>
+      <g class="clay-part--bearing" filter="url(#clay-shadow)">
+        <ellipse cx="116" cy="71" rx="46" ry="37" fill="#0d2121" />
+        <path d="M 70 65 L 70 71 A 46 37 0 0 0 162 71 L 162 65 Z" fill="#0e2424" />
+        <ellipse cx="116" cy="65" rx="46" ry="37" fill="url(#clay-bearing-body)" />
+        <ellipse cx="116" cy="65" rx="36" ry="28" fill="url(#clay-bearing-race)" />
+        <circle cx="87" cy="62" r="5.5" fill="url(#clay-ball-grad)" />
+        <circle cx="99" cy="47" r="5.5" fill="url(#clay-ball-grad)" />
+        <circle cx="129" cy="46" r="5.5" fill="url(#clay-ball-grad)" />
+        <circle cx="145" cy="59" r="5.5" fill="url(#clay-ball-grad)" />
+        <circle cx="137" cy="77" r="5.5" fill="url(#clay-ball-grad)" />
+        <circle cx="103" cy="78" r="5.5" fill="url(#clay-ball-grad)" />
+        <ellipse cx="116" cy="65" rx="24" ry="18" fill="url(#clay-bearing-body)" />
+        <ellipse cx="116" cy="66" rx="16" ry="12" fill="#091414" />
+        <path d="M 76 60 A 46 37 0 0 1 154 48" fill="none" stroke="#7ec4c4" stroke-width="2" stroke-linecap="round" opacity="0.65" />
+      </g>
+      <g class="clay-part--gear" filter="url(#clay-shadow)">
+        <path d="M94.2,104.0 L104.5,104.7 L104.5,117.3 L94.2,118.0 L90.6,126.7 L97.4,134.5 L88.5,143.4 L80.7,136.6 L72.0,140.2 L71.3,150.5 L58.7,150.5 L58.0,140.2 L49.3,136.6 L41.5,143.4 L32.6,134.5 L39.4,126.7 L35.8,118.0 L25.5,117.3 L25.5,104.7 L35.8,104.0 L39.4,95.3 L32.6,87.5 L41.5,78.6 L49.3,85.4 L58.0,81.8 L58.7,71.5 L71.3,71.5 L72.0,81.8 L80.7,85.4 L88.5,78.6 L97.4,87.5 L90.6,95.3 Z" fill="#6e2311" />
+        <path d="M94.2,98.0 L104.5,98.7 L104.5,111.3 L94.2,112.0 L90.6,120.7 L97.4,128.5 L88.5,137.4 L80.7,130.6 L72.0,134.2 L71.3,144.5 L58.7,144.5 L58.0,134.2 L49.3,130.6 L41.5,137.4 L32.6,128.5 L39.4,120.7 L35.8,112.0 L25.5,111.3 L25.5,98.7 L35.8,98.0 L39.4,89.3 L32.6,81.5 L41.5,72.6 L49.3,79.4 L58.0,75.8 L58.7,65.5 L71.3,65.5 L72.0,75.8 L80.7,79.4 L88.5,72.6 L97.4,81.5 L90.6,89.3 Z" fill="url(#clay-gear-grad)" />
+        <circle cx="65" cy="105" r="20" fill="url(#clay-gear-recess)" />
+        <circle cx="65" cy="105" r="13" fill="url(#clay-gear-grad)" />
+        <circle cx="65" cy="105" r="7" fill="#42140a" />
+        <path d="M 33 81 L 41 73 L 49 79 M 58 66 L 71 66 L 72 75" fill="none" stroke="#fff0e6" stroke-width="1.8" stroke-linecap="round" opacity="0.7" />
+      </g>
+      <g class="clay-part--nut" filter="url(#clay-shadow)">
+        <polygon points="112,134 138,147 138,158 112,145" fill="url(#clay-nut-facet1)" />
+        <polygon points="138,147 164,134 164,145 138,158" fill="url(#clay-nut-facet2)" />
+        <polygon points="112,110 138,97 164,110 164,134 138,147 112,134" fill="url(#clay-nut-top)" />
+        <ellipse cx="138" cy="122" rx="13" ry="10" fill="#362552" />
+        <path d="M 127 122 A 12 7 0 0 0 149 123" fill="none" stroke="#7e65a6" stroke-width="1.8" stroke-linecap="round" opacity="0.8" />
+        <path d="M 128 126 A 10 5.5 0 0 0 148 127" fill="none" stroke="#5a437a" stroke-width="1.8" stroke-linecap="round" opacity="0.8" />
+        <polyline points="113,110 138,98 163,110" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.75" />
+        <line x1="138" y1="98" x2="138" y2="147" stroke="#ffffff" stroke-width="1.2" opacity="0.35" />
+      </g>
+    </svg>
+    <div class="tilt-card"><strong>Manutenção industrial</strong><span>Curitiba · desde 2015</span></div>
+  </div>
 </section>
 <dl class="credential-strip">
   <div><dt>CNPJ</dt><dd>22.248.823/0001-73</dd></div>

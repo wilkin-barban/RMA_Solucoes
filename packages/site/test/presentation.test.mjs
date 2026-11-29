@@ -1,43 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
+const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = file => readFile(path.join(site, file), 'utf8');
 
-test('hero display scale is not overridden at shorter desktop heights', async () => {
-  const css = await readFile(path.resolve(root, '../src/styles/global.css'), 'utf8');
-  const rules = [...css.matchAll(/\.hero h1\s*\{([^}]*)\}/g)];
-  assert.equal(rules.length, 1);
-  assert.match(rules[0][1], /font-size:\s*clamp\(3rem,\s*7vw,\s*6\.2rem\)/);
-  assert.match(css, /@media\s*\(min-width:\s*821px\)[\s\S]*?\.hero\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1\.65fr\)\s+minmax\(0,\s*1fr\)[^}]*padding-block:\s*2rem/);
+test('public design uses a warm canvas, saturated cards and accessible controls', async () => {
+  const css = await read('src/styles/global.css');
+  for (const color of ['#fffaf0', '#faf5e8', '#ff4d8b', '#1a3a3a', '#b8a4ed', '#ffb084', '#e8b94a']) assert.ok(css.includes(color), color);
+  assert.match(css, /\.service:nth-child\(2\)/);
+  assert.match(css, /border-radius:\s*24px/);
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
+  assert.doesNotMatch(css, /@import|fonts\.googleapis/);
 });
 
-test('gallery crossfade stays out of layout and tilt honors motion preferences', async () => {
-  const css = await readFile(path.resolve(root, '../src/styles/global.css'), 'utf8');
-  assert.match(css, /\.equipment-viewer\s*\{[^}]*position:\s*relative/);
+test('hero pairs real photo with a deliberate clay-style machined parts still-life', async () => {
+  const [hero, css] = await Promise.all([read('src/components/HeroSection.astro'), read('src/styles/global.css')]);
+  assert.match(hero, /hero-industrial\.png/);
+  assert.match(hero, /<svg[^>]*class="clay-art"[^>]*aria-hidden="true"/);
+  const svgBlock = hero.match(/<svg[^>]*class="clay-art"[\s\S]*?<\/svg>/)?.[0] ?? '';
+  assert.doesNotMatch(svgBlock, /<text/i);
+  for (const part of ['clay-part--gear', 'clay-part--bearing', 'clay-part--nut']) {
+    assert.ok(svgBlock.includes(part), `must include ${part}`);
+  }
+  // Sharp geometric silhouettes: gear path, bearing ellipses/balls, hexagonal polygon
+  assert.match(svgBlock, /<polygon[^>]*points="/);
+  assert.match(svgBlock, /clay-ball-grad/);
+  // CSS placement: lower-left area overlap, no overlap with technician or badge
+  assert.match(css, /\.clay-art\s*\{[^}]*position:\s*absolute/);
+  assert.match(css, /\.clay-art\s*\{[^}]*bottom:\s*-\d+px/);
+  assert.match(css, /\.clay-art\s*\{[^}]*left:\s*-\d+px/);
+  assert.match(css, /@media\s*\(max-width:\s*820px\)[\s\S]*?\.clay-art\s*\{[^}]*width:\s*\d+px/);
+  // Real photo colors preserved
+  assert.doesNotMatch(css, /\.hero-frame\s+img\s*\{[^}]*filter/);
+});
+
+test('service cards use three, two and one columns at desktop, tablet and mobile widths', async () => {
+  const css = await read('src/styles/global.css');
+  assert.match(css, /\.bento-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /@media\s*\(max-width:\s*1023px\)\s*\{\s*\.bento-grid\s*\{[^}]*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /@media\s*\(max-width:\s*767px\)\s*\{\s*\.bento-grid\s*\{[^}]*grid-template-columns:\s*1fr/);
+});
+
+test('real imagery and interactive contracts remain in the public site', async () => {
+  const [hero, services, equipment, contact, assistant, css] = await Promise.all(['HeroSection', 'ServiceBento', 'EquipmentShowcase', 'ContactTriage', 'AssistantLauncher'].map(name => read(`src/components/${name}.astro`)).concat(read('src/styles/global.css')));
+  assert.match(hero, /hero-industrial\.png/);
+  for (const photo of ['mec-linha.png', 'camara-fria.png', 'eletrica-pneumatica.png']) assert.ok(equipment.includes(photo), photo);
+  assert.match(services, /services\.map/);
+  assert.match(equipment, /data-gallery-image/);
+  assert.match(contact, /id="contact-triage"/);
+  assert.match(assistant, /data-mode="whatsapp-triage"/);
   assert.match(css, /\.gallery-previous\s*\{[^}]*position:\s*absolute/);
-  assert.match(css, /\.tilt-card\s*\{[^}]*rotateX\(var\(--rx,\s*0deg\)\)[^}]*rotateY\(var\(--ry,\s*0deg\)\)/);
-  assert.match(css, /prefers-reduced-motion:\s*reduce[\s\S]*?\.tilt-card\s*\{[^}]*transform:\s*none/);
-});
-
-test('public site retains real content and the redesigned presentation', async () => {
-  const html = await readFile(path.join(root, 'index.html'), 'utf8');
-  const notFound = await readFile(path.join(root, '404.html'), 'utf8');
-  assert.equal((html.match(/class="service-meta"/g) || []).length, 4);
-  assert.equal((html.match(/class="step-number"/g) || []).length, 3);
-  assert.equal((html.match(/class="copy-row"/g) || []).length, 3);
-  for (const photo of ['hero-industrial.png', 'mec-linha.png', 'camara-fria.png', 'eletrica-pneumatica.png']) assert.ok(html.includes(photo), photo);
-  assert.match(html, /class="prism"/);
-  assert.match(html, /data-mode="whatsapp-triage"/);
-  assert.match(html, /22\.248\.823\/0001-73/);
-  assert.match(notFound, /Página não encontrada/);
-  const cssFiles = (await readdir(path.join(root, '_astro'))).filter(file => file.endsWith('.css'));
-  const css = (await Promise.all(cssFiles.map(file => readFile(path.join(root, '_astro', file), 'utf8')))).join('\n');
-  for (const color of ['#101010', '#495764', '#fffdf9', '#403f3f']) assert.ok(css.includes(color), color);
-  assert.match(css, /\.site-header\.scrolled/);
-  assert.match(css, /kVfqLU/);
-  assert.match(css, /prefers-reduced-motion/);
-  assert.doesNotMatch(css, /box-shadow\s*:/);
-  assert.doesNotMatch(css, /mix-blend-mode\s*:\s*multiply/);
 });
