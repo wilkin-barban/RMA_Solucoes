@@ -68,7 +68,7 @@ Risk: items 1 (billing data and persisted history), 2 (credentials and access), 
 ### Phase 3 — Low
 
 - L1 done — Closing history error state (no infinite loading) + retry.
-- L2 done — Trash “Carregar mais” error handling and disabled/busy state.
+- L2 done — Trash “Carregar mais” error handling; the button remains retryable.
 - L3 done — Login distinguishes network/server failure from invalid credentials.
 - L4 done — Equipment categories includes every existing category in the filter/count.
 - L5 done — Rate edit exposes `effectiveTo` and meal minutes.
