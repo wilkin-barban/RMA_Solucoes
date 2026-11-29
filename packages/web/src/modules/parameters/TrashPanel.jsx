@@ -29,7 +29,7 @@ export function TrashContents({ items, onRestore, saving }) {
 
 export default function TrashPanel({ refreshScope, revision }) {
   const dialog = useDialog();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -59,8 +59,8 @@ export default function TrashPanel({ refreshScope, revision }) {
     finally { setSaving(false); }
   };
 
-  return <details className="panel min-w-0 p-4 xl:col-span-2" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer font-semibold text-[#E6EEF3]">Lixeira de contratos</summary>
+  return <details className="panel min-w-0 p-4 xl:col-span-2" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary className="cursor-pointer font-semibold text-[#E6EEF3]">Lixeira de contratos{items?.length ? ` (${items.length})` : ''}</summary>
     <div className="mt-3 space-y-3">
       <p className="text-xs text-[#9FB3BF]">Contratos movidos para a lixeira podem ser restaurados com suas vigências.</p>
       {error && <div role="alert" className="text-sm text-[#FCA5A5]">{error} {!items && <button type="button" className="btn text-xs" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button>}</div>}
