@@ -29,6 +29,51 @@ docker compose --env-file ~/.config/rma-solucoes/api.env -f docker-compose.yml -
 
 The SQLite database and uploaded photos live in the `rma-data` volume. Create or reset the operator account with `npm run seed --workspace @rma/backend` and your own `SEED_EMAIL` / `SEED_PASSWORD`; never commit those values or the env file.
 
+## Error auditing and incident limits
+
+The project provides secure, bounded, persistent audit logging across both the Web (Nginx) and API layers using separate dedicated named volumes.
+
+### Web (Nginx) audit logging
+
+- **Storage & Volume**: Persisted in the dedicated named volume `rma-audit-web` mounted at `/var/log/nginx/audit`. The volume survives container recreation (removed only by explicit `docker compose down -v`).
+- **Permissions & Isolation**: The directory is owned by `nginx:nginx` with strict `0700` mode (private, non-root-writable). Nginx enforces `disable_symlinks on;` to prevent symlink traversal attacks.
+- **Log Format & Privacy**: Requests are recorded in `/var/log/nginx/audit/access.log` using a structured JSON format (`audit`) capturing:
+  - `time`: UTC ISO 8601 timestamp (`$time_iso8601`)
+  - `source`: `"web"` (distinguishes edge/web entries from API logs)
+  - `method`: HTTP method (`$request_method`)
+  - `uri`: normalized request path without query arguments (`$uri`; strips `$args`)
+  - `status`: HTTP status code (`$status`)
+  - `upstream_status`: backend proxy status (`$upstream_status`)
+  - `request_time`: request processing duration in seconds (`$request_time`)
+  - `body_bytes`: response body size in bytes (`$body_bytes_sent`)
+  - `request_id`: unique request identifier (`$request_id`)
+  - **Strict redaction**: query strings, cookies, `Authorization` headers, request bodies, and response bodies are never logged.
+- **Error Log**: Server-level diagnostic notices and errors are recorded in `/var/log/nginx/audit/error.log`.
+- **Bounded Rotation & Symlink Checks**: A background rotation monitor (`/usr/local/bin/audit-rotate.sh` started via `/docker-entrypoint.d/40-audit-rotate.sh`) checks log sizes periodically. Files exceeding 1 MiB are rotated to `.1` (overwriting the previous backup) after explicitly verifying they are regular files and not symlinks (`[ -L ... ]`). Nginx is notified via `nginx -s reopen` to continue writing without downtime. Bounded to one web process.
+
+### API audit logging
+
+- **Storage & Volume**: Persisted in the dedicated named volume `rma-audit` mounted at `/app/audit`. Kept completely separate from the web audit volume.
+- **Permissions**: Owned by `node:node` with strict `0700` mode. The API verifies directory ownership, mode, and absence of symlinks at startup (`O_NOFOLLOW`).
+- **Safe Metadata**: Records only 5xx responses in `api.log` with UTC timestamp, `source: "api"`, HTTP status, and safe HTTP method. Paths, queries, bodies, credentials, headers, stack traces, and personal data are omitted.
+- **Bounded Rotation**: The active file and `api.1.log` are each capped at 1 MiB. Serialized for a single API process. Audit write failures emit `API audit write failed` to stderr without failing the request.
+
+### Distinguishing failures and diagnosing incidents
+
+- **API 500**: Appears in `access.log` with `upstream_status: "500"` and in `api.log` with `source: "api"` and `status: 500`.
+- **Upstream unreachable / timeout (502 / 504)**: Appears in `access.log` with `status: 502/504` and `upstream_status: "502"/"504"`, while absent from `api.log`, indicating the API container was down or unresponsive.
+- **Web / Static asset error (404 / 500)**: Appears in `access.log` with an empty or `-` upstream status, indicating an issue within Nginx or static file serving (e.g., missing asset in `/app/`).
+- **External reverse proxy**: Failures occurring before reaching the RMA container stack must be diagnosed using edge logs outside the compose deployment.
+
+Inspect audit logs non-destructively:
+```sh
+docker compose exec web cat /var/log/nginx/audit/access.log
+docker compose exec web cat /var/log/nginx/audit/error.log
+docker compose exec api cat /app/audit/api.log
+```
+
+Previous live checks observed `/app` redirecting (301 to `/app/`), `/app/` returning 200, and `/api/health` returning 200; the reported 500 error could not be reproduced from these baseline checks. Correlate timestamps between `rma-audit-web` and `rma-audit` to diagnose recurring failures safely.
+
 ## Project status
 
 | Area | Status | Location |
