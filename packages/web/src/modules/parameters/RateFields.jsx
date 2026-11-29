@@ -1,11 +1,14 @@
 const labels = {
   effectiveFrom: ['Vigente desde', { type: 'date' }],
+  effectiveTo: ['Válida até', { type: 'date', required: false }],
   normal: ['Normal (R$/h)', { type: 'number', min: '0', step: '0.01', className: 'tabular' }],
   extra: ['Extra (R$/h)', { type: 'number', min: '0', step: '0.01', className: 'tabular' }],
   special: ['Especial (R$/h)', { type: 'number', min: '0', step: '0.01', className: 'tabular' }],
   normalStart: ['Início normal', { type: 'time' }],
   normalEnd: ['Fim normal', { type: 'time' }],
-  extraEnd: ['Fim extra', { type: 'time' }]
+  extraEnd: ['Fim extra', { type: 'time' }],
+  lunchMinutes: ['Almoço (min)', { type: 'number', min: '0', step: '1', className: 'tabular' }],
+  dinnerMinutes: ['Janta (min)', { type: 'number', min: '0', step: '1', className: 'tabular' }]
 };
 
 export default function RateFields({ value, onChange }) {
@@ -19,8 +22,8 @@ export default function RateFields({ value, onChange }) {
             type={input.type}
             min={input.min}
             step={input.step}
-            required
-            value={value[key]}
+            required={input.required !== false}
+            value={value[key] ?? ''}
             onChange={event => onChange(key, event.target.value)}
           />
         </label>

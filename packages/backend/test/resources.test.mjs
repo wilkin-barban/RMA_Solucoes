@@ -709,3 +709,27 @@ test('equipment with linked visits cannot be deleted', async () => {
     assert.equal(db.prepare('SELECT 1 FROM entry_equipments WHERE equipment_id = ?').get(equipmentId) !== undefined, true);
   } finally { await app.close(); }
 });
+
+test('equipment with visit history cannot move to another client', async () => {
+  const { app, headers, contractId, equipmentId } = await setup();
+  try {
+    const entered = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, equipmentIds: [equipmentId] }) });
+    assert.equal(entered.statusCode, 201);
+    const client = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Cliente destino' } });
+    const moved = await app.inject({ method: 'PUT', url: `/api/equipments/${equipmentId}`, headers, payload: { clientId: client.json().id, name: 'Forno', category: 'flow' } });
+    assert.equal(moved.statusCode, 409);
+    assert.equal(moved.json().error, 'equipment_has_entries');
+    const renamed = await app.inject({ method: 'PUT', url: `/api/equipments/${equipmentId}`, headers, payload: { clientId: (await app.inject({ method: 'GET', url: '/api/clients', headers })).json()[0].id, name: 'Forno renomeado', category: 'flow' } });
+    assert.equal(renamed.statusCode, 200);
+    assert.equal(renamed.json().name, 'Forno renomeado');
+  } finally { await app.close(); }
+});
+
+test('scoped list queries reject invalid ids instead of returning every record', async () => {
+  const { app, headers } = await setup();
+  try {
+    assert.equal((await app.inject({ method: 'GET', url: '/api/equipments?clientId=not-a-uuid', headers })).statusCode, 400);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/contracts?clientId=not-a-uuid', headers })).statusCode, 400);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/closings?contractId=not-a-uuid', headers })).statusCode, 400);
+  } finally { await app.close(); }
+});

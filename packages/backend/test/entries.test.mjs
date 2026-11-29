@@ -289,3 +289,60 @@ test('an earlier absence or unbilled service never triggers the quota shift chec
     assert.equal(unbilled.statusCode, 201);
   } finally { await app.close(); }
 });
+
+test('entry equipment must belong to the contract client', async () => {
+  const { app, db, headers, contractId, equipmentId } = await setup();
+  try {
+    const client = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Outro cliente' } });
+    const foreign = await app.inject({ method: 'POST', url: '/api/equipments', headers, payload: { clientId: client.json().id, name: 'Equipamento alheio', category: 'flow' } });
+    const rejected = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, equipmentIds: [foreign.json().id] }) });
+    assert.equal(rejected.statusCode, 400);
+    assert.equal(rejected.json().error, 'equipment_client_mismatch');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM service_entries WHERE contract_id = ?').get(contractId).n, 0);
+    const accepted = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, equipmentIds: [equipmentId] }) });
+    assert.equal(accepted.statusCode, 201);
+    const changed = await app.inject({ method: 'PUT', url: `/api/entries/${accepted.json().id}`, headers, payload: entryPayload({ contractId, clientUuid: accepted.json().clientUuid, equipmentIds: [foreign.json().id] }) });
+    assert.equal(changed.statusCode, 400);
+    assert.equal(changed.json().error, 'equipment_client_mismatch');
+    assert.deepEqual(db.prepare('SELECT equipment_id FROM entry_equipments WHERE entry_id = ?').all(accepted.json().id).map(row => row.equipment_id), [equipmentId]);
+  } finally { await app.close(); }
+});
+
+test('duplicate equipment ids are rejected without writing', async () => {
+  const { app, db, headers, contractId, equipmentId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, equipmentIds: [equipmentId] }) });
+    assert.equal(created.statusCode, 201);
+    const duplicate = await app.inject({ method: 'PUT', url: `/api/entries/${created.json().id}`, headers, payload: entryPayload({ contractId, clientUuid: created.json().clientUuid, equipmentIds: [equipmentId, equipmentId] }) });
+    assert.equal(duplicate.statusCode, 400);
+    assert.equal(duplicate.json().error, 'duplicate_equipment');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM entry_equipments WHERE entry_id = ?').get(created.json().id).n, 1);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-03', equipmentIds: [equipmentId, equipmentId] }) })).statusCode, 400);
+  } finally { await app.close(); }
+});
+
+test('entries can be edited and deleted while the month is open', async () => {
+  const { app, headers, contractId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    assert.equal(created.statusCode, 201);
+    const updated = await app.inject({ method: 'PUT', url: `/api/entries/${created.json().id}`, headers, payload: entryPayload({ contractId, clientUuid: created.json().clientUuid, end: '19:00' }) });
+    assert.equal(updated.statusCode, 200);
+    assert.equal(updated.json().end, '19:00');
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/entries/${created.json().id}`, headers })).statusCode, 204);
+    const list = await app.inject({ method: 'GET', url: `/api/entries?contractId=${contractId}&month=2026-09`, headers });
+    assert.equal(list.statusCode, 200);
+    assert.deepEqual(list.json(), []);
+  } finally { await app.close(); }
+});
+
+test('entries list requires a valid contract and month', async () => {
+  const { app, headers } = await setup();
+  try {
+    assert.equal((await app.inject({ method: 'GET', url: '/api/entries', headers })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/entries?contractId=00000000-0000-4000-8000-000000000000', headers })).statusCode, 400);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/entries?month=2026-09', headers })).statusCode, 400);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/entries?contractId=not-a-uuid&month=2026-09', headers })).statusCode, 400);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/entries?contractId=00000000-0000-4000-8000-000000000000&month=2026-99', headers })).statusCode, 400);
+  } finally { await app.close(); }
+});

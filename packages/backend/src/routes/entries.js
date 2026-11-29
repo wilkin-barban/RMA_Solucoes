@@ -59,9 +59,11 @@ export function registerEntries(app, { db }) {
   app.register(async api => {
     api.addHook('onRequest', app.authenticate);
 
-    api.get('/entries', async request => {
-      const query = z.object({ contractId: z.uuid(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }).safeParse(request.query);
-      const rows = query.success
+    api.get('/entries', async (request, reply) => {
+      const query = z.strictObject({ contractId: z.uuid().optional(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }).safeParse(request.query);
+      if (!query.success) return bad(reply, query.error.issues);
+      if (Boolean(query.data.contractId) !== Boolean(query.data.month)) return reply.code(400).send({ error: 'invalid_request' });
+      const rows = query.data.contractId
         ? db.prepare('SELECT id FROM service_entries WHERE contract_id = ? AND date >= ? AND date <= ? ORDER BY date, created_at').all(query.data.contractId, `${query.data.month}-01`, `${query.data.month}-31`)
         : db.prepare('SELECT id FROM service_entries ORDER BY date DESC LIMIT 200').all();
       return rows.map(row => loadEntry(db, row.id));
@@ -101,10 +103,12 @@ export function registerEntries(app, { db }) {
       if (!entry.success) return bad(reply, entry.error.issues);
       const existing = db.prepare('SELECT * FROM service_entries WHERE client_uuid = ?').get(parsed.data.clientUuid);
       if (existing) return reply.code(200).send({ ...loadEntry(db, existing.id), idempotent: true });
-      if (!db.prepare('SELECT 1 FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId)) return missing(reply);
+      if (new Set(parsed.data.equipmentIds).size !== parsed.data.equipmentIds.length) return reply.code(400).send({ error: 'duplicate_equipment' });
+      const contract = db.prepare('SELECT client_id FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
+      if (!contract) return missing(reply);
       if (closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
       for (const equipmentId of parsed.data.equipmentIds) {
-        if (!db.prepare('SELECT 1 FROM equipments WHERE id = ?').get(equipmentId)) return reply.code(400).send({ error: 'unknown_equipment', equipmentId });
+        if (!db.prepare('SELECT 1 FROM equipments WHERE id = ? AND client_id = ?').get(equipmentId, contract.client_id)) return reply.code(400).send({ error: 'equipment_client_mismatch', equipmentId });
       }
       const id = entry.data.id;
       let affectedDate = null;
@@ -127,7 +131,13 @@ export function registerEntries(app, { db }) {
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
       const current = db.prepare('SELECT * FROM service_entries WHERE id = ?').get(params.data.id);
       if (!current) return missing(reply);
+      if (new Set(parsed.data.equipmentIds).size !== parsed.data.equipmentIds.length) return reply.code(400).send({ error: 'duplicate_equipment' });
       if (closed(db, current.contract_id, current.date) || closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
+      const contract = db.prepare('SELECT client_id FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
+      if (!contract) return missing(reply);
+      for (const equipmentId of parsed.data.equipmentIds) {
+        if (!db.prepare('SELECT 1 FROM equipments WHERE id = ? AND client_id = ?').get(equipmentId, contract.client_id)) return reply.code(400).send({ error: 'equipment_client_mismatch', equipmentId });
+      }
       const entry = serviceEntrySchema.safeParse({ id: params.data.id, ...parsed.data });
       if (!entry.success) return bad(reply, entry.error.issues);
       let affectedDate = null;

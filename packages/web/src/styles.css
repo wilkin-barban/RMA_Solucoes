@@ -189,3 +189,5 @@ body {
 .status-guide-list em { color: var(--color-accent); font-size: .65rem; font-style: normal; }
 .status-guide-list dd { color: #9fb3bf; font-size: .7rem; line-height: 1.45; }
 .status-guide-list .is-current { border-left: 0; background: #122e3a; margin: 0 -.35rem; padding: .45rem .35rem 0; border-radius: 6px; }
+.entry-amount-error { color: #fca5a5; font-size: .7rem; text-decoration: underline; text-underline-offset: .2em; }
+.entry-amount-error:hover { color: #fecaca; }

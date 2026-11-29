@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../api.js';
 import { BillingBreakdown } from './Overview.jsx';
 import { brl, hours, whatsappSummary } from '../format.js';
@@ -16,17 +16,25 @@ export default function Closing({ shared }) {
   const [error, setError] = useErrorState();
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
+  const loadToken = useRef(0);
 
   const load = async () => {
-    setError('');
+    const token = ++loadToken.current;
+    setError(''); setClosing(null); setSummary(null);
     try {
       const list = await api.closings(contractId);
+      if (token !== loadToken.current) return;
       const current = list.find(item => item.month === month) ?? null;
       setClosing(current);
-      setSummary(await api.summary(contractId, month));
-    } catch (problem) { setError(parameterError(problem)); }
+      const nextSummary = await api.summary(contractId, month);
+      if (token === loadToken.current) setSummary(nextSummary);
+    } catch (problem) { if (token === loadToken.current) setError(parameterError(problem)); }
   };
-  useEffect(() => { if (contractId) load(); }, [contractId, month]);
+  useEffect(() => {
+    if (!contractId) { loadToken.current += 1; setClosing(null); setSummary(null); setError(''); return; }
+    load();
+    return () => { loadToken.current += 1; };
+  }, [contractId, month]);
 
   async function create() {
     setBusy(true);
@@ -105,7 +113,15 @@ export default function Closing({ shared }) {
 
 function History({ id }) {
   const [detail, setDetail] = useState(null);
-  useEffect(() => { let alive = true; api.closing(id).then(data => { if (alive) setDetail(data); }).catch(() => {}); return () => { alive = false; }; }, [id]);
+  const [error, setError] = useState('');
+  const token = useRef(0);
+  const load = () => {
+    const current = ++token.current;
+    setError(''); setDetail(null);
+    api.closing(id).then(data => { if (current === token.current) setDetail(data); }).catch(problem => { if (current === token.current) setError(parameterError(problem)); });
+  };
+  useEffect(() => { load(); return () => { token.current += 1; }; }, [id]);
+  if (error) return <div><p className="text-sm text-[#FCA5A5]" role="alert">{error}</p><button className="btn mt-3 text-xs" type="button" onClick={load}>Tentar novamente</button></div>;
   if (!detail) return <Loading label="Carregando histórico…" />;
   return (
     <ol className="space-y-2 text-xs">

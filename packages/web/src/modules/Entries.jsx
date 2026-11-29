@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, parameterError } from '../api.js';
 import { VisitCalculation } from './Overview.jsx';
 import { brl, dateBR, hours } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
-import { useErrorState } from '../components/DialogProvider.jsx';
+import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
 const localDate = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -31,14 +31,34 @@ export default function Entries({ shared }) {
   const [summary, setSummary] = useState(null);
   const [error, setError] = useErrorState();
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [revision, setRevision] = useState(0);
+  const dialog = useDialog();
+  const loadToken = useRef(0);
+  const scopeRef = useRef({ contractId, month });
+  scopeRef.current = { contractId, month };
 
-  const load = () => api.entries(contractId, month).then(setEntries).catch(problem => setError(parameterError(problem)));
+  const load = () => {
+    if (scopeRef.current.contractId !== contractId || scopeRef.current.month !== month) return Promise.resolve();
+    const token = ++loadToken.current;
+    return api.entries(contractId, month).then(data => { if (token === loadToken.current) { setEntries(data); setRevision(value => value + 1); } }).catch(problem => { if (token === loadToken.current) setError(parameterError(problem)); });
+  };
   useEffect(() => {
-    if (!contractId) return;
+    let alive = true;
+    if (!contractId) {
+      loadToken.current += 1;
+      setEntries(null); setSummary(null); setEquipments([]); setError('');
+      setEditing(null);
+      setForm(previous => ({ ...blank, date: previous.date }));
+      return () => { alive = false; loadToken.current += 1; };
+    }
     setEntries(null); setError('');
+    setEditing(null);
+    setForm(previous => ({ ...blank, date: previous.date }));
     load();
     const clientId = shared.contracts.find(contract => contract.id === contractId)?.clientId;
-    api.equipments(clientId).then(setEquipments).catch(() => setEquipments([]));
+    api.equipments(clientId).then(data => { if (alive) setEquipments(data); }).catch(() => { if (alive) setEquipments([]); });
+    return () => { alive = false; loadToken.current += 1; };
   }, [contractId, month]);
 
   useEffect(() => {
@@ -49,11 +69,12 @@ export default function Entries({ shared }) {
   }, [contractId, month, entries]);
 
   const payload = useMemo(() => ({
-    clientUuid: crypto.randomUUID(), contractId, date: form.date, attendance: form.attendance,
+    clientUuid: editing?.clientUuid ?? crypto.randomUUID(), contractId, date: form.date, attendance: form.attendance,
     start: form.attendance === 'ABSENCE' ? undefined : form.start, end: form.attendance === 'ABSENCE' ? undefined : form.end,
     lunch: form.lunch, dinner: form.dinner, holiday: form.holiday, note: form.note || undefined,
-    equipmentIds: form.equipmentIds, materials: []
-  }), [form, contractId]);
+    equipmentIds: form.equipmentIds,
+    materials: (editing?.materials ?? []).map(material => ({ description: material.description, quantity: material.quantity, ...(material.unitPriceCents != null ? { unitPriceCents: material.unitPriceCents } : {}) }))
+  }), [form, contractId, editing]);
 
   useEffect(() => {
     if (!contractId || form.attendance === 'ABSENCE' || !form.start || !form.end) { setPreview(null); setPreviewError(''); return; }
@@ -65,13 +86,50 @@ export default function Entries({ shared }) {
 
   async function submit(event) {
     event.preventDefault();
+    const startedScope = `${contractId}:${month}`;
     setBusy(true); setError('');
-    try { await api.createEntry(payload); setForm({ ...blank, date: form.date }); await load(); }
-    catch (problem) { setError(parameterError(problem)); }
+    try {
+      if (editing) await api.updateEntry(editing.id, payload); else await api.createEntry(payload);
+      if (`${scopeRef.current.contractId}:${scopeRef.current.month}` !== startedScope) return;
+      setEditing(null);
+      setForm({ ...blank, date: form.date });
+      await load();
+    } catch (problem) { setError(parameterError(problem)); }
     finally { setBusy(false); }
   }
 
   function update(key, value) { setForm(previous => ({ ...previous, [key]: value })); }
+
+  function startEdit(entry) {
+    setEditing(entry);
+    setForm({
+      date: entry.date,
+      start: entry.start ?? blank.start,
+      end: entry.end ?? blank.end,
+      attendance: entry.attendance,
+      lunch: entry.lunch,
+      dinner: entry.dinner,
+      holiday: entry.holiday,
+      note: entry.note ?? '',
+      equipmentIds: entry.equipmentIds ?? []
+    });
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setForm({ ...blank, date: form.date });
+    setPreview(null); setPreviewError('');
+  }
+
+  async function removeEntry(entry) {
+    if (!await dialog.confirm(`Excluir o lançamento de ${dateBR(entry.date)}?`, 'Excluir lançamento')) return;
+    setError('');
+    try {
+      await api.deleteEntry(entry.id);
+      if (editing?.id === entry.id) cancelEdit();
+      await load();
+    } catch (problem) { setError(parameterError(problem)); }
+  }
 
   const clientName = clients.find(client => client.id === shared.contracts.find(contract => contract.id === contractId)?.clientId)?.name;
 
@@ -87,7 +145,7 @@ export default function Entries({ shared }) {
       <Scope shared={shared} />
       <div className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
         <div className="panel p-4">
-          <h2 className="mb-3 text-sm font-semibold">Novo atendimento · {clientName}</h2>
+          <h2 className="mb-3 text-sm font-semibold">{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={form.date} onChange={event => update('date', event.target.value)} /></label>
             <label className="text-xs text-[#9FB3BF]">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
@@ -118,7 +176,7 @@ export default function Entries({ shared }) {
               </div>
             </fieldset>
             <label className="text-xs text-[#9FB3BF] sm:col-span-2">Observação<textarea className="field mt-1" rows={2} maxLength={2000} value={form.note} onChange={event => update('note', event.target.value)} /></label>
-            <div className="flex items-end justify-end"><button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar lançamento'}</button></div>
+            <div className="flex flex-wrap items-end justify-end gap-2">{editing && <button className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
           </form>
           {previewError && <p className="mt-4 text-sm text-[#E6B78B]" role="status">{previewError}</p>}
           {preview && (
@@ -138,15 +196,16 @@ export default function Entries({ shared }) {
           {entries && entries.length > 0 && (
             <div className="overflow-x-auto">
               <table className="table">
-                <thead><tr><th>Data</th><th>Tipo</th><th>Início</th><th>Fim</th><th className="num">Valor</th></tr></thead>
+                <thead><tr><th>Data</th><th>Tipo</th><th>Início</th><th>Fim</th><th className="num">Valor</th><th>Ações</th></tr></thead>
                 <tbody>
                   {entries.map(entry => (
-                    <tr key={entry.id}>
+                    <tr key={`${entry.id}:${entry.date}:${entry.start}:${entry.end}:${entry.attendance}:${entry.lunch}:${entry.dinner}:${entry.holiday}`}>
                       <td className="tabular">{dateBR(entry.date)}</td>
                       <td>{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
                       <td className="tabular">{entry.start ?? '—'}</td>
                       <td className="tabular">{entry.end ?? '—'}</td>
-                      <td className="num"><EntryAmount id={entry.id} contractId={contractId} month={month} onLoaded={() => {}} /></td>
+                      <td className="num"><EntryAmount id={entry.id} refreshKey={revision} /></td>
+                      <td><div className="flex flex-wrap gap-1.5"><button className="btn text-xs" type="button" onClick={() => startEdit(entry)}>Editar</button><button className="btn text-xs" type="button" onClick={() => removeEntry(entry)}>Excluir</button></div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -159,8 +218,17 @@ export default function Entries({ shared }) {
   );
 }
 
-function EntryAmount({ id }) {
-  const [amount, setAmount] = useState(null);
-  useEffect(() => { let alive = true; api.calculation(id).then(data => { if (alive) setAmount(data.amountCents); }).catch(() => {}); return () => { alive = false; }; }, [id]);
-  return <span className="tabular">{amount === null ? '…' : brl(amount)}</span>;
+function EntryAmount({ id, refreshKey }) {
+  const [state, setState] = useState({ status: 'loading', amount: null, message: '' });
+  const request = useRef(0);
+  const load = () => {
+    const current = ++request.current;
+    setState({ status: 'loading', amount: null, message: '' });
+    api.calculation(id)
+      .then(data => { if (current === request.current) setState({ status: 'ready', amount: data.amountCents, message: '' }); })
+      .catch(problem => { if (current === request.current) setState({ status: 'error', amount: null, message: parameterError(problem) }); });
+  };
+  useEffect(() => { load(); return () => { request.current += 1; }; }, [id, refreshKey]);
+  if (state.status === 'error') return <button type="button" className="entry-amount-error" onClick={load} title={state.message} aria-label="Recalcular o valor deste lançamento">Erro · recalcular</button>;
+  return <span className="tabular">{state.status === 'loading' ? '…' : brl(state.amount)}</span>;
 }

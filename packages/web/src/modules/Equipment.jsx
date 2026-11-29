@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../api.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
@@ -25,9 +25,18 @@ export default function Equipment({ shared }) {
   const [name, setName] = useState('');
   const [category, setCategory] = useState('flow');
   const [error, setError] = useErrorState();
+  const loadToken = useRef(0);
 
-  const load = () => api.equipments(clientId).then(setItems).catch(problem => setError(parameterError(problem)));
-  useEffect(() => { if (clientId) { setItems(null); setError(''); load(); } }, [clientId]);
+  const load = () => {
+    const token = ++loadToken.current;
+    return api.equipments(clientId).then(data => { if (token === loadToken.current) setItems(data); }).catch(problem => { if (token === loadToken.current) setError(parameterError(problem)); });
+  };
+  useEffect(() => {
+    let alive = true;
+    if (!clientId) { loadToken.current += 1; setItems(null); setError(''); return () => { alive = false; }; }
+    setItems(null); setError(''); load();
+    return () => { alive = false; loadToken.current += 1; };
+  }, [clientId]);
 
   async function create(event) {
     event.preventDefault();
@@ -40,6 +49,8 @@ export default function Equipment({ shared }) {
   }
 
   const fleet = items ?? [];
+  const extraCategories = [...new Set(fleet.map(item => item.category))].filter(value => !categories.some(category => category.value === value)).map(value => ({ value, label: value, hint: 'Categoria existente', icon: 'box' }));
+  const filters = [{ value: 'all', label: 'Todas', hint: 'Frota completa' }, ...categories, ...extraCategories];
   const countFor = value => value === 'all' ? fleet.length : fleet.filter(item => item.category === value).length;
   const visible = fleet.filter(item => filter === 'all' || item.category === filter);
 
@@ -66,7 +77,7 @@ export default function Equipment({ shared }) {
         </div>
       </aside>
       <div className="equipment-filters mb-4" role="group" aria-label="Filtrar frota">
-        {[{ value: 'all', label: 'Todas', hint: 'Frota completa' }, ...categories].map(option => (
+        {filters.map(option => (
           <button key={option.value} type="button" className="equipment-filter" aria-pressed={filter === option.value} onClick={() => setFilter(option.value)}>
             <span className="equipment-filter-count tabular">{countFor(option.value)}</span>
             <span className="equipment-filter-label">{option.label}</span>

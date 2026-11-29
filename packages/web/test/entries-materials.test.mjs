@@ -8,7 +8,7 @@ test('entries do not promise material billing and keep parts as observation text
   const [entries, help] = await Promise.all([read('src/modules/Entries.jsx'), read('src/components/HelpDialog.jsx')]);
   assert.doesNotMatch(entries, /Registrar material/);
   assert.doesNotMatch(entries, /materials:\s*form\.materials/);
-  assert.match(entries, /materials:\s*\[\]/);
+  assert.match(entries, /editing\?\.materials/);
   assert.match(help, /campo Observação/);
   assert.match(help, /funcionalidade futura/);
   assert.match(help, /valor da visita considera apenas horas e contrato/i);

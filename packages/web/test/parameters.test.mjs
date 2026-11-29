@@ -168,3 +168,17 @@ test('scope keeps a valid selection and replaces deleted or mismatched selection
   assert.deepEqual(reconcileScope([], contracts, 'a', 'ca'), { clientId: '', contractId: '' });
   assert.deepEqual(reconcileScope(clients, [], 'b', 'ca'), { clientId: 'b', contractId: '' });
 });
+
+test('rate form exposes end date and meal minutes', async () => {
+  const { blankRate, rateDraft, newRatePayload, ratePayload } = await import('../src/modules/parameters/forms.js');
+  const blank = blankRate();
+  assert.equal(blank.effectiveTo, '');
+  assert.equal(blank.lunchMinutes, '60');
+  assert.equal(blank.dinnerMinutes, '60');
+  const payload = newRatePayload({ ...blank, effectiveTo: '2026-12-31', lunchMinutes: '45', dinnerMinutes: '30' });
+  assert.equal(payload.effectiveTo, '2026-12-31');
+  assert.equal(payload.lunchMinutes, 45);
+  assert.equal(payload.dinnerMinutes, 30);
+  const edited = ratePayload({ ...rateDraft({ id: 'r1', effectiveFrom: '2026-01-01', effectiveTo: '2026-06-30', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 }), effectiveTo: '' }, null);
+  assert.equal(edited.effectiveTo, null);
+});

@@ -99,10 +99,11 @@ export function registerResources(app, { db }) {
       return result.client;
     });
 
-    api.get('/equipments', async request => {
-      const clientId = z.uuid().optional().safeParse(request.query.clientId);
-      const rows = clientId.success && clientId.data
-        ? db.prepare('SELECT * FROM equipments WHERE client_id = ? ORDER BY name').all(clientId.data)
+    api.get('/equipments', async (request, reply) => {
+      const query = z.strictObject({ clientId: z.uuid().optional() }).safeParse(request.query);
+      if (!query.success) return bad(reply, query.error.issues);
+      const rows = query.data.clientId
+        ? db.prepare('SELECT * FROM equipments WHERE client_id = ? ORDER BY name').all(query.data.clientId)
         : db.prepare('SELECT * FROM equipments ORDER BY name').all();
       return rows.map(mapEquipment);
     });
@@ -118,7 +119,12 @@ export function registerResources(app, { db }) {
       const params = idParam.safeParse(request.params);
       const parsed = equipmentInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
+      const current = db.prepare('SELECT client_id FROM equipments WHERE id = ?').get(params.data.id);
+      if (!current) return missing(reply);
       if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(parsed.data.clientId)) return missing(reply);
+      if (current.client_id !== parsed.data.clientId && db.prepare('SELECT 1 FROM entry_equipments WHERE equipment_id = ? LIMIT 1').get(params.data.id)) {
+        return reply.code(409).send({ error: 'equipment_has_entries', message: 'Este equipamento possui lançamentos vinculados e não pode ser movido para outro cliente. O histórico das visitas precisa ser preservado.' });
+      }
       const result = db.prepare('UPDATE equipments SET client_id = ?, name = ?, category = ? WHERE id = ?').run(parsed.data.clientId, parsed.data.name, parsed.data.category, params.data.id);
       return result.changes ? { id: params.data.id, ...parsed.data } : missing(reply);
     });
@@ -144,10 +150,11 @@ export function registerResources(app, { db }) {
       return db.prepare('DELETE FROM holidays WHERE date = ?').run(parsed.data.date).changes ? reply.code(204).send() : missing(reply);
     });
 
-    api.get('/contracts', async request => {
-      const clientId = z.uuid().optional().safeParse(request.query.clientId);
-      const rows = clientId.success && clientId.data
-        ? db.prepare('SELECT * FROM contracts WHERE client_id = ? AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM clients WHERE id = contracts.client_id AND deleted_at IS NULL) ORDER BY created_at').all(clientId.data)
+    api.get('/contracts', async (request, reply) => {
+      const query = z.strictObject({ clientId: z.uuid().optional() }).safeParse(request.query);
+      if (!query.success) return bad(reply, query.error.issues);
+      const rows = query.data.clientId
+        ? db.prepare('SELECT * FROM contracts WHERE client_id = ? AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM clients WHERE id = contracts.client_id AND deleted_at IS NULL) ORDER BY created_at').all(query.data.clientId)
         : db.prepare('SELECT * FROM contracts WHERE deleted_at IS NULL AND EXISTS (SELECT 1 FROM clients WHERE id = contracts.client_id AND deleted_at IS NULL) ORDER BY created_at').all();
       return rows.map(mapContract);
     });

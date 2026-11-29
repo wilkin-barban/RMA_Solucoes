@@ -116,7 +116,7 @@ export default function Overview({ shared }) {
   const [error, setError] = useErrorState();
 
   useEffect(() => {
-    if (!contractId) return;
+    if (!contractId) { setSummary(null); setError(''); return; }
     let alive = true;
     setSummary(null); setError('');
     api.summary(contractId, month).then(data => { if (alive) setSummary(data); }).catch(problem => { if (alive) setError(parameterError(problem)); });

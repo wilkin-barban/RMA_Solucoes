@@ -83,8 +83,12 @@ export default function Trash({ shared }) {
     <div className="module-head"><h1 id="trash-title">Lixeira</h1><span>Recuperação e histórico</span></div>
     {error && <div role="alert" className="mb-4 text-sm text-[#FCA5A5]">{error} <button type="button" className="btn text-xs" onClick={() => setRevision(value => value + 1)}>Tentar novamente</button></div>}
     {data ? <TrashContents data={data} events={events} saving={saving} moreAudit={moreAudit} onMoreAudit={async () => {
-      const next = await api.audit(events.length);
-      if (active.current && next.length) { setEvents(current => [...(current ?? []), ...next]); setMoreAudit(next.length === 100); }
+      try {
+        const next = await api.audit(events.length);
+        if (!active.current) return;
+        if (next.length) setEvents(current => [...(current ?? []), ...next]);
+        setMoreAudit(next.length === 100);
+      } catch (problem) { if (active.current) setError(parameterError(problem)); }
     }} onRestore={(kind, item) => run(item.id, kind === 'clients' ? 'client' : 'contract', () => kind === 'clients' ? api.restoreClient(item.id) : api.restoreContract(item.id))} onPurge={kind => run(kind, 'purge', () => api.purgeTrash(kind))} /> : !error && <p role="status">Carregando lixeira…</p>}
   </section>;
 }

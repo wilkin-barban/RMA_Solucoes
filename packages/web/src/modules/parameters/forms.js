@@ -1,6 +1,7 @@
 export const blankRate = () => ({
   effectiveFrom: new Date().toISOString().slice(0, 10),
   normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00',
+  effectiveTo: '', lunchMinutes: '60', dinnerMinutes: '60',
   normal: '200', extra: '286', special: '330'
 });
 
@@ -50,8 +51,5 @@ export const ratePayload = (value, effectiveTo) => ({
   dinnerMinutes: Number(value.dinnerMinutes ?? 60)
 });
 
-export const newRatePayload = value => {
-  const { lunchMinutes: _lunch, dinnerMinutes: _dinner, ...body } = ratePayload(value, null);
-  return body;
-};
+export const newRatePayload = value => ratePayload(value, value.effectiveTo || null);
 

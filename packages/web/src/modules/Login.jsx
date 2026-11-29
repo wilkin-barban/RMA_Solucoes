@@ -14,8 +14,8 @@ export default function Login({ onSuccess }) {
     setBusy(true); setError('');
     try {
       onSuccess(await api.login(email, password));
-    } catch {
-      setError('Credenciais inválidas. Verifique e tente novamente.');
+    } catch (problem) {
+      setError(problem?.status === 401 ? 'Credenciais inválidas. Verifique e tente novamente.' : 'Não foi possível entrar agora. Verifique a conexão e tente novamente.');
     } finally { setBusy(false); }
   }
 

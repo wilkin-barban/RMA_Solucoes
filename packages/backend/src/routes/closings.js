@@ -27,10 +27,11 @@ export function registerClosings(app, { db }) {
       return { ...summarizeMonth(db, params.data.id, params.data.month), clientName: client?.name ?? null };
     });
 
-    api.get('/closings', async request => {
-      const query = z.object({ contractId: z.uuid().optional(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }).safeParse(request.query);
+    api.get('/closings', async (request, reply) => {
+      const query = z.strictObject({ contractId: z.uuid().optional(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }).safeParse(request.query);
+      if (!query.success) return bad(reply, query.error.issues);
       const rows = db.prepare('SELECT * FROM monthly_closings ORDER BY month DESC, created_at DESC').all();
-      return rows.filter(row => (!query.success || !query.data.contractId || row.contract_id === query.data.contractId) && (!query.success || !query.data.month || row.month === query.data.month)).map(mapClosing);
+      return rows.filter(row => (!query.data.contractId || row.contract_id === query.data.contractId) && (!query.data.month || row.month === query.data.month)).map(mapClosing);
     });
 
     api.get('/closings/:id', async (request, reply) => {
