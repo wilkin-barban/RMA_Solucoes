@@ -11,6 +11,17 @@ const contractInput = z.strictObject({
   clientId: z.uuid(), billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']),
   includedVisits: z.number().int().nonnegative().default(0), retainerFeeCents: z.number().int().nonnegative().default(0)
 });
+const contractUpdateInput = z.strictObject({
+  billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']),
+  includedVisits: z.number().int().nonnegative().default(0), retainerFeeCents: z.number().int().nonnegative().default(0)
+});
+const rateUpdateInput = z.strictObject({
+  effectiveFrom: z.iso.date(), effectiveTo: z.iso.date().nullable().default(null),
+  normalStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), normalEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), extraEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  normalRateCents: z.number().int().nonnegative(), extraRateCents: z.number().int().nonnegative(), specialRateCents: z.number().int().nonnegative(),
+  lunchMinutes: z.number().int().nonnegative().max(1440).default(60), dinnerMinutes: z.number().int().nonnegative().max(1440).default(60)
+});
+const rateParams = z.object({ id: z.uuid(), rateId: z.uuid() });
 const rateInput = z.strictObject({
   contractId: z.uuid(), effectiveFrom: z.iso.date(), effectiveTo: z.iso.date().nullable().default(null),
   normalStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), normalEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), extraEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
@@ -128,6 +139,105 @@ export function registerResources(app, { db }) {
       if (!params.success) return bad(reply, params.error.issues);
       return db.prepare('SELECT * FROM rate_schedules WHERE contract_id = ? ORDER BY effective_from DESC').all(params.data.id).map(mapRate);
     });
+    const dayBefore = date => db.prepare("SELECT date(?, '-1 day') AS day").get(date).day;
+    const selectedSchedule = (rows, day) => rows.find(rate => rate.effective_from <= day && (!rate.effective_to || rate.effective_to >= day))?.id;
+    const unchangedInClosedMonths = (contractId, current, projected, from) => {
+      const months = db.prepare("SELECT month FROM monthly_closings WHERE contract_id = ? AND state != 'DRAFT' AND month >= substr(?, 1, 7)").all(contractId, from);
+      const daysInMonth = db.prepare(`WITH RECURSIVE days(day) AS (
+        SELECT date(? || '-01') UNION ALL SELECT date(day, '+1 day') FROM days WHERE substr(date(day, '+1 day'), 1, 7) = ?
+      ) SELECT day FROM days`);
+      for (const { month } of months) {
+        for (const { day } of daysInMonth.all(month, month)) {
+          if (selectedSchedule(current, day) !== selectedSchedule(projected, day)) return false;
+        }
+      }
+      return true;
+    };
+    api.put('/contracts/:id', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      const parsed = contractUpdateInput.safeParse(request.body);
+      if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
+      const existing = db.prepare('SELECT client_id FROM contracts WHERE id = ?').get(params.data.id);
+      if (!existing) return missing(reply);
+      const contract = contractSchema.safeParse({ id: params.data.id, clientId: existing.client_id, ...parsed.data });
+      if (!contract.success) return bad(reply, contract.error.issues);
+      const guarded = db.transaction(() => {
+        if (db.prepare("SELECT 1 FROM monthly_closings WHERE contract_id = ? AND state != 'DRAFT'").get(params.data.id)) return { error: 'closed_month_immutable' };
+        db.prepare('UPDATE contracts SET billing_mode = ?, included_visits = ?, retainer_fee_cents = ? WHERE id = ?')
+          .run(contract.data.billingMode, contract.data.includedVisits, contract.data.retainerFeeCents, params.data.id);
+        return {};
+      }).immediate();
+      if (guarded.error) return reply.code(409).send({ error: guarded.error });
+      return { ...contract.data, active: true };
+    });
+
+    api.put('/contracts/:id/rates/:rateId', async (request, reply) => {
+      const params = rateParams.safeParse(request.params);
+      const parsed = rateUpdateInput.safeParse(request.body);
+      if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
+      const target = db.prepare('SELECT * FROM rate_schedules WHERE id = ? AND contract_id = ?').get(params.data.rateId, params.data.id);
+      if (!target) return missing(reply);
+      const schedule = effectiveRateScheduleSchema.safeParse({
+        id: target.id, contractId: params.data.id, effectiveFrom: parsed.data.effectiveFrom, effectiveTo: parsed.data.effectiveTo,
+        parameters: {
+          normalStart: parsed.data.normalStart, normalEnd: parsed.data.normalEnd, extraEnd: parsed.data.extraEnd,
+          normalRateCents: parsed.data.normalRateCents, extraRateCents: parsed.data.extraRateCents, specialRateCents: parsed.data.specialRateCents,
+          lunchMinutes: parsed.data.lunchMinutes, dinnerMinutes: parsed.data.dinnerMinutes
+        }
+      });
+      if (!schedule.success) return bad(reply, schedule.error.issues);
+      const result = db.transaction(() => {
+        const from = schedule.data.effectiveFrom;
+        const clash = db.prepare('SELECT 1 FROM rate_schedules WHERE contract_id = ? AND id != ? AND effective_from = ?').get(params.data.id, target.id, from);
+        if (clash) return { error: 'duplicate_effective_from' };
+        const previous = db.prepare(`SELECT * FROM rate_schedules WHERE contract_id = ? AND id != ? AND effective_from < ?
+          ORDER BY effective_from DESC, created_at DESC, id DESC LIMIT 1`).get(params.data.id, target.id, from);
+        const next = db.prepare(`SELECT effective_from FROM rate_schedules WHERE contract_id = ? AND id != ? AND effective_from > ?
+          ORDER BY effective_from LIMIT 1`).get(params.data.id, target.id, from);
+        const end = schedule.data.effectiveTo ?? (next ? dayBefore(next.effective_from) : null);
+        if (next && end && end >= next.effective_from) return { error: 'overlapping_rate_schedule' };
+        if (previous && (!previous.effective_to || previous.effective_to >= from)) return { error: 'overlapping_rate_schedule' };
+        const rates = db.prepare('SELECT id, effective_from, effective_to FROM rate_schedules WHERE contract_id = ? ORDER BY effective_from DESC, created_at DESC, id DESC').all(params.data.id);
+        const projected = rates.map(rate => rate.id === target.id ? { id: target.id, effective_from: from, effective_to: end } : rate);
+        projected.sort((a, b) => b.effective_from.localeCompare(a.effective_from));
+        if (!unchangedInClosedMonths(params.data.id, rates, projected, from < target.effective_from ? from : target.effective_from)) return { error: 'closed_month_immutable' };
+        db.prepare(`UPDATE rate_schedules SET effective_from = ?, effective_to = ?, normal_start = ?, normal_end = ?, extra_end = ?,
+          normal_rate_cents = ?, extra_rate_cents = ?, special_rate_cents = ?, lunch_minutes = ?, dinner_minutes = ? WHERE id = ?`)
+          .run(from, end, schedule.data.parameters.normalStart, schedule.data.parameters.normalEnd, schedule.data.parameters.extraEnd,
+            schedule.data.parameters.normalRateCents, schedule.data.parameters.extraRateCents, schedule.data.parameters.specialRateCents,
+            schedule.data.parameters.lunchMinutes, schedule.data.parameters.dinnerMinutes, target.id);
+        return { end };
+      }).immediate();
+      if (result.error) return reply.code(409).send({ error: result.error });
+      return mapRate(db.prepare('SELECT * FROM rate_schedules WHERE id = ?').get(target.id));
+    });
+
+    api.delete('/contracts/:id/rates/:rateId', async (request, reply) => {
+      const params = rateParams.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const target = db.prepare('SELECT * FROM rate_schedules WHERE id = ? AND contract_id = ?').get(params.data.rateId, params.data.id);
+      if (!target) return missing(reply);
+      const result = db.transaction(() => {
+        const rates = db.prepare('SELECT id, effective_from, effective_to FROM rate_schedules WHERE contract_id = ? ORDER BY effective_from DESC, created_at DESC, id DESC').all(params.data.id);
+        if (rates.length <= 1) return { error: 'last_rate_schedule' };
+        const previous = rates.find(rate => rate.id !== target.id && rate.effective_from < target.effective_from);
+        const next = [...rates].reverse().find(rate => rate.id !== target.id && rate.effective_from > target.effective_from);
+        const projected = rates.filter(rate => rate.id !== target.id).map(rate => {
+          if (previous && rate.id === previous.id) return { ...rate, effective_to: target.effective_to };
+          if (!previous && next && rate.id === next.id) return { ...rate, effective_from: target.effective_from };
+          return rate;
+        });
+        projected.sort((a, b) => b.effective_from.localeCompare(a.effective_from));
+        if (!unchangedInClosedMonths(params.data.id, rates, projected, target.effective_from)) return { error: 'closed_month_immutable' };
+        if (previous) db.prepare('UPDATE rate_schedules SET effective_to = ? WHERE id = ?').run(target.effective_to, previous.id);
+        else db.prepare('UPDATE rate_schedules SET effective_from = ? WHERE id = ?').run(target.effective_from, next.id);
+        db.prepare('DELETE FROM rate_schedules WHERE id = ?').run(target.id);
+        return {};
+      }).immediate();
+      if (result.error) return reply.code(409).send({ error: result.error });
+      return reply.code(204).send();
+    });
+
     api.post('/contracts/:id/rates', async (request, reply) => {
       const params = idParam.safeParse(request.params);
       const parsed = rateInput.safeParse({ ...request.body, contractId: request.params.id });

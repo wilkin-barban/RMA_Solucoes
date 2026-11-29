@@ -270,3 +270,60 @@ test('rate insertion is atomic when a closed month would be affected', async () 
     assert.deepEqual(db.prepare('SELECT * FROM monthly_closings WHERE contract_id = ?').all(contractId), closings);
   } finally { await app.close(); }
 });
+
+test('contract settings are editable but never after a closed month', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const updated = await app.inject({ method: 'PUT', url: `/api/contracts/${contractId}`, headers, payload: { billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 3, retainerFeeCents: 95000 } });
+    assert.equal(updated.statusCode, 200);
+    assert.equal(updated.json().includedVisits, 3);
+    assert.equal(db.prepare('SELECT retainer_fee_cents c FROM contracts WHERE id = ?').get(contractId).c, 95000);
+    const date = new Date().toISOString();
+    db.prepare("INSERT INTO monthly_closings (id, contract_id, month, state, created_at, updated_at) VALUES (?, ?, '2026-09', 'SENT', ?, ?)").run(randomUUID(), contractId, date, date);
+    const blocked = await app.inject({ method: 'PUT', url: `/api/contracts/${contractId}`, headers, payload: { billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 0, retainerFeeCents: 0 } });
+    assert.equal(blocked.statusCode, 409);
+    assert.equal(blocked.json().error, 'closed_month_immutable');
+  } finally { await app.close(); }
+});
+
+test('rate periods can be corrected and deleted while keeping coverage', async () => {
+  const { app, headers, contractId } = await setup();
+  try {
+    const second = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+      effectiveFrom: '2026-10-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 21000, extraRateCents: 30000, specialRateCents: 34000
+    } });
+    assert.equal(second.statusCode, 201);
+    const secondId = second.json().id;
+    const fixed = await app.inject({ method: 'PUT', url: `/api/contracts/${contractId}/rates/${secondId}`, headers, payload: {
+      effectiveFrom: '2026-10-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 21500, extraRateCents: 30000, specialRateCents: 34000
+    } });
+    assert.equal(fixed.statusCode, 200);
+    assert.equal(fixed.json().normalRateCents, 21500);
+    const removed = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}/rates/${secondId}`, headers });
+    assert.equal(removed.statusCode, 204);
+    const remaining = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers })).json();
+    assert.equal(remaining.length, 1);
+    assert.equal(remaining[0].effectiveTo, null);
+    assert.equal(remaining[0].normalRateCents, 20000);
+  } finally { await app.close(); }
+});
+
+test('deleting the last period is rejected and closed months protect deletion', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const only = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers })).json();
+    assert.equal(only.length, 1);
+    const last = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}/rates/${only[0].id}`, headers });
+    assert.equal(last.statusCode, 409);
+    assert.equal(last.json().error, 'last_rate_schedule');
+    const second = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+      effectiveFrom: '2026-10-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 21000, extraRateCents: 30000, specialRateCents: 34000
+    } });
+    const date = new Date().toISOString();
+    db.prepare("INSERT INTO monthly_closings (id, contract_id, month, state, created_at, updated_at) VALUES (?, ?, '2026-11', 'SENT', ?, ?)").run(randomUUID(), contractId, date, date);
+    const blocked = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}/rates/${second.json().id}`, headers });
+    assert.equal(blocked.statusCode, 409);
+    assert.equal(blocked.json().error, 'closed_month_immutable');
+    assert.equal((await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers })).json().length, 2);
+  } finally { await app.close(); }
+});
