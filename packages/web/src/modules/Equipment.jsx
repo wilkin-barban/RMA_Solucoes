@@ -53,6 +53,7 @@ export default function Equipment({ shared }) {
   const [detailBusy, setDetailBusy] = useState(false);
   const [detailError, setDetailError] = useState('');
   const [editForm, setEditForm] = useState(null);
+  const [editNotice, setEditNotice] = useState('');
   const [error, setError] = useErrorState();
   const dialog = useDialog();
   const loadToken = useRef(0);
@@ -98,6 +99,7 @@ export default function Equipment({ shared }) {
       const updated = await api.updateEquipment(selectedId, { clientId, name: editForm.name, category: editForm.category });
       setDetail(previous => previous ? { ...previous, ...updated } : previous);
       setEditForm({ name: updated.name, category: updated.category });
+      setEditNotice('Equipamento atualizado.');
       await load();
     } catch (problem) { setError(parameterError(problem)); }
   }
@@ -115,6 +117,15 @@ export default function Equipment({ shared }) {
   function select(item) {
     setSelectedId(item.id);
     setEditForm({ name: item.name, category: item.category });
+    setEditNotice('');
+  }
+
+  function resetEdit() {
+    const saved = detail ?? selected;
+    if (!saved) return;
+    const changed = editForm && (editForm.name !== saved.name || editForm.category !== saved.category);
+    setEditForm({ name: saved.name, category: saved.category });
+    setEditNotice(changed ? 'Campos restaurados.' : 'Nenhuma alteração pendente.');
   }
 
   const fleet = items ?? [];
@@ -190,23 +201,37 @@ export default function Equipment({ shared }) {
         <div className="equipment-detail-head">
           <div className="equipment-card-main">
             <span className={`equipment-category equipment-category--${selected.category}`}><CategoryIcon category={selected.category} /></span>
-            <div><h2 id="equipment-detail-title" className="text-sm font-semibold">{selected.name}</h2><p className="mt-1 text-xs text-[#9FB3BF]">{labelFor(selected.category)} · histórico de uso</p></div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2"><h2 id="equipment-detail-title" className="text-sm font-semibold">{selected.name}</h2><span className={`equipment-status${usageOf(detail ?? selected).visits ? ' has-history' : ''}`}>{usageOf(detail ?? selected).visits ? 'Em uso' : 'Sem histórico'}</span></div>
+              <p className="mt-1 text-xs text-[#9FB3BF]">{labelFor(selected.category)} · edição e histórico</p>
+            </div>
           </div>
           <button type="button" className="btn text-xs" onClick={() => setSelectedId(null)}>Fechar</button>
         </div>
+
+        <UsageSummary usage={usageOf(detail ?? selected)} contracts={contracts} />
+
         <div className="equipment-detail-grid">
-          <form onSubmit={update} className="equipment-edit-form">
-            <h3>Identificação</h3>
-            <label className="text-xs text-[#9FB3BF]">Nome<input className="field mt-1" required maxLength="200" value={editForm?.name ?? ''} onChange={event => setEditForm(previous => ({ ...previous, name: event.target.value }))} /></label>
-            <label className="text-xs text-[#9FB3BF]">Categoria<select className="field mt-1" value={editForm?.category ?? selected.category} onChange={event => setEditForm(previous => ({ ...previous, category: event.target.value }))}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-            <div className="flex flex-wrap gap-2"><button className="btn btn-primary text-xs" type="submit">Salvar equipamento</button><button className="btn text-xs" type="button" onClick={() => setEditForm({ name: selected.name, category: selected.category })}>Desfazer</button></div>
+          <form onSubmit={update} className="equipment-detail-section">
+            <div className="equipment-section-head"><h3>Identificação</h3><span>Nome e categoria</span></div>
+            <div className="equipment-edit-fields">
+              <label className="text-xs text-[#9FB3BF]">Nome<input className="field mt-1" required maxLength="200" value={editForm?.name ?? ''} onChange={event => { setEditNotice(''); setEditForm(previous => ({ ...previous, name: event.target.value })); }} /></label>
+              <label className="text-xs text-[#9FB3BF]">Categoria<select className="field mt-1" value={editForm?.category ?? selected.category} onChange={event => { setEditNotice(''); setEditForm(previous => ({ ...previous, category: event.target.value })); }}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+            </div>
+            <div className="equipment-edit-actions">
+              <button className="btn btn-primary text-xs" type="submit">Salvar equipamento</button>
+              <button className="btn text-xs" type="button" onClick={resetEdit}>Desfazer alterações</button>
+              {editNotice && <span className="equipment-edit-notice" role="status">{editNotice}</span>}
+            </div>
           </form>
-          <div>
-            <UsageSummary usage={usageOf(detail ?? selected)} contracts={contracts} />
+
+          <div className="equipment-detail-section equipment-history">
+            <div className="equipment-section-head"><h3>Histórico de visitas</h3><span>{usageOf(detail ?? selected).visits} {usageOf(detail ?? selected).visits === 1 ? 'visita' : 'visitas'}</span></div>
             {detailBusy && <Loading label="Carregando histórico…" />}
-            {detailError && <p className="mt-3 text-xs text-[#FCA5A5]" role="alert">{detailError}</p>}
-            {detail && !detailBusy && <div className="mt-3"><h3 className="text-xs font-semibold text-[#CFE0E9]">Visitas vinculadas</h3>{detail.visits.length === 0 ? <p className="mt-2 text-xs text-[#9FB3BF]">Nenhuma visita registrada.</p> : <ul className="equipment-visits">{detail.visits.map(visit => <li key={visit.id}><span><strong className="tabular">{dateBR(visit.date)}</strong> · {visit.start ?? '—'}–{visit.end ?? '—'} · {hours(visit.workedMinutes)}</span><span>{contracts.find(contract => contract.id === visit.contractId)?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · {visit.contractId.slice(0, 8)}</span></li>)}</ul>}</div>}
-            {openModule && <button type="button" className="btn mt-3 text-xs" onClick={() => openModule('entries')}>Abrir Lançamentos</button>}
+            {detailError && <p className="text-xs text-[#FCA5A5]" role="alert">{detailError}</p>}
+            {detail && !detailBusy && detail.visits.length === 0 && <p className="equipment-history-empty">Nenhuma visita registrada para este equipamento.</p>}
+            {detail && !detailBusy && detail.visits.length > 0 && <ul className="equipment-visits">{detail.visits.map(visit => <li key={visit.id}><span><strong className="tabular">{dateBR(visit.date)}</strong> · {visit.start ?? '—'}–{visit.end ?? '—'} · {hours(visit.workedMinutes)}</span><span>{contracts.find(contract => contract.id === visit.contractId)?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · {visit.contractId.slice(0, 8)}</span></li>)}</ul>}
+            {openModule && <button type="button" className="btn equipment-history-action" onClick={() => openModule('entries')}>Abrir Lançamentos</button>}
           </div>
         </div>
       </section>}
@@ -229,7 +254,7 @@ export default function Equipment({ shared }) {
             <div className="equipment-card-actions">
               <button type="button" className="btn text-xs" onClick={() => select(item)}>Ver histórico</button>
               <button type="button" className="btn text-xs" onClick={() => select(item)}>Editar</button>
-              <button type="button" className="equipment-remove" onClick={() => remove(item)} aria-label={`Remover ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+              <button type="button" className="btn text-xs equipment-remove" onClick={() => remove(item)} aria-label={`Remover ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg><span>Eliminar</span></button>
             </div>
           </article>;
         })}

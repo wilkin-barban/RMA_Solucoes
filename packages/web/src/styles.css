@@ -129,9 +129,9 @@ body {
 .equipment-category--other { color: #e8b94a; }
 .equipment-card-copy { min-width: 0; }
 .equipment-card-copy h2 { overflow-wrap: anywhere; }
-.equipment-remove { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #9fb3bf; }
-.equipment-remove:hover { border-color: #5a2a2a; background: #2a1b20; color: #ff9b8a; }
-.equipment-remove svg { width: 17px; height: 17px; }
+.equipment-remove { display: inline-flex !important; align-items: center; justify-content: center; gap: .3rem; flex: none; width: 34px; height: 34px; border: 1px solid #5a2a2a !important; border-radius: 8px; background: #2a1b20 !important; color: #ff9b8a !important; }
+.equipment-remove:hover { border-color: #8f3f3f !important; background: #3a2028 !important; color: #ffc2b8 !important; }
+.equipment-remove svg { width: 14px; height: 14px; flex: none; }
 
 @media (max-width: 767px) {
   .billing-summary { align-items: flex-start; flex-direction: column; }
@@ -205,13 +205,21 @@ body {
 .equipment-card-copy h2 { overflow-wrap: anywhere; }
 .equipment-contract-chips { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .45rem; }
 .equipment-contract-chips span { padding: .12rem .4rem; border-radius: 999px; background: #17323e; color: #9fb3bf; font-size: .65rem; }
-.equipment-card-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .4rem; padding-top: .65rem; border-top: 1px solid #1e3d4b; }
+.equipment-edit-notice { color: #8ed9b6; font-size: .7rem; }
+.equipment-history-empty { color: #9fb3bf; font-size: .72rem; }
+.equipment-history-action { justify-self: start; margin-top: .3rem; }
+.equipment-card-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: .35rem; padding-top: .65rem; border-top: 1px solid #1e3d4b; }
+.equipment-card-actions .btn, .equipment-card-actions .equipment-remove { width: 100%; min-height: 34px; padding: .35rem .35rem; white-space: nowrap; }
 .equipment-detail { padding: 1rem; }
 .equipment-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; padding-bottom: .8rem; border-bottom: 1px solid #1e3d4b; }
-.equipment-detail-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 1.2rem; padding-top: 1rem; }
-.equipment-edit-form { display: grid; align-content: start; gap: .7rem; }
-.equipment-edit-form h3, .equipment-detail h3 { color: #cfe0e9; font-size: .75rem; font-weight: 600; }
-.equipment-usage-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.equipment-detail-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1.4rem; padding-top: 1rem; }
+.equipment-detail-section { display: grid; align-content: start; gap: .8rem; min-width: 0; }
+.equipment-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding-bottom: .5rem; border-bottom: 1px solid #1e3d4b; }
+.equipment-section-head h3 { color: #cfe0e9; font-size: .75rem; font-weight: 600; }
+.equipment-section-head span { color: #9fb3bf; font-size: .68rem; }
+.equipment-edit-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.equipment-edit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-top: .7rem; border-top: 1px solid #1e3d4b; }
+.equipment-usage-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #1e3d4b; }
 .equipment-usage-summary > div { display: grid; gap: .2rem; padding: .6rem .7rem; border: 1px solid #244451; border-radius: 8px; background: #0f2632; }
 .equipment-usage-summary span { color: #9fb3bf; font-size: .68rem; }
 .equipment-usage-summary strong { color: #e6eef3; font-size: .72rem; overflow-wrap: anywhere; }
@@ -221,9 +229,11 @@ body {
 @media (max-width: 900px) {
   .equipment-toolbar { grid-template-columns: 1fr; }
   .equipment-detail-grid { grid-template-columns: 1fr; }
+  .equipment-edit-fields { grid-template-columns: 1fr; }
   .equipment-usage-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
   .equipment-usage-summary { grid-template-columns: 1fr; }
 }
 .entry-equipment-names { display: block; max-width: 15rem; color: #cfe0e9; font-size: .68rem; line-height: 1.4; overflow-wrap: anywhere; }
+.equipment-edit-notice { color: #8ed9b6; font-size: .7rem; }
