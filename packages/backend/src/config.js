@@ -17,6 +17,7 @@ export function loadConfig(env = process.env) {
     jwtSecret: secret || 'development-only-secret-not-for-production',
     accessTokenTtl: env.ACCESS_TOKEN_TTL ?? '15m',
     refreshDays: Number(env.REFRESH_TOKEN_DAYS ?? 30),
+    sessionHours: Number(env.SESSION_HOURS ?? 8),
     seedEmail: env.SEED_EMAIL ?? '',
     seedPassword: env.SEED_PASSWORD ?? ''
   };

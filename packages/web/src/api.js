@@ -1,31 +1,46 @@
 const base = '/api';
 const SESSION_KEY = 'rma.session.refresh';
+const EXPIRES_KEY = 'rma.session.expires';
 const storage = () => {
   try { return typeof window !== 'undefined' ? window.sessionStorage : null; } catch { return null; }
 };
 const storedRefresh = () => {
   try { return storage()?.getItem(SESSION_KEY) ?? null; } catch { return null; }
 };
+const storedExpires = () => {
+  try { return storage()?.getItem(EXPIRES_KEY) ?? null; } catch { return null; }
+};
 const storeRefresh = token => {
   try { if (token) storage()?.setItem(SESSION_KEY, token); else storage()?.removeItem(SESSION_KEY); } catch { /* storage may be unavailable */ }
+};
+const storeExpires = value => {
+  try { if (value) storage()?.setItem(EXPIRES_KEY, value); else storage()?.removeItem(EXPIRES_KEY); } catch { /* storage may be unavailable */ }
 };
 
 let accessToken = null;
 let refreshToken = storedRefresh();
+let sessionExpiresAt = storedExpires();
 let onExpired = () => {};
 
 export function setSession(tokens) {
   accessToken = tokens?.accessToken ?? null;
   refreshToken = tokens?.refreshToken ?? null;
+  sessionExpiresAt = tokens?.sessionExpiresAt ?? null;
   storeRefresh(refreshToken);
+  storeExpires(sessionExpiresAt);
 }
 export function clearSession() {
   accessToken = null;
   refreshToken = null;
+  sessionExpiresAt = null;
   storeRefresh(null);
+  storeExpires(null);
 }
 export function hasSession() {
   return Boolean(accessToken || refreshToken || storedRefresh());
+}
+export function getSessionExpiresAt() {
+  return sessionExpiresAt || storedExpires();
 }
 export function setExpiredHandler(handler) {
   onExpired = handler;

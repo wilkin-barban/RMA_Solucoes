@@ -40,6 +40,9 @@ export function buildApp({ config = loadConfig(), db, audit } = {}) {
     if (request.user.purpose) {
       return reply.code(401).send({ error: 'unauthorized' });
     }
+    if (request.user.sst && Date.now() - Number(request.user.sst) >= config.sessionHours * 3_600_000) {
+      return reply.code(401).send({ error: 'session_expired' });
+    }
     const user = database.prepare('SELECT auth_version FROM users WHERE id = ?').get(request.user.sub);
     if (!user || Number(request.user.ver ?? 0) !== Number(user.auth_version ?? 0)) {
       return reply.code(401).send({ error: 'unauthorized' });

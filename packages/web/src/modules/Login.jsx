@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { api, parameterError } from '../api.js';
-import BrandMark from '../components/BrandMark.jsx';
 import { useErrorState } from '../components/DialogProvider.jsx';
 
 export default function Login({ onSuccess }) {
@@ -36,7 +35,7 @@ export default function Login({ onSuccess }) {
     <main className="flex min-h-screen items-center justify-center p-4">
       <form onSubmit={mfaToken ? submitMfa : submit} className="panel w-full max-w-sm p-6" aria-labelledby="login-title">
         <div className="mb-6 flex items-center gap-3">
-          <BrandMark size={36} />
+          <img src={`${import.meta.env.BASE_URL}favicon-192.png`} width="44" height="44" alt="RMA Soluções" className="rounded-[10px]" />
           <div><h1 id="login-title" className="text-base font-semibold">Central Noturna</h1><p className="text-xs text-[#9FB3BF]">{mfaToken ? 'Verificação em duas etapas' : 'Acesso restrito ao operador'}</p></div>
         </div>
         {mfaToken ? <>

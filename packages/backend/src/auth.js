@@ -45,11 +45,11 @@ export function verifyPassword(password, stored) {
   return target.length === actual.length && timingSafeEqual(target, actual);
 }
 
-function issueRefresh(db, userId, days) {
+function issueRefresh(db, userId, days, sessionStartedAt = now()) {
   const token = randomBytes(32).toString('hex');
   const expires = new Date(Date.now() + days * 86_400_000).toISOString();
-  db.prepare('INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(randomUUID(), userId, hashToken(token), expires, now());
+  db.prepare('INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, session_started_at, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(randomUUID(), userId, hashToken(token), expires, sessionStartedAt, now());
   return token;
 }
 
@@ -94,11 +94,15 @@ export function registerAuth(app, { db, config, audit }) {
     try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'auth', actorId, action, actorId, now()); }
     catch (problem) { app.log.warn({ err: problem, action }, 'audit event could not be recorded'); }
   };
-  const issueTokens = user => ({
-    accessToken: app.jwt.sign({ sub: user.id, email: user.email, ver: user.auth_version ?? 0 }, { expiresIn: config.accessTokenTtl }),
-    refreshToken: issueRefresh(db, user.id, config.refreshDays),
-    user: publicUser(user)
-  });
+  const issueTokens = (user, sessionStartedAt = now()) => {
+    const sessionExpiresAt = new Date(new Date(sessionStartedAt).getTime() + config.sessionHours * 3_600_000).toISOString();
+    return {
+      accessToken: app.jwt.sign({ sub: user.id, email: user.email, ver: user.auth_version ?? 0, sst: Date.parse(sessionStartedAt) }, { expiresIn: config.accessTokenTtl }),
+      refreshToken: issueRefresh(db, user.id, config.refreshDays, sessionStartedAt),
+      user: publicUser(user),
+      sessionExpiresAt
+    };
+  };
 
   app.register(async auth => {
     auth.post('/login', async (request, reply) => {
@@ -159,7 +163,7 @@ export function registerAuth(app, { db, config, audit }) {
     auth.post('/refresh', async (request, reply) => {
       const parsed = refreshSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-      const row = db.prepare('SELECT id, user_id, expires_at, revoked_at, reuse_detected_at FROM refresh_tokens WHERE token_hash = ?').get(hashToken(parsed.data.refreshToken));
+      const row = db.prepare('SELECT id, user_id, expires_at, revoked_at, reuse_detected_at, session_started_at, created_at FROM refresh_tokens WHERE token_hash = ?').get(hashToken(parsed.data.refreshToken));
       if (!row) {
         const ipLimit = refreshIpLimiter.hit(request.ip ?? 'unknown');
         if (!ipLimit.allowed) return tooMany(reply, ipLimit.retryAfter);
@@ -183,15 +187,21 @@ export function registerAuth(app, { db, config, audit }) {
       }
       const user = db.prepare('SELECT id, name, email, auth_version, mfa_enabled FROM users WHERE id = ?').get(row.user_id);
       if (!user) return reply.code(401).send({ error: 'invalid_refresh_token' });
+      const sessionStartedAt = row.session_started_at || row.created_at;
+      if (Date.now() - Date.parse(sessionStartedAt) >= config.sessionHours * 3_600_000) {
+        revokeFamily(db, user.id);
+        return reply.code(401).send({ error: 'session_expired' });
+      }
       const userLimit = refreshUserLimiter.hit(`user:${user.id}`);
       if (!userLimit.allowed) return tooMany(reply, userLimit.retryAfter);
       let refreshToken;
       db.transaction(() => {
-        refreshToken = issueRefresh(db, user.id, config.refreshDays);
+        refreshToken = issueRefresh(db, user.id, config.refreshDays, sessionStartedAt);
         db.prepare('UPDATE refresh_tokens SET revoked_at = ?, replaced_by = ? WHERE id = ?').run(now(), hashToken(refreshToken), row.id);
       })();
-      const accessToken = app.jwt.sign({ sub: user.id, email: user.email, ver: user.auth_version ?? 0 }, { expiresIn: config.accessTokenTtl });
-      return reply.send({ accessToken, refreshToken, user: publicUser(user) });
+      const sessionExpiresAt = new Date(Date.parse(sessionStartedAt) + config.sessionHours * 3_600_000).toISOString();
+      const accessToken = app.jwt.sign({ sub: user.id, email: user.email, ver: user.auth_version ?? 0, sst: Date.parse(sessionStartedAt) }, { expiresIn: config.accessTokenTtl });
+      return reply.send({ accessToken, refreshToken, user: publicUser(user), sessionExpiresAt });
     });
 
     auth.post('/logout', async (request, reply) => {
@@ -203,7 +213,8 @@ export function registerAuth(app, { db, config, audit }) {
     auth.get('/me', { preHandler: app.authenticate }, async (request, reply) => {
       const user = db.prepare('SELECT id, name, email, mfa_enabled FROM users WHERE id = ?').get(request.user.sub);
       if (!user) return reply.code(401).send({ error: 'unauthorized' });
-      return publicUser(user);
+      const sessionExpiresAt = request.user.sst ? new Date(Number(request.user.sst) + config.sessionHours * 3_600_000).toISOString() : undefined;
+      return { ...publicUser(user), ...(sessionExpiresAt ? { sessionExpiresAt } : {}) };
     });
 
     auth.put('/me', { preHandler: app.authenticate }, async (request, reply) => {

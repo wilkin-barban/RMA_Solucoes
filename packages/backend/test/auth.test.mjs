@@ -347,3 +347,19 @@ test('expired revoked refresh token still triggers family reuse detection', asyn
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.13', payload: { refreshToken: freshRefresh.json().refreshToken } })).statusCode, 200);
   } finally { await app.close(); }
 });
+
+test('sessions expire after eight hours even when the refresh token has not expired', async () => {
+  const { app, db, id } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const token = login.json().refreshToken;
+    const row = db.prepare('SELECT id FROM refresh_tokens').get();
+    const old = new Date(Date.now() - 9 * 3_600_000).toISOString();
+    db.prepare('UPDATE refresh_tokens SET session_started_at = ?, created_at = ? WHERE id = ?').run(old, old, row.id);
+    const refreshed = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: token } });
+    assert.equal(refreshed.statusCode, 401);
+    assert.equal(refreshed.json().error, 'session_expired');
+    const expiredAccess = app.jwt.sign({ sub: id, ver: 0, sst: Date.now() - 9 * 3_600_000 }, { expiresIn: '15m' });
+    assert.equal((await app.inject({ method: 'GET', url: '/api/auth/me', headers: { authorization: `Bearer ${expiredAccess}` } })).statusCode, 401);
+  } finally { await app.close(); }
+});

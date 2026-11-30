@@ -19,7 +19,7 @@ CREATE INDEX mfa_recovery_codes_user ON mfa_recovery_codes(user_id);
 CREATE TABLE refresh_tokens (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, revoked_at TEXT,
-  replaced_by TEXT, reuse_detected_at TEXT, created_at TEXT NOT NULL
+  replaced_by TEXT, reuse_detected_at TEXT, session_started_at TEXT, created_at TEXT NOT NULL
 );
 CREATE TABLE clients (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL
@@ -112,6 +112,8 @@ export function migrate(db) {
     if (userColumns.length && !userColumns.includes('mfa_enabled')) db.exec('ALTER TABLE users ADD COLUMN mfa_enabled INTEGER NOT NULL DEFAULT 0');
     const tokenColumns = db.pragma('table_info(refresh_tokens)').map(column => column.name);
     if (tokenColumns.length && !tokenColumns.includes('reuse_detected_at')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN reuse_detected_at TEXT');
+    if (tokenColumns.length && !tokenColumns.includes('session_started_at')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN session_started_at TEXT');
+    if (tokenColumns.length) db.exec('UPDATE refresh_tokens SET session_started_at = created_at WHERE session_started_at IS NULL');
     db.exec(`CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       code_hash TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL

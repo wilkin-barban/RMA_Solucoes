@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, clearSession, createScopeRefresh, hasSession, reconcileScope, refresh, setExpiredHandler, setSession } from './api.js';
+import { api, clearSession, createScopeRefresh, getSessionExpiresAt, hasSession, reconcileScope, refresh, setExpiredHandler, setSession } from './api.js';
 import Login from './modules/Login.jsx';
 import Overview from './modules/Overview.jsx';
 import Entries from './modules/Entries.jsx';
@@ -42,6 +42,7 @@ export default function App() {
   const [scopeError, setScopeError] = useState(false);
   const [scopeLoading, setScopeLoading] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
+  const [sessionExpiresAt, setSessionExpiresAt] = useState(getSessionExpiresAt());
   const [restoring, setRestoring] = useState(hasSession());
   const dialog = useDialog();
   const dialogRef = useRef(dialog);
@@ -79,6 +80,7 @@ export default function App() {
     refreshScope.deactivate(); resetScope(); setScopeLoading(true);
     try { await api.logout(); } catch { /* session may already be gone */ }
     clearSession();
+    setSessionExpiresAt(null);
     setUser(null);
   }, [refreshScope, resetScope]);
 
@@ -91,7 +93,7 @@ export default function App() {
     let alive = true;
     refresh()
       .then(ok => ok ? api.me() : null)
-      .then(restored => { if (!alive) return; if (restored) { setSessionKey(key => key + 1); setUser(restored); } else { clearSession(); } })
+      .then(restored => { if (!alive) return; if (restored) { setSessionKey(key => key + 1); setSessionExpiresAt(getSessionExpiresAt()); setUser(restored); } else { clearSession(); } })
       .catch(() => { if (alive) clearSession(); })
       .finally(() => { if (alive) setRestoring(false); });
     return () => { alive = false; };
@@ -104,9 +106,22 @@ export default function App() {
     return () => refreshScope.deactivate();
   }, [user, refreshScope]);
 
+  useEffect(() => {
+    if (!user || !sessionExpiresAt) return;
+    const deadline = new Date(sessionExpiresAt).getTime();
+    if (!Number.isFinite(deadline)) return;
+    const check = () => { if (Date.now() >= deadline) logout(); };
+    const delay = deadline - Date.now();
+    if (delay <= 0) { logout(); return; }
+    const timer = setTimeout(check, Math.min(delay + 100, 2_147_000_000));
+    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, [user, sessionExpiresAt, logout]);
+
   if (restoring) return <main className="grid min-h-screen place-items-center p-6"><p role="status" className="text-sm text-[#9FB3BF]">Restaurando sessão…</p></main>;
   if (!user) {
-    return <Login onSuccess={session => { refreshScope.deactivate(); resetScope(); setScopeLoading(true); setSessionKey(key => key + 1); setSession(session); setUser(session.user); }} />;
+    return <Login onSuccess={session => { refreshScope.deactivate(); resetScope(); setScopeLoading(true); setSessionKey(key => key + 1); setSession(session); setSessionExpiresAt(session.sessionExpiresAt ?? null); setUser(session.user); }} />;
   }
 
   const visibleContracts = contracts.filter(contract => !clientId || contract.clientId === clientId);
