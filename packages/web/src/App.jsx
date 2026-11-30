@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, clearSession, createScopeRefresh, hasSession, reconcileScope, setExpiredHandler, setSession } from './api.js';
+import { api, clearSession, createScopeRefresh, hasSession, reconcileScope, refresh, setExpiredHandler, setSession } from './api.js';
 import Login from './modules/Login.jsx';
 import Overview from './modules/Overview.jsx';
 import Entries from './modules/Entries.jsx';
@@ -40,6 +40,7 @@ export default function App() {
   const [scopeError, setScopeError] = useState(false);
   const [scopeLoading, setScopeLoading] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
+  const [restoring, setRestoring] = useState(hasSession());
   const dialog = useDialog();
   const dialogRef = useRef(dialog);
   dialogRef.current = dialog;
@@ -84,12 +85,24 @@ export default function App() {
   }, [refreshScope, resetScope]);
 
   useEffect(() => {
+    if (!restoring) return;
+    let alive = true;
+    refresh()
+      .then(ok => ok ? api.me() : null)
+      .then(restored => { if (!alive) return; if (restored) { setSessionKey(key => key + 1); setUser(restored); } else { clearSession(); } })
+      .catch(() => { if (alive) clearSession(); })
+      .finally(() => { if (alive) setRestoring(false); });
+    return () => { alive = false; };
+  }, [restoring]);
+
+  useEffect(() => {
     if (!user) return;
     refreshScope.activate();
     refreshScope(true);
     return () => refreshScope.deactivate();
   }, [user, refreshScope]);
 
+  if (restoring) return <main className="grid min-h-screen place-items-center p-6"><p role="status" className="text-sm text-[#9FB3BF]">Restaurando sessão…</p></main>;
   if (!user) {
     return <Login onSuccess={session => { refreshScope.deactivate(); resetScope(); setScopeLoading(true); setSessionKey(key => key + 1); setSession(session); setUser(session.user); }} />;
   }

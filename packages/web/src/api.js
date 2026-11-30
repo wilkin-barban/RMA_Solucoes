@@ -1,19 +1,31 @@
 const base = '/api';
+const SESSION_KEY = 'rma.session.refresh';
+const storage = () => {
+  try { return typeof window !== 'undefined' ? window.sessionStorage : null; } catch { return null; }
+};
+const storedRefresh = () => {
+  try { return storage()?.getItem(SESSION_KEY) ?? null; } catch { return null; }
+};
+const storeRefresh = token => {
+  try { if (token) storage()?.setItem(SESSION_KEY, token); else storage()?.removeItem(SESSION_KEY); } catch { /* storage may be unavailable */ }
+};
 
 let accessToken = null;
-let refreshToken = null;
+let refreshToken = storedRefresh();
 let onExpired = () => {};
 
 export function setSession(tokens) {
   accessToken = tokens?.accessToken ?? null;
   refreshToken = tokens?.refreshToken ?? null;
+  storeRefresh(refreshToken);
 }
 export function clearSession() {
   accessToken = null;
   refreshToken = null;
+  storeRefresh(null);
 }
 export function hasSession() {
-  return Boolean(accessToken);
+  return Boolean(accessToken || refreshToken || storedRefresh());
 }
 export function setExpiredHandler(handler) {
   onExpired = handler;

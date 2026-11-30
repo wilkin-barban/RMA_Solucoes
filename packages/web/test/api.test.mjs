@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { api, clearSession, setSession } from '../src/api.js';
+import { api, clearSession, hasSession, setSession } from '../src/api.js';
 
 test('concurrent 401 responses share a single refresh rotation', async () => {
   const calls = [];
@@ -39,5 +39,25 @@ test('PDF download uses the authenticated request path', async () => {
   } finally {
     clearSession();
     delete globalThis.fetch;
+  }
+});
+
+
+test('refresh token survives reload through sessionStorage without storing the access token', () => {
+  const values = new Map();
+  globalThis.window = { sessionStorage: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) } };
+  try {
+    setSession({ accessToken: 'access', refreshToken: 'refresh-1' });
+    assert.equal(values.get('rma.session.refresh'), 'refresh-1');
+    assert.deepEqual([...values.keys()], ['rma.session.refresh']);
+    assert.equal(hasSession(), true);
+    clearSession();
+    assert.equal(values.has('rma.session.refresh'), false);
+    assert.equal(hasSession(), false);
+    values.set('rma.session.refresh', 'refresh-2');
+    assert.equal(hasSession(), true);
+  } finally {
+    clearSession();
+    delete globalThis.window;
   }
 });
