@@ -24,7 +24,7 @@ Tres asistentes visuales en **Visão geral** para completar las acciones princip
 ## Log
 
 - **L1** — «Quiero que en el modulo Visão general, crees tres botones... el primer boton sera para crear un cliente y un contrato..., el segundo sera para el Lanzamiento..., y el ultimo para lo relacionado con el Fechamento, tres botones, tres asistentes...».
-- **L2** — Investigación del proyecto y del Excel realizada desde `docs/spreadsheet-analysis.md` y `docs/domain-specification.md`. Cuestionario para Ronaldo guardado en `docs/ronaldo-questionario-2026-11.md` y enviado por Telegram (mensajes 3697 y 3698). Las respuestas definirán los puntos ciegos y posibles correcciones posteriores.
+- **L2** — Investigación del proyecto y del Excel realizada desde `docs/spreadsheet-analysis.md` y `docs/domain-specification.md`. Cuestionario para Ronaldo reducido a 10 preguntas esenciales en `docs/ronaldo-questionario-2026-11.md` y enviado por Telegram (mensaje 3699); la versión exploratoria completa quedó archivada en `docs/ronaldo-questionario-2026-11-completo.md`. Las respuestas definirán los puntos ciegos y posibles correcciones posteriores.
 
 - **L3** — Implementación completada: `WizardDialog`, tres asistentes, tarjetas en Visão geral, selección de scope y `refreshData`. Verificación local: build web correcto; 204/204 tests; QA Chromium 1440×1000 creando cliente+contrato+vigencia, guardando un lançamento con prévia y creando un rascunho de cierre; QA 390×844 sin overflow, Escape cierra el modal y cero errores de consola. Pendiente commit/revisión nativa/despliegue.
 
