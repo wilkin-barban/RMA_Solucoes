@@ -18,18 +18,18 @@ const now = () => new Date().toISOString();
 const hashToken = token => createHash('sha256').update(token).digest('hex');
 const recoveryAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const normalizeRecovery = code => code.toUpperCase().replace(/[-\s]/g, '');
-function replaceRecoveryCodes(db, userId) {
+function replaceRecoveryCodes(db, userId, batch = null) {
   const codes = new Set();
   while (codes.size < 10) codes.add(Array.from(randomBytes(12), byte => recoveryAlphabet[byte & 31]).join(''));
-  db.prepare('DELETE FROM mfa_recovery_codes WHERE user_id = ?').run(userId);
-  const insert = db.prepare('INSERT INTO mfa_recovery_codes (id, user_id, code_hash, created_at) VALUES (?, ?, ?, ?)');
-  for (const code of codes) insert.run(randomUUID(), userId, hashToken(code), now());
+  db.prepare(batch ? 'DELETE FROM mfa_recovery_codes WHERE user_id = ? AND confirmed = 0' : 'DELETE FROM mfa_recovery_codes WHERE user_id = ?').run(userId);
+  const insert = db.prepare('INSERT INTO mfa_recovery_codes (id, user_id, code_hash, created_at, confirmed, batch_id) VALUES (?, ?, ?, ?, ?, ?)');
+  for (const code of codes) insert.run(randomUUID(), userId, hashToken(code), now(), batch ? 0 : 1, batch);
   return Array.from(codes, code => `${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8)}`);
 }
 function consumeRecoveryCode(db, userId, input) {
   const code = normalizeRecovery(input);
   if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{12}$/.test(code)) return false;
-  return db.prepare('UPDATE mfa_recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at IS NULL').run(now(), userId, hashToken(code)).changes === 1;
+  return db.prepare('UPDATE mfa_recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at IS NULL AND confirmed = 1').run(now(), userId, hashToken(code)).changes === 1;
 }
 
 export function hashPassword(password, salt = randomBytes(16).toString('hex')) {
@@ -54,32 +54,30 @@ function issueRefresh(db, userId, days) {
 }
 
 function revokeFamily(db, userId) {
-  db.prepare('UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(now(), userId);
+  const timestamp = now();
+  db.prepare('UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, ?), reuse_detected_at = COALESCE(reuse_detected_at, ?) WHERE user_id = ?').run(timestamp, timestamp, userId);
 }
 
 const publicUser = row => ({ id: row.id, name: row.name, email: row.email, mfaEnabled: row.mfa_enabled === 1 });
 
-function createLimiter(limit, windowMs) {
-  const maxBuckets = 5000;
-  const buckets = new Map();
+function createLimiter(db, scope, limit, windowMs) {
   return {
     hit(key) {
-      const current = Date.now();
-      let bucket = buckets.get(key);
-      if (!bucket || bucket.reset <= current) {
-        if (buckets.size >= maxBuckets) {
-          for (const [storedKey, stored] of buckets) if (stored.reset <= current) buckets.delete(storedKey);
-          // Fail closed instead of clearing active limits under a flood of new keys.
-          if (buckets.size >= maxBuckets) return { allowed: false, retryAfter: Math.ceil(windowMs / 1000) };
+      return db.transaction(() => {
+        const current = Date.now();
+        const keyHash = hashToken(key);
+        db.prepare('DELETE FROM rate_limits WHERE expires_at <= ?').run(current);
+        const existing = db.prepare('SELECT count, expires_at FROM rate_limits WHERE scope = ? AND key_hash = ?').get(scope, keyHash);
+        if (!existing) {
+          db.prepare('INSERT INTO rate_limits (scope, key_hash, window_start, count, expires_at) VALUES (?, ?, ?, 1, ?)').run(scope, keyHash, current, current + windowMs);
+          return { allowed: 1 <= limit, retryAfter: Math.ceil(windowMs / 1000) };
         }
-        bucket = { count: 1, reset: current + windowMs };
-        buckets.set(key, bucket);
-      } else {
-        bucket.count += 1;
-      }
-      return { allowed: bucket.count <= limit, retryAfter: Math.max(1, Math.ceil((bucket.reset - current) / 1000)) };
+        const count = existing.count + 1;
+        db.prepare('UPDATE rate_limits SET count = ? WHERE scope = ? AND key_hash = ?').run(count, scope, keyHash);
+        return { allowed: count <= limit, retryAfter: Math.max(1, Math.ceil((existing.expires_at - current) / 1000)) };
+      })();
     },
-    reset(key) { buckets.delete(key); }
+    reset(key) { db.prepare('DELETE FROM rate_limits WHERE scope = ? AND key_hash = ?').run(scope, hashToken(key)); }
   };
 }
 
@@ -87,11 +85,11 @@ const tooMany = (reply, retryAfter, message = 'Muitas tentativas. Aguarde alguns
   reply.code(429).header('Retry-After', String(retryAfter)).send({ error: 'too_many_requests', message });
 
 export function registerAuth(app, { db, config, audit }) {
-  const loginLimiter = createLimiter(5, 15 * 60_000);
-  const mfaLimiter = createLimiter(5, 15 * 60_000);
-  const passwordLimiter = createLimiter(5, 15 * 60_000);
-  const refreshIpLimiter = createLimiter(600, 60_000);
-  const refreshUserLimiter = createLimiter(60, 60_000);
+  const loginLimiter = createLimiter(db, 'login', 5, 15 * 60_000);
+  const mfaLimiter = createLimiter(db, 'mfa', 5, 15 * 60_000);
+  const passwordLimiter = createLimiter(db, 'password', 5, 15 * 60_000);
+  const refreshIpLimiter = createLimiter(db, 'refresh-ip', 120, 60_000);
+  const refreshUserLimiter = createLimiter(db, 'refresh-user', 60, 60_000);
   const recordAudit = (action, actorId = null) => {
     try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'auth', actorId, action, actorId, now()); }
     catch (problem) { app.log.warn({ err: problem, action }, 'audit event could not be recorded'); }
@@ -159,17 +157,30 @@ export function registerAuth(app, { db, config, audit }) {
     });
 
     auth.post('/refresh', async (request, reply) => {
-      const ipLimit = refreshIpLimiter.hit(request.ip ?? 'unknown');
-      if (!ipLimit.allowed) return tooMany(reply, ipLimit.retryAfter);
       const parsed = refreshSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-      const row = db.prepare('SELECT id, user_id, expires_at, revoked_at FROM refresh_tokens WHERE token_hash = ?').get(hashToken(parsed.data.refreshToken));
-      if (!row) return reply.code(401).send({ error: 'invalid_refresh_token' });
-      if (row.revoked_at) {
-        revokeFamily(db, row.user_id);
+      const row = db.prepare('SELECT id, user_id, expires_at, revoked_at, reuse_detected_at FROM refresh_tokens WHERE token_hash = ?').get(hashToken(parsed.data.refreshToken));
+      if (!row) {
+        const ipLimit = refreshIpLimiter.hit(request.ip ?? 'unknown');
+        if (!ipLimit.allowed) return tooMany(reply, ipLimit.retryAfter);
         return reply.code(401).send({ error: 'invalid_refresh_token' });
       }
-      if (row.expires_at <= now()) return reply.code(401).send({ error: 'invalid_refresh_token' });
+      if (row.revoked_at) {
+        const marked = db.transaction(() => {
+          const changed = db.prepare('UPDATE refresh_tokens SET reuse_detected_at = ? WHERE id = ? AND reuse_detected_at IS NULL').run(now(), row.id).changes;
+          if (changed) revokeFamily(db, row.user_id);
+          return Boolean(changed);
+        })();
+        if (marked) return reply.code(401).send({ error: 'invalid_refresh_token' });
+        const ipLimit = refreshIpLimiter.hit(request.ip ?? 'unknown');
+        if (!ipLimit.allowed) return tooMany(reply, ipLimit.retryAfter);
+        return reply.code(401).send({ error: 'invalid_refresh_token' });
+      }
+      if (row.expires_at <= now()) {
+        const ipLimit = refreshIpLimiter.hit(request.ip ?? 'unknown');
+        if (!ipLimit.allowed) return tooMany(reply, ipLimit.retryAfter);
+        return reply.code(401).send({ error: 'invalid_refresh_token' });
+      }
       const user = db.prepare('SELECT id, name, email, auth_version, mfa_enabled FROM users WHERE id = ?').get(row.user_id);
       if (!user) return reply.code(401).send({ error: 'invalid_refresh_token' });
       const userLimit = refreshUserLimiter.hit(`user:${user.id}`);
@@ -273,20 +284,46 @@ export function registerAuth(app, { db, config, audit }) {
     auth.post('/mfa/recovery-codes', { preHandler: app.authenticate }, async (request, reply) => {
       const parsed = mfaDisableSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-      const user = db.prepare('SELECT id, password_hash, mfa_secret, mfa_enabled FROM users WHERE id = ?').get(request.user.sub);
+      const user = db.prepare('SELECT id, password_hash, mfa_secret, mfa_enabled, auth_version FROM users WHERE id = ?').get(request.user.sub);
       if (!user || user.mfa_enabled !== 1 || !user.mfa_secret) return reply.code(409).send({ error: 'mfa_not_enabled' });
       const attempt = mfaLimiter.hit(user.id);
       if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitos códigos inválidos. Aguarde alguns minutos e tente novamente.');
-      if (!verifyPassword(parsed.data.password, user.password_hash)) return reply.code(400).send({ error: 'invalid_mfa_disable' });
+      if (!verifyPassword(parsed.data.password, user.password_hash)) return reply.code(400).send({ error: 'invalid_mfa_credentials' });
+      const batch = randomUUID();
       const codes = db.transaction(() => {
         if (!verifyTotp(user.mfa_secret, parsed.data.code) && !consumeRecoveryCode(db, user.id, parsed.data.code)) return null;
-        const generated = replaceRecoveryCodes(db, user.id);
-        recordAudit('auth.mfa_recovery_generated', user.id);
-        return generated;
+        return replaceRecoveryCodes(db, user.id, batch);
       })();
-      if (!codes) return reply.code(400).send({ error: 'invalid_mfa_disable' });
+      if (!codes) return reply.code(400).send({ error: 'invalid_mfa_credentials' });
       mfaLimiter.reset(user.id);
-      return { recoveryCodes: codes };
+      return { recoveryCodes: codes, confirmationToken: app.jwt.sign({ sub: user.id, purpose: 'recovery-confirm', batch, ver: user.auth_version }, { expiresIn: '5m' }) };
+    });
+
+    auth.post('/mfa/recovery-codes/confirm', { preHandler: app.authenticate }, async (request, reply) => {
+      const invalid = () => reply.code(400).send({ error: 'invalid_recovery_confirmation' });
+      const parsed = z.strictObject({ confirmationToken: z.string().min(1) }).safeParse(request.body);
+      if (!parsed.success) return invalid();
+      let token, expired = false;
+      try { token = app.jwt.verify(parsed.data.confirmationToken); } catch {
+        try { token = app.jwt.verify(parsed.data.confirmationToken, { ignoreExpiration: true }); expired = true; } catch { return invalid(); }
+      }
+      const user = db.prepare('SELECT auth_version, mfa_enabled FROM users WHERE id = ?').get(request.user.sub);
+      if (!user || user.mfa_enabled !== 1 || token.purpose !== 'recovery-confirm' || token.sub !== request.user.sub || typeof token.batch !== 'string' || token.ver !== user.auth_version) return invalid();
+      if (expired) {
+        const already = db.prepare('SELECT 1 FROM mfa_recovery_codes WHERE user_id = ? AND batch_id = ? AND confirmed = 1 LIMIT 1').get(token.sub, token.batch);
+        return already ? { success: true } : invalid();
+      }
+      const confirmed = db.transaction(() => {
+        const changed = db.prepare('UPDATE mfa_recovery_codes SET confirmed = 1 WHERE user_id = ? AND batch_id = ? AND confirmed = 0').run(token.sub, token.batch).changes;
+        if (changed) {
+          db.prepare('DELETE FROM mfa_recovery_codes WHERE user_id = ? AND (batch_id IS NULL OR batch_id != ?)').run(token.sub, token.batch);
+          recordAudit('auth.mfa_recovery_generated', token.sub);
+          return true;
+        }
+        return Boolean(db.prepare('SELECT 1 FROM mfa_recovery_codes WHERE user_id = ? AND batch_id = ? AND confirmed = 1 LIMIT 1').get(token.sub, token.batch));
+      })();
+      if (!confirmed) return invalid();
+      return { success: true };
     });
 
     auth.post('/mfa/disable', { preHandler: app.authenticate }, async (request, reply) => {
@@ -296,7 +333,7 @@ export function registerAuth(app, { db, config, audit }) {
       if (!user || user.mfa_enabled !== 1 || !user.mfa_secret) return reply.code(409).send({ error: 'mfa_not_enabled' });
       const attempt = mfaLimiter.hit(user.id);
       if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitos códigos inválidos. Aguarde alguns minutos e tente novamente.');
-      if (!verifyPassword(parsed.data.password, user.password_hash)) return reply.code(400).send({ error: 'invalid_mfa_disable' });
+      if (!verifyPassword(parsed.data.password, user.password_hash)) return reply.code(400).send({ error: 'invalid_mfa_credentials' });
       const disabled = db.transaction(() => {
         if (!verifyTotp(user.mfa_secret, parsed.data.code) && !consumeRecoveryCode(db, user.id, parsed.data.code)) return false;
         db.prepare('DELETE FROM mfa_recovery_codes WHERE user_id = ?').run(user.id);
@@ -305,7 +342,7 @@ export function registerAuth(app, { db, config, audit }) {
         recordAudit('auth.mfa_disabled', user.id);
         return true;
       })();
-      if (!disabled) return reply.code(400).send({ error: 'invalid_mfa_disable' });
+      if (!disabled) return reply.code(400).send({ error: 'invalid_mfa_credentials' });
       mfaLimiter.reset(user.id);
       return { success: true, sessionsRevoked: true };
     });

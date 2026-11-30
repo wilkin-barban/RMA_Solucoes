@@ -243,12 +243,27 @@ test('MFA recovery codes are hashed, one-time and can recover, regenerate and di
 
     const regenerated = await app.inject({ method: 'POST', url: '/api/auth/mfa/recovery-codes', headers: { authorization: `Bearer ${(await challenge()).mfaToken}` } });
     assert.equal(regenerated.statusCode, 401);
+    for (const url of ['/api/auth/mfa/recovery-codes', '/api/auth/mfa/disable']) {
+      const bad = await app.inject({ method: 'POST', url, headers: { authorization: `Bearer ${recovered.json().accessToken}` }, payload: { password: 'wrong-password', code: totpCode(secret) } });
+      assert.equal(bad.statusCode, 400);
+      assert.equal(bad.json().error, 'invalid_mfa_credentials');
+    }
     const regenerate = await app.inject({ method: 'POST', url: '/api/auth/mfa/recovery-codes', headers: { authorization: `Bearer ${recovered.json().accessToken}` }, payload: { password, code: totpCode(secret) } });
     assert.equal(regenerate.statusCode, 200);
     assert.equal(regenerate.json().recoveryCodes.length, 10);
     assert.ok(regenerate.json().recoveryCodes.every(code => !enabled.json().recoveryCodes.includes(code)));
+    const pendingChallenge = await challenge();
+    assert.equal((await recovery(pendingChallenge.mfaToken, regenerate.json().recoveryCodes[0])).statusCode, 401);
     const oldChallenge = await challenge();
-    assert.equal((await recovery(oldChallenge.mfaToken, enabled.json().recoveryCodes[2])).statusCode, 401);
+    assert.equal((await recovery(oldChallenge.mfaToken, enabled.json().recoveryCodes[2])).statusCode, 200);
+    const confirmHeaders = { authorization: `Bearer ${recovered.json().accessToken}` };
+    const confirmPayload = { confirmationToken: regenerate.json().confirmationToken };
+    const pendingPayload = { confirmationToken: app.jwt.sign(app.jwt.decode(confirmPayload.confirmationToken), { expiresIn: '-1s' }) };
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/mfa/recovery-codes/confirm', headers: confirmHeaders, payload: pendingPayload })).statusCode, 400);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/mfa/recovery-codes/confirm', headers: confirmHeaders, payload: confirmPayload })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/mfa/recovery-codes/confirm', headers: confirmHeaders, payload: confirmPayload })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/mfa/recovery-codes/confirm', headers: confirmHeaders, payload: pendingPayload })).statusCode, 200);
+    assert.equal((await recovery((await challenge()).mfaToken, enabled.json().recoveryCodes[3])).statusCode, 401);
     const newChallenge = await challenge();
     assert.equal((await recovery(newChallenge.mfaToken, regenerate.json().recoveryCodes[0])).statusCode, 200);
 
@@ -261,6 +276,39 @@ test('MFA recovery codes are hashed, one-time and can recover, regenerate and di
     const direct = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
     assert.equal(direct.statusCode, 200);
     assert.equal(direct.json().mfaRequired, undefined);
+  } finally { await app.close(); }
+});
+
+test('persistent login limits survive pressure without denying new keys', async () => {
+  const { app, db } = setup();
+  try {
+    const login = email => app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password } });
+    for (let i = 0; i < 5; i++) assert.equal((await login('limited@example.com')).statusCode, 401);
+    for (let i = 0; i < 5001; i++) assert.equal((await login(`unknown${i}@example.com`)).statusCode, 401);
+    assert.equal((await login('limited@example.com')).statusCode, 429);
+    assert.equal((await login('fresh@example.com')).statusCode, 401);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM rate_limits WHERE key_hash LIKE '%@%'").get().n, 0);
+  } finally { await app.close(); }
+});
+
+test('valid refresh survives a saturated shared IP and reuse revokes the family', async () => {
+  const { app } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const token = login.json().refreshToken;
+    const refresh = refreshToken => app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.1', payload: { refreshToken } });
+    for (let i = 0; i < 120; i++) assert.equal((await refresh('f'.repeat(64))).statusCode, 401);
+    assert.equal((await refresh('f'.repeat(64))).statusCode, 429);
+    const valid = await refresh(token);
+    assert.equal(valid.statusCode, 200);
+    assert.equal((await refresh(token)).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.2', payload: { refreshToken: valid.json().refreshToken } })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.3', payload: { refreshToken: token } })).statusCode, 401);
+    const freshLogin = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const freshRefresh = await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.4', payload: { refreshToken: freshLogin.json().refreshToken } });
+    assert.equal(freshRefresh.statusCode, 200);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.5', payload: { refreshToken: token } })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.6', payload: { refreshToken: freshRefresh.json().refreshToken } })).statusCode, 200);
   } finally { await app.close(); }
 });
 
@@ -280,5 +328,22 @@ test('recovery login shares the MFA rate limit', async () => {
     const blocked = await app.inject({ method: 'POST', url: '/api/auth/login/recovery', payload: { mfaToken: challenge.json().mfaToken, code: 'invalid' } });
     assert.equal(blocked.statusCode, 429);
     assert.ok(Number(blocked.headers['retry-after']) > 0);
+  } finally { await app.close(); }
+});
+
+test('expired revoked refresh token still triggers family reuse detection', async () => {
+  const { app, db } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const token = login.json().refreshToken;
+    const row = db.prepare('SELECT id FROM refresh_tokens').get();
+    db.prepare('UPDATE refresh_tokens SET expires_at = ?, revoked_at = ? WHERE id = ?').run('2000-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z', row.id);
+    const expiredReuse = await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.10', payload: { refreshToken: token } });
+    assert.equal(expiredReuse.statusCode, 401);
+    const freshLogin = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const freshRefresh = await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.11', payload: { refreshToken: freshLogin.json().refreshToken } });
+    assert.equal(freshRefresh.statusCode, 200);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.12', payload: { refreshToken: token } })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.13', payload: { refreshToken: freshRefresh.json().refreshToken } })).statusCode, 200);
   } finally { await app.close(); }
 });

@@ -10,13 +10,15 @@ CREATE TABLE users (
 );
 CREATE TABLE mfa_recovery_codes (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  code_hash TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL
+  code_hash TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL, confirmed INTEGER NOT NULL DEFAULT 1, batch_id TEXT
 );
+CREATE TABLE rate_limits (scope TEXT NOT NULL, key_hash TEXT NOT NULL, window_start INTEGER NOT NULL, count INTEGER NOT NULL, expires_at INTEGER NOT NULL, PRIMARY KEY (scope, key_hash));
+CREATE INDEX rate_limits_expires_at ON rate_limits(expires_at);
 CREATE INDEX mfa_recovery_codes_user ON mfa_recovery_codes(user_id);
 CREATE TABLE refresh_tokens (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, revoked_at TEXT,
-  replaced_by TEXT, created_at TEXT NOT NULL
+  replaced_by TEXT, reuse_detected_at TEXT, created_at TEXT NOT NULL
 );
 CREATE TABLE clients (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL
@@ -107,10 +109,17 @@ export function migrate(db) {
     if (userColumns.length && !userColumns.includes('auth_version')) db.exec('ALTER TABLE users ADD COLUMN auth_version INTEGER NOT NULL DEFAULT 0');
     if (userColumns.length && !userColumns.includes('mfa_secret')) db.exec('ALTER TABLE users ADD COLUMN mfa_secret TEXT');
     if (userColumns.length && !userColumns.includes('mfa_enabled')) db.exec('ALTER TABLE users ADD COLUMN mfa_enabled INTEGER NOT NULL DEFAULT 0');
+    const tokenColumns = db.pragma('table_info(refresh_tokens)').map(column => column.name);
+    if (tokenColumns.length && !tokenColumns.includes('reuse_detected_at')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN reuse_detected_at TEXT');
     db.exec(`CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       code_hash TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL
     ); CREATE INDEX IF NOT EXISTS mfa_recovery_codes_user ON mfa_recovery_codes(user_id)`);
+    const recoveryColumns = db.pragma('table_info(mfa_recovery_codes)').map(column => column.name);
+    if (!recoveryColumns.includes('confirmed')) db.exec('ALTER TABLE mfa_recovery_codes ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 1');
+    if (!recoveryColumns.includes('batch_id')) db.exec('ALTER TABLE mfa_recovery_codes ADD COLUMN batch_id TEXT');
+    db.exec(`CREATE TABLE IF NOT EXISTS rate_limits (scope TEXT NOT NULL, key_hash TEXT NOT NULL, window_start INTEGER NOT NULL, count INTEGER NOT NULL, expires_at INTEGER NOT NULL, PRIMARY KEY (scope, key_hash));
+      CREATE INDEX IF NOT EXISTS rate_limits_expires_at ON rate_limits(expires_at)`);
     const clientColumns = db.pragma('table_info(clients)').map(column => column.name);
     if (clientColumns.length && !clientColumns.includes('deleted_at')) db.exec('ALTER TABLE clients ADD COLUMN deleted_at TEXT');
     if (clientColumns.length && !clientColumns.includes('deleted_by')) db.exec('ALTER TABLE clients ADD COLUMN deleted_by TEXT');

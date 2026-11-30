@@ -15,6 +15,7 @@ export default function Account({ shared }) {
   const [regenerate, setRegenerate] = useState(false);
   const [regenerateFields, setRegenerateFields] = useState({ password: '', code: '' });
   const [recoveryCodes, setRecoveryCodes] = useState(null);
+  const [confirmationUncertain, setConfirmationUncertain] = useState(false);
   const [copied, setCopied] = useState('');
   const [error, report] = useErrorState();
   const dialog = useDialog();
@@ -59,9 +60,20 @@ export default function Account({ shared }) {
     event.preventDefault(); setBusy('mfa'); report('');
     try {
       const result = await api.mfaRecoveryCodes(regenerateFields);
-      setRegenerateFields({ password: '', code: '' }); setRegenerate(false);
-      setRecoveryCodes({ codes: result.recoveryCodes, logout: false });
+      setRegenerateFields({ password: '', code: '' }); setRegenerate(false); setConfirmationUncertain(false);
+      setRecoveryCodes({ codes: result.recoveryCodes, logout: false, confirmationToken: result.confirmationToken });
     } catch (problem) { report(parameterError(problem)); }
+    finally { setBusy(''); }
+  }
+
+  async function confirmCodes() {
+    setBusy('mfa'); report('');
+    try { await api.mfaRecoveryConfirm(recoveryCodes.confirmationToken); setRecoveryCodes(null); setConfirmationUncertain(false); }
+    catch (problem) {
+      const uncertain = confirmationUncertain || !problem?.status || problem.status >= 500;
+      setConfirmationUncertain(uncertain);
+      report(uncertain ? 'Não foi possível confirmar os códigos. Verifique a conexão e tente confirmar novamente antes de descartar: os códigos anteriores continuam válidos até a confirmação.' : parameterError(problem));
+    }
     finally { setBusy(''); }
   }
 
@@ -102,7 +114,8 @@ export default function Account({ shared }) {
       <h1 id="recovery-title">Códigos de recuperação</h1>
       <p className="text-xs">Guarde estes códigos em local seguro. Eles não serão mostrados novamente. Cada código só pode ser usado uma vez.</p>
       <div className="account-mfa-secret">{recoveryCodes.codes.map(code => <code key={code}>{code}</code>)}</div>
-      <div className="flex flex-wrap gap-2"><button className="btn" type="button" onClick={copyCodes}>Copiar códigos</button><button className="btn btn-primary" type="button" onClick={() => { if (recoveryCodes.logout) onLogout(); else setRecoveryCodes(null); }}>{recoveryCodes.logout ? 'Já salvei, sair' : 'Fechar'}</button></div>
+      <div className="flex flex-wrap gap-2"><button className="btn" type="button" onClick={copyCodes}>Copiar códigos</button><button className="btn btn-primary" type="button" disabled={busy === 'mfa'} onClick={recoveryCodes.logout ? onLogout : confirmCodes}>{recoveryCodes.logout ? 'Já salvei, sair' : 'Confirmar códigos'}</button>{!recoveryCodes.logout && <button className="btn" type="button" disabled={busy === 'mfa' || confirmationUncertain} onClick={() => { setRecoveryCodes(null); setCopied(''); }}>Descartar</button>}</div>
+      {error && <p className="account-error" role="alert">{error}</p>}
       {copied && <p role="status">{copied}</p>}
     </section>
   );
@@ -163,7 +176,7 @@ export default function Account({ shared }) {
         {mfaEnabled && <>
           <button className="btn" type="button" onClick={() => setRegenerate(!regenerate)}>Gerar novos códigos de recuperação</button>
           {regenerate && <form onSubmit={generateRecovery} className="account-fields">
-            <p className="text-xs">Os códigos anteriores deixarão de funcionar.</p>
+            <p className="text-xs">Os códigos anteriores funcionarão até confirmar os novos códigos.</p>
             <div className="account-mfa-grid"><label className="text-xs">Senha atual para gerar códigos<input className="field mt-1" type="password" required value={regenerateFields.password} onChange={event => setRegenerateFields(previous => ({ ...previous, password: event.target.value }))} /></label><label className="text-xs">Código atual para gerar códigos<input className="field mt-1" required maxLength="14" value={regenerateFields.code} onChange={event => setRegenerateFields(previous => ({ ...previous, code: event.target.value.toUpperCase() }))} /></label></div>
             <button className="btn btn-primary" type="submit" disabled={busy === 'mfa'}>Gerar códigos</button>
           </form>}
