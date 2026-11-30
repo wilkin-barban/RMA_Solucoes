@@ -284,9 +284,11 @@ test('version 1 on-disk database retains legacy clients and duplicate rates on r
   legacy.exec(`CREATE TABLE clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE contracts (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, billing_mode TEXT NOT NULL, included_visits INTEGER NOT NULL DEFAULT 0, retainer_fee_cents INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
     CREATE TABLE rate_schedules (id TEXT PRIMARY KEY, contract_id TEXT NOT NULL, effective_from TEXT NOT NULL, effective_to TEXT, normal_start TEXT NOT NULL, normal_end TEXT NOT NULL, extra_end TEXT NOT NULL, normal_rate_cents INTEGER NOT NULL, extra_rate_cents INTEGER NOT NULL, special_rate_cents INTEGER NOT NULL, lunch_minutes INTEGER NOT NULL DEFAULT 60, dinner_minutes INTEGER NOT NULL DEFAULT 60, created_at TEXT NOT NULL);
+    CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     PRAGMA user_version = 1;`);
-  const clientId = randomUUID(), contractId = randomUUID();
+  const clientId = randomUUID(), contractId = randomUUID(), legacyUserId = randomUUID();
   legacy.prepare('INSERT INTO clients VALUES (?, ?, ?)').run(clientId, 'Legacy client', '2020-01-01');
+  legacy.prepare('INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)').run(legacyUserId, 'legacy@example.com', 'Legacy', 'scrypt$legacy$legacy', '2020-01-01');
   legacy.prepare("INSERT INTO contracts (id, client_id, billing_mode, created_at) VALUES (?, ?, 'HOURLY_FROM_FIRST_VISIT', '2020-01-01')").run(contractId, clientId);
   const add = legacy.prepare("INSERT INTO rate_schedules VALUES (?, ?, '2020-01-01', NULL, '08:00', '18:00', '22:00', ?, 200, 300, 60, 60, ?)");
   add.run(randomUUID(), contractId, 100, '2020-01-01');
@@ -301,7 +303,7 @@ test('version 1 on-disk database retains legacy clients and duplicate rates on r
     const app = buildApp({ db, config });
     try {
       await app.ready();
-      const headers = { authorization: `Bearer ${app.jwt.sign({ sub: randomUUID() })}` };
+      const headers = { authorization: `Bearer ${app.jwt.sign({ sub: legacyUserId })}` };
       const clients = await app.inject({ method: 'GET', url: '/api/clients', headers });
       assert.deepEqual(clients.json(), [{ id: clientId, name: 'Legacy client' }]);
       const rates = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers });

@@ -156,6 +156,11 @@ export function parameterError(problem) {
     invalid_current_password: 'A senha atual não confere. Verifique e tente novamente.',
     email_in_use: 'Este e-mail já está em uso por outro acesso. Escolha outro e-mail.',
     password_unchanged: 'A nova senha precisa ser diferente da senha atual.',
+    too_many_requests: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
+    invalid_mfa_code: 'Código de verificação inválido. Confira o aplicativo autenticador e tente novamente.',
+    mfa_already_enabled: 'A verificação em duas etapas já está ativa nesta conta.',
+    mfa_not_enabled: 'A verificação em duas etapas não está ativa nesta conta.',
+    mfa_setup_required: 'Inicie a configuração da verificação em duas etapas antes de confirmar o código.',
     invalid_request: 'Dados inválidos. Verifique as informações preenchidas.'
   };
   return messages[code] ?? messages[problem?.message] ?? 'Não foi possível concluir a operação. Verifique os dados e tente novamente.';
@@ -183,6 +188,10 @@ export const api = {
   me: () => request('/auth/me'),
   updateProfile: body => request('/auth/me', { method: 'PUT', body }),
   changePassword: body => request('/auth/me/password', { method: 'PUT', body }),
+  loginMfa: body => request('/auth/login/mfa', { method: 'POST', body, retry: false }),
+  mfaSetup: () => request('/auth/mfa/setup', { method: 'POST' }),
+  mfaEnable: code => request('/auth/mfa/enable', { method: 'POST', body: { code } }),
+  mfaDisable: body => request('/auth/mfa/disable', { method: 'POST', body }),
   clients: () => request('/clients'),
   createClient: name => request('/clients', { method: 'POST', body: { name } }),
   updateClient: (id, name) => request(`/clients/${id}`, { method: 'PUT', body: { name } }),

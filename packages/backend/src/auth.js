@@ -1,12 +1,17 @@
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
+import { generateTotpSecret, otpauthUrl, verifyTotp } from './services/totp.js';
 
 const KEY_LENGTH = 64;
 const credentialsSchema = z.strictObject({ email: z.email().max(200), password: z.string().min(8).max(200) });
 const profileSchema = z.strictObject({ name: z.string().trim().min(1).max(120), email: z.email().max(200), currentPassword: z.string().max(200).optional() });
 const passwordSchema = z.strictObject({ currentPassword: z.string().min(1).max(200), newPassword: z.string().min(8).max(200) });
-const normalizeEmail = value => value.trim().toLowerCase();
+const mfaCodeSchema = z.string().regex(/^\d{6}$/);
+const mfaLoginSchema = z.strictObject({ mfaToken: z.string().min(1), code: mfaCodeSchema });
+const mfaEnableSchema = z.strictObject({ code: mfaCodeSchema });
+const mfaDisableSchema = z.strictObject({ password: z.string().min(1).max(200), code: mfaCodeSchema });
 const refreshSchema = z.strictObject({ refreshToken: z.string().regex(/^[0-9a-f]{64}$/) });
+const normalizeEmail = value => value.trim().toLowerCase();
 const now = () => new Date().toISOString();
 const hashToken = token => createHash('sha256').update(token).digest('hex');
 
@@ -35,23 +40,88 @@ function revokeFamily(db, userId) {
   db.prepare('UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(now(), userId);
 }
 
-const publicUser = row => ({ id: row.id, name: row.name, email: row.email });
+const publicUser = row => ({ id: row.id, name: row.name, email: row.email, mfaEnabled: row.mfa_enabled === 1 });
 
-export function registerAuth(app, { db, config }) {
+function createLimiter(limit, windowMs) {
+  const buckets = new Map();
+  return {
+    hit(key) {
+      const current = Date.now();
+      let bucket = buckets.get(key);
+      if (!bucket || bucket.reset <= current) {
+        if (buckets.size > 5000) {
+          for (const [storedKey, stored] of buckets) if (stored.reset <= current) buckets.delete(storedKey);
+          if (buckets.size > 5000) buckets.clear();
+        }
+        bucket = { count: 1, reset: current + windowMs };
+        buckets.set(key, bucket);
+      } else {
+        bucket.count += 1;
+      }
+      return { allowed: bucket.count <= limit, retryAfter: Math.max(1, Math.ceil((bucket.reset - current) / 1000)) };
+    },
+    reset(key) { buckets.delete(key); }
+  };
+}
+
+const tooMany = (reply, retryAfter, message = 'Muitas tentativas. Aguarde alguns minutos e tente novamente.') =>
+  reply.code(429).header('Retry-After', String(retryAfter)).send({ error: 'too_many_requests', message });
+
+export function registerAuth(app, { db, config, audit }) {
+  const loginLimiter = createLimiter(5, 15 * 60_000);
+  const mfaLimiter = createLimiter(5, 15 * 60_000);
+  const passwordLimiter = createLimiter(5, 15 * 60_000);
+  const refreshLimiter = createLimiter(120, 60_000);
+  const recordAudit = (action, actorId = null) => {
+    try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'auth', actorId, action, actorId, now()); }
+    catch { /* auditing never blocks authentication */ }
+  };
+  const issueTokens = user => ({
+    accessToken: app.jwt.sign({ sub: user.id, email: user.email, ver: user.auth_version ?? 0 }, { expiresIn: config.accessTokenTtl }),
+    refreshToken: issueRefresh(db, user.id, config.refreshDays),
+    user: publicUser(user)
+  });
+
   app.register(async auth => {
     auth.post('/login', async (request, reply) => {
       const parsed = credentialsSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-      const user = db.prepare('SELECT id, name, email, password_hash FROM users WHERE lower(email) = ?').get(normalizeEmail(parsed.data.email));
+      const email = normalizeEmail(parsed.data.email);
+      const attempt = loginLimiter.hit(email);
+      if (!attempt.allowed) return tooMany(reply, attempt.retryAfter);
+      const user = db.prepare('SELECT id, name, email, password_hash, auth_version, mfa_enabled, mfa_secret FROM users WHERE lower(email) = ?').get(email);
       if (!user || !verifyPassword(parsed.data.password, user.password_hash)) {
+        recordAudit('auth.login_failed');
         return reply.code(401).send({ error: 'invalid_credentials' });
       }
-      const accessToken = app.jwt.sign({ sub: user.id, email: user.email }, { expiresIn: config.accessTokenTtl });
-      const refreshToken = issueRefresh(db, user.id, config.refreshDays);
-      return reply.send({ accessToken, refreshToken, user: publicUser(user) });
+      loginLimiter.reset(email);
+      if (user.mfa_enabled === 1) {
+        return reply.send({ mfaRequired: true, mfaToken: app.jwt.sign({ sub: user.id, purpose: 'mfa', ver: user.auth_version ?? 0 }, { expiresIn: '5m' }) });
+      }
+      return reply.send(issueTokens(user));
+    });
+
+    auth.post('/login/mfa', async (request, reply) => {
+      const parsed = mfaLoginSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+      let challenge;
+      try { challenge = app.jwt.verify(parsed.data.mfaToken); } catch { return reply.code(401).send({ error: 'invalid_mfa_challenge' }); }
+      if (challenge?.purpose !== 'mfa' || !challenge.sub) return reply.code(401).send({ error: 'invalid_mfa_challenge' });
+      const user = db.prepare('SELECT id, name, email, auth_version, mfa_enabled, mfa_secret FROM users WHERE id = ?').get(challenge.sub);
+      if (!user || user.mfa_enabled !== 1 || !user.mfa_secret || Number(challenge.ver ?? 0) !== Number(user.auth_version ?? 0)) return reply.code(401).send({ error: 'invalid_mfa_challenge' });
+      const attempt = mfaLimiter.hit(user.id);
+      if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitos códigos inválidos. Aguarde alguns minutos e tente novamente.');
+      if (!verifyTotp(user.mfa_secret, parsed.data.code)) {
+        recordAudit('auth.mfa_failed', user.id);
+        return reply.code(401).send({ error: 'invalid_mfa_code' });
+      }
+      mfaLimiter.reset(user.id);
+      return reply.send(issueTokens(user));
     });
 
     auth.post('/refresh', async (request, reply) => {
+      const limit = refreshLimiter.hit(request.ip ?? 'unknown');
+      if (!limit.allowed) return tooMany(reply, limit.retryAfter);
       const parsed = refreshSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
       const row = db.prepare('SELECT id, user_id, expires_at, revoked_at FROM refresh_tokens WHERE token_hash = ?').get(hashToken(parsed.data.refreshToken));
@@ -61,14 +131,14 @@ export function registerAuth(app, { db, config }) {
         return reply.code(401).send({ error: 'invalid_refresh_token' });
       }
       if (row.expires_at <= now()) return reply.code(401).send({ error: 'invalid_refresh_token' });
-      const user = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(row.user_id);
+      const user = db.prepare('SELECT id, name, email, auth_version, mfa_enabled FROM users WHERE id = ?').get(row.user_id);
       if (!user) return reply.code(401).send({ error: 'invalid_refresh_token' });
       let refreshToken;
       db.transaction(() => {
         refreshToken = issueRefresh(db, user.id, config.refreshDays);
         db.prepare('UPDATE refresh_tokens SET revoked_at = ?, replaced_by = ? WHERE id = ?').run(now(), hashToken(refreshToken), row.id);
       })();
-      const accessToken = app.jwt.sign({ sub: user.id, email: user.email }, { expiresIn: config.accessTokenTtl });
+      const accessToken = app.jwt.sign({ sub: user.id, email: user.email, ver: user.auth_version ?? 0 }, { expiresIn: config.accessTokenTtl });
       return reply.send({ accessToken, refreshToken, user: publicUser(user) });
     });
 
@@ -79,7 +149,7 @@ export function registerAuth(app, { db, config }) {
     });
 
     auth.get('/me', { preHandler: app.authenticate }, async (request, reply) => {
-      const user = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(request.user.sub);
+      const user = db.prepare('SELECT id, name, email, mfa_enabled FROM users WHERE id = ?').get(request.user.sub);
       if (!user) return reply.code(401).send({ error: 'unauthorized' });
       return publicUser(user);
     });
@@ -87,39 +157,91 @@ export function registerAuth(app, { db, config }) {
     auth.put('/me', { preHandler: app.authenticate }, async (request, reply) => {
       const parsed = profileSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
-      const current = db.prepare('SELECT id, name, email, password_hash FROM users WHERE id = ?').get(request.user.sub);
+      const current = db.prepare('SELECT id, name, email, password_hash, auth_version, mfa_enabled FROM users WHERE id = ?').get(request.user.sub);
       if (!current) return reply.code(401).send({ error: 'unauthorized' });
       const email = normalizeEmail(parsed.data.email);
-      if (email !== normalizeEmail(current.email)) {
-        if (!parsed.data.currentPassword || !verifyPassword(parsed.data.currentPassword, current.password_hash)) {
-          return reply.code(400).send({ error: 'invalid_current_password' });
-        }
-        if (db.prepare('SELECT 1 FROM users WHERE lower(email) = ? AND id != ?').get(email, current.id)) {
-          return reply.code(409).send({ error: 'email_in_use' });
-        }
+      const emailChanged = email !== normalizeEmail(current.email);
+      if (emailChanged) {
+        if (!parsed.data.currentPassword || !verifyPassword(parsed.data.currentPassword, current.password_hash)) return reply.code(400).send({ error: 'invalid_current_password' });
+        if (db.prepare('SELECT 1 FROM users WHERE lower(email) = ? AND id != ?').get(email, current.id)) return reply.code(409).send({ error: 'email_in_use' });
       }
       try {
-        db.prepare('UPDATE users SET name = ?, email = ? WHERE id = ?').run(parsed.data.name, email, current.id);
+        db.transaction(() => {
+          db.prepare('UPDATE users SET name = ?, email = ? WHERE id = ?').run(parsed.data.name, email, current.id);
+          if (emailChanged) {
+            db.prepare('UPDATE users SET auth_version = auth_version + 1 WHERE id = ?').run(current.id);
+            revokeFamily(db, current.id);
+            recordAudit('auth.email_changed', current.id);
+          }
+        })();
       } catch (problem) {
         if (String(problem.code).includes('SQLITE_CONSTRAINT')) return reply.code(409).send({ error: 'email_in_use' });
         throw problem;
       }
-      return publicUser(db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(current.id));
+      const updated = db.prepare('SELECT id, name, email, mfa_enabled FROM users WHERE id = ?').get(current.id);
+      return { ...publicUser(updated), ...(emailChanged ? { sessionsRevoked: true } : {}) };
     });
 
     auth.put('/me/password', { preHandler: app.authenticate }, async (request, reply) => {
       const parsed = passwordSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
-      const current = db.prepare('SELECT id, password_hash FROM users WHERE id = ?').get(request.user.sub);
+      const current = db.prepare('SELECT id, password_hash, auth_version FROM users WHERE id = ?').get(request.user.sub);
       if (!current) return reply.code(401).send({ error: 'unauthorized' });
+      const attempt = passwordLimiter.hit(current.id);
+      if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitas tentativas de senha. Aguarde alguns minutos e tente novamente.');
       if (!verifyPassword(parsed.data.currentPassword, current.password_hash)) return reply.code(400).send({ error: 'invalid_current_password' });
       if (verifyPassword(parsed.data.newPassword, current.password_hash)) return reply.code(409).send({ error: 'password_unchanged' });
       const hash = hashPassword(parsed.data.newPassword);
       db.transaction(() => {
-        db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, current.id);
+        db.prepare('UPDATE users SET password_hash = ?, auth_version = auth_version + 1 WHERE id = ?').run(hash, current.id);
         revokeFamily(db, current.id);
+        recordAudit('auth.password_changed', current.id);
       })();
+      passwordLimiter.reset(current.id);
       return { success: true };
+    });
+
+    auth.post('/mfa/setup', { preHandler: app.authenticate }, async (request, reply) => {
+      const user = db.prepare('SELECT id, name, email, mfa_enabled FROM users WHERE id = ?').get(request.user.sub);
+      if (!user) return reply.code(401).send({ error: 'unauthorized' });
+      if (user.mfa_enabled === 1) return reply.code(409).send({ error: 'mfa_already_enabled' });
+      const secret = generateTotpSecret();
+      db.prepare('UPDATE users SET mfa_secret = ?, mfa_enabled = 0 WHERE id = ?').run(secret, user.id);
+      return { secret, otpauth: otpauthUrl({ secret, email: user.email }), mfaEnabled: false };
+    });
+
+    auth.post('/mfa/enable', { preHandler: app.authenticate }, async (request, reply) => {
+      const parsed = mfaEnableSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+      const user = db.prepare('SELECT id, mfa_secret, mfa_enabled FROM users WHERE id = ?').get(request.user.sub);
+      if (!user || !user.mfa_secret) return reply.code(409).send({ error: 'mfa_setup_required' });
+      const attempt = mfaLimiter.hit(user.id);
+      if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitos códigos inválidos. Aguarde alguns minutos e tente novamente.');
+      if (!verifyTotp(user.mfa_secret, parsed.data.code)) return reply.code(400).send({ error: 'invalid_mfa_code' });
+      db.transaction(() => {
+        db.prepare('UPDATE users SET mfa_enabled = 1, auth_version = auth_version + 1 WHERE id = ?').run(user.id);
+        revokeFamily(db, user.id);
+        recordAudit('auth.mfa_enabled', user.id);
+      })();
+      mfaLimiter.reset(user.id);
+      return { mfaEnabled: true, sessionsRevoked: true };
+    });
+
+    auth.post('/mfa/disable', { preHandler: app.authenticate }, async (request, reply) => {
+      const parsed = mfaDisableSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+      const user = db.prepare('SELECT id, password_hash, mfa_secret, mfa_enabled, auth_version FROM users WHERE id = ?').get(request.user.sub);
+      if (!user || user.mfa_enabled !== 1 || !user.mfa_secret) return reply.code(409).send({ error: 'mfa_not_enabled' });
+      const attempt = mfaLimiter.hit(user.id);
+      if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitos códigos inválidos. Aguarde alguns minutos e tente novamente.');
+      if (!verifyPassword(parsed.data.password, user.password_hash) || !verifyTotp(user.mfa_secret, parsed.data.code)) return reply.code(400).send({ error: 'invalid_mfa_disable' });
+      db.transaction(() => {
+        db.prepare('UPDATE users SET mfa_secret = NULL, mfa_enabled = 0, auth_version = auth_version + 1 WHERE id = ?').run(user.id);
+        revokeFamily(db, user.id);
+        recordAudit('auth.mfa_disabled', user.id);
+      })();
+      mfaLimiter.reset(user.id);
+      return { success: true, sessionsRevoked: true };
     });
   }, { prefix: '/api/auth' });
 }

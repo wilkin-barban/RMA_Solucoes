@@ -161,7 +161,8 @@ export const helpTopics = {
       { label: 'Nome completo', explanation: 'Nome exibido no cabeçalho e nos registros de operação. Pode ser alterado sem confirmação de senha.' },
       { label: 'E-mail de acesso', explanation: 'É o identificador usado no login. Ao alterar o e-mail, informe a senha atual para confirmar a mudança. O novo e-mail precisa ser único.' },
       { label: 'Senha atual', explanation: 'Confirma alterações sensíveis. No formulário de dados, só é necessária quando o e-mail muda.' },
-      { label: 'Alterar senha', explanation: 'Exige a senha atual, uma nova senha com pelo menos 8 caracteres e a confirmação. Ao concluir, todas as sessões são encerradas e é necessário entrar novamente.' }
+      { label: 'Alterar senha', explanation: 'Exige a senha atual, uma nova senha com pelo menos 8 caracteres e a confirmação. Ao concluir, todas as sessões são encerradas e é necessário entrar novamente.' },
+      { label: 'Verificação em duas etapas (MFA)', explanation: 'Opcional. Ao ativar, o login passa a pedir um código de 6 dígitos gerado por um aplicativo autenticador. Guarde a chave manual em local seguro. Para desativar, confirme a senha atual e um código válido; as sessões serão encerradas.' }
     ]
   },
   closing: {

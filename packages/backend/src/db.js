@@ -5,7 +5,8 @@ import Database from 'better-sqlite3';
 const schema = `
 CREATE TABLE users (
   id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
-  password_hash TEXT NOT NULL, created_at TEXT NOT NULL
+  password_hash TEXT NOT NULL, auth_version INTEGER NOT NULL DEFAULT 0,
+  mfa_secret TEXT, mfa_enabled INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
 );
 CREATE TABLE refresh_tokens (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -97,6 +98,10 @@ export function migrate(db) {
       db.exec(schema);
       db.pragma('user_version = 1');
     }
+    const userColumns = db.pragma('table_info(users)').map(column => column.name);
+    if (userColumns.length && !userColumns.includes('auth_version')) db.exec('ALTER TABLE users ADD COLUMN auth_version INTEGER NOT NULL DEFAULT 0');
+    if (userColumns.length && !userColumns.includes('mfa_secret')) db.exec('ALTER TABLE users ADD COLUMN mfa_secret TEXT');
+    if (userColumns.length && !userColumns.includes('mfa_enabled')) db.exec('ALTER TABLE users ADD COLUMN mfa_enabled INTEGER NOT NULL DEFAULT 0');
     const clientColumns = db.pragma('table_info(clients)').map(column => column.name);
     if (clientColumns.length && !clientColumns.includes('deleted_at')) db.exec('ALTER TABLE clients ADD COLUMN deleted_at TEXT');
     if (clientColumns.length && !clientColumns.includes('deleted_by')) db.exec('ALTER TABLE clients ADD COLUMN deleted_by TEXT');

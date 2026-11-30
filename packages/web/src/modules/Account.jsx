@@ -8,6 +8,10 @@ export default function Account({ shared }) {
   const [profile, setProfile] = useState({ name: user?.name ?? '', email: user?.email ?? '', currentPassword: '' });
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [busy, setBusy] = useState('');
+  const [mfaEnabled, setMfaEnabled] = useState(Boolean(user?.mfaEnabled));
+  const [mfaSetup, setMfaSetup] = useState(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaDisable, setMfaDisable] = useState({ password: '', code: '' });
   const [error, report] = useErrorState();
   const dialog = useDialog();
 
@@ -23,10 +27,41 @@ export default function Account({ shared }) {
     setBusy('profile');
     try {
       const updated = await api.updateProfile({ name: profile.name, email: profile.email, ...(emailChanged ? { currentPassword: profile.currentPassword } : {}) });
+      if (updated.sessionsRevoked) { await dialog.notify('Dados atualizados. Entre novamente com o novo e-mail.'); onLogout(); return; }
       onUserChange(updated);
       setProfile({ name: updated.name, email: updated.email, currentPassword: '' });
       await dialog.notify('Seus dados foram atualizados.');
     } catch (problem) { report(parameterError(problem)); } finally { setBusy(''); }
+  }
+
+  async function startMfa() {
+    setBusy('mfa'); report('');
+    try { setMfaSetup(await api.mfaSetup()); setMfaCode(''); }
+    catch (problem) { report(parameterError(problem)); }
+    finally { setBusy(''); }
+  }
+
+  async function enableMfa(event) {
+    event.preventDefault(); setBusy('mfa'); report('');
+    try {
+      const enabled = await api.mfaEnable(mfaCode);
+      setMfaEnabled(true); setMfaSetup(null); setMfaCode('');
+      await dialog.notify(enabled.sessionsRevoked ? 'Verificação em duas etapas ativada. Entre novamente com a senha e o código.' : 'Verificação em duas etapas ativada.');
+      if (enabled.sessionsRevoked) onLogout();
+      else onUserChange({ ...user, mfaEnabled: true });
+    } catch (problem) { report(parameterError(problem)); }
+    finally { setBusy(''); }
+  }
+
+  async function disableMfa(event) {
+    event.preventDefault(); setBusy('mfa'); report('');
+    try {
+      await api.mfaDisable(mfaDisable);
+      setMfaEnabled(false); setMfaDisable({ password: '', code: '' });
+      await dialog.notify('Verificação em duas etapas desativada. Entre novamente.');
+      onLogout();
+    } catch (problem) { report(parameterError(problem)); }
+    finally { setBusy(''); }
   }
 
   async function savePassword(event) {
@@ -83,6 +118,27 @@ export default function Account({ shared }) {
           <p className="account-security">Depois da alteração, entre novamente com a nova senha.</p>
         </form>
       </div>
+
+      <section className="panel account-panel account-mfa mt-4" aria-labelledby="account-mfa-title">
+        <div className="account-panel-head">
+          <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.5-8 9-4.8-1.5-8-4.5-8-9V6z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+          <div><h2 id="account-mfa-title" className="text-sm font-semibold">Verificação em duas etapas</h2><p className="mt-1 text-xs text-[#9FB3BF]">Opcional. Adiciona um código de 6 dígitos do aplicativo autenticador ao login.</p></div>
+          <span className={`status ${mfaEnabled ? 'status-BILLED' : 'status-DRAFT'} ml-auto`}>{mfaEnabled ? 'Ativa' : 'Desativada'}</span>
+        </div>
+        {!mfaEnabled && !mfaSetup && <div className="account-actions"><button className="btn btn-primary" type="button" onClick={startMfa} disabled={busy === 'mfa'}>{busy === 'mfa' ? 'Preparando…' : 'Ativar verificação em duas etapas'}</button></div>}
+        {mfaSetup && <form onSubmit={enableMfa} className="account-fields">
+          <p className="text-xs leading-relaxed text-[#CFE0E9]">Abra o aplicativo autenticador, adicione uma conta pelo código abaixo e informe o código gerado.</p>
+          <div className="account-mfa-secret"><span>Chave manual</span><code>{mfaSetup.secret}</code></div>
+          <a className="text-xs text-[#8ED9B6] underline" href={mfaSetup.otpauth}>Abrir no aplicativo autenticador</a>
+          <label className="text-xs text-[#9FB3BF]">Código de 6 dígitos<input className="field mt-1 tabular" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength="6" required value={mfaCode} onChange={event => setMfaCode(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
+          <div className="flex flex-wrap gap-2"><button className="btn btn-primary" type="submit" disabled={busy === 'mfa' || mfaCode.length !== 6}>Confirmar ativação</button><button className="btn" type="button" onClick={() => { setMfaSetup(null); setMfaCode(''); }}>Cancelar</button></div>
+        </form>}
+        {mfaEnabled && <form onSubmit={disableMfa} className="account-fields">
+          <p className="text-xs leading-relaxed text-[#CFE0E9]">Para desativar, confirme a senha atual e um código válido do autenticador. Todas as sessões serão encerradas.</p>
+          <div className="account-mfa-grid"><label className="text-xs text-[#9FB3BF]">Senha atual<input className="field mt-1" type="password" required value={mfaDisable.password} onChange={event => setMfaDisable(previous => ({ ...previous, password: event.target.value }))} /></label><label className="text-xs text-[#9FB3BF]">Código de 6 dígitos<input className="field mt-1 tabular" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength="6" required value={mfaDisable.code} onChange={event => setMfaDisable(previous => ({ ...previous, code: event.target.value.replace(/\D/g, '').slice(0, 6) }))} /></label></div>
+          <div className="account-actions"><button className="btn" type="submit" disabled={busy === 'mfa'}>Desativar verificação</button></div>
+        </form>}
+      </section>
     </section>
   );
 }

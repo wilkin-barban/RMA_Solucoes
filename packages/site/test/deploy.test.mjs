@@ -36,6 +36,7 @@ test('web nginx serves static content and isolates cache security headers', asyn
     for (const header of ['immutable', 'X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy']) assert.ok(block[1].includes(header), `missing ${header} in ${path}`);
   }
   for (const route of ['/app/', '/api/']) assert.match(config, new RegExp(`location\\s+\\^~\\s+${route.replaceAll('/', '\\/')}`));
+  assert.match(config, /Content-Security-Policy[^\n]*script-src 'self'/);
   assert.match(config, /try_files \$uri \$uri\/ \/app\/index\.html/);
   assert.match(config, /proxy_pass http:\/\/api:3000/);
   assert.match(config, /set \$forwarded_proto \$http_x_forwarded_proto/);

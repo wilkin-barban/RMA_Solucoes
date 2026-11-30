@@ -5,6 +5,7 @@ import { loadConfig } from '../src/config.js';
 import { openDatabase } from '../src/db.js';
 import { hashPassword, verifyPassword } from '../src/auth.js';
 import { buildApp } from '../src/app.js';
+import { totpCode } from '../src/services/totp.js';
 
 const config = loadConfig({ JWT_SECRET: 'test-secret-with-at-least-32-characters!!', ACCESS_TOKEN_TTL: '15m', REFRESH_TOKEN_DAYS: '30' });
 const password = 'correct-horse-battery';
@@ -35,7 +36,7 @@ test('login returns tokens and private routes require a valid access token', asy
     const body = login.json();
     assert.ok(body.accessToken);
     assert.match(body.refreshToken, /^[0-9a-f]{64}$/);
-    assert.deepEqual(body.user, { id: body.user.id, name: 'Operador', email: 'operator@example.com' });
+    assert.deepEqual(body.user, { id: body.user.id, name: 'Operador', email: 'operator@example.com', mfaEnabled: false });
     assert.equal(JSON.stringify(body).includes('scrypt$'), false);
     assert.equal((await app.inject({ method: 'GET', url: '/api/auth/me' })).statusCode, 401);
     assert.equal((await app.inject({ method: 'GET', url: '/api/auth/me', headers: { authorization: 'Bearer invalid' } })).statusCode, 401);
@@ -107,6 +108,9 @@ test('profile update requires the current password when the access email changes
     const changed = await app.inject({ method: 'PUT', url: '/api/auth/me', headers, payload: { name: 'Ronaldo Mendes', email: 'Novo@Example.com', currentPassword: password } });
     assert.equal(changed.statusCode, 200);
     assert.equal(changed.json().email, 'novo@example.com');
+    assert.equal(changed.json().sessionsRevoked, true);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/auth/me', headers })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: login.json().refreshToken } })).statusCode, 401);
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } })).statusCode, 401);
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'NOVO@example.com', password } })).statusCode, 200);
   } finally { await app.close(); }
@@ -138,6 +142,7 @@ test('password change verifies the current password and revokes refresh sessions
     assert.equal(changed.statusCode, 200);
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: login.json().refreshToken } })).statusCode, 401);
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: secondLogin.json().refreshToken } })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/auth/me', headers })).statusCode, 401);
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } })).statusCode, 401);
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password: 'new-password-123' } })).statusCode, 200);
     assert.equal(verifyPassword('new-password-123', db.prepare('SELECT password_hash FROM users WHERE id = ?').get(id).password_hash), true);
@@ -161,5 +166,44 @@ test('a legacy uppercase email can save a name-only change without the password'
     assert.equal(response.statusCode, 200);
     assert.equal(response.json().email, 'operator@example.com');
     assert.equal(db.prepare('SELECT name FROM users WHERE email = ?').get('operator@example.com').name, 'Ronaldo Mendes');
+  } finally { await app.close(); }
+});
+
+
+test('login rate limiting blocks repeated failures without blocking a clean session', async () => {
+  const { app, db } = setup();
+  try {
+    for (let index = 0; index < 5; index += 1) {
+      assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password: 'wrong-password' } })).statusCode, 401);
+    }
+    const blocked = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    assert.equal(blocked.statusCode, 429);
+    assert.equal(blocked.json().error, 'too_many_requests');
+    assert.ok(Number(blocked.headers['retry-after']) > 0);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM audit_events WHERE action = 'auth.login_failed'").get().n, 5);
+  } finally { await app.close(); }
+});
+
+test('MFA is optional and login requires a valid TOTP when enabled', async () => {
+  const { app } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const headers = { authorization: `Bearer ${login.json().accessToken}` };
+    const setup = await app.inject({ method: 'POST', url: '/api/auth/mfa/setup', headers });
+    assert.equal(setup.statusCode, 200);
+    assert.match(setup.json().secret, /^[A-Z2-7]+$/);
+    assert.match(setup.json().otpauth, /^otpauth:\/\/totp\//);
+    const code = totpCode(setup.json().secret);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/mfa/enable', headers, payload: { code } })).statusCode, 200);
+    const challenged = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    assert.equal(challenged.statusCode, 200);
+    assert.equal(challenged.json().mfaRequired, true);
+    assert.ok(challenged.json().mfaToken);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/auth/me', headers: { authorization: `Bearer ${challenged.json().mfaToken}` } })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login/mfa', payload: { mfaToken: challenged.json().mfaToken, code: '000000' } })).statusCode, 401);
+    const verified = await app.inject({ method: 'POST', url: '/api/auth/login/mfa', payload: { mfaToken: challenged.json().mfaToken, code: totpCode(setup.json().secret) } });
+    assert.equal(verified.statusCode, 200);
+    assert.ok(verified.json().accessToken);
+    assert.equal(verified.json().user.mfaEnabled, true);
   } finally { await app.close(); }
 });

@@ -37,6 +37,13 @@ export function buildApp({ config = loadConfig(), db, audit } = {}) {
     } catch {
       return reply.code(401).send({ error: 'unauthorized' });
     }
+    if (request.user.purpose) {
+      return reply.code(401).send({ error: 'unauthorized' });
+    }
+    const user = database.prepare('SELECT auth_version FROM users WHERE id = ?').get(request.user.sub);
+    if (!user || Number(request.user.ver ?? 0) !== Number(user.auth_version ?? 0)) {
+      return reply.code(401).send({ error: 'unauthorized' });
+    }
   });
   // These routes live in separate plugins; protect both the current and destination
   // parents before their handlers can mutate or calculate against archived data.
@@ -70,7 +77,7 @@ export function buildApp({ config = loadConfig(), db, audit } = {}) {
     database.prepare('SELECT 1 AS ok').get();
     return { status: 'ok' };
   });
-  registerAuth(app, { db: database, config });
+  registerAuth(app, { db: database, config, audit });
   registerResources(app, { db: database });
   registerTrash(app, { db: database, config });
   registerEntries(app, { db: database });
