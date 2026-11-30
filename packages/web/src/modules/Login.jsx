@@ -2,8 +2,14 @@ import { useState } from 'react';
 import { api, parameterError } from '../api.js';
 import { useErrorState } from '../components/DialogProvider.jsx';
 
+const EMAIL_KEY = 'rma.login.email';
+const REMEMBER_KEY = 'rma.login.remember';
+const readLocal = key => { try { return window.localStorage.getItem(key); } catch { return null; } };
+const writeLocal = (key, value) => { try { if (value) window.localStorage.setItem(key, value); else window.localStorage.removeItem(key); } catch { /* storage may be unavailable */ } };
+
 export default function Login({ onSuccess }) {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => readLocal(EMAIL_KEY) ?? '');
+  const [remember, setRemember] = useState(() => readLocal(REMEMBER_KEY) === '1');
   const [password, setPassword] = useState('');
   const [mfaToken, setMfaToken] = useState('');
   const [code, setCode] = useState('');
@@ -17,16 +23,22 @@ export default function Login({ onSuccess }) {
     try {
       const session = await api.login(email, password);
       if (session.mfaRequired) { setMfaToken(session.mfaToken); setPassword(''); }
-      else onSuccess(session);
+      else complete(session);
     } catch (problem) {
       setError(problem?.status === 401 ? 'Credenciais inválidas. Verifique e tente novamente.' : parameterError(problem));
     } finally { setBusy(false); }
   }
 
+  function complete(session) {
+    writeLocal(EMAIL_KEY, remember ? email.trim() : '');
+    writeLocal(REMEMBER_KEY, remember ? '1' : '');
+    onSuccess(session, remember);
+  }
+
   async function submitMfa(event) {
     event.preventDefault();
     setBusy(true); setError('');
-    try { onSuccess(await (recovery ? api.loginRecovery({ mfaToken, code }) : api.loginMfa({ mfaToken, code }))); }
+    try { complete(await (recovery ? api.loginRecovery({ mfaToken, code }) : api.loginMfa({ mfaToken, code }))); }
     catch (problem) { setError(problem?.payload?.error === 'invalid_mfa_code' ? 'Código de verificação inválido. Confira o aplicativo autenticador.' : parameterError(problem)); }
     finally { setBusy(false); }
   }
@@ -53,6 +65,7 @@ export default function Login({ onSuccess }) {
           <label className="mb-4 block text-xs font-medium text-[#B9CBD5]">Senha
             <input className="field mt-1" type="password" autoComplete="current-password" required minLength={8} value={password} onChange={event => setPassword(event.target.value)} />
           </label>
+          <label className="mb-3 flex items-start gap-2 text-xs text-[#B9CBD5]"><input type="checkbox" className="mt-0.5" checked={remember} onChange={event => setRemember(event.target.checked)} /><span><strong>Lembrar sessão neste dispositivo</strong><small className="mt-0.5 block text-[#9FB3BF]">O e-mail e a sessão serão lembrados. A senha não é armazenada.</small></span></label>
           <button className="btn btn-primary w-full" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
         </>}
       </form>

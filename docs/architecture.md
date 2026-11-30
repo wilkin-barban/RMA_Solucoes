@@ -81,7 +81,7 @@ If **RMA_Solucoes** initially shares a host alongside other projects and later m
 
 ## 5. API & Security Boundaries
 
-- **Single Operator Auth:** Dedicated authentication for Ronaldo (`POST /api/auth/login`, `/refresh`, `/logout`) bootstrapped from `.env` initial credentials (no public signup), scrypt password hashing, short-lived access JWT + rotating refresh token. Every session has an absolute **8-hour** lifetime (`SESSION_HOURS`), enforced in the access token middleware, refresh rotation and the web client timer; after that the operator returns to login.
+- **Single Operator Auth:** Dedicated authentication for Ronaldo (`POST /api/auth/login`, `/refresh`, `/logout`) bootstrapped from `.env` initial credentials (no public signup), scrypt password hashing, short-lived access JWT + rotating refresh token. Every session has an absolute **8-hour** lifetime (`SESSION_HOURS`), enforced in the access token middleware, refresh rotation and the web client timer; after that the operator returns to login. The optional **Lembrar sessão** stores only the refresh token and e-mail in `localStorage`; the password is never stored (the browser password manager handles it).
 - **Idempotent Offline Sync:** Android creates records locally in `Room` with a client-generated `client_uuid` so retries after poor signal inside cold rooms or factory floors never duplicate entries.
 - **Immutable Closed Months:** Once a `monthly_closing` reaches `SENT` / `BILLED` / `PAID`, edits to entries or rates in that period require an explicit reopen action with audit logging.
 - **Health & Release Distribution:** `/api/health` for container health checks and `/api/app/latest-release` + `/api/app/download-apk` for controlled Android APK updates.

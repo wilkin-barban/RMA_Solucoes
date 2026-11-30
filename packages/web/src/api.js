@@ -1,20 +1,27 @@
 const base = '/api';
 const SESSION_KEY = 'rma.session.refresh';
 const EXPIRES_KEY = 'rma.session.expires';
-const storage = () => {
+const localStore = () => {
+  try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; }
+};
+const sessionStore = () => {
   try { return typeof window !== 'undefined' ? window.sessionStorage : null; } catch { return null; }
 };
-const storedRefresh = () => {
-  try { return storage()?.getItem(SESSION_KEY) ?? null; } catch { return null; }
+const readStore = (store, key) => {
+  try { return store?.getItem(key) ?? null; } catch { return null; }
 };
-const storedExpires = () => {
-  try { return storage()?.getItem(EXPIRES_KEY) ?? null; } catch { return null; }
+const read = key => readStore(localStore(), key) ?? readStore(sessionStore(), key) ?? null;
+const storedRefresh = () => read(SESSION_KEY);
+const storedExpires = () => read(EXPIRES_KEY);
+const write = (store, key, value) => {
+  if (!store) return false;
+  try { if (value) store.setItem(key, value); else store.removeItem(key); return true; } catch { return false; }
 };
-const storeRefresh = token => {
-  try { if (token) storage()?.setItem(SESSION_KEY, token); else storage()?.removeItem(SESSION_KEY); } catch { /* storage may be unavailable */ }
-};
-const storeExpires = value => {
-  try { if (value) storage()?.setItem(EXPIRES_KEY, value); else storage()?.removeItem(EXPIRES_KEY); } catch { /* storage may be unavailable */ }
+const clearStoredSession = () => {
+  for (const store of [localStore(), sessionStore()]) {
+    write(store, SESSION_KEY, null);
+    write(store, EXPIRES_KEY, null);
+  }
 };
 
 let accessToken = null;
@@ -22,19 +29,33 @@ let refreshToken = storedRefresh();
 let sessionExpiresAt = storedExpires();
 let onExpired = () => {};
 
-export function setSession(tokens) {
+export function setSession(tokens, { remember } = {}) {
   accessToken = tokens?.accessToken ?? null;
   refreshToken = tokens?.refreshToken ?? null;
   sessionExpiresAt = tokens?.sessionExpiresAt ?? null;
-  storeRefresh(refreshToken);
-  storeExpires(sessionExpiresAt);
+  const persistent = remember ?? Boolean(readStore(localStore(), SESSION_KEY) || readStore(localStore(), EXPIRES_KEY));
+  const target = persistent ? localStore() : sessionStore();
+  const other = persistent ? sessionStore() : localStore();
+  write(other, SESSION_KEY, null);
+  write(other, EXPIRES_KEY, null);
+  write(target, SESSION_KEY, null);
+  write(target, EXPIRES_KEY, null);
+  let destination = target;
+  let stored = write(destination, SESSION_KEY, refreshToken);
+  let fallback = false;
+  if (!stored && persistent) {
+    destination = other;
+    stored = write(destination, SESSION_KEY, refreshToken);
+    fallback = stored;
+  }
+  if (stored) write(destination, EXPIRES_KEY, sessionExpiresAt);
+  return { persistent: Boolean(persistent && stored && !fallback), stored, fallback };
 }
 export function clearSession() {
   accessToken = null;
   refreshToken = null;
   sessionExpiresAt = null;
-  storeRefresh(null);
-  storeExpires(null);
+  clearStoredSession();
 }
 export function hasSession() {
   return Boolean(accessToken || refreshToken || storedRefresh());

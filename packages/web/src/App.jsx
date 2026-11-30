@@ -121,7 +121,7 @@ export default function App() {
 
   if (restoring) return <main className="grid min-h-screen place-items-center p-6"><p role="status" className="text-sm text-[#9FB3BF]">Restaurando sessão…</p></main>;
   if (!user) {
-    return <Login onSuccess={session => { refreshScope.deactivate(); resetScope(); setScopeLoading(true); setSessionKey(key => key + 1); setSession(session); setSessionExpiresAt(session.sessionExpiresAt ?? null); setUser(session.user); }} />;
+    return <Login onSuccess={(session, remember) => { refreshScope.deactivate(); resetScope(); setScopeLoading(true); setSessionKey(key => key + 1); const persistence = setSession(session, { remember }); setSessionExpiresAt(session.sessionExpiresAt ?? null); setUser(session.user); if ((remember && (persistence.fallback || !persistence.stored)) || (!remember && !persistence.stored)) dialogRef.current?.notify(remember ? 'Não foi possível lembrar a sessão neste navegador. Ela continuará válida enquanto esta aba permanecer aberta.' : 'A sessão está ativa, mas este navegador não permitiu guardá-la para uma próxima visita.'); }} />;
   }
 
   const visibleContracts = contracts.filter(contract => !clientId || contract.clientId === clientId);

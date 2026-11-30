@@ -61,3 +61,79 @@ test('refresh token survives reload through sessionStorage without storing the a
     delete globalThis.window;
   }
 });
+
+test('remember option persists the refresh token in localStorage and clears the tab store', () => {
+  const local = new Map();
+  const session = new Map();
+  const make = store => ({ getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key) });
+  globalThis.window = { localStorage: make(local), sessionStorage: make(session) };
+  try {
+    setSession({ accessToken: 'access', refreshToken: 'remembered', sessionExpiresAt: '2030-01-01T00:00:00.000Z' }, { remember: true });
+    assert.equal(local.get('rma.session.refresh'), 'remembered');
+    assert.equal(local.get('rma.session.expires'), '2030-01-01T00:00:00.000Z');
+    assert.equal(session.has('rma.session.refresh'), false);
+    clearSession();
+    assert.equal(local.size, 0);
+    setSession({ accessToken: 'access', refreshToken: 'tab-only' }, { remember: false });
+    assert.equal(session.get('rma.session.refresh'), 'tab-only');
+    assert.equal(local.has('rma.session.refresh'), false);
+  } finally {
+    clearSession();
+    delete globalThis.window;
+  }
+});
+
+test('remembered session falls back to the tab store when localStorage rejects writes', () => {
+  const session = new Map();
+  const local = {
+    getItem: () => null,
+    setItem: () => { throw new Error('quota'); },
+    removeItem: () => { throw new Error('quota'); }
+  };
+  const tab = { getItem: key => session.get(key) ?? null, setItem: (key, value) => session.set(key, value), removeItem: key => session.delete(key) };
+  globalThis.window = { localStorage: local, sessionStorage: tab };
+  try {
+    const result = setSession({ accessToken: 'access', refreshToken: 'fallback', sessionExpiresAt: '2030-01-01T00:00:00.000Z' }, { remember: true });
+    assert.equal(result.stored, true);
+    assert.equal(result.fallback, true);
+    assert.equal(result.persistent, false);
+    assert.equal(session.get('rma.session.refresh'), 'fallback');
+    assert.equal(hasSession(), true);
+  } finally {
+    clearSession();
+    delete globalThis.window;
+  }
+});
+
+
+test('remembered login reports fallback when localStorage is unavailable', () => {
+  const session = new Map();
+  const tab = { getItem: key => session.get(key) ?? null, setItem: (key, value) => session.set(key, value), removeItem: key => session.delete(key) };
+  globalThis.window = { localStorage: null, sessionStorage: tab };
+  try {
+    const result = setSession({ accessToken: 'access', refreshToken: 'tab-fallback', sessionExpiresAt: '2030-01-01T00:00:00.000Z' }, { remember: true });
+    assert.equal(result.stored, true);
+    assert.equal(result.fallback, true);
+    assert.equal(session.get('rma.session.refresh'), 'tab-fallback');
+  } finally {
+    clearSession();
+    delete globalThis.window;
+  }
+});
+
+
+test('tab-only login never falls back to persistent storage when sessionStorage fails', () => {
+  const local = new Map();
+  const localStore = { getItem: key => local.get(key) ?? null, setItem: (key, value) => local.set(key, value), removeItem: key => local.delete(key) };
+  const brokenTab = { getItem: () => null, setItem: () => { throw new Error('blocked'); }, removeItem: () => { throw new Error('blocked'); } };
+  globalThis.window = { localStorage: localStore, sessionStorage: brokenTab };
+  try {
+    const result = setSession({ accessToken: 'access', refreshToken: 'must-not-persist' }, { remember: false });
+    assert.equal(result.stored, false);
+    assert.equal(result.fallback, false);
+    assert.equal(local.has('rma.session.refresh'), false);
+  } finally {
+    clearSession();
+    delete globalThis.window;
+  }
+});
