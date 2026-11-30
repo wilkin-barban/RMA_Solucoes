@@ -25,3 +25,7 @@ Especificación de la protección de acceso de la Central Noturna. Todas las dec
 
 - **L1** — «el MFA dejalo opcional, pero implementalo».
 - **L2** — Hardening aprobado junto con los hallazgos de auditoría: MFA opcional, rate limiting, CSP, invalidación de tokens y eventos de auditoría. Se preserva el flujo de refresh en `sessionStorage`.
+
+- **L3** — Hallazgo crítico de la revisión nativa: el token de desafío MFA era aceptado como access token. Se rechazó cualquier token con `purpose` en `authenticate` y se agregó una regresión que usa el desafío en `/auth/me`; la corrección fue aprobada en la revisión `review-52e6c9b30d63b4a0`.
+- **L4** — Segunda revisión `review-a2f3f144c9264f12` aprobó el endurecimiento del limitador y la auditoría de fallos. Advertencias no bloqueantes registradas: el límite de buckets puede provocar denegación de claves nuevas bajo una inundación distribuida; el test de código MFA futuro puede colisionar con la ventana aceptada; el límite de refresh por IP es agregado.
+- **L5** — Verificado en producción: `/`, `/app/` y `/api/health` responden 200; `/no-existe` 404; CSP presente; vecinos `trindademasas` 200, `crmsofiamanager` 307 y `wilkinbarban` 200. CI `46329425625` verde.
