@@ -35,6 +35,8 @@ export default function App() {
   const [clientId, setClientId] = useState('');
   const [contractId, setContractId] = useState('');
   const [month, setMonth] = useState(currentMonth());
+  const [dataRevision, setDataRevision] = useState(0);
+  const refreshData = useCallback(() => setDataRevision(value => value + 1), []);
   const [clients, setClients] = useState([]);
   const [contracts, setContracts] = useState([]);
   const [scopeError, setScopeError] = useState(false);
@@ -119,7 +121,11 @@ export default function App() {
     scopeRef.current = { clientId: '', contractId: '' };
     setClientId(''); setContractId('');
   };
-  const shared = { clients, contracts, clientId, setClientId, contractId, setContractId, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, user, onUserChange: setUser, onLogout: logout, openModule: setActive };
+  const selectScope = (client, contract) => {
+    scopeRef.current = { clientId: client, contractId: contract };
+    setClientId(client); setContractId(contract);
+  };
+  const shared = { clients, contracts, clientId, setClientId, contractId, setContractId, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logout, openModule: setActive };
 
   return (
     <div className="flex h-full min-h-screen flex-col">

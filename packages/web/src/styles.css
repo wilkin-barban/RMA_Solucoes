@@ -32,6 +32,27 @@ body {
 .dialog-title { color: #E6EEF3; font-size: 1.1rem; font-weight: 600; }
 .dialog-message { margin-top: .75rem; color: #CFE0E9; font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; }
 .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .6rem; margin-top: 1.4rem; }
+.wizard-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.wizard-card { min-width: 0; text-align: left; padding: 1rem; border: 1px solid #33586A; border-radius: 12px; background: var(--color-card); }
+.wizard-card:hover { border-color: var(--color-accent); background: #1C3B49; }
+.wizard-card strong, .wizard-card span { display: block; overflow-wrap: anywhere; }
+.wizard-card strong { color: #E6EEF3; font-size: .9rem; }
+.wizard-card span { color: #9FB3BF; font-size: .75rem; margin-top: .35rem; }
+.wizard-panel { width: min(100%, 46rem); display: flex; flex-direction: column; overflow: hidden; }
+.wizard-step { color: var(--color-accent); font-size: .75rem; font-weight: 600; margin-bottom: .3rem; }
+.wizard-subtitle { color: #9FB3BF; font-size: .8rem; margin: .5rem 0; }
+.wizard-body { min-height: 0; overflow: auto; overflow-wrap: anywhere; padding: 1rem 0; display: grid; gap: .8rem; font-size: .85rem; }
+.wizard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: .75rem; min-width: 0; }
+.wizard-grid > *, .wizard-label { min-width: 0; }
+.wizard-label { display: block; color: #9FB3BF; font-size: .75rem; }
+.wizard-wide { grid-column: 1 / -1; }
+.wizard-checks { display: flex; flex-wrap: wrap; gap: .75rem; margin: .5rem 0; }
+.wizard-preview, .wizard-totals { padding: .75rem; background: #102B37; border: 1px solid #2B4B59; border-radius: 9px; }
+.wizard-totals { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: .75rem; }
+.wizard-totals dt { color: #9FB3BF; font-size: .75rem; }
+.wizard-error { color: #FCA5A5; }
+.wizard-actions { margin-top: 0; padding-top: .75rem; border-top: 1px solid #274755; }
+@media (max-width: 480px) { .wizard-panel { max-height: calc(100dvh - 1rem); padding: 1rem; } .dialog-backdrop:has(.wizard-panel) { padding: .5rem; } }
 .tabular { font-variant-numeric: tabular-nums; }
 .panel { background: var(--color-card); border: 1px solid #244451; border-radius: 12px; }
 .rail-link { display: flex; align-items: center; gap: .65rem; padding: .6rem .75rem; border-radius: 10px; color: #B9CBD5; font-size: .875rem; text-align: left; width: 100%; }

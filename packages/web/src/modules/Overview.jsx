@@ -3,7 +3,10 @@ import { api, parameterError } from '../api.js';
 import { brl, dateBR, hours, monthLabel, share } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading } from '../components/State.jsx';
-import { useErrorState } from '../components/DialogProvider.jsx';
+import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
+import ClientContractWizard from './wizards/ClientContractWizard.jsx';
+import EntryWizard from './wizards/EntryWizard.jsx';
+import ClosingWizard from './wizards/ClosingWizard.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
 const metrics = [['Normal', 'normalMinutes'], ['Extra', 'extraMinutes'], ['Especial', 'specialMinutes']];
@@ -111,7 +114,10 @@ export function StatusHelp({ state }) {
 }
 
 export default function Overview({ shared }) {
-  const { contractId, month, contracts } = shared;
+  const { contractId, month, contracts, dataRevision } = shared;
+  const [wizard, setWizard] = useState('');
+  const dialog = useDialog();
+  const success = message => { setWizard(''); dialog?.notify(message, 'Concluído'); };
   const [summary, setSummary] = useState(null);
   const [error, setError] = useErrorState();
 
@@ -121,7 +127,7 @@ export default function Overview({ shared }) {
     setSummary(null); setError('');
     api.summary(contractId, month).then(data => { if (alive) setSummary(data); }).catch(problem => { if (alive) setError(parameterError(problem)); });
     return () => { alive = false; };
-  }, [contractId, month]);
+  }, [contractId, month, dataRevision]);
 
   return (
     <section aria-labelledby="overview-title">
@@ -132,6 +138,16 @@ export default function Overview({ shared }) {
           <HelpButton moduleId="overview" />
         </div>
       </div>
+      <div className="wizard-cards" aria-label="Ações assistidas">
+        {[
+          ['client', 'Novo cliente e contrato', 'Cadastre cliente, contrato e vigência inicial.'],
+          ['entry', 'Novo lançamento', 'Registre um atendimento e confira a prévia.'],
+          ['closing', 'Fechamento assistido', 'Revise o mês e avance o fechamento.']
+        ].map(([id, title, description]) => <button key={id} type="button" className="wizard-card" onClick={() => setWizard(id)}><strong>{title}</strong><span>{description}</span></button>)}
+      </div>
+      {wizard === 'client' && <ClientContractWizard shared={shared} onClose={() => setWizard('')} onSuccess={success} />}
+      {wizard === 'entry' && <EntryWizard shared={shared} onClose={() => setWizard('')} onSuccess={success} onClientWizard={() => setWizard('client')} />}
+      {wizard === 'closing' && <ClosingWizard shared={shared} onClose={() => setWizard('')} onSuccess={success} />}
       <Scope shared={shared} />
       {contracts.length === 0 && (
         <p className="rounded-lg border border-dashed border-[#2B4B59] px-4 py-8 text-center text-sm text-[#9FB3BF]">
