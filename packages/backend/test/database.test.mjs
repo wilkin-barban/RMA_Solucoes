@@ -99,3 +99,17 @@ test('health endpoint verifies the database', async () => {
     assert.deepEqual(response.json(), { status: 'ok' });
   } finally { await app.close(); }
 });
+
+test('seeds the official Curitiba holiday calendar through December 2027', () => {
+  const db = openDatabase(':memory:');
+  try {
+    const holidays = db.prepare('SELECT date, name, scope FROM holidays ORDER BY date').all();
+    assert.equal(holidays.length, 16);
+    assert.deepEqual(holidays.at(0), { date: '2026-11-02', name: 'Finados', scope: 'national' });
+    assert.deepEqual(holidays.at(-1), { date: '2027-12-25', name: 'Natal', scope: 'national' });
+    assert.deepEqual(holidays.find(item => item.date === '2027-05-27'), { date: '2027-05-27', name: 'Corpus Christi', scope: 'municipal' });
+    assert.ok(holidays.some(item => item.date === '2027-03-26' && item.name === 'Sexta-feira Santa'));
+    assert.ok(!holidays.some(item => item.date === '2027-03-29'), 'Aniversário de Curitiba is not an official holiday');
+    assert.ok(!holidays.some(item => item.date === '2027-12-19'), 'Paraná has no statutory state holiday');
+  } finally { db.close(); }
+});

@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
+import { seedCuritibaHolidays } from './holidays.js';
 
 const schema = `
 CREATE TABLE users (
@@ -129,5 +130,6 @@ export function migrate(db) {
     db.exec(`CREATE TABLE IF NOT EXISTS audit_events (
       id TEXT PRIMARY KEY, entity TEXT, entity_id TEXT, action TEXT, actor_id TEXT, created_at TEXT
     )`);
+    seedCuritibaHolidays(db);
   })();
 }

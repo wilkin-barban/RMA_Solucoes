@@ -91,4 +91,4 @@ Every future calculation engine implementation (backend, Web, and Android) must 
 - [ ] Confirm with Ronaldo what `AUSÊNCIA` in April 2026 (`1`–`4`) represented (included in fixed retainer, warranty rework, or unbilled checkups).
 - [ ] Confirm whether spare parts/materials and travel expenses (`Galtama RS`, bolts, breakers, belts) should have optional cost/billing line items attached to each service order.
 - [ ] Confirm whether meal breaks are always fixed `1h` deductions or variable (`start_break` / `end_break`).
-- [ ] Confirm Brazilian national + Paraná/Curitiba municipal holidays calendar for automatic `Hora especial` classification.
+- [x] Curitiba/national holiday calendar through December 2027 seeded from `packages/backend/src/holidays.js`; see [`curitiba-holidays.md`](curitiba-holidays.md). Paraná and Curitiba anniversary are not official holidays.
