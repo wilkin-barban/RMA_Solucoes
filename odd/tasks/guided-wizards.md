@@ -27,3 +27,5 @@ Tres asistentes visuales en **Visão geral** para completar las acciones princip
 - **L2** — Investigación del proyecto y del Excel realizada desde `docs/spreadsheet-analysis.md` y `docs/domain-specification.md`. Cuestionario para Ronaldo guardado en `docs/ronaldo-questionario-2026-11.md` y enviado por Telegram (mensajes 3697 y 3698). Las respuestas definirán los puntos ciegos y posibles correcciones posteriores.
 
 - **L3** — Implementación completada: `WizardDialog`, tres asistentes, tarjetas en Visão geral, selección de scope y `refreshData`. Verificación local: build web correcto; 204/204 tests; QA Chromium 1440×1000 creando cliente+contrato+vigencia, guardando un lançamento con prévia y creando un rascunho de cierre; QA 390×844 sin overflow, Escape cierra el modal y cero errores de consola. Pendiente commit/revisión nativa/despliegue.
+
+- **L4** — Revisión nativa `review-7889e760eeb3d17a` aprobada con advertencias informativas (popup del PDF, reintentos de equipos/prévia, validación densa y creación ambigua). CI `46337247869` verde. Desplegado en `https://rmasolucoes.duckdns.org/app/`; `/`, `/app/`, `/api/health` 200 y vecinos intactos.
