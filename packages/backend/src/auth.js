@@ -43,15 +43,17 @@ function revokeFamily(db, userId) {
 const publicUser = row => ({ id: row.id, name: row.name, email: row.email, mfaEnabled: row.mfa_enabled === 1 });
 
 function createLimiter(limit, windowMs) {
+  const maxBuckets = 5000;
   const buckets = new Map();
   return {
     hit(key) {
       const current = Date.now();
       let bucket = buckets.get(key);
       if (!bucket || bucket.reset <= current) {
-        if (buckets.size > 5000) {
+        if (buckets.size >= maxBuckets) {
           for (const [storedKey, stored] of buckets) if (stored.reset <= current) buckets.delete(storedKey);
-          if (buckets.size > 5000) buckets.clear();
+          // Fail closed instead of clearing active limits under a flood of new keys.
+          if (buckets.size >= maxBuckets) return { allowed: false, retryAfter: Math.ceil(windowMs / 1000) };
         }
         bucket = { count: 1, reset: current + windowMs };
         buckets.set(key, bucket);
@@ -71,10 +73,11 @@ export function registerAuth(app, { db, config, audit }) {
   const loginLimiter = createLimiter(5, 15 * 60_000);
   const mfaLimiter = createLimiter(5, 15 * 60_000);
   const passwordLimiter = createLimiter(5, 15 * 60_000);
-  const refreshLimiter = createLimiter(120, 60_000);
+  const refreshIpLimiter = createLimiter(600, 60_000);
+  const refreshUserLimiter = createLimiter(60, 60_000);
   const recordAudit = (action, actorId = null) => {
     try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'auth', actorId, action, actorId, now()); }
-    catch { /* auditing never blocks authentication */ }
+    catch (problem) { app.log.warn({ err: problem, action }, 'audit event could not be recorded'); }
   };
   const issueTokens = user => ({
     accessToken: app.jwt.sign({ sub: user.id, email: user.email, ver: user.auth_version ?? 0 }, { expiresIn: config.accessTokenTtl }),
@@ -120,8 +123,8 @@ export function registerAuth(app, { db, config, audit }) {
     });
 
     auth.post('/refresh', async (request, reply) => {
-      const limit = refreshLimiter.hit(request.ip ?? 'unknown');
-      if (!limit.allowed) return tooMany(reply, limit.retryAfter);
+      const ipLimit = refreshIpLimiter.hit(request.ip ?? 'unknown');
+      if (!ipLimit.allowed) return tooMany(reply, ipLimit.retryAfter);
       const parsed = refreshSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
       const row = db.prepare('SELECT id, user_id, expires_at, revoked_at FROM refresh_tokens WHERE token_hash = ?').get(hashToken(parsed.data.refreshToken));
@@ -133,6 +136,8 @@ export function registerAuth(app, { db, config, audit }) {
       if (row.expires_at <= now()) return reply.code(401).send({ error: 'invalid_refresh_token' });
       const user = db.prepare('SELECT id, name, email, auth_version, mfa_enabled FROM users WHERE id = ?').get(row.user_id);
       if (!user) return reply.code(401).send({ error: 'invalid_refresh_token' });
+      const userLimit = refreshUserLimiter.hit(`user:${user.id}`);
+      if (!userLimit.allowed) return tooMany(reply, userLimit.retryAfter);
       let refreshToken;
       db.transaction(() => {
         refreshToken = issueRefresh(db, user.id, config.refreshDays);

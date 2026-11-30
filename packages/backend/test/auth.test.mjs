@@ -200,7 +200,8 @@ test('MFA is optional and login requires a valid TOTP when enabled', async () =>
     assert.equal(challenged.json().mfaRequired, true);
     assert.ok(challenged.json().mfaToken);
     assert.equal((await app.inject({ method: 'GET', url: '/api/auth/me', headers: { authorization: `Bearer ${challenged.json().mfaToken}` } })).statusCode, 401);
-    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login/mfa', payload: { mfaToken: challenged.json().mfaToken, code: '000000' } })).statusCode, 401);
+    const invalidCode = totpCode(setup.json().secret, { timestamp: Date.now() + 10 * 30_000 });
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login/mfa', payload: { mfaToken: challenged.json().mfaToken, code: invalidCode } })).statusCode, 401);
     const verified = await app.inject({ method: 'POST', url: '/api/auth/login/mfa', payload: { mfaToken: challenged.json().mfaToken, code: totpCode(setup.json().secret) } });
     assert.equal(verified.statusCode, 200);
     assert.ok(verified.json().accessToken);
