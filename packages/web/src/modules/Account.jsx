@@ -12,6 +12,10 @@ export default function Account({ shared }) {
   const [mfaSetup, setMfaSetup] = useState(null);
   const [mfaCode, setMfaCode] = useState('');
   const [mfaDisable, setMfaDisable] = useState({ password: '', code: '' });
+  const [regenerate, setRegenerate] = useState(false);
+  const [regenerateFields, setRegenerateFields] = useState({ password: '', code: '' });
+  const [recoveryCodes, setRecoveryCodes] = useState(null);
+  const [copied, setCopied] = useState('');
   const [error, report] = useErrorState();
   const dialog = useDialog();
 
@@ -46,11 +50,24 @@ export default function Account({ shared }) {
     try {
       const enabled = await api.mfaEnable(mfaCode);
       setMfaEnabled(true); setMfaSetup(null); setMfaCode('');
-      await dialog.notify(enabled.sessionsRevoked ? 'Verificação em duas etapas ativada. Entre novamente com a senha e o código.' : 'Verificação em duas etapas ativada.');
-      if (enabled.sessionsRevoked) onLogout();
-      else onUserChange({ ...user, mfaEnabled: true });
+      setRecoveryCodes({ codes: enabled.recoveryCodes, logout: true });
     } catch (problem) { report(parameterError(problem)); }
     finally { setBusy(''); }
+  }
+
+  async function generateRecovery(event) {
+    event.preventDefault(); setBusy('mfa'); report('');
+    try {
+      const result = await api.mfaRecoveryCodes(regenerateFields);
+      setRegenerateFields({ password: '', code: '' }); setRegenerate(false);
+      setRecoveryCodes({ codes: result.recoveryCodes, logout: false });
+    } catch (problem) { report(parameterError(problem)); }
+    finally { setBusy(''); }
+  }
+
+  async function copyCodes() {
+    try { await navigator.clipboard.writeText(recoveryCodes.codes.join('\n')); setCopied('Códigos copiados.'); }
+    catch { setCopied('Não foi possível copiar. Selecione e copie os códigos manualmente.'); }
   }
 
   async function disableMfa(event) {
@@ -79,6 +96,16 @@ export default function Account({ shared }) {
       onLogout();
     } catch (problem) { report(parameterError(problem)); } finally { setBusy(''); }
   }
+
+  if (recoveryCodes) return (
+    <section className="panel account-panel" aria-labelledby="recovery-title">
+      <h1 id="recovery-title">Códigos de recuperação</h1>
+      <p className="text-xs">Guarde estes códigos em local seguro. Eles não serão mostrados novamente. Cada código só pode ser usado uma vez.</p>
+      <div className="account-mfa-secret">{recoveryCodes.codes.map(code => <code key={code}>{code}</code>)}</div>
+      <div className="flex flex-wrap gap-2"><button className="btn" type="button" onClick={copyCodes}>Copiar códigos</button><button className="btn btn-primary" type="button" onClick={() => { if (recoveryCodes.logout) onLogout(); else setRecoveryCodes(null); }}>{recoveryCodes.logout ? 'Já salvei, sair' : 'Fechar'}</button></div>
+      {copied && <p role="status">{copied}</p>}
+    </section>
+  );
 
   return (
     <section aria-labelledby="account-title">
@@ -133,11 +160,18 @@ export default function Account({ shared }) {
           <label className="text-xs text-[#9FB3BF]">Código de 6 dígitos<input className="field mt-1 tabular" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength="6" required value={mfaCode} onChange={event => setMfaCode(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
           <div className="flex flex-wrap gap-2"><button className="btn btn-primary" type="submit" disabled={busy === 'mfa' || mfaCode.length !== 6}>Confirmar ativação</button><button className="btn" type="button" onClick={() => { setMfaSetup(null); setMfaCode(''); }}>Cancelar</button></div>
         </form>}
-        {mfaEnabled && <form onSubmit={disableMfa} className="account-fields">
-          <p className="text-xs leading-relaxed text-[#CFE0E9]">Para desativar, confirme a senha atual e um código válido do autenticador. Todas as sessões serão encerradas.</p>
-          <div className="account-mfa-grid"><label className="text-xs text-[#9FB3BF]">Senha atual<input className="field mt-1" type="password" required value={mfaDisable.password} onChange={event => setMfaDisable(previous => ({ ...previous, password: event.target.value }))} /></label><label className="text-xs text-[#9FB3BF]">Código de 6 dígitos<input className="field mt-1 tabular" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength="6" required value={mfaDisable.code} onChange={event => setMfaDisable(previous => ({ ...previous, code: event.target.value.replace(/\D/g, '').slice(0, 6) }))} /></label></div>
+        {mfaEnabled && <>
+          <button className="btn" type="button" onClick={() => setRegenerate(!regenerate)}>Gerar novos códigos de recuperação</button>
+          {regenerate && <form onSubmit={generateRecovery} className="account-fields">
+            <p className="text-xs">Os códigos anteriores deixarão de funcionar.</p>
+            <div className="account-mfa-grid"><label className="text-xs">Senha atual para gerar códigos<input className="field mt-1" type="password" required value={regenerateFields.password} onChange={event => setRegenerateFields(previous => ({ ...previous, password: event.target.value }))} /></label><label className="text-xs">Código atual para gerar códigos<input className="field mt-1" required maxLength="14" value={regenerateFields.code} onChange={event => setRegenerateFields(previous => ({ ...previous, code: event.target.value.toUpperCase() }))} /></label></div>
+            <button className="btn btn-primary" type="submit" disabled={busy === 'mfa'}>Gerar códigos</button>
+          </form>}
+          <form onSubmit={disableMfa} className="account-fields">
+          <p className="text-xs leading-relaxed text-[#CFE0E9]">Para desativar, confirme a senha atual e um código do aplicativo ou de recuperação. Todas as sessões serão encerradas.</p>
+          <div className="account-mfa-grid"><label className="text-xs text-[#9FB3BF]">Senha atual para desativar<input className="field mt-1" type="password" required value={mfaDisable.password} onChange={event => setMfaDisable(previous => ({ ...previous, password: event.target.value }))} /></label><label className="text-xs text-[#9FB3BF]">Código atual para desativar<input className="field mt-1 tabular" autoComplete="one-time-code" maxLength="14" required value={mfaDisable.code} onChange={event => setMfaDisable(previous => ({ ...previous, code: event.target.value.toUpperCase() }))} /></label></div>
           <div className="account-actions"><button className="btn" type="submit" disabled={busy === 'mfa'}>Desativar verificação</button></div>
-        </form>}
+        </form></>}
       </section>
     </section>
   );

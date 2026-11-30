@@ -8,6 +8,7 @@ export default function Login({ onSuccess }) {
   const [password, setPassword] = useState('');
   const [mfaToken, setMfaToken] = useState('');
   const [code, setCode] = useState('');
+  const [recovery, setRecovery] = useState(false);
   const [error, setError] = useErrorState();
   const [busy, setBusy] = useState(false);
 
@@ -26,7 +27,7 @@ export default function Login({ onSuccess }) {
   async function submitMfa(event) {
     event.preventDefault();
     setBusy(true); setError('');
-    try { onSuccess(await api.loginMfa({ mfaToken, code })); }
+    try { onSuccess(await (recovery ? api.loginRecovery({ mfaToken, code }) : api.loginMfa({ mfaToken, code }))); }
     catch (problem) { setError(problem?.payload?.error === 'invalid_mfa_code' ? 'Código de verificação inválido. Confira o aplicativo autenticador.' : parameterError(problem)); }
     finally { setBusy(false); }
   }
@@ -39,11 +40,12 @@ export default function Login({ onSuccess }) {
           <div><h1 id="login-title" className="text-base font-semibold">Central Noturna</h1><p className="text-xs text-[#9FB3BF]">{mfaToken ? 'Verificação em duas etapas' : 'Acesso restrito ao operador'}</p></div>
         </div>
         {mfaToken ? <>
-          <p className="mb-4 text-xs leading-relaxed text-[#9FB3BF]">Digite o código de 6 dígitos do seu aplicativo autenticador.</p>
-          <label className="mb-4 block text-xs font-medium text-[#B9CBD5]">Código de verificação
-            <input className="field mt-1 tabular" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength="6" required autoFocus value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
+          <p className="mb-4 text-xs leading-relaxed text-[#9FB3BF]">{recovery ? 'Digite um código de recuperação não utilizado.' : 'Digite o código de 6 dígitos do seu aplicativo autenticador.'}</p>
+          <label className="mb-4 block text-xs font-medium text-[#B9CBD5]">{recovery ? 'Código de recuperação' : 'Código de verificação'}
+            <input className="field mt-1 tabular" inputMode={recovery ? 'text' : 'numeric'} autoComplete="one-time-code" maxLength={recovery ? 14 : 6} required autoFocus value={code} onChange={event => setCode(recovery ? event.target.value.toUpperCase() : event.target.value.replace(/\D/g, '').slice(0, 6))} />
           </label>
-          <button className="btn btn-primary w-full" type="submit" disabled={busy || code.length !== 6}>{busy ? 'Verificando…' : 'Confirmar código'}</button>
+          <button className="btn btn-primary w-full" type="submit" disabled={busy || !code}>{busy ? 'Verificando…' : 'Confirmar código'}</button>
+          <button className="mt-3 w-full text-xs text-[#9FB3BF] underline" type="button" onClick={() => { setRecovery(!recovery); setCode(''); setError(''); }}>{recovery ? 'Usar código do aplicativo' : 'Usar código de recuperação'}</button>
           <button className="mt-3 w-full text-xs text-[#9FB3BF] underline" type="button" onClick={() => { setMfaToken(''); setCode(''); }}>Voltar ao login</button>
         </> : <>
           <label className="mb-3 block text-xs font-medium text-[#B9CBD5]">E-mail

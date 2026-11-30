@@ -200,11 +200,85 @@ test('MFA is optional and login requires a valid TOTP when enabled', async () =>
     assert.equal(challenged.json().mfaRequired, true);
     assert.ok(challenged.json().mfaToken);
     assert.equal((await app.inject({ method: 'GET', url: '/api/auth/me', headers: { authorization: `Bearer ${challenged.json().mfaToken}` } })).statusCode, 401);
-    const invalidCode = totpCode(setup.json().secret, { timestamp: Date.now() + 10 * 30_000 });
+    const validCodes = new Set([-1, 0, 1].map(offset => totpCode(setup.json().secret, { timestamp: Date.now() + offset * 30_000 })));
+    const invalidCode = Array.from({ length: 10 }, (_, n) => String(n).repeat(6)).find(candidate => !validCodes.has(candidate));
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login/mfa', payload: { mfaToken: challenged.json().mfaToken, code: invalidCode } })).statusCode, 401);
     const verified = await app.inject({ method: 'POST', url: '/api/auth/login/mfa', payload: { mfaToken: challenged.json().mfaToken, code: totpCode(setup.json().secret) } });
     assert.equal(verified.statusCode, 200);
     assert.ok(verified.json().accessToken);
     assert.equal(verified.json().user.mfaEnabled, true);
+  } finally { await app.close(); }
+});
+
+test('MFA recovery codes are hashed, one-time and can recover, regenerate and disable MFA', async () => {
+  const { app, db } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const headers = { authorization: `Bearer ${login.json().accessToken}` };
+    const setup = await app.inject({ method: 'POST', url: '/api/auth/mfa/setup', headers });
+    const secret = setup.json().secret;
+    const enabled = await app.inject({ method: 'POST', url: '/api/auth/mfa/enable', headers, payload: { code: totpCode(secret) } });
+    assert.equal(enabled.statusCode, 200);
+    assert.equal(enabled.json().recoveryCodes.length, 10);
+    for (const code of enabled.json().recoveryCodes) assert.match(code, /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){2}$/);
+    assert.equal(new Set(enabled.json().recoveryCodes).size, 10);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/auth/me', headers })).statusCode, 401);
+    const stored = db.prepare('SELECT code_hash FROM mfa_recovery_codes WHERE user_id = ? LIMIT 1').get(login.json().user.id);
+    assert.match(stored.code_hash, /^[a-f0-9]{64}$/);
+    assert.ok(!enabled.json().recoveryCodes.some(code => stored.code_hash === code || stored.code_hash === code.replaceAll('-', '')));
+
+    const challenge = async () => (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } })).json();
+    const recovery = (mfaToken, code) => app.inject({ method: 'POST', url: '/api/auth/login/recovery', payload: { mfaToken, code } });
+
+    const firstChallenge = await challenge();
+    assert.equal((await recovery(firstChallenge.mfaToken, 'invalid')).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login/mfa', payload: { mfaToken: firstChallenge.mfaToken, code: enabled.json().recoveryCodes[0] } })).statusCode, 400);
+    const recovered = await recovery(firstChallenge.mfaToken, enabled.json().recoveryCodes[0]);
+    assert.equal(recovered.statusCode, 200);
+    assert.ok(recovered.json().accessToken);
+    const reuseChallenge = await challenge();
+    assert.equal((await recovery(reuseChallenge.mfaToken, enabled.json().recoveryCodes[0])).statusCode, 401);
+    const secondChallenge = await challenge();
+    assert.equal((await recovery(secondChallenge.mfaToken, enabled.json().recoveryCodes[1])).statusCode, 200);
+
+    const regenerated = await app.inject({ method: 'POST', url: '/api/auth/mfa/recovery-codes', headers: { authorization: `Bearer ${(await challenge()).mfaToken}` } });
+    assert.equal(regenerated.statusCode, 401);
+    const regenerate = await app.inject({ method: 'POST', url: '/api/auth/mfa/recovery-codes', headers: { authorization: `Bearer ${recovered.json().accessToken}` }, payload: { password, code: totpCode(secret) } });
+    assert.equal(regenerate.statusCode, 200);
+    assert.equal(regenerate.json().recoveryCodes.length, 10);
+    assert.ok(regenerate.json().recoveryCodes.every(code => !enabled.json().recoveryCodes.includes(code)));
+    const oldChallenge = await challenge();
+    assert.equal((await recovery(oldChallenge.mfaToken, enabled.json().recoveryCodes[2])).statusCode, 401);
+    const newChallenge = await challenge();
+    assert.equal((await recovery(newChallenge.mfaToken, regenerate.json().recoveryCodes[0])).statusCode, 200);
+
+    assert.equal((await app.inject({ method: 'GET', url: '/api/auth/me', headers: { authorization: `Bearer ${recovered.json().accessToken}` } })).statusCode, 200);
+    const disable = await app.inject({ method: 'POST', url: '/api/auth/mfa/disable', headers: { authorization: `Bearer ${(await challenge()).mfaToken}` } });
+    assert.equal(disable.statusCode, 401);
+    const disableWithRecovery = await app.inject({ method: 'POST', url: '/api/auth/mfa/disable', headers: { authorization: `Bearer ${recovered.json().accessToken}` }, payload: { password, code: regenerate.json().recoveryCodes[1] } });
+    assert.equal(disableWithRecovery.statusCode, 200);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM mfa_recovery_codes').get().n, 0);
+    const direct = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    assert.equal(direct.statusCode, 200);
+    assert.equal(direct.json().mfaRequired, undefined);
+  } finally { await app.close(); }
+});
+
+test('recovery login shares the MFA rate limit', async () => {
+  const { app } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const headers = { authorization: `Bearer ${login.json().accessToken}` };
+    const setupResponse = await app.inject({ method: 'POST', url: '/api/auth/mfa/setup', headers });
+    await app.inject({ method: 'POST', url: '/api/auth/mfa/enable', headers, payload: { code: totpCode(setupResponse.json().secret) } });
+    const challenge = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    for (let i = 0; i < 5; i++) {
+      const response = await app.inject({ method: 'POST', url: '/api/auth/login/recovery', payload: { mfaToken: challenge.json().mfaToken, code: 'invalid' } });
+      assert.equal(response.statusCode, 401);
+      assert.equal(response.json().error, 'invalid_recovery_code');
+    }
+    const blocked = await app.inject({ method: 'POST', url: '/api/auth/login/recovery', payload: { mfaToken: challenge.json().mfaToken, code: 'invalid' } });
+    assert.equal(blocked.statusCode, 429);
+    assert.ok(Number(blocked.headers['retry-after']) > 0);
   } finally { await app.close(); }
 });

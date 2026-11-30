@@ -9,11 +9,28 @@ const passwordSchema = z.strictObject({ currentPassword: z.string().min(1).max(2
 const mfaCodeSchema = z.string().regex(/^\d{6}$/);
 const mfaLoginSchema = z.strictObject({ mfaToken: z.string().min(1), code: mfaCodeSchema });
 const mfaEnableSchema = z.strictObject({ code: mfaCodeSchema });
-const mfaDisableSchema = z.strictObject({ password: z.string().min(1).max(200), code: mfaCodeSchema });
+const recoveryInputSchema = z.string().min(1).max(100);
+const mfaDisableSchema = z.strictObject({ password: z.string().min(1).max(200), code: recoveryInputSchema });
+const recoveryLoginSchema = z.strictObject({ mfaToken: z.string().min(1), code: recoveryInputSchema });
 const refreshSchema = z.strictObject({ refreshToken: z.string().regex(/^[0-9a-f]{64}$/) });
 const normalizeEmail = value => value.trim().toLowerCase();
 const now = () => new Date().toISOString();
 const hashToken = token => createHash('sha256').update(token).digest('hex');
+const recoveryAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const normalizeRecovery = code => code.toUpperCase().replace(/[-\s]/g, '');
+function replaceRecoveryCodes(db, userId) {
+  const codes = new Set();
+  while (codes.size < 10) codes.add(Array.from(randomBytes(12), byte => recoveryAlphabet[byte & 31]).join(''));
+  db.prepare('DELETE FROM mfa_recovery_codes WHERE user_id = ?').run(userId);
+  const insert = db.prepare('INSERT INTO mfa_recovery_codes (id, user_id, code_hash, created_at) VALUES (?, ?, ?, ?)');
+  for (const code of codes) insert.run(randomUUID(), userId, hashToken(code), now());
+  return Array.from(codes, code => `${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8)}`);
+}
+function consumeRecoveryCode(db, userId, input) {
+  const code = normalizeRecovery(input);
+  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{12}$/.test(code)) return false;
+  return db.prepare('UPDATE mfa_recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at IS NULL').run(now(), userId, hashToken(code)).changes === 1;
+}
 
 export function hashPassword(password, salt = randomBytes(16).toString('hex')) {
   const derived = scryptSync(password, salt, KEY_LENGTH).toString('hex');
@@ -122,6 +139,25 @@ export function registerAuth(app, { db, config, audit }) {
       return reply.send(issueTokens(user));
     });
 
+    auth.post('/login/recovery', async (request, reply) => {
+      const parsed = recoveryLoginSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+      let challenge;
+      try { challenge = app.jwt.verify(parsed.data.mfaToken); } catch { return reply.code(401).send({ error: 'invalid_mfa_challenge' }); }
+      if (challenge?.purpose !== 'mfa' || !challenge.sub) return reply.code(401).send({ error: 'invalid_mfa_challenge' });
+      const user = db.prepare('SELECT id, name, email, auth_version, mfa_enabled, mfa_secret FROM users WHERE id = ?').get(challenge.sub);
+      if (!user || user.mfa_enabled !== 1 || !user.mfa_secret || Number(challenge.ver ?? 0) !== Number(user.auth_version ?? 0)) return reply.code(401).send({ error: 'invalid_mfa_challenge' });
+      const attempt = mfaLimiter.hit(user.id);
+      if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitos códigos inválidos. Aguarde alguns minutos e tente novamente.');
+      if (!consumeRecoveryCode(db, user.id, parsed.data.code)) {
+        recordAudit('auth.mfa_failed', user.id);
+        return reply.code(401).send({ error: 'invalid_recovery_code' });
+      }
+      recordAudit('auth.mfa_recovery_used', user.id);
+      mfaLimiter.reset(user.id);
+      return reply.send(issueTokens(user));
+    });
+
     auth.post('/refresh', async (request, reply) => {
       const ipLimit = refreshIpLimiter.hit(request.ip ?? 'unknown');
       if (!ipLimit.allowed) return tooMany(reply, ipLimit.retryAfter);
@@ -223,13 +259,34 @@ export function registerAuth(app, { db, config, audit }) {
       const attempt = mfaLimiter.hit(user.id);
       if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitos códigos inválidos. Aguarde alguns minutos e tente novamente.');
       if (!verifyTotp(user.mfa_secret, parsed.data.code)) return reply.code(400).send({ error: 'invalid_mfa_code' });
-      db.transaction(() => {
+      const recoveryCodes = db.transaction(() => {
         db.prepare('UPDATE users SET mfa_enabled = 1, auth_version = auth_version + 1 WHERE id = ?').run(user.id);
         revokeFamily(db, user.id);
+        const codes = replaceRecoveryCodes(db, user.id);
         recordAudit('auth.mfa_enabled', user.id);
+        return codes;
       })();
       mfaLimiter.reset(user.id);
-      return { mfaEnabled: true, sessionsRevoked: true };
+      return { mfaEnabled: true, sessionsRevoked: true, recoveryCodes };
+    });
+
+    auth.post('/mfa/recovery-codes', { preHandler: app.authenticate }, async (request, reply) => {
+      const parsed = mfaDisableSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+      const user = db.prepare('SELECT id, password_hash, mfa_secret, mfa_enabled FROM users WHERE id = ?').get(request.user.sub);
+      if (!user || user.mfa_enabled !== 1 || !user.mfa_secret) return reply.code(409).send({ error: 'mfa_not_enabled' });
+      const attempt = mfaLimiter.hit(user.id);
+      if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitos códigos inválidos. Aguarde alguns minutos e tente novamente.');
+      if (!verifyPassword(parsed.data.password, user.password_hash)) return reply.code(400).send({ error: 'invalid_mfa_disable' });
+      const codes = db.transaction(() => {
+        if (!verifyTotp(user.mfa_secret, parsed.data.code) && !consumeRecoveryCode(db, user.id, parsed.data.code)) return null;
+        const generated = replaceRecoveryCodes(db, user.id);
+        recordAudit('auth.mfa_recovery_generated', user.id);
+        return generated;
+      })();
+      if (!codes) return reply.code(400).send({ error: 'invalid_mfa_disable' });
+      mfaLimiter.reset(user.id);
+      return { recoveryCodes: codes };
     });
 
     auth.post('/mfa/disable', { preHandler: app.authenticate }, async (request, reply) => {
@@ -239,12 +296,16 @@ export function registerAuth(app, { db, config, audit }) {
       if (!user || user.mfa_enabled !== 1 || !user.mfa_secret) return reply.code(409).send({ error: 'mfa_not_enabled' });
       const attempt = mfaLimiter.hit(user.id);
       if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitos códigos inválidos. Aguarde alguns minutos e tente novamente.');
-      if (!verifyPassword(parsed.data.password, user.password_hash) || !verifyTotp(user.mfa_secret, parsed.data.code)) return reply.code(400).send({ error: 'invalid_mfa_disable' });
-      db.transaction(() => {
+      if (!verifyPassword(parsed.data.password, user.password_hash)) return reply.code(400).send({ error: 'invalid_mfa_disable' });
+      const disabled = db.transaction(() => {
+        if (!verifyTotp(user.mfa_secret, parsed.data.code) && !consumeRecoveryCode(db, user.id, parsed.data.code)) return false;
+        db.prepare('DELETE FROM mfa_recovery_codes WHERE user_id = ?').run(user.id);
         db.prepare('UPDATE users SET mfa_secret = NULL, mfa_enabled = 0, auth_version = auth_version + 1 WHERE id = ?').run(user.id);
         revokeFamily(db, user.id);
         recordAudit('auth.mfa_disabled', user.id);
+        return true;
       })();
+      if (!disabled) return reply.code(400).send({ error: 'invalid_mfa_disable' });
       mfaLimiter.reset(user.id);
       return { success: true, sessionsRevoked: true };
     });

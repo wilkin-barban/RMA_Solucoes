@@ -29,3 +29,10 @@ Especificación de la protección de acceso de la Central Noturna. Todas las dec
 - **L3** — Hallazgo crítico de la revisión nativa: el token de desafío MFA era aceptado como access token. Se rechazó cualquier token con `purpose` en `authenticate` y se agregó una regresión que usa el desafío en `/auth/me`; la corrección fue aprobada en la revisión `review-52e6c9b30d63b4a0`.
 - **L4** — Segunda revisión `review-a2f3f144c9264f12` aprobó el endurecimiento del limitador y la auditoría de fallos. Advertencias no bloqueantes registradas: el límite de buckets puede provocar denegación de claves nuevas bajo una inundación distribuida; el test de código MFA futuro puede colisionar con la ventana aceptada; el límite de refresh por IP es agregado.
 - **L5** — Verificado en producción: `/`, `/app/` y `/api/health` responden 200; `/no-existe` 404; CSP presente; vecinos `trindademasas` 200, `crmsofiamanager` 307 y `wilkinbarban` 200. CI `46329425625` verde.
+
+- **S7 — Códigos de recuperación MFA.** Al activar MFA se generan 10 códigos de un solo uso, mostrados una única vez, guardados solo como hash. Permiten iniciar sesión sin el autenticador, regenerar códigos y desactivar MFA junto con la contraseña. Regenerar o desactivar consume el código usado; desactivar revoca sesiones.
+- **T8** — Implementar códigos de recuperación MFA de extremo a extremo: tabla `mfa_recovery_codes`, generación/consumo, endpoints de login/regeneración, UI de cuenta/login, pruebas y documentación. (inline/delegado, commit de recuperación)
+
+- **L6** — «avanza con los codigos»: se eligen 10 códigos de 12 caracteres base32, agrupados `XXXX-XXXX-XXXX`, hash SHA-256, un solo uso, con regeneración autenticada y desactivación de MFA por recuperación.
+
+- **L7** — Implementación de recuperación: 10 códigos por generación, hash SHA-256, consumo atómico, login alternativo, regeneración y desactivación con contraseña + código. Pruebas: 201/201; build web correcto. Flujo de UI verificado con login por recuperación, visualización única, copia/salida y regeneración; la recarga conserva la sesión. Pendiente revisión nativa y commit.
