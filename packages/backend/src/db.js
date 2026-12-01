@@ -133,6 +133,31 @@ export function migrate(db) {
     if (columns.length && !columns.includes('contract_type')) db.exec("ALTER TABLE contracts ADD COLUMN contract_type TEXT NOT NULL DEFAULT 'VARIABLE' CHECK (contract_type IN ('VARIABLE','FIXED_MONTHLY'))");
     if (columns.length && !columns.includes('monthly_fee_cents')) db.exec('ALTER TABLE contracts ADD COLUMN monthly_fee_cents INTEGER NOT NULL DEFAULT 0 CHECK (monthly_fee_cents >= 0)');
     if (columns.length && !columns.includes('payment_term_days')) db.exec('ALTER TABLE contracts ADD COLUMN payment_term_days INTEGER NOT NULL DEFAULT 30 CHECK (payment_term_days >= 0)');
+    const entries = db.pragma('table_info(service_entries)').map(column => column.name);
+    for (const meal of ['lunch', 'dinner']) {
+      const field = `${meal}_minutes`;
+      if (entries.length && !entries.includes(field)) {
+        db.exec(`ALTER TABLE service_entries ADD COLUMN ${field} INTEGER CHECK (${field} BETWEEN 0 AND 1440)`);
+      }
+      const rates = db.pragma('table_info(rate_schedules)').map(column => column.name);
+      if (['contract_id', 'date', meal].every(name => entries.includes(name)) &&
+          ['contract_id', 'effective_from', 'effective_to', 'created_at', 'id', field].every(name => rates.includes(name))) {
+        db.exec(`UPDATE service_entries SET ${field} = CASE WHEN ${meal} = 0 THEN 0 ELSE (
+          SELECT ${field} FROM rate_schedules r WHERE r.contract_id = service_entries.contract_id
+            AND r.effective_from <= service_entries.date AND (r.effective_to IS NULL OR r.effective_to >= service_entries.date)
+          ORDER BY r.effective_from DESC, r.created_at DESC, r.id DESC LIMIT 1) END WHERE ${field} IS NULL`);
+      }
+    }
+    const closingColumns = db.pragma('table_xinfo(monthly_closings)').map(column => column.name);
+    if (closingColumns.includes('state') && !closingColumns.includes('collection_status')) db.exec("ALTER TABLE monthly_closings ADD COLUMN collection_status TEXT GENERATED ALWAYS AS (CASE state WHEN 'DRAFT' THEN 'ABIERTO' WHEN 'PAID' THEN 'PAGO' ELSE 'PENDENTE' END) VIRTUAL");
+    if (closingColumns.length && !closingColumns.includes('invoice_issued_at')) db.exec('ALTER TABLE monthly_closings ADD COLUMN invoice_issued_at TEXT');
+    if (closingColumns.length && !closingColumns.includes('due_date')) db.exec('ALTER TABLE monthly_closings ADD COLUMN due_date TEXT');
+    for (const field of ['invoice_number', 'paid_at', 'paid_by', 'payer_cnpj', 'pix_reference', 'payment_note']) {
+      if (closingColumns.length && !closingColumns.includes(field)) db.exec(`ALTER TABLE monthly_closings ADD COLUMN ${field} TEXT`);
+    }
+    for (const field of ['invoice_total_cents', 'paid_amount_cents']) {
+      if (closingColumns.length && !closingColumns.includes(field)) db.exec(`ALTER TABLE monthly_closings ADD COLUMN ${field} INTEGER CHECK (${field} >= 0)`);
+    }
     db.exec(`CREATE TABLE IF NOT EXISTS audit_events (
       id TEXT PRIMARY KEY, entity TEXT, entity_id TEXT, action TEXT, actor_id TEXT, created_at TEXT
     )`);

@@ -11,8 +11,8 @@ Tests: isolated database and existing suite; strict RED → GREEN → refactor. 
 
 ## Tasks
 - T1 [S1,S2,S3,S4,S5] — Map additive migration strategy and compatibility; route explorer + parent; done (read-only evidence); commit pending.
-- T2 [S1,S2,S3,S4,S5] — Contract/client schema and migration with RED/GREEN tests; route parent; in progress; commit pending.
-- T3 [S1,S5] — Meal, closing and invoice schema and migration with RED/GREEN tests; route parent; pending; commit pending.
+- T2 [S1,S2,S3,S4,S5] — Contract/client schema and migration with RED/GREEN tests; route parent; done; commit 33d06e2, review approved.
+- T3 [S1,S5] — Meal, closing and invoice schema and migration with RED/GREEN tests; route parent; in progress; commit pending.
 - T4 [S1,S5] — Parts/photo schema with RED/GREEN tests; route parent; pending; commit pending.
 - T5 [S1,S5] — Full checks, independent verification and native review of risk slices; route parent + verifier; pending; commit pending.
 
@@ -21,4 +21,5 @@ Tests: isolated database and existing suite; strict RED → GREEN → refactor. 
 - L2: Scope limited to phase 1; behavior/API/UI belong to later phases unless essential for compatibility. No production deployment authorized by this request.
 - L3: Existing architecture text describes PIX reference and mismatch handling beyond the user's explicit confirmation; do not implement a payment enforcement policy in this schema phase or assume a bank integration.
 - L4: Explorer mapped `packages/backend/src/db.js`: legacy CHECK constraints and existing API require additive columns, retaining legacy `billing_mode` and `state` until subsequent behavioral migration. Use contract-level payment terms; do not invent legacy CNPJ or rewrite snapshots.
-- L5: T2 RED: 2 tests failed for missing `cnpj` and `contract_type`. Added additive schema; focused migration/database tests 10/10 GREEN and `npm test` 212/212 GREEN. Independent risk-1 verifier ran focused checks 10/10 and confirmed snapshot bytes in a simplified fixture; SQLite integer affinity and production-copy migration remain limitations. CNPJ validation and new behaviors remain later phases. Native review pending.
+- L5: T2 RED: 2 tests failed for missing `cnpj` and `contract_type`. Added additive schema; focused migration/database tests 10/10 GREEN and `npm test` 212/212 GREEN. Independent risk-1 verifier ran focused checks 10/10 and confirmed snapshot bytes in a simplified fixture; SQLite integer affinity and production-copy migration remain limitations. CNPJ validation and new behaviors remain later phases. Commit 33d06e2; native review `review-c2b6319d36c7d51a` approved and acknowledged. Initial inspect rejected abbreviated base SHA; corrected to full SHA before START.
+- L6: T3 RED missing meal columns. First implementation passed 11/11 focused and 213/213 full but independent verifier found reopen and partial-schema gaps. Corrective RED proved closed minutes missing; legacy entries receive start-date schedule minutes including closed entries without altering snapshots; absent schedule remains NULL and partial schema is guarded. RED for missing invoice_number preceded addition of payment/invoice fields. Added crossing-month overnight and partial-schema/retry fixtures; full suite 214/214 GREEN, independent risk-1 verification 12/12 GREEN for tested scenarios. Limitations: real reopen route, production-copy migration, all partial schemas/states and amount bounds not verified. Later API must maintain per-entry minutes and protect frozen snapshots. Native review pending.
