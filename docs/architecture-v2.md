@@ -18,9 +18,9 @@ The current application is a monthly hours invoice calculator. The target applic
 
 | Topic | Decision |
 |---|---|
-| Fixed monthly contract | The monthly fee covers ordinary visits. Extra services and parts can be added separately. |
+| Fixed monthly contract | The monthly fee covers **unlimited ordinary visits**. Extra services and parts can be added separately; each fixed-contract entry uses an explicit `INCLUDED`/`EXTRA` treatment. |
 | Variable contract | Keep the optional monthly abono with included visits, merged with hourly billing into one `VARIABLE` type. |
-| Payment | Full payment only. The app total must match the external Receita Federal invoice total. |
+| Payment | Full payment only. Due date is the external Receita Federal invoice issue date + the contract's configurable payment-term days (default 30). The app total must match the external invoice total. |
 | Roles | No roles. One administrator/owner account remains. Edinaldo, if he operates, uses the same workspace; no role model is added. |
 | Parts | Parts belong to machines and cannot exist without a service entry. Maximum 5 "before" photos and 5 "after" photos. Photos only, each up to 10 MB. |
 | Holidays | Automatic from the holiday calendar, with an administrator option to disable a holiday. |
@@ -168,7 +168,9 @@ PAGO     -> full payment received (green)
 - The operator marks a charge as `PAGO` manually after receiving the PIX.
 - Payment is full only; no partial payment in this version.
 - Store `closed_at`, `due_date`, `paid_at`, `paid_by` and the payment note.
-- `due_date` defaults to closing date + 30 days (configurable later).
+- `payment_term_days` belongs to the contract (default 30).
+- `due_date` is **external invoice issue date + payment_term_days**, not closing date + 30.
+- The external invoice issue date is recorded by the administrator when the Receita Federal invoice is received.
 - Reopening a paid/closed charge requires an explicit reason and is audited.
 - Legacy states map as follows:
 
@@ -447,10 +449,10 @@ No implementation starts without a failing test.
 
 These are the only points still needing an explicit answer:
 
-1. In a fixed contract, which visits are ordinary/included and which services are “extra”? Recommendation: explicit `INCLUDED`/`EXTRA` treatment on every fixed-contract entry, default `INCLUDED`.
-2. Does the fixed monthly fee cover **unlimited** ordinary visits, or is there a maximum? Current answer says it covers visits; confirm whether unlimited.
+1. In a fixed contract, the explicit `INCLUDED`/`EXTRA` treatment is confirmed; default `INCLUDED` for ordinary visits. The remaining product question is only which operations Ronaldo considers extra in daily use.
+2. Confirmed: the fixed monthly fee covers **unlimited ordinary visits**.
 3. Can a disabled holiday be re-enabled later? Recommendation: yes, per holiday, with audit.
-4. Payment due date: recommendation is closing date + 30 days; confirm whether the 30 days are counted from closing or from the external invoice issue date.
+4. Confirmed: due date is **external invoice issue date + configurable payment-term days**; the administrator sets the term on the contract.
 5. Edinaldo operation: no roles; confirm whether he uses the same Ronaldo account or a second identical administrator account.
 6. Parts: confirm that every part requires a machine and a lançamento, and that deleting a lançamento with parts is blocked after closing.
 7. Excel: use it only as a parity oracle, or also import historical months into the new history module? Recommendation: parity tests first; import only after validation.

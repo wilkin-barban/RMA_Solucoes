@@ -7,12 +7,12 @@ Planning artifact. No code changed. Architecture: `docs/architecture-v2.md`.
 ## Specs
 
 - **S1** — Two contract types: `FIXED_MONTHLY` (monthly fee covers ordinary visits) and `VARIABLE` (hourly with optional abono/included visits). Migrate the current hourly/retainer modes into `VARIABLE`.
-- **S2** — Fixed contracts allow ordinary visits to be included and extras to be charged separately. The lançamento must state `INCLUDED` or `EXTRA`; no guessing.
+- **S2** — Fixed contracts cover unlimited ordinary visits; extras are charged separately. The lançamento must state `INCLUDED` or `EXTRA`; no guessing.
 - **S3** — Meal breaks use per-entry minutes. Selected lunch/dinner requires hours and minutes; not selected means zero deduction. The entry minutes override schedule defaults and preserve the minute invariant.
 - **S4** — Holidays are automatic from the calendar. A date that is not a holiday cannot be marked as holiday. The administrator can disable a holiday, and disabled holidays do not classify the date.
 - **S5** — Clients have a validated CNPJ. Payment terms default to 30 days. No invented client data.
 - **S6** — Closing states are `ABIERTO`, `PENDENTE` and `PAGO`. Only pending (red) and paid (green) are collection states. Closing freezes the snapshot; payment changes only the payment fields.
-- **S7** — Payment is full and manual when the PIX arrives. Store paid date/actor. Reopening requires reason and audit.
+- **S7** — Payment is full and manual when the PIX arrives. The due date is external invoice issue date + the contract's configurable payment-term days (default 30). Store paid date/actor; reopening requires reason and audit.
 - **S8** — The PDF is an internal “Espelho interno de cobrança”, never a tax invoice. WhatsApp sharing is optional and manual.
 - **S9** — The external Receita Federal invoice number/total can be recorded; a mismatch with the calculated total is a visible reconciliation warning.
 - **S10** — Parts belong to a machine, client and lançamento; cannot exist without an entry; max 5 before + 5 after photos; photos only, max 10 MB each; cost adds to the total.
@@ -40,4 +40,5 @@ For each task: write the failing test first, run it, record RED, implement the s
 
 - **L1** — Ronaldo answers: monthly fixed fee covers visits; variable may keep abono; full payment per contract; next invoice must match Receita Federal; no roles; parts require entries; automatic holidays with admin disable; Excel is calculation reference.
 - **L2** — Add History module to view/manage client/contract history by month.
-- **L3** — Architecture and artifacts created; implementation not started.
+- **L3** — Architecture and artifacts created.
+- **L4** — Ronaldo confirmed: explicit INCLUDED/EXTRA treatment; fixed fee covers unlimited ordinary visits; due date starts at the external Receita Federal invoice issue date and the payment term is configurable per contract. Implementation not started.
