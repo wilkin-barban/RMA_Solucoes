@@ -72,6 +72,10 @@ export function summarizeMonth(db, contractId, month) {
   const terms = contract.contract_type === 'FIXED_MONTHLY' ? { billingMode: 'HOURLY_FROM_FIRST_VISIT', retainerFeeCents: 0 } : { billingMode: contract.billing_mode, retainerFeeCents: contract.retainer_fee_cents };
   const totals = summarizeVisits(calculated.map(({ normalMinutes, extraMinutes, specialMinutes, totalMinutes, amountCents }) => ({ normalMinutes, extraMinutes, specialMinutes, totalMinutes, amountCents })), terms);
   if (contract.contract_type === 'FIXED_MONTHLY') totals.amountCents += contract.monthly_fee_cents;
+  const parts = db.prepare(`SELECT p.id, p.entry_id AS entryId, p.equipment_id AS equipmentId, p.name, p.cost_cents AS costCents
+    FROM parts p JOIN service_entries e ON e.id = p.entry_id WHERE e.contract_id = ? AND e.date >= ? AND e.date <= ? ORDER BY e.date, p.created_at, p.id`).all(contractId, `${month}-01`, `${month}-31`);
+  const partsTotalCents = parts.reduce((sum, part) => sum + part.costCents, 0);
+  totals.amountCents += partsTotalCents;
   const bands = Object.fromEntries(['normal', 'extra', 'special'].map(name => {
     const rates = new Set();
     let minutes = 0, weighted = 0;
@@ -92,5 +96,5 @@ export function summarizeMonth(db, contractId, month) {
     workedMinutes: calculated.reduce((sum, visit) => sum + (visit.workedMinutes ?? 0), 0),
     excessVisits: calculated.filter(v => v.attendance === 'BILLED' && !v.included).length,
     rounding: 'per-visit-half-up', bands, visits: calculated };
-  return { contractId, month, state: closing?.state ?? 'DRAFT', entries: calculated, totals, breakdown };
+  return { contractId, month, state: closing?.state ?? 'DRAFT', entries: calculated, parts, partsTotalCents, totals, breakdown };
 }
