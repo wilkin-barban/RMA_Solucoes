@@ -1,0 +1,24 @@
+# Billing v2 — phase 1
+Objective: additive schema and migrations; branch `feat/billing-v2-phase1`; delivery strategy: ask-on-risk, forecast >400 authored lines.
+Tests: isolated database and existing suite; strict RED → GREEN → refactor. Preserve historical snapshots and existing behavior.
+
+## Specs
+- S1: «comienza por la fase 1» — scope from `odd/tasks/billing-v2.md` and `docs/architecture-v2.md`: model and migrations for CNPJ, contract types, meal minutes, collection and invoice data, parts and photos.
+- S2: «el valor fijo cubre visitas ilimitadas»; «vamos con tu propuesta» (explicit Included/Extra selector).
+- S3: «desde la emisión de la factura de la Receita, esta es una opcion que el administrador debe poder colocarle al contrato».
+- S4: «es la misma persona, fui yo que me equivoque de nombre, seguimos sin roles»; «obligatorio, lo usaremos para verificar su pago con el pix que le llegue a Ronaldo del banco».
+- S5: Excel is the parity oracle, no historical import in this phase; existing closed snapshots are preserved and no client data is invented.
+
+## Tasks
+- T1 [S1,S2,S3,S4,S5] — Map additive migration strategy and compatibility; route explorer + parent; done (read-only evidence); commit pending.
+- T2 [S1,S2,S3,S4,S5] — Contract/client schema and migration with RED/GREEN tests; route parent; in progress; commit pending.
+- T3 [S1,S5] — Meal, closing and invoice schema and migration with RED/GREEN tests; route parent; pending; commit pending.
+- T4 [S1,S5] — Parts/photo schema with RED/GREEN tests; route parent; pending; commit pending.
+- T5 [S1,S5] — Full checks, independent verification and native review of risk slices; route parent + verifier; pending; commit pending.
+
+## Log
+- L1: «comienza por la fase 1».
+- L2: Scope limited to phase 1; behavior/API/UI belong to later phases unless essential for compatibility. No production deployment authorized by this request.
+- L3: Existing architecture text describes PIX reference and mismatch handling beyond the user's explicit confirmation; do not implement a payment enforcement policy in this schema phase or assume a bank integration.
+- L4: Explorer mapped `packages/backend/src/db.js`: legacy CHECK constraints and existing API require additive columns, retaining legacy `billing_mode` and `state` until subsequent behavioral migration. Use contract-level payment terms; do not invent legacy CNPJ or rewrite snapshots.
+- L5: T2 RED: 2 tests failed for missing `cnpj` and `contract_type`. Added additive schema; focused migration/database tests 10/10 GREEN and `npm test` 212/212 GREEN. Independent risk-1 verifier ran focused checks 10/10 and confirmed snapshot bytes in a simplified fixture; SQLite integer affinity and production-copy migration remain limitations. CNPJ validation and new behaviors remain later phases. Native review pending.
