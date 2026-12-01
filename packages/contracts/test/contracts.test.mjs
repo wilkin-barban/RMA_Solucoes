@@ -25,6 +25,8 @@ test('business DTOs validate identifiers, dates, modes and closing states', () =
   assert.equal(monthlyClosingSchema.parse({ id, contractId: id, month: '2026-09', state: 'DRAFT' }).state, 'DRAFT');
   const entry = { id, clientUuid: id, contractId: id, date: '2026-09-02', attendance: 'BILLED', equipmentIds: [id], start: '13:00', end: '18:35' };
   assert.equal(serviceEntrySchema.parse(entry).clientUuid, id);
+  assert.equal(serviceEntrySchema.safeParse({ ...entry, lunch: true, lunchMinutes: 0 }).success, false);
+  assert.equal(serviceEntrySchema.safeParse({ ...entry, dinner: true, dinnerMinutes: 0 }).success, false);
   assert.equal(serviceEntrySchema.parse({ ...entry, holiday: true, materials: [{ description: 'Part', quantity: 1 }], attachments: [{ id, filename: 'photo.jpg', contentType: 'image/jpeg' }] }).materials.length, 1);
   for (const [schema, value] of [[clientSchema, { id: 'invalid', name: 'Example' }], [holidaySchema, { date: '2026-02-30', name: 'Holiday' }], [monthlyClosingSchema, { id, contractId: id, month: '2026-09', state: 'UNKNOWN' }], [contractSchema, { id, clientId: id, billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 1, retainerFeeCents: 0 }], [serviceEntrySchema, { ...entry, start: undefined }]]) assert.equal(schema.safeParse(value).success, false);
   assert.equal(serviceEntrySchema.safeParse({ id, clientUuid: id, contractId: id, date: '2026-09-02', attendance: 'ABSENCE', equipmentIds: [] }).success, true);

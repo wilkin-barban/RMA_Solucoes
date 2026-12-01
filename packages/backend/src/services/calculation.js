@@ -45,7 +45,9 @@ export function calculateEntry(db, contractId, entry) {
     date: entry.date, start: entry.start_time ?? undefined, end: entry.end_time ?? undefined, attendance: entry.attendance,
     billingMode: contract.billing_mode, priorVisits,
     includedVisits: contract.included_visits, holidays: holiday ? [entry.date] : [],
-    lunch: entry.lunch === 1, dinner: entry.dinner === 1
+    lunch: entry.lunch === 1, dinner: entry.dinner === 1,
+    ...(entry.lunch_minutes_explicit !== 1 || entry.lunch_minutes == null ? {} : { lunchMinutes: entry.lunch_minutes }),
+    ...(entry.dinner_minutes_explicit !== 1 || entry.dinner_minutes == null ? {} : { dinnerMinutes: entry.dinner_minutes })
   }, Object.fromEntries(Object.entries(schedule).filter(([key]) => key !== 'id' && key !== 'effectiveFrom'))) : { normalMinutes: 0, extraMinutes: 0, specialMinutes: 0, totalMinutes: 0, amountCents: 0 };
   const workedMinutes = entry.attendance !== 'ABSENCE' && entry.start_time && entry.end_time
     ? (() => { const [sh, sm] = entry.start_time.split(':').map(Number); const [eh, em] = entry.end_time.split(':').map(Number); const raw = eh * 60 + em - (sh * 60 + sm); return raw <= 0 ? raw + 1440 : raw; })()

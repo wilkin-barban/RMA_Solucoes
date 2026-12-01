@@ -13,8 +13,10 @@ export const rateScheduleSchema = z.strictObject({
 export type RateSchedule = z.infer<typeof rateScheduleSchema>;
 export const visitCalculationSchema = z.strictObject({
   date, start: time.optional(), end: time.optional(), attendance: attendanceTypeSchema, billingMode: billingModeSchema,
-  priorVisits: nonnegative, includedVisits: nonnegative, holidays: z.array(date), lunch: z.boolean(), dinner: z.boolean()
-});
+  priorVisits: nonnegative, includedVisits: nonnegative, holidays: z.array(date), lunch: z.boolean(), dinner: z.boolean(),
+  lunchMinutes: nonnegative.max(1440).optional(), dinnerMinutes: nonnegative.max(1440).optional()
+}).refine(value => !(value.lunch && value.lunchMinutes === 0) && !(value.dinner && value.dinnerMinutes === 0), 'Selected meal duration must be positive')
+  .describe('Cross-field validation enforced by the application, not by JSON Schema: an explicit selected meal duration must be positive.');
 export type VisitCalculation = z.infer<typeof visitCalculationSchema>;
 const resultNumber = z.number().int().nonnegative();
 export const visitResultSchema = z.strictObject({ normalMinutes: resultNumber, extraMinutes: resultNumber, specialMinutes: resultNumber, totalMinutes: resultNumber, amountCents: resultNumber })
@@ -53,21 +55,21 @@ export function calculateVisit(rawVisit: VisitCalculation, rawSchedule: RateSche
     bucket[kind]++;
     if (holiday || weekday === 0 || weekday === 6) nonworkingBucket[kind]++;
   }
-  function deduct(preferred: number, amount: number) {
+  function deduct(preferred: number, amount: number, acrossBands: boolean) {
     let left = amount;
     const fallback = nonworking && bucket[preferred] === 0;
-    const order = fallback ? [preferred, ...[0, 1, 2].filter(index => index !== preferred)] : [preferred];
+    const order = fallback || acrossBands ? [preferred, ...[0, 1, 2].filter(index => index !== preferred)] : [preferred];
     for (const index of order) {
-      const available = fallback ? nonworkingBucket[index] : bucket[index];
+      const available = fallback && !acrossBands ? nonworkingBucket[index] : bucket[index];
       const take = Math.min(available, left);
-      const nonworkingTaken = fallback ? take : Math.max(0, take - (bucket[index] - nonworkingBucket[index]));
+      const nonworkingTaken = fallback && !acrossBands ? take : Math.max(0, take - (bucket[index] - nonworkingBucket[index]));
       bucket[index] -= take;
       nonworkingBucket[index] -= nonworkingTaken;
       left -= take;
     }
   }
-  if (visit.lunch) deduct(0, schedule.lunchMinutes);
-  if (visit.dinner) deduct(1, schedule.dinnerMinutes);
+  if (visit.lunch) deduct(0, visit.lunchMinutes ?? schedule.lunchMinutes, visit.lunchMinutes !== undefined);
+  if (visit.dinner) deduct(1, visit.dinnerMinutes ?? schedule.dinnerMinutes, visit.dinnerMinutes !== undefined);
   const [normalMinutes, extraMinutes, specialMinutes] = bucket;
   const included = visit.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' && visit.priorVisits < visit.includedVisits;
   const weighted = normalMinutes * schedule.normalRateCents + extraMinutes * schedule.extraRateCents + specialMinutes * schedule.specialRateCents;

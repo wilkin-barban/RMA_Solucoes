@@ -161,6 +161,16 @@
           },
           "dinner": {
             "type": "boolean"
+          },
+          "lunchMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "dinnerMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440
           }
         },
         "required": [
@@ -173,7 +183,8 @@
           "lunch",
           "dinner"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Cross-field validation enforced by the application, not by JSON Schema: an explicit selected meal duration must be positive."
       },
       "VisitResult": {
         "type": "object",
@@ -474,6 +485,30 @@
               "dinner": {
                 "type": "boolean"
               },
+              "lunchMinutes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dinnerMinutes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "holiday": {
                 "type": "boolean"
               },
@@ -599,6 +634,30 @@
               },
               "dinner": {
                 "type": "boolean"
+              },
+              "lunchMinutes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dinnerMinutes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "holiday": {
                 "type": "boolean"
@@ -726,6 +785,30 @@
               "dinner": {
                 "type": "boolean"
               },
+              "lunchMinutes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dinnerMinutes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "holiday": {
                 "type": "boolean"
               },
@@ -813,7 +896,8 @@
             ],
             "additionalProperties": false
           }
-        ]
+        ],
+        "description": "Cross-field validation enforced by the application, not by JSON Schema: an explicit selected meal duration must be positive."
       },
       "EffectiveRateSchedule": {
         "type": "object",

@@ -27,10 +27,11 @@ export type Contract = z.infer<typeof contractSchema>;
 export const closingStateSchema = z.enum(['DRAFT', 'SENT', 'BILLED', 'PAID']);
 export const monthlyClosingSchema = z.strictObject({ id, contractId: id, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), state: closingStateSchema });
 export type MonthlyClosing = z.infer<typeof monthlyClosingSchema>;
-const entryFields = { id, clientUuid: id, contractId: id, date: z.iso.date(), equipmentIds: z.array(id), lunch: z.boolean().optional(), dinner: z.boolean().optional(), holiday: z.boolean().optional(), materials: z.array(materialSchema).optional(), attachments: z.array(attachmentSchema).optional(), note: z.string().optional() };
+const entryFields = { id, clientUuid: id, contractId: id, date: z.iso.date(), equipmentIds: z.array(id), lunch: z.boolean().optional(), dinner: z.boolean().optional(), lunchMinutes: count.max(1440).nullable().optional(), dinnerMinutes: count.max(1440).nullable().optional(), holiday: z.boolean().optional(), materials: z.array(materialSchema).optional(), attachments: z.array(attachmentSchema).optional(), note: z.string().optional() };
 export const serviceEntrySchema = z.discriminatedUnion('attendance', [
   z.strictObject({ ...entryFields, attendance: z.literal('BILLED'), start: clock, end: clock }),
   z.strictObject({ ...entryFields, attendance: z.literal('UNBILLED_SERVICE'), start: clock, end: clock }),
   z.strictObject({ ...entryFields, attendance: z.literal('ABSENCE'), start: clock.optional(), end: clock.optional() })
-]);
+]).refine(value => !(value.lunch && value.lunchMinutes === 0) && !(value.dinner && value.dinnerMinutes === 0), 'Selected meal duration must be positive')
+  .describe('Cross-field validation enforced by the application, not by JSON Schema: an explicit selected meal duration must be positive.');
 export type ServiceEntry = z.infer<typeof serviceEntrySchema>;

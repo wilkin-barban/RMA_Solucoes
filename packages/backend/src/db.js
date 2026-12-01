@@ -135,6 +135,9 @@ export function migrate(db) {
     if (columns.length && !columns.includes('payment_term_days')) db.exec('ALTER TABLE contracts ADD COLUMN payment_term_days INTEGER NOT NULL DEFAULT 30 CHECK (payment_term_days >= 0)');
     const entries = db.pragma('table_info(service_entries)').map(column => column.name);
     if (entries.length && !entries.includes('charge_treatment')) db.exec("ALTER TABLE service_entries ADD COLUMN charge_treatment TEXT CHECK (charge_treatment IN ('INCLUDED','EXTRA'))");
+    for (const field of ['lunch_minutes_explicit', 'dinner_minutes_explicit']) {
+      if (entries.length && !entries.includes(field)) db.exec(`ALTER TABLE service_entries ADD COLUMN ${field} INTEGER NOT NULL DEFAULT 0 CHECK (${field} IN (0,1))`);
+    }
     for (const meal of ['lunch', 'dinner']) {
       const field = `${meal}_minutes`;
       if (entries.length && !entries.includes(field)) {
