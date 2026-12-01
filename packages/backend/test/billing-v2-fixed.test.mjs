@@ -4,7 +4,7 @@ import { setup, entryPayload } from './helpers.mjs';
 import { invoiceModel } from '../src/services/pdf.js';
 
 test('fixed contract includes ordinary visits without limit and charges explicit extras', async () => {
-  const { app, headers, clientId } = await setup();
+  const { app, headers, clientId, contractId } = await setup();
   try {
     const contract = await app.inject({ method:'POST', url:'/api/contracts', headers, payload:{ clientId, billingMode:'HOURLY_FROM_FIRST_VISIT', contractType:'FIXED_MONTHLY', monthlyFeeCents:120000, paymentTermDays:45 } });
     assert.equal(contract.statusCode,201); assert.equal(contract.json().contractType,'FIXED_MONTHLY');
@@ -23,6 +23,8 @@ test('fixed contract includes ordinary visits without limit and charges explicit
     }
     const extra = await app.inject({ method:'POST', url:'/api/entries', headers, payload:entryPayload({ contractId:id, date:'2026-09-08', start:'08:00', end:'09:00', chargeTreatment:'EXTRA' }) });
     assert.equal(extra.statusCode,201);
+    const moved = await app.inject({ method:'PUT', url:`/api/entries/${extra.json().id}`, headers, payload:entryPayload({ clientUuid:extra.json().clientUuid, contractId }) });
+    assert.equal(moved.statusCode,400); assert.equal(moved.json().error,'charge_treatment_not_supported');
     const free = await app.inject({ method:'POST', url:'/api/entries', headers, payload:entryPayload({ contractId:id, date:'2026-09-09', attendance:'UNBILLED_SERVICE', start:'08:00', end:'09:00', chargeTreatment:'INCLUDED' }) });
     assert.equal(free.statusCode,201);
     const summary = await app.inject({ method:'GET', url:`/api/contracts/${id}/months/2026-09/summary`, headers });
@@ -38,6 +40,22 @@ test('fixed contract includes ordinary visits without limit and charges explicit
     assert.equal(edited.statusCode,200); assert.equal(edited.json().monthlyFeeCents,130000); assert.equal(edited.json().paymentTermDays,60);
     const revised = await app.inject({ method:'GET', url:`/api/contracts/${id}/months/2026-09/summary`, headers });
     assert.equal(revised.json().totals.amountCents,150000);
+  } finally { await app.close(); }
+});
+
+test('variable contracts reject explicit charge treatments on preview, create and edit', async () => {
+  const { app, headers, contractId } = await setup();
+  try {
+    const payload = entryPayload({ contractId });
+    const created = await app.inject({ method:'POST', url:'/api/entries', headers, payload });
+    assert.equal(created.statusCode,201);
+    for (const [method, url] of [['POST','/api/entries/preview'], ['POST','/api/entries'], ['PUT',`/api/entries/${created.json().id}`]]) {
+      const response = await app.inject({ method, url, headers, payload:{ ...payload, chargeTreatment:'EXTRA', ...(method === 'POST' ? {clientUuid:crypto.randomUUID()} : {}) } });
+      assert.equal(response.statusCode,400); assert.equal(response.json().error,'charge_treatment_not_supported');
+    }
+    const retry = await app.inject({ method:'POST', url:'/api/entries', headers, payload:{ ...payload, chargeTreatment:'INCLUDED' } });
+    assert.equal(retry.statusCode,400); assert.equal(retry.json().error,'charge_treatment_not_supported');
+    assert.equal((await app.inject({ method:'GET', url:`/api/entries/${created.json().id}`, headers })).json().chargeTreatment,null);
   } finally { await app.close(); }
 });
 

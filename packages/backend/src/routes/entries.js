@@ -95,6 +95,7 @@ export function registerEntries(app, { db }) {
       if (!entry.success) return bad(reply, entry.error.issues);
       const contract = db.prepare('SELECT contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
       if (!contract) return missing(reply);
+      if (contract.contract_type !== 'FIXED_MONTHLY' && parsed.data.chargeTreatment) return reply.code(400).send({ error: 'charge_treatment_not_supported' });
       if (contract.contract_type === 'FIXED_MONTHLY' && !parsed.data.chargeTreatment) return reply.code(400).send({ error: 'charge_treatment_required' });
       return calculateEntry(db, parsed.data.contractId, {
         date: parsed.data.date, start_time: parsed.data.start ?? null, end_time: parsed.data.end ?? null,
@@ -107,12 +108,14 @@ export function registerEntries(app, { db }) {
       if (!parsed.success) return bad(reply, parsed.error.issues);
       const entry = serviceEntrySchema.safeParse({ id: randomUUID(), ...parsed.data });
       if (!entry.success) return bad(reply, entry.error.issues);
+      if (parsed.data.chargeTreatment && db.prepare("SELECT 1 FROM contracts WHERE id = ? AND contract_type != 'FIXED_MONTHLY'").get(parsed.data.contractId)) return reply.code(400).send({ error: 'charge_treatment_not_supported' });
       const existing = db.prepare('SELECT * FROM service_entries WHERE client_uuid = ?').get(parsed.data.clientUuid);
       if (existing) return reply.code(200).send({ ...loadEntry(db, existing.id), idempotent: true });
       if (invalidHoliday(db, parsed.data)) return reply.code(400).send({ error: 'invalid_holiday' });
       if (new Set(parsed.data.equipmentIds).size !== parsed.data.equipmentIds.length) return reply.code(400).send({ error: 'duplicate_equipment' });
       const contract = db.prepare('SELECT client_id, contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
       if (!contract) return missing(reply);
+      if (contract.contract_type !== 'FIXED_MONTHLY' && parsed.data.chargeTreatment) return reply.code(400).send({ error: 'charge_treatment_not_supported' });
       if (contract.contract_type === 'FIXED_MONTHLY' && !parsed.data.chargeTreatment) return reply.code(400).send({ error: 'charge_treatment_required' });
       if (closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
       for (const equipmentId of parsed.data.equipmentIds) {
@@ -144,6 +147,7 @@ export function registerEntries(app, { db }) {
       if (closed(db, current.contract_id, current.date) || closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
       const contract = db.prepare('SELECT client_id, contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
       if (!contract) return missing(reply);
+      if (contract.contract_type !== 'FIXED_MONTHLY' && (parsed.data.chargeTreatment || (current.contract_id !== parsed.data.contractId && current.charge_treatment))) return reply.code(400).send({ error: 'charge_treatment_not_supported' });
       if (contract.contract_type === 'FIXED_MONTHLY' && !(parsed.data.chargeTreatment ?? (current.contract_id === parsed.data.contractId ? current.charge_treatment : null))) return reply.code(400).send({ error: 'charge_treatment_required' });
       for (const equipmentId of parsed.data.equipmentIds) {
         if (!db.prepare('SELECT 1 FROM equipments WHERE id = ? AND client_id = ?').get(equipmentId, contract.client_id)) return reply.code(400).send({ error: 'equipment_client_mismatch', equipmentId });
