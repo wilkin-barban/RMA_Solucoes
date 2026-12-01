@@ -81,7 +81,7 @@ abono fee (if configured)
 = expected invoice total
 ```
 
-When the abono is not configured, every billable visit is calculated by hours. The existing visit-quota logic remains for contracts with included visits.
+When the abono is not configured, every billable visit is calculated by hours. The existing visit-quota logic remains for contracts with included visits. API clients can send `contractType: "VARIABLE"` with optional `includedVisits` and `retainerFeeCents`; legacy `billingMode` inputs remain supported. In the unified update form, omitted abono values are retained.
 
 ## 5. Lançamentos
 

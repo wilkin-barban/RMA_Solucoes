@@ -22,15 +22,15 @@ const newClientInput = clientInput.extend({ cnpj });
 const updateClientInput = clientInput.extend({ cnpj: cnpj.optional() });
 const holidayInput = holidaySchema.pick({ date: true, name: true }).extend({ scope: z.enum(['national', 'state', 'municipal']) });
 const contractInput = z.strictObject({
-  clientId: z.uuid(), billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']),
+  clientId: z.uuid(), billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']).optional(),
   includedVisits: z.number().int().nonnegative().default(0), retainerFeeCents: z.number().int().nonnegative().default(0),
-  contractType: z.enum(['VARIABLE','FIXED_MONTHLY']).default('VARIABLE'), monthlyFeeCents: z.number().int().nonnegative().default(0), paymentTermDays: z.number().int().nonnegative().default(30)
-});
+  contractType: z.enum(['VARIABLE','FIXED_MONTHLY']).optional(), monthlyFeeCents: z.number().int().nonnegative().default(0), paymentTermDays: z.number().int().nonnegative().default(30)
+}).refine(value => value.billingMode !== undefined || value.contractType !== undefined, 'Contract type is required');
 const contractUpdateInput = z.strictObject({
-  billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']),
-  includedVisits: z.number().int().nonnegative().default(0), retainerFeeCents: z.number().int().nonnegative().default(0),
+  billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']).optional(),
+  includedVisits: z.number().int().nonnegative().optional(), retainerFeeCents: z.number().int().nonnegative().optional(),
   contractType: z.enum(['VARIABLE','FIXED_MONTHLY']).optional(), monthlyFeeCents: z.number().int().nonnegative().optional(), paymentTermDays: z.number().int().nonnegative().optional()
-});
+}).refine(value => value.billingMode !== undefined || value.contractType !== undefined, 'Contract type is required');
 const rateUpdateInput = z.strictObject({
   effectiveFrom: z.iso.date(), effectiveTo: z.iso.date().nullable().default(null),
   normalStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), normalEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), extraEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
@@ -219,7 +219,8 @@ export function registerResources(app, { db }) {
     api.post('/contracts', async (request, reply) => {
       const parsed = contractInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
-      const contract = contractSchema.safeParse({ id: randomUUID(), ...parsed.data });
+      const billingMode = parsed.data.billingMode ?? (parsed.data.contractType === 'VARIABLE' && (parsed.data.includedVisits > 0 || parsed.data.retainerFeeCents > 0) ? 'RETAINER_WITH_INCLUDED_VISITS' : 'HOURLY_FROM_FIRST_VISIT');
+      const contract = contractSchema.safeParse({ id: randomUUID(), ...parsed.data, contractType: parsed.data.contractType ?? 'VARIABLE', billingMode });
       if (!contract.success) return bad(reply, contract.error.issues);
       if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(parsed.data.clientId)) return missing(reply);
       db.prepare('INSERT INTO contracts (id, client_id, billing_mode, included_visits, retainer_fee_cents, contract_type, monthly_fee_cents, payment_term_days, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -306,9 +307,15 @@ export function registerResources(app, { db }) {
       const params = idParam.safeParse(request.params);
       const parsed = contractUpdateInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const existing = db.prepare('SELECT client_id, contract_type, monthly_fee_cents, payment_term_days FROM contracts WHERE id = ? AND deleted_at IS NULL').get(params.data.id);
+      const existing = db.prepare('SELECT client_id, contract_type, billing_mode, monthly_fee_cents, payment_term_days, included_visits, retainer_fee_cents FROM contracts WHERE id = ? AND deleted_at IS NULL').get(params.data.id);
       if (!existing) return missing(reply);
-      const contract = contractSchema.safeParse({ id: params.data.id, clientId: existing.client_id, contractType: existing.contract_type, monthlyFeeCents: existing.monthly_fee_cents, paymentTermDays: existing.payment_term_days, ...parsed.data });
+      const contractType = parsed.data.contractType ?? existing.contract_type;
+      const v2 = parsed.data.billingMode === undefined;
+      const includedVisits = parsed.data.includedVisits ?? (v2 ? existing.included_visits : 0);
+      const retainerFeeCents = parsed.data.retainerFeeCents ?? (v2 ? existing.retainer_fee_cents : 0);
+      const unchangedTerms = parsed.data.includedVisits === undefined && parsed.data.retainerFeeCents === undefined && contractType === existing.contract_type;
+      const billingMode = parsed.data.billingMode ?? (unchangedTerms ? existing.billing_mode : contractType === 'VARIABLE' && (includedVisits > 0 || retainerFeeCents > 0) ? 'RETAINER_WITH_INCLUDED_VISITS' : 'HOURLY_FROM_FIRST_VISIT');
+      const contract = contractSchema.safeParse({ id: params.data.id, clientId: existing.client_id, monthlyFeeCents: existing.monthly_fee_cents, paymentTermDays: existing.payment_term_days, ...parsed.data, contractType, billingMode, includedVisits, retainerFeeCents });
       if (!contract.success) return bad(reply, contract.error.issues);
       const guarded = db.transaction(() => {
         if (db.prepare("SELECT 1 FROM monthly_closings WHERE contract_id = ? AND state != 'DRAFT'").get(params.data.id)) return { error: 'closed_month_immutable' };
