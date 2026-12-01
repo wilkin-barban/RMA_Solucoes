@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, completeScopeMutation, deleteContractAndClearSelection, parameterError, validateRate } from '../api.js';
 import { dateBR } from '../format.js';
 import { Loading } from '../components/State.jsx';
@@ -21,6 +21,9 @@ export default function Parameters({ shared }) {
   const dialog = useDialog();
 
   const [clientName, setClientName] = useState('');
+  const [clientCnpj, setClientCnpj] = useState('');
+  const [creatingClient, setCreatingClient] = useState(false);
+  const clientCreationInFlight = useRef(false);
   const [editingClient, setEditingClient] = useState(null);
   const [savingClient, setSavingClient] = useState(false);
   const [editingContract, setEditingContract] = useState(null);
@@ -36,12 +39,12 @@ export default function Parameters({ shared }) {
   const activeContract = clientContracts.find(contract => contract.id === contractId) ?? null;
   const canCreateRate = Boolean(contractId) && contracts.some(item => item.id === contractId && item.clientId === clientId);
 
-  const scopeChanged = async (localUpdate, call) => {
+  const scopeChanged = async (localUpdate, call, errorHint = '') => {
     try {
       await call();
       await completeScopeMutation(lifetime.current, localUpdate, refreshScope);
     } catch (problem) {
-      lifetime.current.run(() => setError(parameterError(problem)));
+      lifetime.current.run(() => setError(`${parameterError(problem)}${errorHint}`));
     }
   };
   const runLocally = (call, localUpdate) => call()
@@ -56,7 +59,11 @@ export default function Parameters({ shared }) {
 
   const createClient = event => {
     event.preventDefault();
-    return scopeChanged(() => { setClientName(''); reload(); }, () => api.createClient(clientName));
+    if (clientCreationInFlight.current) return;
+    clientCreationInFlight.current = true;
+    setCreatingClient(true);
+    return scopeChanged(() => { setClientName(''); setClientCnpj(''); reload(); }, () => api.createClient(clientName.trim(), clientCnpj.trim()), ' Confira o nome e o CNPJ. Se a conexão falhou, verifique a lista antes de tentar novamente.')
+      .finally(() => { clientCreationInFlight.current = false; lifetime.current.run(() => setCreatingClient(false)); });
   };
 
   const saveClient = event => {
@@ -157,7 +164,9 @@ export default function Parameters({ shared }) {
           clientId={clientId}
           editing={editingClient}
           saving={savingClient}
+          creating={creatingClient}
           newName={clientName}
+          newCnpj={clientCnpj}
           onSelect={selectClient}
           onStartEdit={client => { setError(''); setEditingClient({ id: client.id, name: client.name }); }}
           onChangeName={name => setEditingClient({ ...editingClient, name })}
@@ -165,6 +174,7 @@ export default function Parameters({ shared }) {
           onCancelEdit={() => setEditingClient(null)}
           onDelete={deleteClient}
           onNewNameChange={setClientName}
+          onNewCnpjChange={setClientCnpj}
           onCreate={createClient}
         />
 

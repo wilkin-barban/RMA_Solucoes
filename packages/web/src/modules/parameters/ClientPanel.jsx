@@ -5,7 +5,9 @@ export default function ClientPanel({
   clientId,
   editing,
   saving,
+  creating,
   newName,
+  newCnpj,
   onSelect,
   onStartEdit,
   onChangeName,
@@ -13,6 +15,7 @@ export default function ClientPanel({
   onCancelEdit,
   onDelete,
   onNewNameChange,
+  onNewCnpjChange,
   onCreate
 }) {
   return (
@@ -102,7 +105,7 @@ export default function ClientPanel({
         )}
       </ul>
 
-      <form onSubmit={onCreate} className="flex items-end gap-2 border-t border-[#1D3A47] pt-3">
+      <form onSubmit={onCreate} className="grid items-end gap-2 border-t border-[#1D3A47] pt-3 sm:grid-cols-[1fr_1fr_auto]">
         <label className="flex-1 text-xs text-[#9FB3BF]" htmlFor="client-name">
           Nome do cliente
           <input
@@ -114,8 +117,12 @@ export default function ClientPanel({
             onChange={event => onNewNameChange(event.target.value)}
           />
         </label>
-        <button className="btn btn-primary" type="submit">
-          Adicionar
+        <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-cnpj">
+          CNPJ
+          <input id="client-cnpj" className="field mt-1" required name="cnpj" inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" value={newCnpj} onChange={event => onNewCnpjChange(event.target.value)} />
+        </label>
+        <button className="btn btn-primary" type="submit" disabled={creating}>
+          {creating ? 'Salvando…' : 'Adicionar'}
         </button>
       </form>
     </div>

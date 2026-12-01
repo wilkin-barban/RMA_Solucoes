@@ -236,7 +236,7 @@ export const api = {
   mfaEnable: code => request('/auth/mfa/enable', { method: 'POST', body: { code } }),
   mfaDisable: body => request('/auth/mfa/disable', { method: 'POST', body }),
   clients: () => request('/clients'),
-  createClient: name => request('/clients', { method: 'POST', body: { name } }),
+  createClient: (name, cnpj) => request('/clients', { method: 'POST', body: { name, cnpj } }),
   updateClient: (id, name) => request(`/clients/${id}`, { method: 'PUT', body: { name } }),
   deleteClient: id => request(`/clients/${id}`, { method: 'DELETE' }),
   contracts: clientId => request(`/contracts${clientId ? `?clientId=${clientId}` : ''}`),
