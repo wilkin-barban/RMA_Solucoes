@@ -20,11 +20,11 @@ The current application is a monthly hours invoice calculator. The target applic
 |---|---|
 | Fixed monthly contract | The monthly fee covers **unlimited ordinary visits**. Extra services and parts can be added separately; each fixed-contract entry uses an explicit `INCLUDED`/`EXTRA` treatment. |
 | Variable contract | Keep the optional monthly abono with included visits, merged with hourly billing into one `VARIABLE` type. |
-| Payment | Full payment only. Due date is the external Receita Federal invoice issue date + the contract's configurable payment-term days (default 30). The app total must match the external invoice total. |
-| Roles | No roles. One administrator/owner account remains. Edinaldo, if he operates, uses the same workspace; no role model is added. |
+| Payment | Full payment only. Due date is the external Receita Federal invoice issue date + the contract's configurable payment-term days (default 30). The app total must match the external invoice total. The payer CNPJ from the bank PIX is checked against the client CNPJ. |
+| Roles | No roles. Ronaldo is the single administrator/owner. “Edinaldo” was a naming mistake: it is the same person. |
 | Parts | Parts belong to machines and cannot exist without a service entry. Maximum 5 "before" photos and 5 "after" photos. Photos only, each up to 10 MB. |
 | Holidays | Automatic from the holiday calendar, with an administrator option to disable a holiday. |
-| Excel | The workbook remains the calculation reference. The app must reproduce its calculations and pass parity tests. |
+| Excel | The workbook is a parity oracle only; historical months are not imported in this phase. The app must reproduce its calculations and pass parity tests. |
 
 ## 3. Domain vocabulary
 
@@ -167,7 +167,8 @@ PAGO     -> full payment received (green)
 - Closing a month freezes the calculation snapshot and creates a `PENDENTE` charge.
 - The operator marks a charge as `PAGO` manually after receiving the PIX.
 - Payment is full only; no partial payment in this version.
-- Store `closed_at`, `due_date`, `paid_at`, `paid_by` and the payment note.
+- Store `closed_at`, `due_date`, `paid_at`, `paid_by`, `payer_cnpj`, `pix_reference`, `paid_amount_cents` and the payment note.
+- A manual payment must match the full expected amount and the client CNPJ before it can mark a charge as paid. A mismatch is rejected or explicitly reconciled with an audit reason.
 - `payment_term_days` belongs to the contract (default 30).
 - `due_date` is **external invoice issue date + payment_term_days**, not closing date + 30.
 - The external invoice issue date is recorded by the administrator when the Receita Federal invoice is received.
@@ -206,7 +207,7 @@ The PDF becomes **“Espelho interno de cobrança”**:
 
 Add:
 
-- `cnpj` (normalized, validated check digits, optional for legacy, recommended/required for new clients);
+- `cnpj` (normalized, validated check digits; **required for all new clients**; legacy clients without one are flagged until completed);
 - optional contact name and phone, if already known;
 - payment terms (`payment_term_days`, default 30);
 - no invented address or contact data.
@@ -449,13 +450,13 @@ No implementation starts without a failing test.
 
 These are the only points still needing an explicit answer:
 
-1. In a fixed contract, the explicit `INCLUDED`/`EXTRA` treatment is confirmed; default `INCLUDED` for ordinary visits. The remaining product question is only which operations Ronaldo considers extra in daily use.
+1. Resolved: explicit `INCLUDED`/`EXTRA` treatment, default `INCLUDED` for ordinary visits. The operator decides extras when creating the lançamento.
 2. Confirmed: the fixed monthly fee covers **unlimited ordinary visits**.
 3. Can a disabled holiday be re-enabled later? Recommendation: yes, per holiday, with audit.
-4. Confirmed: due date is **external invoice issue date + configurable payment-term days**; the administrator sets the term on the contract.
-5. Edinaldo operation: no roles; confirm whether he uses the same Ronaldo account or a second identical administrator account.
-6. Parts: confirm that every part requires a machine and a lançamento, and that deleting a lançamento with parts is blocked after closing.
-7. Excel: use it only as a parity oracle, or also import historical months into the new history module? Recommendation: parity tests first; import only after validation.
+4. Confirmed: due date is **external invoice issue date + configurable payment-term days**; the administrator sets the term on the contract. The PIX payer CNPJ must match the client CNPJ.
+5. Resolved: “Edinaldo” was a naming mistake; it is Ronaldo, the same single administrator. No user or role changes.
+6. Resolved: every part requires a machine and a lançamento; deleting a lançamento with parts is blocked after closing.
+7. Resolved: Excel is a parity oracle only; no historical import in this phase. Future imports require a separate validated migration.
 
 ## 18. Risks
 

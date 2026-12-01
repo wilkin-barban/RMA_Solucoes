@@ -5,7 +5,7 @@
 - **S1** — Global view of clients, contracts and months.
 - **S2** — Filters: client, CNPJ, contract type, year/month, payment status.
 - **S3** — Row data: contract type, calculated total, external invoice number/total, due date, pending/paid status (red/green), paid date.
-- **S4** — Actions: open month, internal PDF, optional WhatsApp share, mark paid (full), reopen with reason/audit, view machine/part history.
+- **S4** — Actions: open month, internal PDF, optional WhatsApp share, mark paid (full, with payer CNPJ/PIX reference), reopen with reason/audit, view machine/part history.
 - **S5** — Preserve closed snapshots; history never recalculates old months.
 - **S6** — Admin-only operation, consistent with the current single administrator model.
 
