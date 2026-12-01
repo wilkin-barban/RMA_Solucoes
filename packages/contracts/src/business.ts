@@ -19,15 +19,17 @@ export const materialSchema = z.strictObject({ description: name, quantity: z.nu
 export type Material = z.infer<typeof materialSchema>;
 export const attachmentSchema = z.strictObject({ id, filename: z.string().min(1).max(255).regex(/^(?!\.{1,2}$)[^/\\\\\u0000-\u001f]+$/), contentType: z.string().min(1).max(100) });
 export type Attachment = z.infer<typeof attachmentSchema>;
+const contractV2Fields = { contractType: z.enum(['VARIABLE', 'FIXED_MONTHLY']).optional(), monthlyFeeCents: count.optional(), paymentTermDays: count.optional() };
 export const contractSchema = z.discriminatedUnion('billingMode', [
-  z.strictObject({ id, clientId: id, billingMode: z.literal('HOURLY_FROM_FIRST_VISIT'), includedVisits: z.literal(0), retainerFeeCents: z.literal(0) }),
-  z.strictObject({ id, clientId: id, billingMode: z.literal('RETAINER_WITH_INCLUDED_VISITS'), includedVisits: count, retainerFeeCents: count })
-]);
+  z.strictObject({ ...contractV2Fields, id, clientId: id, billingMode: z.literal('HOURLY_FROM_FIRST_VISIT'), includedVisits: z.literal(0), retainerFeeCents: z.literal(0) }),
+  z.strictObject({ ...contractV2Fields, id, clientId: id, billingMode: z.literal('RETAINER_WITH_INCLUDED_VISITS'), includedVisits: count, retainerFeeCents: count })
+]).refine(value => value.contractType !== 'FIXED_MONTHLY' || value.billingMode === 'HOURLY_FROM_FIRST_VISIT', 'Fixed contracts cannot have a variable retainer')
+  .describe('Cross-field validation enforced by the application, not by JSON Schema: fixed contracts cannot have a variable retainer.');
 export type Contract = z.infer<typeof contractSchema>;
 export const closingStateSchema = z.enum(['DRAFT', 'SENT', 'BILLED', 'PAID']);
 export const monthlyClosingSchema = z.strictObject({ id, contractId: id, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), state: closingStateSchema });
 export type MonthlyClosing = z.infer<typeof monthlyClosingSchema>;
-const entryFields = { id, clientUuid: id, contractId: id, date: z.iso.date(), equipmentIds: z.array(id), lunch: z.boolean().optional(), dinner: z.boolean().optional(), lunchMinutes: count.max(1440).nullable().optional(), dinnerMinutes: count.max(1440).nullable().optional(), holiday: z.boolean().optional(), materials: z.array(materialSchema).optional(), attachments: z.array(attachmentSchema).optional(), note: z.string().optional() };
+const entryFields = { id, clientUuid: id, contractId: id, date: z.iso.date(), equipmentIds: z.array(id), lunch: z.boolean().optional(), dinner: z.boolean().optional(), chargeTreatment: z.enum(['INCLUDED', 'EXTRA']).optional(), lunchMinutes: count.max(1440).nullable().optional(), dinnerMinutes: count.max(1440).nullable().optional(), holiday: z.boolean().optional(), materials: z.array(materialSchema).optional(), attachments: z.array(attachmentSchema).optional(), note: z.string().optional() };
 export const serviceEntrySchema = z.discriminatedUnion('attendance', [
   z.strictObject({ ...entryFields, attendance: z.literal('BILLED'), start: clock, end: clock }),
   z.strictObject({ ...entryFields, attendance: z.literal('UNBILLED_SERVICE'), start: clock, end: clock }),

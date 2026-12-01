@@ -34,6 +34,7 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
   const classified = Boolean(breakdown);
   const modality = breakdown?.modality;
   const retainer = modality === 'RETAINER_WITH_INCLUDED_VISITS';
+  const fixed = modality === 'FIXED_MONTHLY';
   const rateLabel = (minutes, rate) => minutes && rate != null ? `${hours(minutes)} × ${BRL(rate)}` : null;
   const visitRows = visits.map(visit => ({
     date: visit.date, start: visit.start, end: visit.end, workedMinutes: visit.workedMinutes,
@@ -41,6 +42,7 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
     label: visit.attendance === 'ABSENCE' ? 'ausência'
       : visit.attendance === 'UNBILLED_SERVICE' ? 'sem cobrança'
         : !classified ? 'classificação indisponível'
+          : fixed ? (visit.included ? 'incluída no valor fixo' : 'extra')
           : !retainer ? 'cobrada'
             : visit.included ? 'incluída na cota' : 'excedente',
     detail: visit.schedule ? [
@@ -53,7 +55,7 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
   const notes = ['A vigência é selecionada pela data de início de cada visita.', 'Arredondamento por visita: meio centavo para cima. As faixas são agregadas antes do arredondamento e podem diferir da soma das visitas.'];
   for (const visit of visits) {
     if (visit.schedule?.effectiveFrom) notes.push(`Visita ${visit.date}: vigência a partir de ${visit.schedule.effectiveFrom}.`);
-    else if (visit.included) notes.push(`Visita ${visit.date}: incluída na cota, sem aplicação de tarifa.`);
+    else if (visit.included) notes.push(`Visita ${visit.date}: ${fixed ? 'incluída no valor fixo' : 'incluída na cota'}, sem aplicação de tarifa.`);
     else if (visit.attendance === 'BILLED') notes.push(`Visita ${visit.date}: vigência não disponível no registro.`);
   }
   return {
@@ -62,13 +64,14 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
     state: closing.state ?? summary.state ?? null,
     draft: (closing.state ?? summary.state) === 'DRAFT', issueDate: (closing.created_at ?? closing.createdAt ?? new Date().toISOString()).slice(0, 10),
     period: summary.month, client: clientName,
-    modality: modality === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono com visitas incluídas' : modality === 'HOURLY_FROM_FIRST_VISIT' ? 'Por hora desde a primeira visita' : 'Não informada no fechamento',
+    modality: fixed ? 'Contrato fixo mensal' : modality === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono com visitas incluídas' : modality === 'HOURLY_FROM_FIRST_VISIT' ? 'Por hora desde a primeira visita' : 'Não informada no fechamento',
+    fixedFeeCents: fixed ? breakdown?.fixedFeeCents ?? null : null,
     bands: bands.map(([name, label]) => ({ label, ...(breakdown?.bands?.[name] ?? deriveBand(visits, name)) })),
     retainerFeeCents: modality === 'RETAINER_WITH_INCLUDED_VISITS' ? fee : null,
     includedVisits, visitRows, includedQuota: retainer ? breakdown?.includedVisits ?? null : null,
     excessVisits: retainer ? breakdown?.excessVisits ?? null : null,
     mixedRates: bands.some(([key]) => breakdown?.bands?.[key]?.mixedRates === true),
-    totalCents: summary.totals.amountCents, notes: [...notes, 'Os valores por faixa são referenciais e incluem minutos de visitas incluídas e de serviços sem cobrança; a cobrança é a soma das visitas mais o abono mensal.'],
+    totalCents: summary.totals.amountCents, notes: [...notes, fixed ? 'Os valores por faixa correspondem aos serviços extras cobrados; visitas incluídas e serviços sem cobrança não geram valor por faixa.' : 'Os valores por faixa são referenciais e incluem minutos de visitas incluídas e de serviços sem cobrança; a cobrança é a soma das visitas mais o abono mensal.'],
     footer: ['RMA Solução e Prestação de Serviços Ltda.', 'CNPJ 22.248.823/0001-73 · IE 9096270876', 'Simples Nacional · WhatsApp (41) 99776-0585 · rmasolucoes@outlook.com.br']
   };
 }
@@ -104,10 +107,11 @@ export function buildClosingPdf({ clientName, closing, summary }) {
   row(['Faixa', 'Tempo', 'Tarifa/h', 'Valor referencial'], true);
   for (const band of model.bands) row([band.label, hours(band.minutes), band.mixedRates ? 'tarifas misturadas' : band.rateCents == null ? '—' : BRL(band.rateCents), BRL(band.amountCents)]);
   if (model.retainerFeeCents != null) row(['Abono mensal', '', '', BRL(model.retainerFeeCents)]);
+  if (model.fixedFeeCents != null) row(['Valor fixo mensal', '', '', BRL(model.fixedFeeCents)]);
   row(['Total a faturar', '', '', BRL(model.totalCents)], true);
   if (model.visitRows.length) {
     section('Visitas');
-    line(!model.classified ? 'Abono mensal: informação indisponível neste fechamento antigo.' : model.includedQuota == null ? 'Sem abono mensal neste contrato.' : `Incluídas utilizadas: ${model.includedVisits.length} de ${model.includedQuota} · Excedentes: ${model.excessVisits ?? 0}`);
+    line(!model.classified ? 'Abono mensal: informação indisponível neste fechamento antigo.' : model.fixedFeeCents != null ? 'Visitas ordinárias incluídas no valor fixo mensal.' : model.includedQuota == null ? 'Sem abono mensal neste contrato.' : `Incluídas utilizadas: ${model.includedVisits.length} de ${model.includedQuota} · Excedentes: ${model.excessVisits ?? 0}`);
     for (const visit of model.visitRows) {
       line(`${dateBR(visit.date)} · ${visit.start ?? '—'}–${visit.end ?? '—'}${visit.workedMinutes ? ` · ${hours(visit.workedMinutes)}` : ''} · ${visit.label} · ${BRL(visit.amountCents)}`);
       if (model.mixedRates && visit.detail) line(`    ${visit.detail}`);

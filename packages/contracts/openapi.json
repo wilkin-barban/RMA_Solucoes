@@ -292,6 +292,23 @@
           {
             "type": "object",
             "properties": {
+              "contractType": {
+                "type": "string",
+                "enum": [
+                  "VARIABLE",
+                  "FIXED_MONTHLY"
+                ]
+              },
+              "monthlyFeeCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "paymentTermDays": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
               "id": {
                 "type": "string",
                 "format": "uuid",
@@ -327,6 +344,23 @@
           {
             "type": "object",
             "properties": {
+              "contractType": {
+                "type": "string",
+                "enum": [
+                  "VARIABLE",
+                  "FIXED_MONTHLY"
+                ]
+              },
+              "monthlyFeeCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "paymentTermDays": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
               "id": {
                 "type": "string",
                 "format": "uuid",
@@ -361,7 +395,8 @@
             ],
             "additionalProperties": false
           }
-        ]
+        ],
+        "description": "Cross-field validation enforced by the application, not by JSON Schema: fixed contracts cannot have a variable retainer."
       },
       "Equipment": {
         "type": "object",
@@ -495,6 +530,13 @@
               },
               "dinner": {
                 "type": "boolean"
+              },
+              "chargeTreatment": {
+                "type": "string",
+                "enum": [
+                  "INCLUDED",
+                  "EXTRA"
+                ]
               },
               "lunchMinutes": {
                 "anyOf": [
@@ -646,6 +688,13 @@
               "dinner": {
                 "type": "boolean"
               },
+              "chargeTreatment": {
+                "type": "string",
+                "enum": [
+                  "INCLUDED",
+                  "EXTRA"
+                ]
+              },
               "lunchMinutes": {
                 "anyOf": [
                   {
@@ -795,6 +844,13 @@
               },
               "dinner": {
                 "type": "boolean"
+              },
+              "chargeTreatment": {
+                "type": "string",
+                "enum": [
+                  "INCLUDED",
+                  "EXTRA"
+                ]
               },
               "lunchMinutes": {
                 "anyOf": [

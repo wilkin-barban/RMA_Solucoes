@@ -22,8 +22,8 @@ test('holidays are automatic and administrator can disable and re-enable them', 
 test('an overnight visit applies the next calendar day holiday only to that day', async () => {
   const { app, headers, contractId } = await setup();
   try {
-    const response = await app.inject({ method:'POST', url:'/api/entries/preview', headers, payload:entryPayload({ contractId, date:'2027-04-20', start:'23:30', end:'08:30' }) });
-    assert.equal(response.statusCode,200); assert.equal(response.json().normalMinutes,0); assert.equal(response.json().specialMinutes,540);
+    const response = await app.inject({ method:'POST', url:'/api/entries/preview', headers, payload:entryPayload({ contractId, date:'2027-04-20', start:'17:00', end:'08:30' }) });
+    assert.equal(response.statusCode,200); assert.equal(response.json().normalMinutes,60); assert.equal(response.json().extraMinutes,240); assert.equal(response.json().specialMinutes,630);
   } finally { await app.close(); }
 });
 

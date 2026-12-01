@@ -11,7 +11,7 @@ const entryInput = z.strictObject({
   attendance: z.enum(['BILLED', 'UNBILLED_SERVICE', 'ABSENCE']),
   start: time.optional(), end: time.optional(), lunch: z.boolean().default(false), dinner: z.boolean().default(false),
   lunchMinutes: z.number().int().min(0).max(1440).nullable().optional(), dinnerMinutes: z.number().int().min(0).max(1440).nullable().optional(),
-  holiday: z.boolean().default(false), note: z.string().max(2000).optional(),
+  holiday: z.boolean().default(false), chargeTreatment: z.enum(['INCLUDED','EXTRA']).optional(), note: z.string().max(2000).optional(),
   equipmentIds: z.array(z.uuid()).default([]),
   materials: z.array(z.strictObject({ description: z.string().min(1).max(200), quantity: z.number().positive(), unitPriceCents: z.number().int().nonnegative().optional() })).default([])
 }).refine(value => !(value.lunch && value.lunchMinutes === 0) && !(value.dinner && value.dinnerMinutes === 0), 'Selected meal duration must be positive');
@@ -24,7 +24,7 @@ export const mapEntry = row => ({
   id: row.id, clientUuid: row.client_uuid, contractId: row.contract_id, date: row.date, attendance: row.attendance,
   start: row.start_time ?? null, end: row.end_time ?? null, lunch: row.lunch === 1, dinner: row.dinner === 1,
   lunchMinutes: row.lunch_minutes_explicit === 1 ? row.lunch_minutes : null, dinnerMinutes: row.dinner_minutes_explicit === 1 ? row.dinner_minutes : null,
-  holiday: row.holiday === 1, note: row.note ?? null, createdAt: row.created_at
+  holiday: row.holiday === 1, chargeTreatment: row.charge_treatment ?? null, note: row.note ?? null, createdAt: row.created_at
 });
 
 function loadEntry(db, id) {
@@ -39,8 +39,8 @@ function loadEntry(db, id) {
 export function registerEntries(app, { db }) {
   const dateBR = iso => iso ? iso.split('-').reverse().join('/') : '';
   const quotaShiftBlocked = (contractId, date, excludeId = '') => {
-    const contract = db.prepare('SELECT billing_mode, included_visits FROM contracts WHERE id = ?').get(contractId);
-    if (!contract || contract.billing_mode !== 'RETAINER_WITH_INCLUDED_VISITS' || contract.included_visits <= 0) return null;
+    const contract = db.prepare('SELECT billing_mode, included_visits, contract_type FROM contracts WHERE id = ?').get(contractId);
+    if (!contract || contract.contract_type === 'FIXED_MONTHLY' || contract.billing_mode !== 'RETAINER_WITH_INCLUDED_VISITS' || contract.included_visits <= 0) return null;
     const month = date.slice(0, 7);
     const later = db.prepare(`SELECT 1 FROM service_entries WHERE contract_id = ? AND attendance = 'BILLED'
       AND date >= ? AND date <= ? AND date > ? AND id != ? LIMIT 1`).get(contractId, `${month}-01`, `${month}-31`, date, excludeId);
@@ -93,10 +93,12 @@ export function registerEntries(app, { db }) {
       if (invalidHoliday(db, parsed.data)) return reply.code(400).send({ error: 'invalid_holiday' });
       const entry = serviceEntrySchema.safeParse({ id: randomUUID(), ...parsed.data });
       if (!entry.success) return bad(reply, entry.error.issues);
-      if (!db.prepare('SELECT 1 FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId)) return missing(reply);
+      const contract = db.prepare('SELECT contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
+      if (!contract) return missing(reply);
+      if (contract.contract_type === 'FIXED_MONTHLY' && !parsed.data.chargeTreatment) return reply.code(400).send({ error: 'charge_treatment_required' });
       return calculateEntry(db, parsed.data.contractId, {
         date: parsed.data.date, start_time: parsed.data.start ?? null, end_time: parsed.data.end ?? null,
-        attendance: parsed.data.attendance, lunch: Number(parsed.data.lunch), dinner: Number(parsed.data.dinner), lunch_minutes: parsed.data.lunchMinutes ?? null, dinner_minutes: parsed.data.dinnerMinutes ?? null, lunch_minutes_explicit: Number(parsed.data.lunchMinutes != null), dinner_minutes_explicit: Number(parsed.data.dinnerMinutes != null), holiday: Number(parsed.data.holiday)
+        attendance: parsed.data.attendance, charge_treatment: parsed.data.chargeTreatment ?? null, lunch: Number(parsed.data.lunch), dinner: Number(parsed.data.dinner), lunch_minutes: parsed.data.lunchMinutes ?? null, dinner_minutes: parsed.data.dinnerMinutes ?? null, lunch_minutes_explicit: Number(parsed.data.lunchMinutes != null), dinner_minutes_explicit: Number(parsed.data.dinnerMinutes != null), holiday: Number(parsed.data.holiday)
       });
     });
 
@@ -109,8 +111,9 @@ export function registerEntries(app, { db }) {
       if (existing) return reply.code(200).send({ ...loadEntry(db, existing.id), idempotent: true });
       if (invalidHoliday(db, parsed.data)) return reply.code(400).send({ error: 'invalid_holiday' });
       if (new Set(parsed.data.equipmentIds).size !== parsed.data.equipmentIds.length) return reply.code(400).send({ error: 'duplicate_equipment' });
-      const contract = db.prepare('SELECT client_id FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
+      const contract = db.prepare('SELECT client_id, contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
       if (!contract) return missing(reply);
+      if (contract.contract_type === 'FIXED_MONTHLY' && !parsed.data.chargeTreatment) return reply.code(400).send({ error: 'charge_treatment_required' });
       if (closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
       for (const equipmentId of parsed.data.equipmentIds) {
         if (!db.prepare('SELECT 1 FROM equipments WHERE id = ? AND client_id = ?').get(equipmentId, contract.client_id)) return reply.code(400).send({ error: 'equipment_client_mismatch', equipmentId });
@@ -118,9 +121,9 @@ export function registerEntries(app, { db }) {
       const id = entry.data.id;
       let affectedDate = null;
       try { db.transaction(() => {
-        db.prepare(`INSERT INTO service_entries (id, client_uuid, contract_id, date, attendance, start_time, end_time, lunch, dinner, lunch_minutes, dinner_minutes, lunch_minutes_explicit, dinner_minutes_explicit, holiday, holiday_legacy, note, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`)
-          .run(id, entry.data.clientUuid, entry.data.contractId, entry.data.date, entry.data.attendance, entry.data.start ?? null, entry.data.end ?? null, Number(entry.data.lunch ?? false), Number(entry.data.dinner ?? false), entry.data.lunch ? entry.data.lunchMinutes ?? null : null, entry.data.dinner ? entry.data.dinnerMinutes ?? null : null, Number(Boolean(entry.data.lunch) && entry.data.lunchMinutes != null), Number(Boolean(entry.data.dinner) && entry.data.dinnerMinutes != null), Number(entry.data.holiday ?? false), entry.data.note ?? null, now(), now());
+        db.prepare(`INSERT INTO service_entries (id, client_uuid, contract_id, date, attendance, start_time, end_time, lunch, dinner, lunch_minutes, dinner_minutes, lunch_minutes_explicit, dinner_minutes_explicit, holiday, holiday_legacy, charge_treatment, note, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`)
+          .run(id, entry.data.clientUuid, entry.data.contractId, entry.data.date, entry.data.attendance, entry.data.start ?? null, entry.data.end ?? null, Number(entry.data.lunch ?? false), Number(entry.data.dinner ?? false), entry.data.lunch ? entry.data.lunchMinutes ?? null : null, entry.data.dinner ? entry.data.dinnerMinutes ?? null : null, Number(Boolean(entry.data.lunch) && entry.data.lunchMinutes != null), Number(Boolean(entry.data.dinner) && entry.data.dinnerMinutes != null), Number(entry.data.holiday ?? false), entry.data.chargeTreatment ?? null, entry.data.note ?? null, now(), now());
         for (const equipmentId of parsed.data.equipmentIds) db.prepare('INSERT INTO entry_equipments (entry_id, equipment_id) VALUES (?, ?)').run(id, equipmentId);
         for (const material of parsed.data.materials) db.prepare('INSERT INTO entry_materials (id, entry_id, description, quantity, unit_price_cents) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), id, material.description, material.quantity, material.unitPriceCents ?? null);
         affectedDate = entry.data.attendance === 'BILLED' ? quotaShiftBlocked(entry.data.contractId, entry.data.date) : null;
@@ -139,8 +142,9 @@ export function registerEntries(app, { db }) {
       if (invalidHoliday(db, parsed.data) && !(current.holiday === 1 && current.date === parsed.data.date)) return reply.code(400).send({ error: 'invalid_holiday' });
       if (new Set(parsed.data.equipmentIds).size !== parsed.data.equipmentIds.length) return reply.code(400).send({ error: 'duplicate_equipment' });
       if (closed(db, current.contract_id, current.date) || closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
-      const contract = db.prepare('SELECT client_id FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
+      const contract = db.prepare('SELECT client_id, contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
       if (!contract) return missing(reply);
+      if (contract.contract_type === 'FIXED_MONTHLY' && !(parsed.data.chargeTreatment ?? (current.contract_id === parsed.data.contractId ? current.charge_treatment : null))) return reply.code(400).send({ error: 'charge_treatment_required' });
       for (const equipmentId of parsed.data.equipmentIds) {
         if (!db.prepare('SELECT 1 FROM equipments WHERE id = ? AND client_id = ?').get(equipmentId, contract.client_id)) return reply.code(400).send({ error: 'equipment_client_mismatch', equipmentId });
       }
@@ -152,8 +156,8 @@ export function registerEntries(app, { db }) {
       const dinnerExplicit = parsed.data.dinner && (parsed.data.dinnerMinutes === undefined ? current.dinner_minutes_explicit : parsed.data.dinnerMinutes != null);
       let affectedDate = null;
       try { db.transaction(() => {
-        db.prepare(`UPDATE service_entries SET contract_id = ?, date = ?, attendance = ?, start_time = ?, end_time = ?, lunch = ?, dinner = ?, lunch_minutes = ?, dinner_minutes = ?, lunch_minutes_explicit = ?, dinner_minutes_explicit = ?, holiday = ?, holiday_legacy = ?, note = ?, updated_at = ? WHERE id = ?`)
-          .run(entry.data.contractId, entry.data.date, entry.data.attendance, entry.data.start ?? null, entry.data.end ?? null, Number(entry.data.lunch ?? false), Number(entry.data.dinner ?? false), lunchMinutes, dinnerMinutes, Number(lunchExplicit), Number(dinnerExplicit), Number(entry.data.holiday ?? false), current.date === entry.data.date && current.holiday === 1 && entry.data.holiday ? current.holiday_legacy : 0, entry.data.note ?? null, now(), params.data.id);
+        db.prepare(`UPDATE service_entries SET contract_id = ?, date = ?, attendance = ?, start_time = ?, end_time = ?, lunch = ?, dinner = ?, lunch_minutes = ?, dinner_minutes = ?, lunch_minutes_explicit = ?, dinner_minutes_explicit = ?, holiday = ?, holiday_legacy = ?, charge_treatment = ?, note = ?, updated_at = ? WHERE id = ?`)
+          .run(entry.data.contractId, entry.data.date, entry.data.attendance, entry.data.start ?? null, entry.data.end ?? null, Number(entry.data.lunch ?? false), Number(entry.data.dinner ?? false), lunchMinutes, dinnerMinutes, Number(lunchExplicit), Number(dinnerExplicit), Number(entry.data.holiday ?? false), current.date === entry.data.date && current.holiday === 1 && entry.data.holiday ? current.holiday_legacy : 0, entry.data.chargeTreatment ?? current.charge_treatment, entry.data.note ?? null, now(), params.data.id);
         db.prepare('DELETE FROM entry_equipments WHERE entry_id = ?').run(params.data.id);
         db.prepare('DELETE FROM entry_materials WHERE entry_id = ?').run(params.data.id);
         for (const equipmentId of parsed.data.equipmentIds) db.prepare('INSERT INTO entry_equipments (entry_id, equipment_id) VALUES (?, ?)').run(params.data.id, equipmentId);

@@ -24,13 +24,13 @@ export function priorVisitCount(db, contractId, date, { id = '' } = {}) {
 }
 
 export function calculateEntry(db, contractId, entry) {
-  const contract = db.prepare('SELECT billing_mode, included_visits FROM contracts WHERE id = ?').get(contractId);
+  const contract = db.prepare('SELECT billing_mode, included_visits, contract_type FROM contracts WHERE id = ?').get(contractId);
   if (!contract) throw Object.assign(new Error('Contrato não encontrado.'), { statusCode: 404, code: 'contract_not_found', detail: 'Confira o contrato selecionado e tente novamente.' });
   if (entry.attendance !== 'ABSENCE' && (!entry.start_time || !entry.end_time)) {
     throw Object.assign(new Error('A visita precisa de horários de início e fim.'), { statusCode: 422, code: 'invalid_visit_times', detail: 'Informe os horários de início e fim da visita e tente novamente.' });
   }
   const priorVisits = priorVisitCount(db, contractId, entry.date, { id: entry.id });
-  const included = entry.attendance === 'BILLED' && contract.billing_mode === 'RETAINER_WITH_INCLUDED_VISITS' && priorVisits < contract.included_visits;
+  const included = entry.attendance === 'BILLED' && (contract.contract_type === 'FIXED_MONTHLY' ? entry.charge_treatment === 'INCLUDED' : contract.billing_mode === 'RETAINER_WITH_INCLUDED_VISITS' && priorVisits < contract.included_visits);
   let schedule = null;
   if (entry.attendance !== 'ABSENCE') {
     try { schedule = resolveSchedule(db, contractId, entry.date); }
@@ -48,7 +48,7 @@ export function calculateEntry(db, contractId, entry) {
   // Without an applied schedule there are no defensible time-band or meal deductions.
   const result = schedule ? calculateVisit({
     date: entry.date, start: entry.start_time ?? undefined, end: entry.end_time ?? undefined, attendance: entry.attendance,
-    billingMode: contract.billing_mode, priorVisits,
+    billingMode: contract.contract_type === 'FIXED_MONTHLY' ? 'HOURLY_FROM_FIRST_VISIT' : contract.billing_mode, priorVisits,
     includedVisits: contract.included_visits, holidays,
     lunch: entry.lunch === 1, dinner: entry.dinner === 1,
     ...(entry.lunch_minutes_explicit !== 1 || entry.lunch_minutes == null ? {} : { lunchMinutes: entry.lunch_minutes }),
@@ -57,7 +57,7 @@ export function calculateEntry(db, contractId, entry) {
   const workedMinutes = entry.attendance !== 'ABSENCE' && entry.start_time && entry.end_time
     ? (() => { const [sh, sm] = entry.start_time.split(':').map(Number); const [eh, em] = entry.end_time.split(':').map(Number); const raw = eh * 60 + em - (sh * 60 + sm); return raw <= 0 ? raw + 1440 : raw; })()
     : 0;
-  return { ...result, included, schedule, holiday, workedMinutes };
+  return { ...result, amountCents: included ? 0 : result.amountCents, included, schedule, holiday, workedMinutes };
 }
 
 export function summarizeMonth(db, contractId, month) {
@@ -69,8 +69,9 @@ export function summarizeMonth(db, contractId, month) {
   const entries = db.prepare(`SELECT * FROM service_entries WHERE contract_id = ? AND date >= ? AND date <= ?
     ORDER BY date, created_at, id`).all(contractId, `${month}-01`, `${month}-31`);
   const calculated = entries.map(entry => ({ id: entry.id, date: entry.date, start: entry.start_time, end: entry.end_time, attendance: entry.attendance, ...calculateEntry(db, contractId, entry) }));
-  const terms = { billingMode: contract.billing_mode, retainerFeeCents: contract.retainer_fee_cents };
+  const terms = contract.contract_type === 'FIXED_MONTHLY' ? { billingMode: 'HOURLY_FROM_FIRST_VISIT', retainerFeeCents: 0 } : { billingMode: contract.billing_mode, retainerFeeCents: contract.retainer_fee_cents };
   const totals = summarizeVisits(calculated.map(({ normalMinutes, extraMinutes, specialMinutes, totalMinutes, amountCents }) => ({ normalMinutes, extraMinutes, specialMinutes, totalMinutes, amountCents })), terms);
+  if (contract.contract_type === 'FIXED_MONTHLY') totals.amountCents += contract.monthly_fee_cents;
   const bands = Object.fromEntries(['normal', 'extra', 'special'].map(name => {
     const rates = new Set();
     let minutes = 0, weighted = 0;
@@ -79,13 +80,14 @@ export function summarizeMonth(db, contractId, month) {
       const count = visit[`${name}Minutes`], rate = visit.schedule[`${name}RateCents`];
       minutes += count;
       if (count) rates.add(rate);
-      weighted += count * rate;
+      if (contract.contract_type !== 'FIXED_MONTHLY' || (visit.attendance === 'BILLED' && !visit.included)) weighted += count * rate;
     }
     return [name, { minutes, rateCents: rates.size === 1 ? [...rates][0] : null, ...(rates.size > 1 ? { mixedRates: true } : {}), amountCents: Math.floor((weighted + 30) / 60) }];
   }));
   // Bands are rounded once per month; totals and visits are authoritative because
   // their per-visit rounding can make the sum of band amounts differ.
-  const breakdown = { modality: contract.billing_mode, retainerFeeCents: contract.retainer_fee_cents,
+  const breakdown = { modality: contract.contract_type === 'FIXED_MONTHLY' ? 'FIXED_MONTHLY' : contract.billing_mode, retainerFeeCents: contract.contract_type === 'FIXED_MONTHLY' ? 0 : contract.retainer_fee_cents,
+    ...(contract.contract_type === 'FIXED_MONTHLY' ? { fixedFeeCents: contract.monthly_fee_cents } : {}),
     includedVisits: contract.included_visits, includedUsed: calculated.filter(v => v.included).length,
     workedMinutes: calculated.reduce((sum, visit) => sum + (visit.workedMinutes ?? 0), 0),
     excessVisits: calculated.filter(v => v.attendance === 'BILLED' && !v.included).length,
