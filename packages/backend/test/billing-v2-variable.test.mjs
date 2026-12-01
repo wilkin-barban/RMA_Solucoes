@@ -22,6 +22,8 @@ test('variable contracts support hourly billing and an optional retainer through
     assert.equal(zero.statusCode,201);
     const zeroEdit = await app.inject({method:'PUT',url:`/api/contracts/${zero.json().id}`,headers,payload:{contractType:'VARIABLE',paymentTermDays:20}});
     assert.equal(zeroEdit.statusCode,200); assert.equal(zeroEdit.json().billingMode,'RETAINER_WITH_INCLUDED_VISITS');
+    const noChange = await app.inject({method:'PUT',url:`/api/contracts/${zero.json().id}`,headers,payload:{contractType:'VARIABLE',includedVisits:0,retainerFeeCents:0}});
+    assert.equal(noChange.statusCode,200); assert.equal(noChange.json().billingMode,'RETAINER_WITH_INCLUDED_VISITS');
     const invalid=await app.inject({method:'POST',url:'/api/contracts',headers,payload:{clientId,contractType:'VARIABLE',billingMode:'HOURLY_FROM_FIRST_VISIT',includedVisits:1,retainerFeeCents:50000}});
     assert.equal(invalid.statusCode,400);
   } finally { await app.close(); }

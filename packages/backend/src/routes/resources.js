@@ -313,7 +313,7 @@ export function registerResources(app, { db }) {
       const v2 = parsed.data.billingMode === undefined;
       const includedVisits = parsed.data.includedVisits ?? (v2 ? existing.included_visits : 0);
       const retainerFeeCents = parsed.data.retainerFeeCents ?? (v2 ? existing.retainer_fee_cents : 0);
-      const unchangedTerms = parsed.data.includedVisits === undefined && parsed.data.retainerFeeCents === undefined && contractType === existing.contract_type;
+      const unchangedTerms = includedVisits === existing.included_visits && retainerFeeCents === existing.retainer_fee_cents && contractType === existing.contract_type;
       const billingMode = parsed.data.billingMode ?? (unchangedTerms ? existing.billing_mode : contractType === 'VARIABLE' && (includedVisits > 0 || retainerFeeCents > 0) ? 'RETAINER_WITH_INCLUDED_VISITS' : 'HOURLY_FROM_FIRST_VISIT');
       const contract = contractSchema.safeParse({ id: params.data.id, clientId: existing.client_id, monthlyFeeCents: existing.monthly_fee_cents, paymentTermDays: existing.payment_term_days, ...parsed.data, contractType, billingMode, includedVisits, retainerFeeCents });
       if (!contract.success) return bad(reply, contract.error.issues);
