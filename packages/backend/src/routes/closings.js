@@ -9,10 +9,22 @@ const monthParam = z.object({ id: z.uuid(), month: z.string().regex(/^\d{4}-(0[1
 const createInput = z.strictObject({ contractId: z.uuid(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
 const transitionInput = z.strictObject({ to: z.enum(['SENT', 'BILLED', 'PAID']), reason: z.string().min(1).max(500).optional() });
 const reopenInput = z.strictObject({ reason: z.string().min(1).max(500) });
+const invoiceInput = z.strictObject({ number: z.string().min(1).max(200).regex(/\S/), totalCents: z.number().int().nonnegative().max(100_000_000), issuedAt: z.iso.date() });
 const nextState = { DRAFT: 'SENT', SENT: 'BILLED', BILLED: 'PAID' };
 const bad = (reply, issues) => reply.code(400).send({ error: 'invalid_request', issues });
 const missing = reply => reply.code(404).send({ error: 'not_found' });
-const mapClosing = row => ({ id: row.id, contractId: row.contract_id, month: row.month, state: row.state, lockedAt: row.locked_at ?? null, reopenedReason: row.reopened_reason ?? null });
+const frozenTotal = row => {
+  if (row.state === 'DRAFT' || !row.snapshot_json) return null;
+  try { const value = JSON.parse(row.snapshot_json)?.totals?.amountCents; return Number.isSafeInteger(value) && value >= 0 ? value : null; }
+  catch { return null; }
+};
+const mapClosing = row => {
+  const total = frozenTotal(row);
+  const differenceCents = total == null || row.invoice_total_cents == null ? null : row.invoice_total_cents - total;
+  return { id: row.id, contractId: row.contract_id, month: row.month, state: row.state, lockedAt: row.locked_at ?? null, reopenedReason: row.reopened_reason ?? null,
+    invoiceNumber: row.invoice_number ?? null, invoiceTotalCents: row.invoice_total_cents ?? null, invoiceIssuedAt: row.invoice_issued_at ?? null, dueDate: row.due_date ?? null,
+    differenceCents, matchesTotal: differenceCents == null ? null : differenceCents === 0 };
+};
 
 export function registerClosings(app, { db }) {
   app.register(async api => {
@@ -73,6 +85,27 @@ export function registerClosings(app, { db }) {
         db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'TRANSITION', row.state, parsed.data.to, parsed.data.reason ?? null, timestamp);
       })();
       return { id: row.id, state: parsed.data.to };
+    });
+
+    api.put('/closings/:id/invoice', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      const parsed = invoiceInput.safeParse(request.body);
+      if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
+      const outcome = db.transaction(() => {
+        const row = db.prepare('SELECT c.*, t.payment_term_days FROM monthly_closings c JOIN contracts t ON t.id = c.contract_id WHERE c.id = ?').get(params.data.id);
+        if (!row) return { error: 'not_found', status: 404 };
+        if (row.state === 'DRAFT' || !row.snapshot_json) return { error: 'closing_not_frozen', status: 409 };
+        const total = frozenTotal(row);
+        if (total == null) return { error: 'invalid_closing_snapshot', status: 409 };
+        const dueDate = db.prepare("SELECT date(?, '+' || ? || ' days') AS value").get(parsed.data.issuedAt, row.payment_term_days).value;
+        if (!dueDate) return { error: 'invalid_payment_term', status: 400 };
+        db.prepare('UPDATE monthly_closings SET invoice_number = ?, invoice_total_cents = ?, invoice_issued_at = ?, due_date = ?, updated_at = ? WHERE id = ?')
+          .run(parsed.data.number, parsed.data.totalCents, parsed.data.issuedAt, dueDate, now(), row.id);
+        const differenceCents = parsed.data.totalCents - total;
+        return { invoiceNumber: parsed.data.number, invoiceTotalCents: parsed.data.totalCents, invoiceIssuedAt: parsed.data.issuedAt, dueDate, differenceCents, matchesTotal: differenceCents === 0 };
+      }).immediate();
+      if (outcome.error) return reply.code(outcome.status).send({ error: outcome.error });
+      return outcome;
     });
 
     api.post('/closings/:id/reopen', async (request, reply) => {
