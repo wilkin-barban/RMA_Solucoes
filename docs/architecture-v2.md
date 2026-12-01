@@ -105,7 +105,8 @@ Migration: for open months, existing `lunch=1`/`dinner=1` entries are backfilled
 - On the entry date, if a holiday exists, show the holiday name and mark it as holiday automatically.
 - If the date is not a holiday, do not show a holiday selector.
 - The backend validates the date against the calendar.
-- The administrator can disable an individual holiday; disabled holidays do not classify a date as special.
+- The administrator can disable or re-enable an individual holiday; disabled holidays do not classify a date as special. The API uses `PATCH /api/holidays/:date` with `{ "enabled": false }` or `{ "enabled": true }`, and `GET /api/holidays` includes `enabled`.
+- Entry preview/create/update reject `holiday: true` when the date is not an enabled calendar holiday, with `invalid_holiday`. Overnight entries apply each enabled calendar date to its own minutes.
 - Historical snapshots are not recalculated.
 
 ### 5.3 Extra services and parts

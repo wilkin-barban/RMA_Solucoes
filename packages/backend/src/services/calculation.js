@@ -39,12 +39,17 @@ export function calculateEntry(db, contractId, entry) {
       if (!optional) throw problem;
     }
   }
-  const holiday = entry.holiday === 1 || Boolean(db.prepare('SELECT 1 FROM holidays WHERE date = ?').get(entry.date));
+  const nextDate = new Date(Date.parse(`${entry.date}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
+  const holidays = db.prepare('SELECT date FROM holidays WHERE enabled = 1 AND date IN (?, ?)').all(entry.date, nextDate).map(row => row.date);
+  const calendarEntry = db.prepare('SELECT enabled FROM holidays WHERE date = ?').get(entry.date);
+  const legacyHoliday = entry.holiday_legacy === 1 && entry.holiday === 1 && !calendarEntry;
+  if (legacyHoliday) holidays.push(entry.date);
+  const holiday = holidays.includes(entry.date);
   // Without an applied schedule there are no defensible time-band or meal deductions.
   const result = schedule ? calculateVisit({
     date: entry.date, start: entry.start_time ?? undefined, end: entry.end_time ?? undefined, attendance: entry.attendance,
     billingMode: contract.billing_mode, priorVisits,
-    includedVisits: contract.included_visits, holidays: holiday ? [entry.date] : [],
+    includedVisits: contract.included_visits, holidays,
     lunch: entry.lunch === 1, dinner: entry.dinner === 1,
     ...(entry.lunch_minutes_explicit !== 1 || entry.lunch_minutes == null ? {} : { lunchMinutes: entry.lunch_minutes }),
     ...(entry.dinner_minutes_explicit !== 1 || entry.dinner_minutes == null ? {} : { dinnerMinutes: entry.dinner_minutes })

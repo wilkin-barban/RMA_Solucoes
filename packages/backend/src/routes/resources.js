@@ -31,7 +31,7 @@ const rateInput = z.strictObject({
 
 const mapClient = row => ({ id: row.id, name: row.name });
 const mapEquipment = row => ({ id: row.id, clientId: row.client_id, name: row.name, category: row.category });
-const mapHoliday = row => ({ date: row.date, name: row.name, scope: row.scope });
+const mapHoliday = row => ({ date: row.date, name: row.name, scope: row.scope, enabled: row.enabled === 1 });
 const mapContract = row => ({ id: row.id, clientId: row.client_id, billingMode: row.billing_mode, includedVisits: row.included_visits, retainerFeeCents: row.retainer_fee_cents, active: row.active === 1 });
 export const mapRate = row => ({
   id: row.id, contractId: row.contract_id, effectiveFrom: row.effective_from, effectiveTo: row.effective_to,
@@ -166,11 +166,19 @@ export function registerResources(app, { db }) {
     });
 
     api.get('/holidays', async () => db.prepare('SELECT * FROM holidays ORDER BY date').all().map(mapHoliday));
+    api.patch('/holidays/:date', async (request, reply) => {
+      const params = z.object({ date: z.iso.date() }).safeParse(request.params);
+      const parsed = z.strictObject({ enabled: z.boolean() }).safeParse(request.body);
+      if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
+      const result = db.prepare('UPDATE holidays SET enabled = ? WHERE date = ?').run(Number(parsed.data.enabled), params.data.date);
+      if (!result.changes) return missing(reply);
+      return { ...mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(params.data.date)), enabled: parsed.data.enabled };
+    });
     api.post('/holidays', async (request, reply) => {
       const parsed = holidayInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
       db.prepare('INSERT INTO holidays (date, name, scope) VALUES (?, ?, ?) ON CONFLICT(date) DO UPDATE SET name = excluded.name, scope = excluded.scope').run(parsed.data.date, parsed.data.name, parsed.data.scope);
-      return reply.code(201).send(parsed.data);
+      return reply.code(201).send(mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(parsed.data.date)));
     });
     api.delete('/holidays/:date', async (request, reply) => {
       const parsed = z.object({ date: z.iso.date() }).safeParse(request.params);

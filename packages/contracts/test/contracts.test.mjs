@@ -22,6 +22,7 @@ test('business DTOs validate identifiers, dates, modes and closing states', () =
   assert.equal(equipmentSchema.parse({ id, clientId: id, name: 'Equipment' }).clientId, id);
   assert.equal(contractSchema.parse({ id, clientId: id, billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 0, retainerFeeCents: 0 }).id, id);
   assert.equal(holidaySchema.parse({ date: '2026-09-07', name: 'Holiday' }).date, '2026-09-07');
+  assert.equal(holidaySchema.safeParse({ date: '2026-09-07', name: 'Holiday', scope: 'national', enabled: false }).success, true);
   assert.equal(monthlyClosingSchema.parse({ id, contractId: id, month: '2026-09', state: 'DRAFT' }).state, 'DRAFT');
   const entry = { id, clientUuid: id, contractId: id, date: '2026-09-02', attendance: 'BILLED', equipmentIds: [id], start: '13:00', end: '18:35' };
   assert.equal(serviceEntrySchema.parse(entry).clientUuid, id);

@@ -9,7 +9,7 @@ export const clientSchema = z.strictObject({ id, name });
 export type Client = z.infer<typeof clientSchema>;
 export const equipmentSchema = z.strictObject({ id, clientId: id, name });
 export type Equipment = z.infer<typeof equipmentSchema>;
-export const holidaySchema = z.strictObject({ date: z.iso.date(), name });
+export const holidaySchema = z.strictObject({ date: z.iso.date(), name, scope: z.enum(['national', 'state', 'municipal']).optional(), enabled: z.boolean().optional() });
 export type Holiday = z.infer<typeof holidaySchema>;
 export const effectiveRateScheduleSchema = z.strictObject({ id, contractId: id, effectiveFrom: z.iso.date(), effectiveTo: z.iso.date().nullable().optional(), parameters: rateScheduleSchema })
   .refine(value => value.effectiveTo == null || value.effectiveTo >= value.effectiveFrom, 'Effective end must not precede start')
