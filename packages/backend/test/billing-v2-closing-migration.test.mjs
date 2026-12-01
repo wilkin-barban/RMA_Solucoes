@@ -12,7 +12,7 @@ test('meal and collection fields migrate without changing legacy closing snapsho
     const path = join(dir, 'db.sqlite');
     let db = openDatabase(path);
     // Reconstruct the pre-v2 schema regardless of whether this test runs before or after migration.
-    for (const [table, names] of Object.entries({ service_entries: ['lunch_minutes','dinner_minutes'], monthly_closings: ['collection_status','invoice_issued_at','due_date'] })) {
+    for (const [table, names] of Object.entries({ service_entries: ['lunch_minutes','dinner_minutes','charge_treatment'], monthly_closings: ['collection_status','invoice_issued_at','due_date'] })) {
       const existing = new Set(db.pragma(`table_xinfo(${table})`).map(column => column.name));
       for (const name of names) if (existing.has(name)) db.exec(`ALTER TABLE ${table} DROP COLUMN ${name}`);
     }
@@ -25,6 +25,7 @@ test('meal and collection fields migrate without changing legacy closing snapsho
     db.close();
     db = openDatabase(path);
     try {
+      assert.deepEqual(db.prepare('SELECT DISTINCT charge_treatment FROM service_entries').all(), [{ charge_treatment:null }]);
       assert.deepEqual(db.prepare('SELECT id,lunch_minutes,dinner_minutes FROM service_entries ORDER BY id').all(), [{ id:'closed', lunch_minutes:90, dinner_minutes:90 }, { id:'open', lunch_minutes:45, dinner_minutes:0 }, { id:'overnight', lunch_minutes:45, dinner_minutes:0 }]);
       assert.deepEqual(db.prepare("SELECT state,collection_status,snapshot_json,invoice_issued_at,due_date FROM monthly_closings WHERE id='cl'").get(), { state:'PAID', collection_status:'PAGO', snapshot_json:'{"amount":123}', invoice_issued_at:null, due_date:null });
       assert.deepEqual(db.prepare("SELECT invoice_number,invoice_total_cents,paid_at,paid_by,payer_cnpj,pix_reference,paid_amount_cents,payment_note FROM monthly_closings WHERE id='cl'").get(), { invoice_number:null, invoice_total_cents:null, paid_at:null, paid_by:null, payer_cnpj:null, pix_reference:null, paid_amount_cents:null, payment_note:null });

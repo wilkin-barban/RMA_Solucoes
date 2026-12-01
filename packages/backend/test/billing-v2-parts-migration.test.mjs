@@ -9,6 +9,12 @@ test('parts require an entry, client and machine and photos require a valid part
       INSERT INTO contracts (id,client_id,billing_mode,created_at) VALUES ('k','c','HOURLY_FROM_FIRST_VISIT','2020');
       INSERT INTO equipments (id,client_id,name,created_at) VALUES ('m','c','Machine','2020');
       INSERT INTO service_entries (id,client_uuid,contract_id,date,attendance,start_time,end_time,created_at,updated_at) VALUES ('e','u','k','2026-01-01','BILLED','08:00','09:00','2020','2020')`);
+    assert.equal(db.prepare("SELECT charge_treatment FROM service_entries WHERE id='e'").get().charge_treatment, null);
+    db.prepare("UPDATE service_entries SET charge_treatment='INCLUDED' WHERE id='e'").run();
+    assert.equal(db.prepare("SELECT charge_treatment FROM service_entries WHERE id='e'").get().charge_treatment, 'INCLUDED');
+    db.prepare("UPDATE service_entries SET charge_treatment='EXTRA' WHERE id='e'").run();
+    assert.throws(() => db.prepare("UPDATE service_entries SET charge_treatment='UNKNOWN' WHERE id='e'").run());
+    assert.equal(db.prepare("SELECT charge_treatment FROM service_entries WHERE id='e'").get().charge_treatment, 'EXTRA');
     const part = db.prepare('INSERT INTO parts (id,client_id,entry_id,equipment_id,name,cost_cents,created_at,updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     part.run('p','c','e','m','Part',1500,'2020','2020');
     assert.throws(() => part.run('no-entry','c',null,'m','Part',1,'2020','2020'));
