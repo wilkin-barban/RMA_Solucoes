@@ -293,7 +293,7 @@ test('an earlier absence or unbilled service never triggers the quota shift chec
 test('entry equipment must belong to the contract client', async () => {
   const { app, db, headers, contractId, equipmentId } = await setup();
   try {
-    const client = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Outro cliente' } });
+    const client = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Outro cliente', cnpj: '11222333000181' } });
     const foreign = await app.inject({ method: 'POST', url: '/api/equipments', headers, payload: { clientId: client.json().id, name: 'Equipamento alheio', category: 'flow' } });
     const rejected = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, equipmentIds: [foreign.json().id] }) });
     assert.equal(rejected.statusCode, 400);

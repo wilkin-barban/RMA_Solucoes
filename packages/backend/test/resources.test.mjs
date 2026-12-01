@@ -15,7 +15,7 @@ test('private routes reject missing sessions and CRUD requires valid payloads', 
   try {
     assert.equal((await app.inject({ method: 'GET', url: '/api/clients' })).statusCode, 401);
     assert.equal((await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: ' ' } })).statusCode, 400);
-    const created = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Padaria Nova' } });
+    const created = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Padaria Nova', cnpj: '11222333000181' } });
     assert.equal(created.statusCode, 201);
     assert.equal((await app.inject({ method: 'GET', url: '/api/clients', headers })).json().length, 2);
     assert.equal((await app.inject({ method: 'PUT', url: `/api/clients/${clientId}`, headers, payload: { name: 'Casa Croissant II' } })).json().name, 'Casa Croissant II');
@@ -31,7 +31,7 @@ test('private routes reject missing sessions and CRUD requires valid payloads', 
 test('client edit and delete protect linked equipment and contracts', async () => {
   const { app, db, headers, clientId } = await setup();
   try {
-    const created = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Cliente' } });
+    const created = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Cliente', cnpj: '11222333000181' } });
     const id = created.json().id;
     const updated = await app.inject({ method: 'PUT', url: `/api/clients/${id}`, headers, payload: { name: 'Novo nome' } });
     assert.equal(updated.json().name, 'Novo nome');
@@ -91,7 +91,7 @@ test('purge backs up, deletes in dependency order and lists audit actors', async
     assert.equal((await app.inject({ method: 'GET', url: '/api/audit?limit=1', headers })).json().length, 1);
     assert.equal((await app.inject({ method: 'GET', url: '/api/audit' })).statusCode, 401);
     for (let i = 0; i < 6; i++) {
-      const owner = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: `Purga ${i}` } });
+      const owner = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: `Purga ${i}`, cnpj: '11222333000181' } });
       const extra = await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId: owner.json().id, billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 0, retainerFeeCents: 0 } });
       await app.inject({ method: 'DELETE', url: `/api/contracts/${extra.json().id}`, headers });
       assert.equal((await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'contracts' } })).statusCode, 200);
@@ -305,7 +305,7 @@ test('version 1 on-disk database retains legacy clients and duplicate rates on r
       await app.ready();
       const headers = { authorization: `Bearer ${app.jwt.sign({ sub: legacyUserId })}` };
       const clients = await app.inject({ method: 'GET', url: '/api/clients', headers });
-      assert.deepEqual(clients.json(), [{ id: clientId, name: 'Legacy client' }]);
+      assert.deepEqual(clients.json(), [{ id: clientId, name: 'Legacy client', cnpj: null }]);
       const rates = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers });
       assert.equal(rates.statusCode, 200);
       assert.equal(rates.json().length, 2);
@@ -717,7 +717,7 @@ test('equipment with visit history cannot move to another client', async () => {
   try {
     const entered = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, equipmentIds: [equipmentId] }) });
     assert.equal(entered.statusCode, 201);
-    const client = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Cliente destino' } });
+    const client = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Cliente destino', cnpj: '11222333000181' } });
     const moved = await app.inject({ method: 'PUT', url: `/api/equipments/${equipmentId}`, headers, payload: { clientId: client.json().id, name: 'Forno', category: 'flow' } });
     assert.equal(moved.statusCode, 409);
     assert.equal(moved.json().error, 'equipment_has_entries');

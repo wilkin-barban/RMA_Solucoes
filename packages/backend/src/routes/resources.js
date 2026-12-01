@@ -6,6 +6,20 @@ const idParam = z.object({ id: z.uuid() });
 const now = () => new Date().toISOString();
 const clientInput = z.strictObject({ name: z.string().min(1).max(200).regex(/\S/) });
 const equipmentInput = clientInput.extend({ clientId: z.uuid(), category: z.string().min(1).max(40).default('other') });
+const validCnpj = value => {
+  if (!/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/.test(value)) return false;
+  const digits = value.replace(/\D/g, '');
+  if (/^(\d)\1{13}$/.test(digits)) return false;
+  const digit = length => {
+    let weight = length - 7, sum = 0;
+    for (let i = 0; i < length; i++) { sum += Number(digits[i]) * weight--; if (weight < 2) weight = 9; }
+    const remainder = sum % 11; return remainder < 2 ? 0 : 11 - remainder;
+  };
+  return digit(12) === Number(digits[12]) && digit(13) === Number(digits[13]);
+};
+const cnpj = z.string().refine(validCnpj, 'Invalid CNPJ').transform(value => value.replace(/\D/g, ''));
+const newClientInput = clientInput.extend({ cnpj });
+const updateClientInput = clientInput.extend({ cnpj: cnpj.optional() });
 const holidayInput = holidaySchema.pick({ date: true, name: true }).extend({ scope: z.enum(['national', 'state', 'municipal']) });
 const contractInput = z.strictObject({
   clientId: z.uuid(), billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']),
@@ -31,7 +45,7 @@ const rateInput = z.strictObject({
   lunchMinutes: z.number().int().nonnegative().max(1440).default(60), dinnerMinutes: z.number().int().nonnegative().max(1440).default(60)
 });
 
-const mapClient = row => ({ id: row.id, name: row.name });
+const mapClient = row => ({ id: row.id, name: row.name, cnpj: row.cnpj ?? null });
 const mapEquipment = row => ({ id: row.id, clientId: row.client_id, name: row.name, category: row.category });
 const mapHoliday = row => ({ date: row.date, name: row.name, scope: row.scope, enabled: row.enabled === 1 });
 const mapContract = row => ({ id: row.id, clientId: row.client_id, billingMode: row.billing_mode, includedVisits: row.included_visits, retainerFeeCents: row.retainer_fee_cents, contractType: row.contract_type, monthlyFeeCents: row.monthly_fee_cents, paymentTermDays: row.payment_term_days, active: row.active === 1 });
@@ -53,20 +67,20 @@ export function registerResources(app, { db }) {
       clients: db.prepare(`SELECT c.id, c.name, c.deleted_at AS deletedAt, u.name AS deletedByName FROM clients c LEFT JOIN users u ON u.id = c.deleted_by WHERE c.deleted_at IS NOT NULL ORDER BY c.deleted_at DESC, c.id`).all(),
       contracts: db.prepare(`SELECT c.id, c.client_id AS clientId, cl.name AS clientName, c.billing_mode AS billingMode, c.included_visits AS includedVisits, c.retainer_fee_cents AS retainerFeeCents, c.deleted_at AS deletedAt, u.name AS deletedByName, cl.deleted_at AS clientDeletedAt FROM contracts c JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.deleted_by WHERE c.deleted_at IS NOT NULL ORDER BY c.deleted_at DESC, c.id`).all().map(({ clientDeletedAt, ...row }) => ({ ...row, clientTrashed: clientDeletedAt !== null }))
     }));
-    api.get('/clients', async () => db.prepare('SELECT id, name FROM clients WHERE deleted_at IS NULL ORDER BY name').all().map(mapClient));
+    api.get('/clients', async () => db.prepare('SELECT id, name, cnpj FROM clients WHERE deleted_at IS NULL ORDER BY name').all().map(mapClient));
     api.post('/clients', async (request, reply) => {
-      const parsed = clientInput.safeParse(request.body);
+      const parsed = newClientInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
-      const record = { id: randomUUID(), name: parsed.data.name };
-      db.prepare('INSERT INTO clients (id, name, created_at) VALUES (?, ?, ?)').run(record.id, record.name, now());
+      const record = { id: randomUUID(), name: parsed.data.name, cnpj: parsed.data.cnpj };
+      db.prepare('INSERT INTO clients (id, name, cnpj, created_at) VALUES (?, ?, ?, ?)').run(record.id, record.name, record.cnpj, now());
       return reply.code(201).send(record);
     });
     api.put('/clients/:id', async (request, reply) => {
       const params = idParam.safeParse(request.params);
-      const parsed = clientInput.safeParse(request.body);
+      const parsed = updateClientInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const result = db.prepare('UPDATE clients SET name = ? WHERE id = ? AND deleted_at IS NULL').run(parsed.data.name, params.data.id);
-      return result.changes ? { id: params.data.id, name: parsed.data.name } : missing(reply);
+      const result = db.prepare('UPDATE clients SET name = ?, cnpj = COALESCE(?, cnpj) WHERE id = ? AND deleted_at IS NULL').run(parsed.data.name, parsed.data.cnpj ?? null, params.data.id);
+      return result.changes ? mapClient(db.prepare('SELECT id, name, cnpj FROM clients WHERE id = ?').get(params.data.id)) : missing(reply);
     });
     api.delete('/clients/:id', async (request, reply) => {
       const params = idParam.safeParse(request.params);

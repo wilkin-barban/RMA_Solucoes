@@ -19,6 +19,8 @@ test('shared attendance and billing schemas accept only supported modes', () => 
 test('business DTOs validate identifiers, dates, modes and closing states', () => {
   const id = '11111111-1111-4111-8111-111111111111';
   assert.equal(clientSchema.parse({ id, name: 'Example' }).id, id);
+  assert.equal(clientSchema.safeParse({ id, name:'Example', cnpj:'11222333000181' }).success, true);
+  assert.equal(clientSchema.safeParse({ id, name:'Legacy', cnpj:null }).success, true);
   assert.equal(equipmentSchema.parse({ id, clientId: id, name: 'Equipment' }).clientId, id);
   assert.equal(contractSchema.parse({ id, clientId: id, billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 0, retainerFeeCents: 0 }).id, id);
   assert.equal(holidaySchema.parse({ date: '2026-09-07', name: 'Holiday' }).date, '2026-09-07');

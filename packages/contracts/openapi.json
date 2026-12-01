@@ -279,6 +279,17 @@
             "minLength": 1,
             "maxLength": 200,
             "pattern": "\\S"
+          },
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{14}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
