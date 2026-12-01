@@ -308,13 +308,12 @@ Later, the same notification can be delivered by the existing Telegram bot. No e
 ### New tables
 
 ```text
-parts
+parts (with direct entry_id link)
 part_photos
-entry_parts
 notifications
 ```
 
-`entry_materials` remains legacy/read-only; new priced parts use `parts` and `entry_parts`.
+`entry_materials` remains legacy/read-only; new priced parts link directly to service entries through `parts.entry_id`.
 
 ## 12. API impact
 
@@ -407,7 +406,7 @@ No implementation starts without a failing test.
 - Contract types and fixed fields.
 - Entry meal minutes and charge treatment.
 - Closing status/payment/invoice fields.
-- Parts/entry_parts/photos.
+- Parts with direct entry links and photos.
 - Tests for additive/idempotent migration.
 
 ### Phase 2 — Calculation/API

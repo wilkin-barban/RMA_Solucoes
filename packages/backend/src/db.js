@@ -160,7 +160,42 @@ export function migrate(db) {
     }
     db.exec(`CREATE TABLE IF NOT EXISTS audit_events (
       id TEXT PRIMARY KEY, entity TEXT, entity_id TEXT, action TEXT, actor_id TEXT, created_at TEXT
-    )`);
+    );
+    CREATE TABLE IF NOT EXISTS parts (
+      id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES clients(id),
+      entry_id TEXT NOT NULL REFERENCES service_entries(id), equipment_id TEXT NOT NULL REFERENCES equipments(id),
+      name TEXT NOT NULL, cost_cents INTEGER NOT NULL CHECK (cost_cents >= 0), notes TEXT,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS parts_entry ON parts(entry_id);
+    CREATE INDEX IF NOT EXISTS parts_equipment ON parts(equipment_id);
+    CREATE TABLE IF NOT EXISTS part_photos (
+      id TEXT PRIMARY KEY, part_id TEXT NOT NULL REFERENCES parts(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('BEFORE','AFTER')), filename TEXT NOT NULL,
+      content_type TEXT NOT NULL, stored_path TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 10485760), created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS part_photos_part ON part_photos(part_id)`);
+    const equipmentColumns = db.pragma('table_info(equipments)').map(column => column.name);
+    if (['id', 'client_id'].every(name => columns.includes(name)) &&
+        ['id', 'contract_id'].every(name => entries.includes(name)) &&
+        ['id', 'client_id'].every(name => equipmentColumns.includes(name))) {
+      db.exec(`CREATE TRIGGER IF NOT EXISTS parts_client_insert BEFORE INSERT ON parts
+        WHEN NOT EXISTS (SELECT 1 FROM service_entries e JOIN contracts c ON c.id=e.contract_id JOIN equipments m ON m.id=NEW.equipment_id WHERE e.id=NEW.entry_id AND c.client_id=NEW.client_id AND m.client_id=NEW.client_id)
+        BEGIN SELECT RAISE(ABORT, 'part_client_mismatch'); END;
+      CREATE TRIGGER IF NOT EXISTS parts_client_update BEFORE UPDATE OF client_id,entry_id,equipment_id ON parts
+        WHEN NOT EXISTS (SELECT 1 FROM service_entries e JOIN contracts c ON c.id=e.contract_id JOIN equipments m ON m.id=NEW.equipment_id WHERE e.id=NEW.entry_id AND c.client_id=NEW.client_id AND m.client_id=NEW.client_id)
+        BEGIN SELECT RAISE(ABORT, 'part_client_mismatch'); END;
+      CREATE TRIGGER IF NOT EXISTS parts_entry_contract_update BEFORE UPDATE OF contract_id ON service_entries
+        WHEN EXISTS (SELECT 1 FROM parts p WHERE p.entry_id=OLD.id AND NOT EXISTS (SELECT 1 FROM contracts c WHERE c.id=NEW.contract_id AND c.client_id=p.client_id))
+        BEGIN SELECT RAISE(ABORT, 'part_client_mismatch'); END;
+      CREATE TRIGGER IF NOT EXISTS parts_equipment_client_update BEFORE UPDATE OF client_id ON equipments
+        WHEN EXISTS (SELECT 1 FROM parts p WHERE p.equipment_id=OLD.id AND p.client_id!=NEW.client_id)
+        BEGIN SELECT RAISE(ABORT, 'part_client_mismatch'); END;
+      CREATE TRIGGER IF NOT EXISTS parts_contract_client_update BEFORE UPDATE OF client_id ON contracts
+        WHEN EXISTS (SELECT 1 FROM parts p JOIN service_entries e ON e.id=p.entry_id WHERE e.contract_id=OLD.id AND p.client_id!=NEW.client_id)
+        BEGIN SELECT RAISE(ABORT, 'part_client_mismatch'); END;`);
+    }
     seedCuritibaHolidays(db);
   })();
 }
