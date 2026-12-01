@@ -1,5 +1,7 @@
 # System Architecture — RMA_Solucoes
 
+> **Billing model note:** this document records the current deployed architecture. The planned contract, extra-service, parts/photo, collection/payment, history and notification changes are in [`architecture-v2.md`](architecture-v2.md). Do not implement conflicting billing assumptions from this file after v2 is accepted.
+
 Confirmed technical stack, monorepo structure, data architecture, and isolation guarantees for **RMA Solução e Prestação de Serviços Ltda.** (Option A, confirmed **2026-11-27**).
 
 > **Zero-Coupling Guarantee:** Although this architecture reuses proven engineering patterns (Fastify + SQLite + React/Vite + Kotlin/Compose), **RMA_Solucoes shares zero code, zero databases, zero Docker containers, zero secrets, and zero runtime dependencies with any other project** (such as `Trindade`). It is built to migrate cleanly to a dedicated VPS in a single copy-and-boot operation.

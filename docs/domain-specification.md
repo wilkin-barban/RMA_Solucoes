@@ -1,5 +1,7 @@
 # Domain Specification — Hours, Rates & Service Logging
 
+> **Planned changes:** contract types, variable meal minutes, holiday disablement, fixed monthly contracts, parts/photos, collection states and history are specified in [`architecture-v2.md`](architecture-v2.md). Existing rules below remain the deployed baseline until the migration is implemented and validated.
+
 Business rules and calculation specification derived from [`spreadsheet-analysis.md`](spreadsheet-analysis.md) and owner-confirmed requirements (confirmed **2026-11-27**).
 
 This document defines the single source of truth that both the future **Web** and **Android** applications must implement.
