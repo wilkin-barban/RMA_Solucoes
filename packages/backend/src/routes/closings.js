@@ -75,16 +75,18 @@ export function registerClosings(app, { db }) {
       const params = idParam.safeParse(request.params);
       const parsed = transitionInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const row = db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(params.data.id);
-      if (!row) return missing(reply);
-      if (nextState[row.state] !== parsed.data.to) return reply.code(409).send({ error: 'invalid_transition', from: row.state, to: parsed.data.to });
-      const timestamp = now();
-      db.transaction(() => {
+      const outcome = db.transaction(() => {
+        const row = db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(params.data.id);
+        if (!row) return { status: 404, body: { error: 'not_found' } };
+        if (nextState[row.state] !== parsed.data.to) return { status: 409, body: { error: 'invalid_transition', from: row.state, to: parsed.data.to } };
+        const timestamp = now();
         db.prepare('UPDATE monthly_closings SET state = ?, snapshot_json = ?, locked_at = ?, updated_at = ? WHERE id = ?')
           .run(parsed.data.to, JSON.stringify(summarizeMonth(db, row.contract_id, row.month)), timestamp, timestamp, row.id);
         db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'TRANSITION', row.state, parsed.data.to, parsed.data.reason ?? null, timestamp);
-      })();
-      return { id: row.id, state: parsed.data.to };
+        return { body: { id: row.id, state: parsed.data.to } };
+      }).immediate();
+      if (outcome.status) return reply.code(outcome.status).send(outcome.body);
+      return outcome.body;
     });
 
     api.put('/closings/:id/invoice', async (request, reply) => {
@@ -112,15 +114,17 @@ export function registerClosings(app, { db }) {
       const params = idParam.safeParse(request.params);
       const parsed = reopenInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : parsed.error.issues);
-      const row = db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(params.data.id);
-      if (!row) return missing(reply);
-      if (row.state === 'DRAFT') return reply.code(409).send({ error: 'invalid_transition', from: row.state, to: 'DRAFT' });
-      const timestamp = now();
-      db.transaction(() => {
+      const outcome = db.transaction(() => {
+        const row = db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(params.data.id);
+        if (!row) return { status: 404, body: { error: 'not_found' } };
+        if (row.state === 'DRAFT') return { status: 409, body: { error: 'invalid_transition', from: row.state, to: 'DRAFT' } };
+        const timestamp = now();
         db.prepare(`UPDATE monthly_closings SET state = 'DRAFT', snapshot_json = NULL, locked_at = NULL, reopened_reason = ?, reopened_at = ?, updated_at = ? WHERE id = ?`).run(parsed.data.reason, timestamp, timestamp, row.id);
         db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'REOPEN', row.state, 'DRAFT', parsed.data.reason, timestamp);
-      })();
-      return { id: row.id, state: 'DRAFT' };
+        return { body: { id: row.id, state: 'DRAFT' } };
+      }).immediate();
+      if (outcome.status) return reply.code(outcome.status).send(outcome.body);
+      return outcome.body;
     });
 
     api.get('/closings/:id/pdf', async (request, reply) => {
