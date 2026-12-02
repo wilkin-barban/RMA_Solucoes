@@ -501,7 +501,8 @@
           "month",
           "state"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Closing transition, reopen and invoice operations can return HTTP 503 with {\"error\":\"closing_busy\",\"message\":\"Fechamento ocupado. Tente novamente.\"} while the database reports SQLITE_BUSY. The transaction is rolled back, so no change is committed; retrying after receiving this response is safe. A lost response is not covered."
       },
       "ServiceEntry": {
         "oneOf": [

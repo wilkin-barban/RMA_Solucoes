@@ -13,6 +13,13 @@ const invoiceInput = z.strictObject({ number: z.string().min(1).max(200).regex(/
 const nextState = { DRAFT: 'SENT', SENT: 'BILLED', BILLED: 'PAID' };
 const bad = (reply, issues) => reply.code(400).send({ error: 'invalid_request', issues });
 const missing = reply => reply.code(404).send({ error: 'not_found' });
+const immediateClosing = (db, fn) => {
+  try { return db.transaction(fn).immediate(); }
+  catch (error) {
+    if (error.code !== 'SQLITE_BUSY') throw error;
+    return { status: 503, body: { error: 'closing_busy', message: 'Fechamento ocupado. Tente novamente.' } };
+  }
+};
 const frozenTotal = row => {
   if (row.state === 'DRAFT' || !row.snapshot_json) return null;
   try { const value = JSON.parse(row.snapshot_json)?.totals?.amountCents; return Number.isSafeInteger(value) && value >= 0 ? value : null; }
@@ -75,7 +82,7 @@ export function registerClosings(app, { db }) {
       const params = idParam.safeParse(request.params);
       const parsed = transitionInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const outcome = db.transaction(() => {
+      const outcome = immediateClosing(db, () => {
         const row = db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(params.data.id);
         if (!row) return { status: 404, body: { error: 'not_found' } };
         if (nextState[row.state] !== parsed.data.to) return { status: 409, body: { error: 'invalid_transition', from: row.state, to: parsed.data.to } };
@@ -84,7 +91,7 @@ export function registerClosings(app, { db }) {
           .run(parsed.data.to, JSON.stringify(summarizeMonth(db, row.contract_id, row.month)), timestamp, timestamp, row.id);
         db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'TRANSITION', row.state, parsed.data.to, parsed.data.reason ?? null, timestamp);
         return { body: { id: row.id, state: parsed.data.to } };
-      }).immediate();
+      });
       if (outcome.status) return reply.code(outcome.status).send(outcome.body);
       return outcome.body;
     });
@@ -93,7 +100,7 @@ export function registerClosings(app, { db }) {
       const params = idParam.safeParse(request.params);
       const parsed = invoiceInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const outcome = db.transaction(() => {
+      const outcome = immediateClosing(db, () => {
         const row = db.prepare('SELECT c.*, t.payment_term_days FROM monthly_closings c JOIN contracts t ON t.id = c.contract_id WHERE c.id = ?').get(params.data.id);
         if (!row) return { error: 'not_found', status: 404 };
         if (row.state === 'DRAFT' || !row.snapshot_json) return { error: 'closing_not_frozen', status: 409 };
@@ -105,7 +112,8 @@ export function registerClosings(app, { db }) {
           .run(parsed.data.number, parsed.data.totalCents, parsed.data.issuedAt, dueDate, now(), row.id);
         const differenceCents = parsed.data.totalCents - total;
         return { invoiceNumber: parsed.data.number, invoiceTotalCents: parsed.data.totalCents, invoiceIssuedAt: parsed.data.issuedAt, dueDate, differenceCents, matchesTotal: differenceCents === 0 };
-      }).immediate();
+      });
+      if (outcome.body) return reply.code(outcome.status).send(outcome.body);
       if (outcome.error) return reply.code(outcome.status).send({ error: outcome.error });
       return outcome;
     });
@@ -114,7 +122,7 @@ export function registerClosings(app, { db }) {
       const params = idParam.safeParse(request.params);
       const parsed = reopenInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : parsed.error.issues);
-      const outcome = db.transaction(() => {
+      const outcome = immediateClosing(db, () => {
         const row = db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(params.data.id);
         if (!row) return { status: 404, body: { error: 'not_found' } };
         if (row.state === 'DRAFT') return { status: 409, body: { error: 'invalid_transition', from: row.state, to: 'DRAFT' } };
@@ -122,7 +130,7 @@ export function registerClosings(app, { db }) {
         db.prepare(`UPDATE monthly_closings SET state = 'DRAFT', snapshot_json = NULL, locked_at = NULL, reopened_reason = ?, reopened_at = ?, updated_at = ? WHERE id = ?`).run(parsed.data.reason, timestamp, timestamp, row.id);
         db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'REOPEN', row.state, 'DRAFT', parsed.data.reason, timestamp);
         return { body: { id: row.id, state: 'DRAFT' } };
-      }).immediate();
+      });
       if (outcome.status) return reply.code(outcome.status).send(outcome.body);
       return outcome.body;
     });

@@ -27,7 +27,8 @@ export const contractSchema = z.discriminatedUnion('billingMode', [
   .describe('Cross-field validation enforced by the application, not by JSON Schema: fixed contracts cannot have a variable retainer.');
 export type Contract = z.infer<typeof contractSchema>;
 export const closingStateSchema = z.enum(['DRAFT', 'SENT', 'BILLED', 'PAID']);
-export const monthlyClosingSchema = z.strictObject({ id, contractId: id, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), state: closingStateSchema });
+export const monthlyClosingSchema = z.strictObject({ id, contractId: id, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), state: closingStateSchema })
+  .describe('Closing transition, reopen and invoice operations can return HTTP 503 with {"error":"closing_busy","message":"Fechamento ocupado. Tente novamente."} while the database reports SQLITE_BUSY. The transaction is rolled back, so no change is committed; retrying after receiving this response is safe. A lost response is not covered.');
 export type MonthlyClosing = z.infer<typeof monthlyClosingSchema>;
 const entryFields = { id, clientUuid: id, contractId: id, date: z.iso.date(), equipmentIds: z.array(id), lunch: z.boolean().optional(), dinner: z.boolean().optional(), chargeTreatment: z.enum(['INCLUDED', 'EXTRA']).optional(), lunchMinutes: count.max(1440).nullable().optional(), dinnerMinutes: count.max(1440).nullable().optional(), holiday: z.boolean().optional(), materials: z.array(materialSchema).optional(), attachments: z.array(attachmentSchema).optional(), note: z.string().optional() };
 export const serviceEntrySchema = z.discriminatedUnion('attendance', [

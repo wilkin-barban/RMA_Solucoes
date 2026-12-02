@@ -13,6 +13,8 @@ const config = loadConfig({ JWT_SECRET: 'test-only-secret-32-bytes-minimum', PHO
 
 if (!isMainThread) {
   const db = openDatabase(workerData.path);
+  if (workerData.busyTimeout != null) db.pragma(`busy_timeout = ${workerData.busyTimeout}`);
+  if (workerData.transactionError) db.transaction = () => ({ immediate: () => { throw Object.assign(new Error('synthetic database failure'), { code: 'SQLITE_IOERR' }); } });
   if (workerData.pause || workerData.signalStart) {
     const transaction = db.transaction.bind(db);
     db.transaction = fn => {
@@ -138,6 +140,99 @@ if (!isMainThread) {
       }
     } finally { await f.app.close(); rmSync(dirname(f.path), { recursive: true, force: true }); }
   });
+
+  test('write-lock timeout returns retryable response without changing financial state; retry succeeds once', async () => {
+    const f = await fixture();
+    const worker = new Worker(new URL(import.meta.url), { workerData: { path: f.path, busyTimeout: 100 } });
+    let locked = false;
+    try {
+      const invoice = await f.app.inject({ method: 'PUT', url: `/api/closings/${f.id}/invoice`, headers: f.headers, payload: { number: 'INV-1', totalCents: 20000, issuedAt: '2026-09-30' } });
+      assert.equal(invoice.statusCode, 200);
+      await next(worker);
+      const before = f.db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(f.id);
+      const eventsBefore = f.db.prepare('SELECT * FROM closing_events WHERE closing_id = ? ORDER BY rowid').all(f.id);
+      f.db.exec('BEGIN IMMEDIATE'); locked = true;
+      const request = { method: 'POST', url: `/api/closings/${f.id}/reopen`, headers: f.headers, payload: { reason: 'Retry test' } };
+      let pending = next(worker); worker.postMessage(request);
+      const failed = await pending;
+      assert.deepEqual(failed, { status: 503, body: { error: 'closing_busy', message: 'Fechamento ocupado. Tente novamente.' } });
+      assert.deepEqual(f.db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(f.id), before);
+      assert.deepEqual(f.db.prepare('SELECT * FROM closing_events WHERE closing_id = ? ORDER BY rowid').all(f.id), eventsBefore);
+      f.db.exec('COMMIT'); locked = false;
+      pending = next(worker); worker.postMessage(request);
+      assert.deepEqual(await pending, { status: 200, body: { id: f.id, state: 'DRAFT' } });
+      const events = f.db.prepare('SELECT action, from_state, to_state FROM closing_events WHERE closing_id = ? ORDER BY rowid').all(f.id);
+      assert.deepEqual(events.slice(-1), [{ action: 'REOPEN', from_state: 'SENT', to_state: 'DRAFT' }]);
+      assert.equal(events.length, eventsBefore.length + 1);
+      pending = next(worker); worker.postMessage(request);
+      assert.equal((await pending).status, 409);
+      assert.equal(f.db.prepare('SELECT count(*) AS n FROM closing_events WHERE closing_id = ?').get(f.id).n, events.length);
+    } finally {
+      if (locked) f.db.exec('ROLLBACK');
+      await worker.terminate(); await f.app.close();
+      rmSync(dirname(f.path), { recursive: true, force: true });
+    }
+  });
+
+  test('unrelated database errors are not reported as retryable lock contention', async () => {
+    const f = await fixture();
+    const worker = new Worker(new URL(import.meta.url), { workerData: { path: f.path, transactionError: true } });
+    try {
+      await next(worker);
+      const pending = next(worker);
+      worker.postMessage({ method: 'POST', url: `/api/closings/${f.id}/reopen`, headers: f.headers, payload: { reason: 'Test' } });
+      assert.deepEqual(await pending, { status: 500, body: { error: 'SQLITE_IOERR', message: 'Erro interno. Tente novamente ou entre em contato com o suporte.' } });
+    } finally {
+      await worker.terminate(); await f.app.close();
+      rmSync(dirname(f.path), { recursive: true, force: true });
+    }
+  });
+
+  for (const action of ['transition', 'invoice']) {
+    test(`${action} write-lock timeout leaves closing and events unchanged and can be retried`, async () => {
+      const f = await fixture();
+      const worker = new Worker(new URL(import.meta.url), { workerData: { path: f.path, busyTimeout: 100 } });
+      let locked = false;
+      try {
+        await next(worker);
+        const before = f.db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(f.id);
+        const events = f.db.prepare('SELECT * FROM closing_events WHERE closing_id = ? ORDER BY rowid').all(f.id);
+        const request = action === 'transition'
+          ? { method: 'POST', url: `/api/closings/${f.id}/transition`, headers: f.headers, payload: { to: 'BILLED' } }
+          : { method: 'PUT', url: `/api/closings/${f.id}/invoice`, headers: f.headers, payload: { number: 'INV-2', totalCents: 21000, issuedAt: '2026-09-30' } };
+        f.db.exec('BEGIN IMMEDIATE'); locked = true;
+        let pending = next(worker); worker.postMessage(request);
+        assert.deepEqual(await pending, { status: 503, body: { error: 'closing_busy', message: 'Fechamento ocupado. Tente novamente.' } });
+        assert.deepEqual(f.db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(f.id), before);
+        assert.deepEqual(f.db.prepare('SELECT * FROM closing_events WHERE closing_id = ? ORDER BY rowid').all(f.id), events);
+        f.db.exec('COMMIT'); locked = false;
+        pending = next(worker); worker.postMessage(request);
+        const succeeded = await pending;
+        assert.equal(succeeded.status, 200);
+        if (action === 'transition') {
+          assert.deepEqual(succeeded.body, { id: f.id, state: 'BILLED' });
+          const after = f.db.prepare('SELECT action, from_state, to_state FROM closing_events WHERE closing_id = ? ORDER BY rowid').all(f.id);
+          assert.deepEqual(after.slice(-1), [{ action: 'TRANSITION', from_state: 'SENT', to_state: 'BILLED' }]);
+          assert.equal(after.length, events.length + 1);
+          pending = next(worker); worker.postMessage(request);
+          assert.equal((await pending).status, 409);
+          assert.equal(f.db.prepare('SELECT count(*) AS n FROM closing_events WHERE closing_id = ?').get(f.id).n, after.length);
+        } else {
+          assert.equal(succeeded.body.invoiceNumber, 'INV-2');
+          assert.equal(succeeded.body.invoiceTotalCents, 21000);
+          assert.equal(succeeded.body.differenceCents, 1000);
+          assert.equal(succeeded.body.matchesTotal, false);
+          const row = f.db.prepare('SELECT invoice_number, invoice_total_cents, invoice_issued_at, due_date FROM monthly_closings WHERE id = ?').get(f.id);
+          assert.deepEqual(row, { invoice_number: 'INV-2', invoice_total_cents: 21000, invoice_issued_at: '2026-09-30', due_date: '2026-10-30' });
+          assert.equal(f.db.prepare('SELECT count(*) AS n FROM closing_events WHERE closing_id = ?').get(f.id).n, events.length);
+        }
+      } finally {
+        if (locked) f.db.exec('ROLLBACK');
+        await worker.terminate(); await f.app.close();
+        rmSync(dirname(f.path), { recursive: true, force: true });
+      }
+    });
+  }
 
   test('reopen waits for a held SQLite write lock before updating state', async () => {
     const f = await fixture();
