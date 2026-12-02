@@ -201,9 +201,28 @@ export function parameterError(problem) {
     mfa_already_enabled: 'A verificação em duas etapas já está ativa nesta conta.',
     mfa_not_enabled: 'A verificação em duas etapas não está ativa nesta conta.',
     mfa_setup_required: 'Inicie a configuração da verificação em duas etapas antes de confirmar o código.',
+    closing_not_frozen: 'A fatura externa só pode ser registrada depois que o fechamento for enviado para conferência. Avance a situação e tente novamente.',
+    paid_closing_immutable: 'A fatura de um fechamento pago não pode ser alterada. Reabra o fechamento para corrigir a fatura.',
+    invalid_payment_term: 'O prazo de pagamento do contrato é inválido. Corrija o contrato antes de registrar a fatura.',
+    invalid_closing_snapshot: 'O valor congelado do fechamento é inválido. Reabra o fechamento e congele o mês novamente antes de registrar a fatura.',
+    closing_busy: 'O fechamento está sendo atualizado por outra operação. Tente novamente em instantes.',
     invalid_request: 'Dados inválidos. Verifique as informações preenchidas.'
   };
   return messages[code] ?? messages[problem?.message] ?? 'Não foi possível concluir a operação. Verifique os dados e tente novamente.';
+}
+
+/** Strict BRL entry: integer cents from a plain decimal amount, up to two fraction digits. */
+export function parseAmountCents(value) {
+  const text = String(value ?? '').trim();
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(text)) return null;
+  const cents = Math.round(Number(text.replace(',', '.')) * 100);
+  return Number.isSafeInteger(cents) && cents >= 0 ? cents : null;
+}
+
+/** Local calendar date (YYYY-MM-DD); never derives the day from UTC. */
+export function localIsoDate(date = new Date()) {
+  const pad = value => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 export function validateRate(rate) {
@@ -270,6 +289,7 @@ export const api = {
   closings: contractId => request(`/closings${contractId ? `?contractId=${contractId}` : ''}`),
   closing: id => request(`/closings/${id}`),
   createClosing: body => request('/closings', { method: 'POST', body }),
+  registerInvoice: (id, body) => request(`/closings/${id}/invoice`, { method: 'PUT', body }),
   transition: (id, to) => request(`/closings/${id}/transition`, { method: 'POST', body: { to } }),
   reopen: (id, reason) => request(`/closings/${id}/reopen`, { method: 'POST', body: { reason } }),
   closingPdf: id => request(`/closings/${id}/pdf`, { raw: true })

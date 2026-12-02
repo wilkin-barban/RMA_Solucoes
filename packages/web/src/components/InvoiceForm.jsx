@@ -1,0 +1,101 @@
+import { useEffect, useRef, useState } from 'react';
+import { api, localIsoDate, parameterError, parseAmountCents } from '../api.js';
+import { brl, dateBR } from '../format.js';
+
+export default function InvoiceForm({ closing, onSaved }) {
+  const hasInvoice = Boolean(closing?.invoiceNumber) && closing?.invoiceTotalCents != null;
+  // The API returns the difference against the frozen snapshot total, so the snapshot
+  // total is recovered from the invoice instead of recalculating the month here.
+  const frozenCents = hasInvoice && closing.differenceCents != null ? closing.invoiceTotalCents - closing.differenceCents : null;
+  const [number, setNumber] = useState(closing?.invoiceNumber ?? '');
+  const [total, setTotal] = useState(hasInvoice ? (closing.invoiceTotalCents / 100).toFixed(2) : '');
+  const [issuedAt, setIssuedAt] = useState(closing?.invoiceIssuedAt ?? localIsoDate());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const inFlight = useRef(false);
+  // A response is only useful for the instance that started it: once this form unmounts
+  // (scope change, reopen, reload) its result must never reach the parent closing.
+  const mounted = useRef(true);
+  const generation = useRef(0);
+  // The setup repeats under StrictMode; without resetting `mounted` the simulated remount
+  // would discard every legitimate response in development.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      generation.current += 1;
+    };
+  }, []);
+
+  async function save(event) {
+    event.preventDefault();
+    if (inFlight.current) return;
+    if (!number.trim()) { setError('Informe o número da fatura externa.'); return; }
+    const totalCents = parseAmountCents(total);
+    if (totalCents === null) {
+      setError('Informe o total da fatura em reais, com até duas casas decimais.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(issuedAt)) { setError('Informe a data de emissão da fatura.'); return; }
+    const closingId = closing.id;
+    const token = generation.current + 1;
+    generation.current = token;
+    inFlight.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const saved = await api.registerInvoice(closingId, { number: number.trim(), totalCents, issuedAt });
+      if (!mounted.current || token !== generation.current) return;
+      // Report the exact closing this request was opened for; the parent rejects it if the
+      // closing was replaced by a scope change, reopen or reload in the meantime.
+      onSaved?.(closing, saved);
+    } catch (problem) {
+      if (!mounted.current || token !== generation.current) return;
+      setError(parameterError(problem));
+    } finally {
+      if (mounted.current) {
+        inFlight.current = false;
+        setBusy(false);
+      }
+    }
+  }
+
+  return (
+    <section aria-labelledby="invoice-section-title">
+      <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-[#1E3D4B] pb-2">
+        <h2 id="invoice-section-title" className="text-sm font-semibold text-[#E6EEF3]">Fatura externa</h2>
+        <span className="text-xs text-[#9FB3BF]">Emitida fora do sistema</span>
+      </div>
+      {hasInvoice
+        ? <p className="mt-1 text-xs leading-relaxed text-[#CFE0E9]">
+            Fatura {closing.invoiceNumber} · {brl(closing.invoiceTotalCents)}
+            {closing.invoiceIssuedAt ? ` · emitida em ${dateBR(closing.invoiceIssuedAt)}` : ''}
+            {closing.dueDate ? ` · vencimento ${dateBR(closing.dueDate)}` : ''}
+          </p>
+        : <p className="mt-1 text-xs leading-relaxed text-[#9FB3BF]">Registre o número, o total e a emissão da fatura externa para liberar o pagamento.</p>}
+      {closing?.differenceCents != null && (closing.differenceCents === 0
+        ? <p className="mt-1 text-xs text-[#8ED9B6]" role="status">Total da fatura confere com o total apurado do mês.</p>
+        : <p className="mt-1 text-xs leading-relaxed text-[#E6B78B]" role="status">
+            Diferença de {brl(Math.abs(closing.differenceCents))}: fatura externa {brl(closing.invoiceTotalCents)}
+            {frozenCents != null ? ` · total apurado ${brl(frozenCents)}` : ''}.
+          </p>)}
+      {closing?.state === 'PAID'
+        ? <p className="mt-2 text-xs leading-relaxed text-[#9FB3BF]">A fatura de um fechamento pago não pode ser alterada. Reabra o fechamento para corrigir a fatura.</p>
+        : closing?.state === 'DRAFT'
+          ? <p className="mt-2 text-xs leading-relaxed text-[#9FB3BF]">O fechamento está em rascunho. Envie para conferência para registrar a fatura externa.</p>
+          : <form onSubmit={save} className="mt-2 grid items-end gap-2 sm:grid-cols-2">
+              <label className="min-w-0 text-xs text-[#9FB3BF]">Número da fatura externa
+                <input id="invoice-number" className="field mt-1" required maxLength={200} value={number} onChange={event => setNumber(event.target.value)} />
+              </label>
+              <label className="min-w-0 text-xs text-[#9FB3BF]">Total da fatura (R$)
+                <input id="invoice-total" className="field mt-1 tabular" type="number" min="0" step="0.01" required value={total} onChange={event => setTotal(event.target.value)} />
+              </label>
+              <label className="min-w-0 text-xs text-[#9FB3BF]">Emissão da fatura
+                <input id="invoice-issued-at" className="field mt-1" type="date" required value={issuedAt} onChange={event => setIssuedAt(event.target.value)} />
+              </label>
+              <button className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar fatura'}</button>
+              {error && <p className="text-sm text-[#FCA5A5] sm:col-span-2" role="alert">{error}</p>}
+            </form>}
+    </section>
+  );
+}

@@ -4,8 +4,9 @@ import { BillingBreakdown } from './Overview.jsx';
 import { brl, hours, whatsappSummary } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
-import { useErrorState } from '../components/DialogProvider.jsx';
+import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
+import InvoiceForm from '../components/InvoiceForm.jsx';
 
 const next = { DRAFT: 'SENT', SENT: 'BILLED', BILLED: 'PAID' };
 const stateLabels = { DRAFT: 'Rascunho', SENT: 'Enviado', BILLED: 'Faturado', PAID: 'Pago' };
@@ -19,6 +20,10 @@ export default function Closing({ shared }) {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
   const loadToken = useRef(0);
+  const closingRef = useRef(null);
+  const dialog = useDialog();
+
+  useEffect(() => { closingRef.current = closing; }, [closing]);
 
   const load = async () => {
     const token = ++loadToken.current;
@@ -63,6 +68,13 @@ export default function Closing({ shared }) {
   }
 
   const clientName = clients.find(client => client.id === contracts.find(contract => contract.id === contractId)?.clientId)?.name ?? '';
+  const invoiceSaved = (registeredClosing, saved) => {
+    // The form reports the closing snapshot it was opened for. A scope change, reopen or
+    // reload replaces that object, so a late response is dropped even when the id is the same.
+    if (!closingRef.current || closingRef.current !== registeredClosing) return;
+    setClosing(current => (current === registeredClosing ? { ...current, ...saved } : current));
+    dialog?.notify('Fatura externa registrada.', 'Concluído');
+  };
   const message = summary ? whatsappSummary({ clientName, month, totals: summary.totals }) : '';
   return (
     <section aria-labelledby="closing-title">
@@ -107,6 +119,15 @@ export default function Closing({ shared }) {
             {!closing && <Empty>Ainda não há fechamento para este mês.</Empty>}
             {closing && <History id={closing.id} />}
           </div>
+        </div>
+      )}
+      {closing && (
+        <div className="panel mt-4 p-4">
+          <InvoiceForm
+            key={`invoice-${closing.id}-${closing.invoiceNumber ?? 'none'}-${closing.invoiceTotalCents ?? 'none'}`}
+            closing={closing}
+            onSaved={invoiceSaved}
+          />
         </div>
       )}
     </section>

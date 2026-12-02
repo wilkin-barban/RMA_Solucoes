@@ -186,6 +186,10 @@ export const helpTopics = {
         explanation: 'Transiciona o fechamento para a próxima etapa do ciclo operacional (DRAFT → SENT → BILLED → PAID).'
       },
       {
+        label: 'Fatura Externa',
+        explanation: 'Copie da fatura emitida fora do sistema o número, o total exato em reais e a data de emissão. O total não é corrigido automaticamente para o total apurado: o vencimento é calculado a partir da emissão mais o prazo de pagamento do contrato. Enquanto houver diferença entre a fatura e o total apurado do mês, o painel mostra o valor da diferença e o total apurado para conferência. A fatura de um fechamento pago não pode ser alterada: reabra o fechamento para corrigi-la.'
+      },
+      {
         label: 'Reabertura de Fechamento',
         explanation: 'Permite reabrir um fechamento enviado ou faturado de volta para DRAFT caso seja necessário corrigir atendimentos ou parâmetros. Exige motivo/justificativa formal.'
       },
