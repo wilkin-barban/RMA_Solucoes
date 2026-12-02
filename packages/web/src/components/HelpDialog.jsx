@@ -154,7 +154,7 @@ export const helpTopics = {
       },
       {
         label: 'Feriados (Configuração Global)',
-        explanation: 'Os feriados são regras globais do sistema, válidas para todos os clientes e contratos. Qualquer atendimento realizado em uma data de feriado tem suas horas classificadas como especiais (tarifa especial), independentemente do dia da semana. Você pode adicionar e excluir feriados na tabela.'
+        explanation: 'Os feriados são regras globais do sistema, válidas para todos os clientes e contratos. Qualquer atendimento realizado em uma data de feriado ativo tem suas horas classificadas como especiais (tarifa especial), independentemente do dia da semana. Você pode cadastrar, ativar ou desativar, editar e excluir feriados na lista: «Editar» corrige apenas o nome e a abrangência de um feriado existente, sem mudar a ativação e sem recriar feriados já excluídos. A data não pode ser alterada, porque o histórico de lançamentos e os meses já enviados para conferência dependem dela; para trocar a data, exclua o feriado e cadastre a data correta. Feriados desativados permanecem na lista para consulta, porém deixam de classificar novas horas como especiais; meses em rascunho são recalculados e meses já enviados para conferência mantêm os valores congelados. Se a verificação de uma alteração falhar, o sistema mantém o feriado bloqueado até você confirmar com «Verificar novamente», para nunca gravar um estado desatualizado.'
       }
     ]
   },

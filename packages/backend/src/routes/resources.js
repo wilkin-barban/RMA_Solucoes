@@ -21,6 +21,7 @@ const cnpj = z.string().refine(validCnpj, 'Invalid CNPJ').transform(value => val
 const newClientInput = clientInput.extend({ cnpj });
 const updateClientInput = clientInput.extend({ cnpj: cnpj.optional() });
 const holidayInput = holidaySchema.pick({ date: true, name: true }).extend({ scope: z.enum(['national', 'state', 'municipal']) });
+const holidayUpdateInput = z.strictObject({ name: holidayInput.shape.name, scope: holidayInput.shape.scope });
 const contractInput = z.strictObject({
   clientId: z.uuid(), billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']).optional(),
   includedVisits: z.number().int().nonnegative().default(0), retainerFeeCents: z.number().int().nonnegative().default(0),
@@ -189,6 +190,14 @@ export function registerResources(app, { db }) {
       const result = db.prepare('UPDATE holidays SET enabled = ? WHERE date = ?').run(Number(parsed.data.enabled), params.data.date);
       if (!result.changes) return missing(reply);
       return { ...mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(params.data.date)), enabled: parsed.data.enabled };
+    });
+    api.put('/holidays/:date', async (request, reply) => {
+      const params = z.object({ date: z.iso.date() }).safeParse(request.params);
+      const parsed = holidayUpdateInput.safeParse(request.body);
+      if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
+      const result = db.prepare('UPDATE holidays SET name = ?, scope = ? WHERE date = ?').run(parsed.data.name, parsed.data.scope, params.data.date);
+      if (!result.changes) return missing(reply);
+      return mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(params.data.date));
     });
     api.post('/holidays', async (request, reply) => {
       const parsed = holidayInput.safeParse(request.body);

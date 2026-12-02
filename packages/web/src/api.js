@@ -220,6 +220,13 @@ export function parameterError(problem) {
   return messages[code] ?? messages[problem?.message] ?? 'Não foi possível concluir a operação. Verifique os dados e tente novamente.';
 }
 
+/** Holiday mutations are keyed by date, so a stale row and a malformed edit need different fixes. */
+export function holidayError(problem) {
+  const code = problem?.payload?.error ?? problem?.message;
+  if (code === 'not_found') return 'Este feriado não existe mais no cadastro. Atualize a lista de feriados e tente novamente.';
+  if (code === 'invalid_request') return 'Confira o nome e a abrangência do feriado. A data não pode ser alterada em um feriado já cadastrado: escolha outra data somente ao cadastrar um novo.';
+  return parameterError(problem);
+}
 /** Strict BRL entry: integer cents from a plain decimal amount, up to two fraction digits. */
 export function parseAmountCents(value) {
   const text = String(value ?? '').trim();
@@ -331,6 +338,8 @@ export const api = {
   deleteEquipment: id => request(`/equipments/${id}`, { method: 'DELETE' }),
   holidays: () => request('/holidays'),
   createHoliday: body => request('/holidays', { method: 'POST', body }),
+  setHolidayEnabled: (date, enabled) => request(`/holidays/${date}`, { method: 'PATCH', body: { enabled: Boolean(enabled) } }),
+  updateHoliday: (date, body) => request(`/holidays/${date}`, { method: 'PUT', body }),
   deleteHoliday: date => request(`/holidays/${date}`, { method: 'DELETE' }),
   entries: (contractId, month) => request(`/entries?contractId=${contractId}&month=${month}`),
   createEntry: body => request('/entries', { method: 'POST', body }),
