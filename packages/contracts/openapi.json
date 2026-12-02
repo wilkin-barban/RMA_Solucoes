@@ -21,6 +21,61 @@
           }
         }
       }
+    },
+    "/api/closings/{id}/payment": {
+      "post": {
+        "operationId": "registerClosingPayment",
+        "summary": "Register the full manual PIX payment of a billed closing",
+        "description": "Only a BILLED closing with a registered external invoice and a valid frozen snapshot can be paid. The amount must equal the external invoice total, the payer CNPJ must be valid and match the client CNPJ, and the PIX reference must be unique across all recorded payments (references are trimmed and compared case-insensitively). When payment history exists previousPaymentId must match the latest appended history id; this includes LEGACY_PAID evidence (even with all payment fields null) and LEGACY_AMBIGUOUS data preserved from legacy closings, so a repaid legacy closing always requires an explicit confirmation. History order is a stable append sequence returned in array order, never derived from supplied dates. Mismatches are rejected; there is no override. The response is HTTP 200 with the PAID closing and its durable payment record. HTTP 409 errors are invalid_transition, invoice_required, invalid_closing_snapshot, client_cnpj_required, client_cnpj_invalid, payer_cnpj_mismatch, payment_amount_mismatch, repayment_confirmation_required or pix_reference_reused.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosingPaymentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closing marked as PAID and payment recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosingPaymentResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: malformed body or invalid payer CNPJ check digits"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "409": {
+            "description": "Validation rejected the payment and nothing was written"
+          },
+          "503": {
+            "description": "closing_busy: the transaction was rolled back and can be retried"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -502,7 +557,332 @@
           "state"
         ],
         "additionalProperties": false,
-        "description": "Closing transition, reopen and invoice operations can return HTTP 503 with {\"error\":\"closing_busy\",\"message\":\"Fechamento ocupado. Tente novamente.\"} while the database reports SQLITE_BUSY. The transaction is rolled back, so no change is committed; retrying after receiving this response is safe. A lost response is not covered."
+        "description": "Closing transition, reopen and invoice operations can return HTTP 503 with {\"error\":\"closing_busy\",\"message\":\"Fechamento ocupado. Tente novamente.\"} while the database reports SQLITE_BUSY. The transaction is rolled back, so no change is committed; retrying after receiving this response is safe. A lost response is not covered. A transition to PAID is rejected with HTTP 409 {\"error\":\"payment_validation_required\",\"paymentEndpoint\":\"/api/closings/{id}/payment\"}; payments must be registered through that validated endpoint. A PAID closing rejects invoice changes with HTTP 409 {\"error\":\"paid_closing_immutable\"}; reopening keeps the registered invoice so no replacement is forced."
+      },
+      "ClosingPayment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "closingId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "MANUAL",
+              "LEGACY_PAID",
+              "LEGACY_AMBIGUOUS"
+            ]
+          },
+          "amountCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payerCnpj": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pixReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paidAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paidBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoiceNumber": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoiceTotalCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frozenTotalCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "closingId",
+          "source"
+        ],
+        "additionalProperties": false,
+        "description": "Payment history entry, returned in append order. Entries whose evidence is not durable yet (paymentHistoryStatus=\"pending_capture\") carry the id the persisted allocator will use and are duplicated in pendingPayment; paymentHistoryStatus=\"reservation_conflict\" means the stored reservation is owned by another payment: no preview id is claimed, and payment/reopen on that closing return 409 legacy_history_conflict without writing. PIX references are compared after JavaScript whitespace trimming and case folding; stored values are never rewritten. source=MANUAL is a validated payment with every payment field present. source=LEGACY_PAID imports the paid_* evidence of a closing that was PAID before this feature; LEGACY_PAID with null fields still proves the prior PAID state. source=LEGACY_AMBIGUOUS preserves paid_* data found on a non-paid closing without claiming a confirmed payment. Legacy entries keep the exact stored values (nulls stay null, including createdAt when the imported payment had no timestamp) and use a derived UUID; if that id is already taken, the importer assigns a different derived id inside the same transaction instead of replacing the existing row. Records survive reopening and their PIX reference can never be reused. Entries are returned in stable append order; use the array order, never createdAt, as the source of truth."
+      },
+      "ClosingPaymentInput": {
+        "type": "object",
+        "properties": {
+          "amountCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "payerCnpj": {
+            "type": "string",
+            "pattern": "^(?:\\d{14}|\\d{2}\\.\\d{3}\\.\\d{3}\\/\\d{4}-\\d{2})$"
+          },
+          "pixReference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "\\S"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "previousPaymentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "amountCents",
+          "payerCnpj",
+          "pixReference"
+        ],
+        "additionalProperties": false,
+        "description": "Manual full payment request. There is no mismatch override: the amount must equal the external invoice total, the payer CNPJ must match the client CNPJ, and previousPaymentId must match the latest appended history id after reopening a paid closing, including imported LEGACY_PAID or LEGACY_AMBIGUOUS evidence."
+      },
+      "ClosingPaymentResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "state": {
+            "type": "string",
+            "const": "PAID"
+          },
+          "payment": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "closingId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "MANUAL",
+                  "LEGACY_PAID",
+                  "LEGACY_AMBIGUOUS"
+                ]
+              },
+              "amountCents": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "payerCnpj": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pixReference": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "paidAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "paidBy": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "note": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "invoiceNumber": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "invoiceTotalCents": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "frozenTotalCents": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "createdAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "closingId",
+              "source"
+            ],
+            "additionalProperties": false,
+            "description": "Payment history entry, returned in append order. Entries whose evidence is not durable yet (paymentHistoryStatus=\"pending_capture\") carry the id the persisted allocator will use and are duplicated in pendingPayment; paymentHistoryStatus=\"reservation_conflict\" means the stored reservation is owned by another payment: no preview id is claimed, and payment/reopen on that closing return 409 legacy_history_conflict without writing. PIX references are compared after JavaScript whitespace trimming and case folding; stored values are never rewritten. source=MANUAL is a validated payment with every payment field present. source=LEGACY_PAID imports the paid_* evidence of a closing that was PAID before this feature; LEGACY_PAID with null fields still proves the prior PAID state. source=LEGACY_AMBIGUOUS preserves paid_* data found on a non-paid closing without claiming a confirmed payment. Legacy entries keep the exact stored values (nulls stay null, including createdAt when the imported payment had no timestamp) and use a derived UUID; if that id is already taken, the importer assigns a different derived id inside the same transaction instead of replacing the existing row. Records survive reopening and their PIX reference can never be reused. Entries are returned in stable append order; use the array order, never createdAt, as the source of truth."
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "payment"
+        ],
+        "additionalProperties": false
       },
       "ServiceEntry": {
         "oneOf": [

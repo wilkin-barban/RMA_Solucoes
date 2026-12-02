@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { seedCuritibaHolidays } from './holidays.js';
 
@@ -89,19 +90,340 @@ CREATE INDEX rates_contract_from ON rate_schedules(contract_id, effective_from);
 CREATE INDEX tokens_user ON refresh_tokens(user_id);
 `;
 
+const closingPaymentsTable = `CREATE TABLE closing_payments (
+  id TEXT PRIMARY KEY,
+  closing_id TEXT NOT NULL REFERENCES monthly_closings(id) ON DELETE CASCADE,
+  source TEXT NOT NULL DEFAULT 'MANUAL' CHECK (source IN ('MANUAL', 'LEGACY_PAID', 'LEGACY_AMBIGUOUS')),
+  amount_cents INTEGER CHECK (amount_cents IS NULL OR amount_cents >= 0),
+  payer_cnpj TEXT CHECK (source <> 'MANUAL' OR (payer_cnpj IS NOT NULL AND length(payer_cnpj) = 14)),
+  pix_reference TEXT,
+  paid_at TEXT,
+  paid_by TEXT,
+  note TEXT,
+  invoice_number TEXT,
+  invoice_total_cents INTEGER CHECK (invoice_total_cents IS NULL OR invoice_total_cents >= 0),
+  frozen_total_cents INTEGER CHECK (frozen_total_cents IS NULL OR frozen_total_cents >= 0),
+  /* Append sequence of this history row. Never derived from externally supplied dates. */
+  sequence INTEGER NOT NULL,
+  created_at TEXT,
+  CHECK (source <> 'MANUAL' OR (amount_cents IS NOT NULL AND payer_cnpj IS NOT NULL AND pix_reference IS NOT NULL AND paid_at IS NOT NULL))
+)`;
+
+/**
+ * Canonical PIX reference form used for every comparison: JavaScript whitespace trimming
+ * (which covers tabs, newlines and non-breaking spaces) then case folding. Stored historical
+ * values are compared through this rule but never rewritten.
+ */
+export const normalizePixReference = value => (typeof value === 'string' ? value.trim().toLocaleLowerCase('pt-BR') : '');
+
+const manualReferenceIndex = `CREATE UNIQUE INDEX IF NOT EXISTS closing_payments_manual_pix_reference ON closing_payments(pix_reference COLLATE NOCASE) WHERE source = 'MANUAL'`;
+const legacyClosingIndex = `CREATE UNIQUE INDEX IF NOT EXISTS closing_payments_legacy_closing ON closing_payments(closing_id) WHERE source <> 'MANUAL'`;
+// Sequence must be unique so append order is unambiguous. A new index name keeps the change
+// additive: a pre-existing non-unique index is left in place and reported as incompatible.
+const sequenceUniqueIndex = `CREATE UNIQUE INDEX IF NOT EXISTS closing_payments_sequence_unique ON closing_payments(sequence)`;
+const paymentRegistryTable = `CREATE TABLE IF NOT EXISTS closing_payment_ids (
+  closing_id TEXT PRIMARY KEY REFERENCES monthly_closings(id) ON DELETE CASCADE,
+  payment_id TEXT NOT NULL UNIQUE,
+  created_at TEXT
+)`;
+
+/** SQL-valid, deterministic id for imported legacy evidence: inherently UUID-shaped (not
+ * parsed against input ids) and stable across restarts. Collisions with ids that already
+ * exist are resolved inside the insertion transaction, never by overwriting the owner. */
+const derivedLegacyId = (closingId, salt = '') => {
+  const hash = createHash('sha256').update(`rma-legacy-payment:${salt}${closingId}`).digest('hex');
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+};
+export const legacyPaymentId = closingId => derivedLegacyId(closingId);
+
+/** Provenance of imported legacy evidence: a PAID closing proves a payment happened even
+ * when every paid_* field is null; paid_* data on another state is preserved as ambiguous. */
+export const legacyPaymentSource = row => row.state === 'PAID' ? 'LEGACY_PAID' : 'LEGACY_AMBIGUOUS';
+
+/** History values imported from a closing: exact stored values only, nulls included. */
+export const legacyPaymentValues = row => ({
+  source: legacyPaymentSource(row),
+  amountCents: row.paid_amount_cents ?? null,
+  payerCnpj: row.payer_cnpj ?? null,
+  pixReference: row.pix_reference ?? null,
+  paidAt: row.paid_at ?? null,
+  paidBy: row.paid_by ?? null,
+  note: row.payment_note ?? null,
+  invoiceNumber: null,
+  invoiceTotalCents: null,
+  frozenTotalCents: null,
+  createdAt: row.paid_at ?? null
+});
+
+const hasLegacyPaymentData = row => ['paid_at', 'paid_by', 'payer_cnpj', 'pix_reference', 'paid_amount_cents', 'payment_note'].some(field => row[field] != null);
+export const hasLegacyEvidence = row => row.state === 'PAID' || hasLegacyPaymentData(row);
+
+/**
+ * Incompatible pre-existing payment tables are refused, never rebuilt: the interim shapes only
+ * ever existed in uncommitted code. Compatibility is decided from SQLite metadata (columns,
+ * nullability, primary key, foreign key, provenance constraint, required indexes) so a table
+ * that cannot safely receive history is rejected before anything is written.
+ */
+const requiredPaymentColumns = {
+  id: false, closing_id: false, source: false, amount_cents: true, payer_cnpj: true, pix_reference: true,
+  paid_at: true, paid_by: true, note: true, invoice_number: true, invoice_total_cents: true,
+  frozen_total_cents: true, sequence: false, created_at: true
+};
+
+const paymentIndexSql = name => `CREATE INDEX IF NOT EXISTS ${name}`;
+
+function paymentIncompatibility(db, columns) {
+  const problems = [];
+  const missing = Object.keys(requiredPaymentColumns).filter(name => !columns.includes(name));
+  if (missing.length) problems.push(`missing columns: ${missing.join(', ')}`);
+  const info = db.pragma('table_info(closing_payments)');
+  for (const [name, nullable] of Object.entries(requiredPaymentColumns)) {
+    const column = info.find(entry => entry.name === name);
+    if (!column) continue;
+    const requiredNotNull = !nullable || name === 'sequence';
+    if (requiredNotNull && column.notnull === 0 && column.pk === 0) problems.push(`column ${name} must be NOT NULL`);
+  }
+  if (!info.some(column => column.name === 'id' && column.pk === 1)) problems.push('id must be the primary key');
+  const foreignKeys = db.pragma('foreign_key_list(closing_payments)');
+  const closingForeignKey = foreignKeys.find(key => key.table === 'monthly_closings' && key.from === 'closing_id');
+  if (!closingForeignKey) problems.push('closing_id must reference monthly_closings(id)');
+  else if (String(closingForeignKey.on_delete ?? '').toUpperCase() !== 'CASCADE') problems.push('closing_id foreign key must cascade on delete');
+  const { sql = '' } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'closing_payments'").get() ?? {};
+  if (!/source\s+IN\s*\(\s*'MANUAL'\s*,\s*'LEGACY_PAID'\s*,\s*'LEGACY_AMBIGUOUS'\s*\)/.test(sql)) problems.push('source must be constrained to MANUAL, LEGACY_PAID and LEGACY_AMBIGUOUS');
+  const indexes = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'closing_payments' AND sql IS NOT NULL").all();
+  const hasIndex = pattern => indexes.some(index => pattern.test(index.sql));
+  if (!hasIndex(/CREATE\s+UNIQUE\s+INDEX[\s\S]*\(\s*pix_reference\s+COLLATE\s+NOCASE\s*\)[\s\S]*WHERE\s+source\s*=\s*'MANUAL'/i)) problems.push('manual PIX reference must have a unique case-insensitive partial index');
+  if (!hasIndex(/CREATE\s+UNIQUE\s+INDEX[\s\S]*\(\s*closing_id\s*\)[\s\S]*WHERE\s+source\s*<>\s*'MANUAL'/i)) problems.push('one legacy entry per closing must be enforced by a unique partial index');
+  const sequenceUnique = indexes.some(index => index.sql && /CREATE\s+UNIQUE\s+INDEX[\s\S]*\(\s*sequence\s*\)/i.test(index.sql))
+    || db.pragma('index_list(closing_payments)').some(index => index.unique === 1 && db.pragma(`index_info(${index.name})`).some(column => column.name === 'sequence'));
+  if (!sequenceUnique) problems.push('payment sequence must have a unique index');
+  return problems;
+}
+
+function assertCompatiblePaymentHistory(db, columns) {
+  const problems = paymentIncompatibility(db, columns);
+  if (!problems.length) return;
+  throw Object.assign(new Error(`closing_payments has an incompatible schema; refusing to migrate. Problems: ${problems.join('; ')}. No table, row, index or trigger was changed.`), {
+    code: 'payment_history_incompatible', reason: 'incompatible_payment_history', problems
+  });
+}
+
+/** Registry shape is validated before any write, exactly like the payment table. */
+const registryRequiredColumns = { closing_id: false, payment_id: false, created_at: true };
+
+function registryIncompatibility(db) {
+  const columns = db.pragma('table_info(closing_payment_ids)').map(column => column.name);
+  if (!columns.length) return [];
+  const problems = [];
+  const missing = Object.keys(registryRequiredColumns).filter(name => !columns.includes(name));
+  if (missing.length) problems.push(`missing registry columns: ${missing.join(', ')}`);
+  const info = db.pragma('table_info(closing_payment_ids)');
+  for (const [name, nullable] of Object.entries(registryRequiredColumns)) {
+    const column = info.find(entry => entry.name === name);
+    if (!column || nullable) continue;
+    if (column.notnull === 0 && column.pk === 0) problems.push(`registry column ${name} must be NOT NULL`);
+  }
+  if (!info.some(column => column.name === 'closing_id' && column.pk === 1)) problems.push('registry closing_id must be the primary key');
+  const foreignKeys = db.pragma('foreign_key_list(closing_payment_ids)');
+  const closingForeignKey = foreignKeys.find(key => key.table === 'monthly_closings' && key.from === 'closing_id');
+  if (!closingForeignKey) problems.push('registry closing_id must reference monthly_closings(id)');
+  else if (String(closingForeignKey.on_delete ?? '').toUpperCase() !== 'CASCADE') problems.push('registry closing_id foreign key must cascade on delete');
+  const indexes = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'closing_payment_ids'").all();
+  const uniquePayment = indexes.some(index => index.sql && /CREATE\s+UNIQUE\s+INDEX[\s\S]*\(\s*payment_id\s*\)/i.test(index.sql))
+    || db.pragma('index_list(closing_payment_ids)').some(index => index.unique === 1 && db.pragma(`index_info(${index.name})`).some(column => column.name === 'payment_id'));
+  if (!uniquePayment) problems.push('registry payment_id reservations must be unique');
+  return problems;
+}
+
+/** Registry reservations are validated before any write: an inconsistent registry fails closed
+ * instead of producing a divergent identity for the same legacy closing. */
+function assertConsistentPaymentRegistry(db) {
+  const problems = registryIncompatibility(db);
+  if (problems.length) {
+    throw Object.assign(new Error(`closing_payment_ids has an incompatible schema; refusing to migrate. Problems: ${problems.join('; ')}. No table, row or index was changed.`), {
+      code: 'payment_history_inconsistent', reason: 'inconsistent_payment_registry', problems
+    });
+  }
+  // Reservations can only be validated against an existing payment table.
+  if (!problems.length && !db.pragma('table_info(closing_payments)').length) return;
+  const dangling = db.prepare(`SELECT r.closing_id AS closingId FROM closing_payment_ids r
+    WHERE NOT EXISTS (SELECT 1 FROM monthly_closings c WHERE c.id = r.closing_id)`).all();
+  if (dangling.length) problems.push(`reservations without a closing: ${dangling.map(row => row.closingId).join(', ')}`);
+  const foreign = db.prepare(`SELECT r.closing_id AS closingId, r.payment_id AS paymentId, p.closing_id AS ownerId
+    FROM closing_payment_ids r JOIN closing_payments p ON p.id = r.payment_id WHERE p.closing_id <> r.closing_id`).all();
+  if (foreign.length) problems.push(`reservations owned by another payment: ${foreign.map(row => `${row.closingId}->${row.paymentId}`).join(', ')}`);
+  const duplicated = db.prepare(`SELECT payment_id AS paymentId, count(*) AS total FROM closing_payment_ids GROUP BY payment_id HAVING count(*) > 1`).all();
+  if (duplicated.length) problems.push(`reservations shared by multiple closings: ${duplicated.map(row => row.paymentId).join(', ')}`);
+  if (problems.length) {
+    throw Object.assign(new Error(`closing_payment_ids is inconsistent; refusing to migrate. Problems: ${problems.join('; ')}. No payment or reservation was changed.`), {
+      code: 'payment_history_inconsistent', reason: 'inconsistent_payment_registry', problems
+    });
+  }
+}
+
+/** True when the stored registry/reservation state for one closing cannot be trusted. */
+export function hasReservationConflict(db, closingRow) {
+  if (!db.pragma('table_info(closing_payment_ids)').length) return false;
+  const reserved = db.prepare('SELECT payment_id FROM closing_payment_ids WHERE closing_id = ?').get(closingRow.id)?.payment_id ?? null;
+  if (!reserved) return false;
+  const owner = db.prepare('SELECT closing_id FROM closing_payments WHERE id = ?').get(reserved)?.closing_id ?? null;
+  return owner != null && owner !== closingRow.id;
+}
+
+/** Ids already taken by any payment row; collisions must never overwrite an identity. */
+function takenPaymentIds(db, extra = []) {
+  const taken = new Set(db.prepare('SELECT id FROM closing_payments').all().map(row => row.id));
+  for (const id of extra) taken.add(id);
+  return taken;
+}
+
+/**
+ * Authoritative allocator for imported legacy history ids. Runs inside the caller's IMMEDIATE
+ * transaction and persists every decision in `closing_payment_ids`, so migration and runtime
+ * capture always agree on one identity per closing.
+ *
+ * - a reservation is reused when it is still free or already owned by this closing;
+ * - a reservation owned by another payment (or a taken candidate id) moves to the next derived
+ *   candidate, which is then persisted instead of being recomputed differently later;
+ * - inconsistent reservations fail closed (assertConsistentPaymentRegistry) before any write.
+ */
+export function allocateLegacyPaymentId(db, closingId, createdAt = null) {
+  const takenBy = id => db.prepare('SELECT closing_id FROM closing_payments WHERE id = ?').get(id)?.closing_id ?? null;
+  const reservedBy = id => db.prepare('SELECT closing_id FROM closing_payment_ids WHERE payment_id = ?').get(id)?.closing_id ?? null;
+  // A candidate is usable only when no payment owns it and no other closing reserved it.
+  const available = id => {
+    const owner = takenBy(id);
+    if (owner != null && owner !== closingId) return false;
+    const reserving = reservedBy(id);
+    return reserving == null || reserving === closingId;
+  };
+  const reserved = db.prepare('SELECT payment_id FROM closing_payment_ids WHERE closing_id = ?').get(closingId)?.payment_id ?? null;
+  if (reserved) {
+    const owner = takenBy(reserved);
+    // A reservation owned by another payment is a divergent assignment: fail closed instead of
+    // silently replacing it. Callers must surface the conflict and leave stored state untouched.
+    if (owner != null && owner !== closingId) {
+      throw Object.assign(new Error(`closing_payment_ids reservation for ${closingId} is owned by payment ${reserved} of another closing.`), {
+        code: 'payment_history_inconsistent', reason: 'inconsistent_payment_registry'
+      });
+    }
+    if (available(reserved)) return reserved;
+  }
+  // Walk deterministic candidates, checking both tables. A reservation that is not ours is
+  // reported as a conflict by callers, so this never silently overwrites a divergent
+  // assignment: the persisted reservation is only replaced inside a mutating transaction.
+  let paymentId = derivedLegacyId(closingId);
+  for (let attempt = 0; !available(paymentId); attempt += 1) {
+    if (attempt > 50) throw Object.assign(new Error(`Could not allocate a legacy payment id for closing ${closingId}.`), { code: 'payment_history_allocation_failed', reason: 'payment_allocation_failed' });
+    paymentId = derivedLegacyId(closingId, `${attempt + 1}:`);
+  }
+  if (reserved) db.prepare('UPDATE closing_payment_ids SET payment_id = ? WHERE closing_id = ?').run(paymentId, closingId);
+  else db.prepare('INSERT INTO closing_payment_ids (closing_id, payment_id, created_at) VALUES (?, ?, ?)').run(closingId, paymentId, createdAt);
+  return paymentId;
+}
+
+/** Next append position. Sequence is the only ordering source and is never derived from dates. */
+export function nextPaymentSequence(db) {
+  return db.prepare('SELECT COALESCE(MAX(sequence), 0) + 1 AS value FROM closing_payments').get().value;
+}
+
+/**
+ * Captures the paid_* evidence of one closing into durable history. Used by migration and by
+ * runtime paths (reopen, payment) so both share the persisted allocator and the same id.
+ * Returns the created row id, or null when history already exists or nothing is evidence.
+ */
+export function captureLegacyPaymentHistory(db, closingRow) {
+  if (!hasLegacyEvidence(closingRow)) return null;
+  if (db.prepare('SELECT 1 FROM closing_payments WHERE closing_id = ? LIMIT 1').get(closingRow.id)) return null;
+  const values = legacyPaymentValues(closingRow);
+  const paymentId = allocateLegacyPaymentId(db, closingRow.id, values.createdAt);
+  db.prepare(`INSERT INTO closing_payments (id, closing_id, source, amount_cents, payer_cnpj, pix_reference, paid_at, paid_by, note, invoice_number, invoice_total_cents, frozen_total_cents, sequence, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(paymentId, closingRow.id, values.source, values.amountCents, values.payerCnpj,
+    values.pixReference, values.paidAt, values.paidBy, values.note, values.invoiceNumber, values.invoiceTotalCents, values.frozenTotalCents,
+    nextPaymentSequence(db), values.createdAt);
+  return paymentId;
+}
+
+/** What history currently knows about a closing, without writing anything. */
+export function paymentHistoryState(db, closingRow) {
+  const rows = db.prepare('SELECT * FROM closing_payments WHERE closing_id = ? ORDER BY sequence').all(closingRow.id);
+  if (rows.length) return { status: 'ok', payments: rows, pendingPaymentId: null };
+  if (!hasLegacyEvidence(closingRow)) return { status: 'ok', payments: [], pendingPaymentId: null };
+  if (hasReservationConflict(db, closingRow)) return { status: 'reservation_conflict', payments: [], pendingPaymentId: null, preview: null };
+  // Preview resolves the exact id the allocator would persist, checking both the payment table
+  // and all registry reservations, without writing anything.
+  const reserved = db.prepare('SELECT payment_id FROM closing_payment_ids WHERE closing_id = ?').get(closingRow.id)?.payment_id ?? null;
+  const takenBy = id => db.prepare('SELECT closing_id FROM closing_payments WHERE id = ?').get(id)?.closing_id ?? null;
+  const reservedBy = id => db.prepare('SELECT closing_id FROM closing_payment_ids WHERE payment_id = ?').get(id)?.closing_id ?? null;
+  const available = id => {
+    const owner = takenBy(id);
+    if (owner != null && owner !== closingRow.id) return false;
+    const reserving = reservedBy(id);
+    return reserving == null || reserving === closingRow.id;
+  };
+  const candidate = reserved && available(reserved) ? reserved : derivedLegacyId(closingRow.id);
+  const paymentId = available(candidate) ? candidate : (() => {
+    for (let attempt = 1; ; attempt += 1) {
+      const next = derivedLegacyId(closingRow.id, `${attempt}:`);
+      if (available(next)) return next;
+      if (attempt > 50) return null;
+    }
+  })();
+  if (!paymentId) return { status: 'reservation_conflict', payments: [], pendingPaymentId: null, preview: null };
+  const preview = { id: paymentId, closingId: closingRow.id, ...legacyPaymentValues(closingRow) };
+  return { status: 'pending_capture', payments: [], pendingPaymentId: paymentId, preview };
+}
+
+/**
+ * Imports the paid_* evidence of closings that have no history row yet. Runs inside the
+ * caller's IMMEDIATE transaction and delegates identity/order to the shared helpers, so its
+ * results are exactly what runtime capture would produce.
+ */
+export function importLegacyPaymentHistory(db) {
+  const closingColumns = db.pragma('table_xinfo(monthly_closings)').map(column => column.name);
+  if (!['id', 'state'].every(name => closingColumns.includes(name))) return 0;
+  const paymentColumns = db.pragma('table_info(closing_payments)').map(column => column.name);
+  if (!paymentColumns.length) return 0;
+  // Only fields the legacy schema stores are read; absent optional columns are skipped.
+  const legacyFields = ['paid_at', 'paid_by', 'payer_cnpj', 'pix_reference', 'paid_amount_cents', 'payment_note'].filter(name => closingColumns.includes(name));
+  const orderColumn = closingColumns.includes('created_at') ? 'c.created_at' : 'c.rowid';
+  const candidates = db.prepare(`SELECT c.id, c.state${legacyFields.map(name => `, c.${name}`).join('')} FROM monthly_closings c WHERE
+    (c.state = 'PAID'${legacyFields.map(name => ` OR c.${name} IS NOT NULL`).join('')})
+    AND NOT EXISTS (SELECT 1 FROM closing_payments p WHERE p.closing_id = c.id)
+    ORDER BY ${orderColumn}, c.rowid`).all().filter(hasLegacyEvidence);
+  let imported = 0;
+  for (const row of candidates) if (captureLegacyPaymentHistory(db, row)) imported += 1;
+  return imported;
+}
+
 export function openDatabase(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path);
+  // busy_timeout must be active before the WAL switch and the migration transaction;
+  // otherwise a concurrent opener fails immediately instead of waiting for the lock.
+  db.pragma('busy_timeout = 5000');
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
-  db.pragma('busy_timeout = 5000');
-  migrate(db);
+  try {
+    migrate(db);
+  } catch (error) {
+    // Startup diagnostics: SQLITE_BUSY during open was otherwise reported without its phase.
+    if (error && typeof error === 'object' && error.migrationContext == null) {
+      error.migrationContext = `migrating ${path} failed (${error.code ?? 'unknown'})`;
+      error.message = `${error.message} [${error.migrationContext}]`;
+    }
+    throw error;
+  }
   return db;
 }
 
 export function migrate(db) {
-  const version = db.pragma('user_version', { simple: true });
+  // IMMEDIATE takes the write lock before the first read, and the schema version is read
+  // inside that lock: a deferred transaction cannot be upgraded after a concurrent opener
+  // commits in WAL mode (SQLite returns SQLITE_BUSY immediately) and a version read taken
+  // outside the lock could be stale for a database another connection just initialised.
   db.transaction(() => {
+    const version = db.pragma('user_version', { simple: true });
     if (version < 1) {
       db.exec(schema);
       db.pragma('user_version = 1');
@@ -156,6 +478,11 @@ export function migrate(db) {
       }
     }
     const closingColumns = db.pragma('table_xinfo(monthly_closings)').map(column => column.name);
+    // Partial legacy closing tables may lack timestamps; add them additively (nullable, so no
+    // date is invented) instead of failing inserts, and never require them for history order.
+    for (const field of ['created_at', 'updated_at']) {
+      if (closingColumns.length && !closingColumns.includes(field)) db.exec(`ALTER TABLE monthly_closings ADD COLUMN ${field} TEXT`);
+    }
     if (closingColumns.includes('state') && !closingColumns.includes('collection_status')) db.exec("ALTER TABLE monthly_closings ADD COLUMN collection_status TEXT GENERATED ALWAYS AS (CASE state WHEN 'DRAFT' THEN 'ABIERTO' WHEN 'PAID' THEN 'PAGO' ELSE 'PENDENTE' END) VIRTUAL");
     if (closingColumns.length && !closingColumns.includes('invoice_issued_at')) db.exec('ALTER TABLE monthly_closings ADD COLUMN invoice_issued_at TEXT');
     if (closingColumns.length && !closingColumns.includes('due_date')) db.exec('ALTER TABLE monthly_closings ADD COLUMN due_date TEXT');
@@ -164,6 +491,25 @@ export function migrate(db) {
     }
     for (const field of ['invoice_total_cents', 'paid_amount_cents']) {
       if (closingColumns.length && !closingColumns.includes(field)) db.exec(`ALTER TABLE monthly_closings ADD COLUMN ${field} INTEGER CHECK (${field} >= 0)`);
+    }
+    // Durable payment history. Recorded payments are complete; imported legacy rows keep the
+    // exact paid_* values (nulls included) with explicit provenance. The block is skipped
+    // entirely for partial legacy schemas without a usable closing table, and an existing
+    // incompatible payment table is refused instead of being renamed, rebuilt or re-keyed.
+    if (closingColumns.includes('id') && closingColumns.includes('state')) {
+      const paymentColumns = db.pragma('table_info(closing_payments)').map(column => column.name);
+      // Validate before any write: an incompatible table or registry is refused untouched.
+      if (paymentColumns.length) assertCompatiblePaymentHistory(db, paymentColumns);
+      assertConsistentPaymentRegistry(db);
+      if (!paymentColumns.length) db.exec(closingPaymentsTable);
+      // Additive bookkeeping for ids assigned to imported legacy evidence. created_at mirrors
+      // the stored payment timestamp and stays null when the evidence had none.
+      db.exec(paymentRegistryTable);
+      db.exec(manualReferenceIndex);
+      db.exec(legacyClosingIndex);
+      db.exec('CREATE INDEX IF NOT EXISTS closing_payments_closing ON closing_payments(closing_id, sequence)');
+      db.exec(sequenceUniqueIndex);
+      importLegacyPaymentHistory(db);
     }
     db.exec(`CREATE TABLE IF NOT EXISTS audit_events (
       id TEXT PRIMARY KEY, entity TEXT, entity_id TEXT, action TEXT, actor_id TEXT, created_at TEXT
@@ -204,5 +550,5 @@ export function migrate(db) {
         BEGIN SELECT RAISE(ABORT, 'part_client_mismatch'); END;`);
     }
     seedCuritibaHolidays(db);
-  })();
+  }).immediate();
 }

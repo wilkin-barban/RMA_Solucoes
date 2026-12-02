@@ -6,7 +6,7 @@ const idParam = z.object({ id: z.uuid() });
 const now = () => new Date().toISOString();
 const clientInput = z.strictObject({ name: z.string().min(1).max(200).regex(/\S/) });
 const equipmentInput = clientInput.extend({ clientId: z.uuid(), category: z.string().min(1).max(40).default('other') });
-const validCnpj = value => {
+export const validCnpj = value => {
   if (!/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/.test(value)) return false;
   const digits = value.replace(/\D/g, '');
   if (/^(\d)\1{13}$/.test(digits)) return false;

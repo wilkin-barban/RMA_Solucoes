@@ -28,8 +28,24 @@ export const contractSchema = z.discriminatedUnion('billingMode', [
 export type Contract = z.infer<typeof contractSchema>;
 export const closingStateSchema = z.enum(['DRAFT', 'SENT', 'BILLED', 'PAID']);
 export const monthlyClosingSchema = z.strictObject({ id, contractId: id, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), state: closingStateSchema })
-  .describe('Closing transition, reopen and invoice operations can return HTTP 503 with {"error":"closing_busy","message":"Fechamento ocupado. Tente novamente."} while the database reports SQLITE_BUSY. The transaction is rolled back, so no change is committed; retrying after receiving this response is safe. A lost response is not covered.');
+  .describe('Closing transition, reopen and invoice operations can return HTTP 503 with {"error":"closing_busy","message":"Fechamento ocupado. Tente novamente."} while the database reports SQLITE_BUSY. The transaction is rolled back, so no change is committed; retrying after receiving this response is safe. A lost response is not covered. A transition to PAID is rejected with HTTP 409 {"error":"payment_validation_required","paymentEndpoint":"/api/closings/{id}/payment"}; payments must be registered through that validated endpoint. A PAID closing rejects invoice changes with HTTP 409 {"error":"paid_closing_immutable"}; reopening keeps the registered invoice so no replacement is forced.');
 export type MonthlyClosing = z.infer<typeof monthlyClosingSchema>;
+export const closingPaymentSchema = z.strictObject({
+  id, closingId: id, source: z.enum(['MANUAL', 'LEGACY_PAID', 'LEGACY_AMBIGUOUS']),
+  amountCents: count.nullable().optional(), payerCnpj: z.string().nullable().optional(), pixReference: z.string().nullable().optional(),
+  paidAt: z.iso.datetime().nullable().optional(), paidBy: z.string().nullable().optional(), note: z.string().max(500).nullable().optional(),
+  invoiceNumber: z.string().min(1).max(200).nullable().optional(), invoiceTotalCents: count.nullable().optional(),
+  frozenTotalCents: count.nullable().optional(), createdAt: z.iso.datetime().nullable().optional()
+}).describe('Payment history entry, returned in append order. Entries whose evidence is not durable yet (paymentHistoryStatus="pending_capture") carry the id the persisted allocator will use and are duplicated in pendingPayment; paymentHistoryStatus="reservation_conflict" means the stored reservation is owned by another payment: no preview id is claimed, and payment/reopen on that closing return 409 legacy_history_conflict without writing. PIX references are compared after JavaScript whitespace trimming and case folding; stored values are never rewritten. source=MANUAL is a validated payment with every payment field present. source=LEGACY_PAID imports the paid_* evidence of a closing that was PAID before this feature; LEGACY_PAID with null fields still proves the prior PAID state. source=LEGACY_AMBIGUOUS preserves paid_* data found on a non-paid closing without claiming a confirmed payment. Legacy entries keep the exact stored values (nulls stay null, including createdAt when the imported payment had no timestamp) and use a derived UUID; if that id is already taken, the importer assigns a different derived id inside the same transaction instead of replacing the existing row. Records survive reopening and their PIX reference can never be reused. Entries are returned in stable append order; use the array order, never createdAt, as the source of truth.');
+export type ClosingPayment = z.infer<typeof closingPaymentSchema>;
+export const closingPaymentInputSchema = z.strictObject({
+  amountCents: count.max(100_000_000),
+  payerCnpj: z.string().regex(/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/),
+  pixReference: z.string().min(1).max(200).regex(/\S/), note: z.string().max(500).optional(), previousPaymentId: id.nullable().optional()
+}).describe('Manual full payment request. There is no mismatch override: the amount must equal the external invoice total, the payer CNPJ must match the client CNPJ, and previousPaymentId must match the latest appended history id after reopening a paid closing, including imported LEGACY_PAID or LEGACY_AMBIGUOUS evidence.');
+export type ClosingPaymentInput = z.infer<typeof closingPaymentInputSchema>;
+export const closingPaymentResultSchema = z.strictObject({ id, state: z.literal('PAID'), payment: closingPaymentSchema });
+export type ClosingPaymentResult = z.infer<typeof closingPaymentResultSchema>;
 const entryFields = { id, clientUuid: id, contractId: id, date: z.iso.date(), equipmentIds: z.array(id), lunch: z.boolean().optional(), dinner: z.boolean().optional(), chargeTreatment: z.enum(['INCLUDED', 'EXTRA']).optional(), lunchMinutes: count.max(1440).nullable().optional(), dinnerMinutes: count.max(1440).nullable().optional(), holiday: z.boolean().optional(), materials: z.array(materialSchema).optional(), attachments: z.array(attachmentSchema).optional(), note: z.string().optional() };
 export const serviceEntrySchema = z.discriminatedUnion('attendance', [
   z.strictObject({ ...entryFields, attendance: z.literal('BILLED'), start: clock, end: clock }),
