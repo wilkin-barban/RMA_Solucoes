@@ -10,6 +10,7 @@ Strict RED → GREEN → refactor; preserve historical snapshots and existing Ex
 - S5: Excel is the calculation parity oracle, not an import source. Preserve frozen snapshots and avoid invented historical data. Payment remains manual and full; do not infer bank integration or unconfirmed payer-mismatch policy.
 - S6: «autorizo expresamente la recuperación y adapta el formulario y su envío para pedir CNPJ».
 - S7: «avanza con la correccion» — correct the confirmed concurrent closing reopen/transition state and audit race.
+- S8: «si» — reproduce SQLite busy timeout in isolated state, verify API response and unchanged closing/audit; if inadequate, return a clear retryable response without duplicate operations.
 
 ## Tasks
 - T1 [S1,S5] — Map existing calculation/API and compatibility; route explorer + parent; done (read-only); commit pending.
@@ -20,7 +21,8 @@ Strict RED → GREEN → refactor; preserve historical snapshots and existing Ex
 - T7 [S1,S2,S5] — Complete variable contract API while preserving existing hourly and retainer behavior; route parent; done; commits 68fad08 and 59ab118, reviews approved.
 - T8 [S4,S6] — Add CNPJ to existing client creation forms and submissions; route parent; done; commit fccaa7d, review approved.
 - T9 [S7] — Correct concurrent closing state transitions and audit with deterministic regression tests; route worker + verifier; done; commit aa87bad, review approved.
-- T6 [S1,S5] — Final integrated checks and native review resolution; route parent + verifier; done for isolated scope; production migration, timeout exhaustion and exhaustive state matrix remain unverified.
+- T6 [S1,S5] — Final integrated checks and native review resolution; route parent + verifier; done for isolated scope; production migration and exhaustive state matrix remain unverified.
+- T10 [S8] — Verify SQLite busy timeout and remediate inadequate response with deterministic tests; route worker + verifier; done; commit 924a396, review approved.
 
 ## Log
 - L1: «continua con la fase 2».
@@ -42,3 +44,5 @@ Strict RED → GREEN → refactor; preserve historical snapshots and existing Ex
 - L17: Forced read/write interleavings reproduced a closing race on isolated synthetic SQLite: two concurrent reopen requests both returned 200 with two SENT→DRAFT events; a transition to BILLED followed by a stale reopen produced an event incorrectly claiming SENT→DRAFT. Assertions failed as intended; no fix was applied. Independent verifier confirmed the first race and its causal mechanism; severity high for state/audit integrity. Snapshot overwrite in a different race remains plausible, not demonstrated. User authorized verification only; correction requires separate authorization. Concurrency prevents claiming final verification complete.
 - L18: «avanza con la correccion».
 - L19: T9 RED: two deterministic stale-state races failed (duplicate 200 reopen; wrong prior audit state). Fixed transition/reopen by placing state read, validation, snapshot and event in the same SQLite IMMEDIATE transaction. Added reverse transition/reopen, existing behavior and write-lock contention tests; focused 10/10 and independent verification 10/10 GREEN; build/OpenAPI/full suite 240/240 GREEN. One independent run previously failed with SQLITE_BUSY without a usable stack; worker initialization was serialized as a hypothesis, subsequent independent and full runs passed, but original cause remains unconfirmed. Exhaustion of busy_timeout, production migration, exhaustive interleavings and visual PDF rendering remain unverified. Commit aa87bad; native review `review-931921728b7b99f0` approved and acknowledged.
+- L20: «si» — approval of proposed isolated timeout investigation and correction if necessary.
+- L21: T10 RED: forced write-lock timeout returned 500 SQLITE_BUSY instead of a retryable response. Reopen, transition and invoice now map SQLITE_BUSY to 503 closing_busy through a narrow helper; transaction rollback keeps closing, snapshot, invoice and events intact, and retries succeed without duplicating events. Extended retry assertions (transition body/event content and repeat 409; invoice persisted fields) and clarified the contract description; regenerated OpenAPI. Focused 10/10, check:openapi and full suite 244/244 GREEN; independent verification approved the covered S8 scenario. Limits: synthetic SQLITE_IOERR before the transaction, extended SQLite codes, lost-response idempotence and exhaustive interleavings unverified; the earlier unknown-cause SQLITE_BUSY remains unexplained. Commit 924a396; native review `review-a31d0e547bcd5dc5` approved and acknowledged.
