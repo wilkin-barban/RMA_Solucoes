@@ -225,6 +225,26 @@ export function localIsoDate(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** CNPJ in formatted or 14-digit form, with valid check digits and no repeated digits. */
+export function validCnpj(value) {
+  const text = String(value ?? '').trim();
+  if (!/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/.test(text)) return false;
+  const digits = text.replace(/\D/g, '');
+  if (/^(\d)\1{13}$/.test(digits)) return false;
+  const digit = length => {
+    let weight = length - 7;
+    let sum = 0;
+    for (let index = 0; index < length; index += 1) {
+      sum += Number(digits[index]) * weight;
+      weight -= 1;
+      if (weight < 2) weight = 9;
+    }
+    const remainder = sum % 11;
+    return remainder < 2 ? 0 : 11 - remainder;
+  };
+  return digit(12) === Number(digits[12]) && digit(13) === Number(digits[13]);
+}
+
 export function validateRate(rate) {
   const date = rate.effectiveFrom;
   const parsed = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : new Date(NaN);
@@ -256,7 +276,7 @@ export const api = {
   mfaDisable: body => request('/auth/mfa/disable', { method: 'POST', body }),
   clients: () => request('/clients'),
   createClient: (name, cnpj) => request('/clients', { method: 'POST', body: { name, cnpj } }),
-  updateClient: (id, name) => request(`/clients/${id}`, { method: 'PUT', body: { name } }),
+  updateClient: (id, name, cnpj) => request(`/clients/${id}`, { method: 'PUT', body: cnpj ? { name, cnpj } : { name } }),
   deleteClient: id => request(`/clients/${id}`, { method: 'DELETE' }),
   contracts: clientId => request(`/contracts${clientId ? `?clientId=${clientId}` : ''}`),
   createContract: body => request('/contracts', { method: 'POST', body }),

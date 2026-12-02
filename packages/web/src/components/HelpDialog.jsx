@@ -129,6 +129,10 @@ export const helpTopics = {
         explanation: 'A parametrização do sistema segue uma hierarquia direta: 1) Cadastre ou selecione um Cliente; 2) Selecione ou crie um Contrato vinculado a esse cliente, definindo sua Modalidade comercial e Abono; 3) Defina as Vigências de tarifas com faixas e valores por hora para esse contrato.'
       },
       {
+        label: 'CNPJ do Cliente',
+        explanation: 'O CNPJ identifica o cliente e é obrigatório para registrar pagamentos. Ao editar, informe 14 dígitos ou o formato 00.000.000/0000-00; o sistema confere os dígitos verificadores. Clientes antigos que ainda não têm CNPJ podem salvar apenas o nome, mas depois que um CNPJ estiver cadastrado não é possível apagar o CNPJ por este formulário: informe um CNPJ válido ou cancele a edição.'
+      },
+      {
         label: 'Modalidade do Contrato',
         explanation: 'Define como os serviços deste contrato são faturados: «Por hora desde a primeira visita» (cobrança pura por hora trabalhada multiplicada pelas tarifas da vigência) ou «Abono com visitas incluídas» (valor mensal fixo com franquia de visitas cobertas).'
       },

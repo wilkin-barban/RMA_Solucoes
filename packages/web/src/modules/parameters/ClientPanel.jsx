@@ -11,6 +11,7 @@ export default function ClientPanel({
   onSelect,
   onStartEdit,
   onChangeName,
+  onChangeCnpj,
   onSave,
   onCancelEdit,
   onDelete,
@@ -36,14 +37,28 @@ export default function ClientPanel({
           >
             {editing?.id === client.id ? (
               <form onSubmit={onSave} className="flex flex-wrap items-end gap-2">
-                <label className="min-w-0 flex-1 text-xs text-[#9FB3BF]">
+                <label className="min-w-0 flex-1 text-xs text-[#9FB3BF]" htmlFor="client-edit-name">
                   Nome do cliente
                   <input
+                    id="client-edit-name"
                     className="field mt-1"
                     required
                     maxLength={200}
                     value={editing.name}
                     onChange={event => onChangeName(event.target.value)}
+                  />
+                </label>
+                <label className="min-w-0 flex-1 text-xs text-[#9FB3BF]" htmlFor="client-edit-cnpj">
+                  CNPJ do cliente
+                  <input
+                    id="client-edit-cnpj"
+                    className="field mt-1"
+                    name="cnpj"
+                    inputMode="numeric"
+                    maxLength={18}
+                    placeholder="00.000.000/0000-00"
+                    value={editing.cnpj ?? ''}
+                    onChange={event => onChangeCnpj(event.target.value)}
                   />
                 </label>
                 <button className="btn btn-primary text-xs" type="submit" disabled={saving}>

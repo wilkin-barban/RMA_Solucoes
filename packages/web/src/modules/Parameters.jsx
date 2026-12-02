@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { api, completeScopeMutation, deleteContractAndClearSelection, parameterError, validateRate } from '../api.js';
+import { api, completeScopeMutation, deleteContractAndClearSelection, parameterError, validCnpj, validateRate } from '../api.js';
 import { dateBR } from '../format.js';
 import { Loading } from '../components/State.jsx';
 import { useDialog } from '../components/DialogProvider.jsx';
@@ -68,10 +68,21 @@ export default function Parameters({ shared }) {
 
   const saveClient = event => {
     event.preventDefault();
-    const name = editingClient?.name.trim();
+    if (!editingClient) return;
+    const name = editingClient.name.trim();
     if (!name) { setError('Informe o nome do cliente.'); return; }
+    const stored = clients?.find(client => client.id === editingClient.id);
+    const cnpj = (editingClient.cnpj ?? '').trim();
+    if (!cnpj && stored?.cnpj) {
+      setError('Este cliente já possui CNPJ cadastrado. Para salvar, informe o CNPJ novamente ou cancele a edição; não é possível apagar o CNPJ por este formulário.');
+      return;
+    }
+    if (cnpj && !validCnpj(cnpj)) {
+      setError('Informe um CNPJ válido no formato 00.000.000/0000-00, com 14 dígitos e dígitos verificadores corretos.');
+      return;
+    }
     setSavingClient(true);
-    return scopeChanged(() => { setEditingClient(null); reload(); }, () => api.updateClient(editingClient.id, name))
+    return scopeChanged(() => { setEditingClient(null); reload(); }, () => api.updateClient(editingClient.id, name, cnpj || undefined))
       .finally(() => lifetime.current.run(() => setSavingClient(false)));
   };
 
@@ -168,8 +179,9 @@ export default function Parameters({ shared }) {
           newName={clientName}
           newCnpj={clientCnpj}
           onSelect={selectClient}
-          onStartEdit={client => { setError(''); setEditingClient({ id: client.id, name: client.name }); }}
+          onStartEdit={client => { setError(''); setEditingClient({ id: client.id, name: client.name, cnpj: client.cnpj ?? '' }); }}
           onChangeName={name => setEditingClient({ ...editingClient, name })}
+          onChangeCnpj={cnpj => setEditingClient({ ...editingClient, cnpj })}
           onSave={saveClient}
           onCancelEdit={() => setEditingClient(null)}
           onDelete={deleteClient}
