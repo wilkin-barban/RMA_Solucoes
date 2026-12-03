@@ -472,5 +472,8 @@ export const api = {
   payClosing: (id, body) => request(`/closings/${id}/payment`, { method: 'POST', body }),
   transition: (id, to) => request(`/closings/${id}/transition`, { method: 'POST', body: { to } }),
   reopen: (id, reason) => request(`/closings/${id}/reopen`, { method: 'POST', body: { reason } }),
-  closingPdf: id => request(`/closings/${id}/pdf`, { raw: true })
+  closingPdf: id => request(`/closings/${id}/pdf`, { raw: true }),
+  notifications: (includeDismissed = false) => request(`/notifications${includeDismissed ? '?includeDismissed=true' : ''}`),
+  refreshNotifications: () => request('/notifications/refresh', { method: 'POST' }),
+  dismissNotification: id => request(`/notifications/${id}/dismiss`, { method: 'PATCH' })
 };

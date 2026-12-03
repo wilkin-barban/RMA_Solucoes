@@ -528,7 +528,13 @@ export function migrate(db) {
       db.exec(sequenceUniqueIndex);
       importLegacyPaymentHistory(db);
     }
-    db.exec(`CREATE TABLE IF NOT EXISTS audit_events (
+    db.exec(`CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, rule TEXT NOT NULL, severity TEXT NOT NULL CHECK (severity IN ('warning','danger')),
+      closing_id TEXT REFERENCES monthly_closings(id), contract_id TEXT REFERENCES contracts(id), client_id TEXT REFERENCES clients(id),
+      month TEXT, title TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, dismissed_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS notifications_open ON notifications(dismissed_at, severity);
+    CREATE TABLE IF NOT EXISTS audit_events (
       id TEXT PRIMARY KEY, entity TEXT, entity_id TEXT, action TEXT, actor_id TEXT, created_at TEXT
     );
     CREATE TABLE IF NOT EXISTS parts (

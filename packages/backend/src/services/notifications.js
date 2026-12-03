@@ -1,0 +1,111 @@
+import { randomUUID } from 'node:crypto';
+
+// Notification rules are derived from the frozen closing data: a notification never recalculates
+// an amount, it only points the administrator at a condition that needs attention.
+const RULES = {
+  OVERDUE: 'overdue_payment',
+  DUE_SOON: 'payment_due_soon',
+  UNCLOSED: 'missing_closing',
+  MISMATCH: 'invoice_mismatch'
+};
+
+const isoDate = value => String(value ?? '').slice(0, 10);
+const addDays = (date, days) => {
+  const copy = new Date(`${date}T00:00:00Z`);
+  copy.setUTCDate(copy.getUTCDate() + days);
+  return copy.toISOString().slice(0, 10);
+};
+const brl = cents => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(cents ?? 0) / 100);
+const monthLabel = month => `${String(month).slice(5, 7)}/${String(month).slice(0, 4)}`;
+const previousMonth = date => {
+  const [year, month] = isoDate(date).split('-').map(Number);
+  return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, '0')}`;
+};
+
+// Collects the current conditions. Pure read: the caller decides when to persist them.
+export function collectNotifications(db, today = new Date().toISOString().slice(0, 10)) {
+  const items = [];
+  const closings = db.prepare(
+    `SELECT c.id, c.contract_id, c.month, c.state, c.due_date, c.invoice_number, c.invoice_total_cents,
+            c.snapshot_json, t.client_id, clients.name AS client_name, t.contract_type
+     FROM monthly_closings c
+     JOIN contracts t ON t.id = c.contract_id
+     JOIN clients ON clients.id = t.client_id
+     WHERE c.state != 'DRAFT'`
+  ).all();
+  for (const row of closings) {
+    let frozen = null;
+    try { const value = JSON.parse(row.snapshot_json)?.totals?.amountCents; frozen = Number.isSafeInteger(value) && value >= 0 ? value : null; } catch { frozen = null; }
+    if (row.due_date) {
+      const due = isoDate(row.due_date);
+      if (row.state !== 'PAID' && due < addDays(today, -30)) {
+        items.push({
+          key: `${RULES.OVERDUE}:${row.id}`, rule: RULES.OVERDUE, severity: 'danger', closingId: row.id,
+          contractId: row.contract_id, clientId: row.client_id, clientName: row.client_name, month: row.month,
+          title: 'Pagamento pendente há mais de 30 dias',
+          message: `${row.client_name} · ${monthLabel(row.month)} venceu em ${due.split('-').reverse().join('/')}.`
+        });
+      } else if (row.state !== 'PAID' && due >= today && due <= addDays(today, 7)) {
+        items.push({
+          key: `${RULES.DUE_SOON}:${row.id}`, rule: RULES.DUE_SOON, severity: 'warning', closingId: row.id,
+          contractId: row.contract_id, clientId: row.client_id, clientName: row.client_name, month: row.month,
+          title: 'Pagamento próximo do vencimento',
+          message: `${row.client_name} · ${monthLabel(row.month)} vence em ${due.split('-').reverse().join('/')}.`
+        });
+      }
+    }
+    if (frozen != null && row.invoice_total_cents != null && row.invoice_total_cents !== frozen) {
+      items.push({
+        key: `${RULES.MISMATCH}:${row.id}`, rule: RULES.MISMATCH, severity: 'warning', closingId: row.id,
+        contractId: row.contract_id, clientId: row.client_id, clientName: row.client_name, month: row.month,
+        title: 'Fatura externa difere do total calculado',
+        message: `${row.client_name} · ${monthLabel(row.month)}: fatura ${brl(row.invoice_total_cents)} contra ${brl(frozen)} apurados.`
+      });
+    }
+  }
+
+  // A month that ended without a closing is only actionable once the next month has started;
+  // there is no stored closing-day configuration yet, so the rule starts on day one.
+  const missingMonth = previousMonth(today);
+  const contracts = db.prepare(
+    `SELECT t.id, t.client_id, clients.name AS client_name
+     FROM contracts t JOIN clients ON clients.id = t.client_id
+     WHERE t.deleted_at IS NULL AND clients.deleted_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM monthly_closings c WHERE c.contract_id = t.id AND c.month = ?)`
+  ).all(missingMonth);
+  for (const row of contracts) {
+    items.push({
+      key: `${RULES.UNCLOSED}:${row.id}:${missingMonth}`, rule: RULES.UNCLOSED, severity: 'warning', closingId: null,
+      contractId: row.id, clientId: row.client_id, clientName: row.client_name, month: missingMonth,
+      title: 'Contrato sem fechamento',
+      message: `${row.client_name} não tem fechamento em ${monthLabel(missingMonth)}.`
+    });
+  }
+  return items;
+}
+
+// Materializes the conditions with a stable key: refreshing never duplicates and never revives a
+// condition the administrator dismissed for the same entity and period.
+export function refreshNotifications(db, today) {
+  const items = collectNotifications(db, today);
+  const timestamp = new Date().toISOString();
+  const insert = db.prepare(
+    `INSERT INTO notifications (id, key, rule, severity, closing_id, contract_id, client_id, month, title, message, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+     ON CONFLICT(key) DO UPDATE SET severity = excluded.severity, title = excluded.title, message = excluded.message, updated_at = excluded.updated_at
+     WHERE notifications.dismissed_at IS NULL`
+  );
+  db.transaction(() => { for (const item of items) insert.run(randomUUID(), item.key, item.rule, item.severity, item.closingId, item.contractId, item.clientId, item.month, item.title, item.message, timestamp, timestamp); })();
+  return items.length;
+}
+
+export function mapNotification(row) {
+  return {
+    id: row.id, key: row.key, rule: row.rule, severity: row.severity,
+    closingId: row.closing_id ?? null, contractId: row.contract_id ?? null, clientId: row.client_id ?? null,
+    month: row.month ?? null, title: row.title, message: row.message,
+    createdAt: row.created_at, dismissedAt: row.dismissed_at ?? null
+  };
+}
+
+export const notificationRules = RULES;

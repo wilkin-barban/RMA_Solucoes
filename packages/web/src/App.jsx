@@ -11,6 +11,7 @@ import Closing from './modules/Closing.jsx';
 import History from './modules/History.jsx';
 import { currentMonth } from './format.js';
 import { useDialog } from './components/DialogProvider.jsx';
+import NotificationCenter from './components/NotificationCenter.jsx';
 
 const modules = [
   { id: 'overview', label: 'Visão geral', Icon: IconGrid },
@@ -197,6 +198,12 @@ export default function App() {
     if (paymentLockRef.current && !paymentEscapedRef.current) return;
     selectScope(client, contract); setMonth(selectedMonth); navigate('closing');
   };
+  const openNotification = item => {
+    if (paymentLockRef.current && !paymentEscapedRef.current) return;
+    if (item.clientId || item.contractId) selectScope(item.clientId ?? '', item.contractId ?? '');
+    if (item.month) setMonth(item.month);
+    navigate(item.closingId ? 'closing' : 'parameters');
+  };
   const shared = { openHistoryClosing, clients, contracts, clientId, setClientId, contractId, setContractId, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, openModule: navigate, onPaymentLock: setPaymentLock };
   const paymentBlocked = paymentLock && !paymentEscaped;
 
@@ -211,6 +218,7 @@ export default function App() {
           </div>
         </div>
         <div className="flex items-center gap-3 text-xs">
+          <NotificationCenter onOpenClosing={openNotification} />
           <button type="button" className="account-trigger" onClick={() => navigate('account')} aria-label="Abrir minha conta" aria-disabled={paymentBlocked || undefined}>
             <IconUser /><span className="hidden sm:inline">{user.name}</span>
           </button>
