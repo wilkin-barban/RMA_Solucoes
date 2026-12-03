@@ -18,7 +18,7 @@ Risk: items 1 (payment records), 3 (existing API/UI contracts) and 4 (concurrenc
 - T4 [S1-S5] — Integrated verification and native reviews; route parent + verifier; done for reviewed scope; merged to main locally.
 - T5 [S9] — Holiday optimistic concurrency with conflict reporting; route worker + verifier; done; commits 0c2f529 and fbb7edf, review approved.
 - T6 [S10] — Safe navigation/logout escape for an unsettled or uncertain payment; route worker + verifier; done; commits 0c2f529 and fbb7edf, review approved.
-- T7 [S9,S10] — Consolidate the holiday revision allocator and verify the sign-out escape wording/behavior; route worker + verifier; in progress.
+- T7 [S9,S10] — Consolidate the holiday revision allocator and verify the sign-out escape wording/behavior; route worker + verifier; done; commit e640bf9.
 
 ## Log
 - L1: «si, avanza con ella y con los controles de feriados».
@@ -45,3 +45,4 @@ Risk: items 1 (payment records), 3 (existing API/UI contracts) and 4 (concurrenc
 - L22: «podemos atacar el pendiente informativo?»; «si» — user authorizes addressing the informational advisories, starting with concurrent holiday edits and the navigation escape.
 - L23: Advisory remediation commit 0c2f529 (DB-wide monotonic holiday revisions including seed writes, 409 conflicts, navigation escape). Full build/OpenAPI/suite 406/406 GREEN. Native review `review-b3bc5d5bba1ad3a3` required one correction: sign-out discarded the escaped closing's verification requirement (CRITICAL R3-001). Correction fbb7edf persists the requirement per session (closing id + normalized PIX reference only, sessionStorage mirror, fail closed) and requires an explicit fresh verification after signing back in. Correction plan 198/198 lines accepted; targeted validator approved; review acknowledged. Informational follow-ups: duplicated revision allocator, and sign-out escape still described as losing the uncertain warning.
 - L24: «Podemos atacar los pendientes informativos nuevos?» — approved follow-ups: single revision allocator implementation and sign-out escape wording check.
+- L25: T7 commit e640bf9 (36 lines): single shared revision allocator used by seeding and API writes, plus corrected sign-out escape copy and help; sign-out persistence verified unchanged. Focused 20/20 and 25/25, independent 45/45, full build/OpenAPI/suite 405/405 GREEN. Native assess returned reviewDue false (under_budget, medium risk), so no new review was started for this refactor.
