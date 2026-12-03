@@ -10,13 +10,19 @@ const jpeg = (label = 'foto') => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]),
 const png = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('png-body')]);
 const pdf = () => Buffer.from('%PDF-1.4 fake');
 
-function multipart({ kind = 'BEFORE', filename = 'foto.jpg', contentType = 'image/jpeg', body = jpeg() } = {}) {
+function multipart({ kind = 'BEFORE', filename = 'foto.jpg', contentType = 'image/jpeg', body = jpeg(), kindAfterFile = false } = {}) {
   const boundary = `----rma${Math.random().toString(16).slice(2)}`;
+  const field = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="kind"\r\n\r\n${kind}\r\n`);
+  const filePart = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${contentType}\r\n\r\n`),
+    body,
+    Buffer.from('\r\n')
+  ]);
   const chunks = [];
-  if (kind !== null) chunks.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="kind"\r\n\r\n${kind}\r\n`));
-  chunks.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${contentType}\r\n\r\n`));
-  chunks.push(body);
-  chunks.push(Buffer.from(`\r\n--${boundary}--\r\n`));
+  if (kind !== null && !kindAfterFile) chunks.push(field);
+  chunks.push(filePart);
+  if (kind !== null && kindAfterFile) chunks.push(field);
+  chunks.push(Buffer.from(`--${boundary}--\r\n`));
   return { payload: Buffer.concat(chunks), headers: { ...{}, 'content-type': `multipart/form-data; boundary=${boundary}` } };
 }
 
@@ -97,5 +103,26 @@ test('a photo cannot be read or deleted through another part', async () => {
     assert.equal((await req(ctx, 'GET', `/api/parts/${otherPart.id}/photos/${photo.id}`)).statusCode, 404);
     assert.equal((await req(ctx, 'DELETE', `/api/parts/${otherPart.id}/photos/${photo.id}`)).statusCode, 404);
     assert.equal(ok(await req(ctx, 'GET', `/api/parts/${part.id}/photos`)).length, 1);
+  } finally { await ctx.app.close(); }
+});
+
+test('the kind field is read even when the client sends it after the file', async () => {
+  const { ctx, part, upload } = await fixture();
+  try {
+    const created = ok(await upload({ kindAfterFile: true }), 201);
+    assert.equal(created.kind, 'BEFORE');
+    assert.equal(ok(await req(ctx, 'GET', `/api/parts/${part.id}/photos`)).length, 1);
+  } finally { await ctx.app.close(); }
+});
+
+test('deleting a photo removes both the row and the stored file', async () => {
+  const { ctx, part, upload } = await fixture();
+  try {
+    const photo = ok(await upload(), 201);
+    const stored = join(partDir(part), readdirSync(partDir(part))[0]);
+    assert.equal(existsSync(stored), true);
+    assert.equal((await req(ctx, 'DELETE', `/api/parts/${part.id}/photos/${photo.id}`)).statusCode, 204);
+    assert.equal(existsSync(stored), false, 'the file is gone');
+    assert.deepEqual(ok(await req(ctx, 'GET', `/api/parts/${part.id}/photos`)), []);
   } finally { await ctx.app.close(); }
 });

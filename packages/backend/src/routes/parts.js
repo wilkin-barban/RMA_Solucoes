@@ -149,19 +149,40 @@ export function registerParts(app, { db, config }) {
     api.post('/parts/:id/photos', async (request, reply) => {
       const params = idParam.safeParse(request.params);
       if (!params.success) return bad(reply, params.error.issues);
-      const file = await request.file({ limits: { fileSize: MAX_PHOTO_BYTES, files: 1 } }).catch(() => null);
-      if (!file) return reply.code(400).send({ error: 'file_required' });
-      const kind = photoKinds.safeParse(file.fields?.kind?.value);
+      // Every multipart field must be read before deciding: a client may send `kind` after the
+      // file part, and reading only the pre-file fields would reject a perfectly valid upload.
+      const fields = {};
+      let file = null, buffer = null, failure = null;
+      try {
+        for await (const part of request.parts({ limits: { fileSize: MAX_PHOTO_BYTES, files: 1 } })) {
+          if (part.type === 'file') {
+            if (file) { failure = { status: 400, error: 'single_file_required' }; break; }
+            file = { mimetype: part.mimetype };
+            buffer = await part.toBuffer();
+          } else fields[part.fieldname] = part.value;
+        }
+      } catch (error) {
+        if (error?.code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ error: 'file_too_large' });
+        return reply.code(400).send({ error: 'invalid_request' });
+      }
+      if (failure) return reply.code(failure.status).send({ error: failure.error });
+      if (!file || !buffer) return reply.code(400).send({ error: 'file_required' });
+      const kind = photoKinds.safeParse(fields.kind);
       if (!kind.success) return reply.code(400).send({ error: 'invalid_kind' });
-      let buffer;
-      try { buffer = await file.toBuffer(); }
-      catch { return reply.code(413).send({ error: 'file_too_large' }); }
       if (buffer.length === 0) return reply.code(400).send({ error: 'file_required' });
       if (buffer.length > MAX_PHOTO_BYTES) return reply.code(413).send({ error: 'file_too_large' });
       if (!isImage(file.mimetype, buffer)) return reply.code(415).send({ error: 'unsupported_media_type' });
       const directory = join(config.photosDir, 'parts', params.data.id);
       const photoId = randomUUID();
       const storedPath = join(directory, `${photoId}${imageTypes[file.mimetype].extension}`);
+      // The file is stored before the row commits: an interruption can leave a file without a
+      // reference (recoverable by storage cleanup) but never a photo the API lists and cannot serve.
+      try {
+        await mkdir(directory, { recursive: true });
+        await writeFile(storedPath, buffer, { flag: 'wx' });
+      } catch {
+        return reply.code(500).send({ error: 'photo_store_failed' });
+      }
       const outcome = db.transaction(() => {
         const part = db.prepare('SELECT p.id, p.entry_id, e.contract_id, e.date FROM parts p JOIN service_entries e ON e.id = p.entry_id WHERE p.id = ?').get(params.data.id);
         if (!part) return { status: 404, body: { error: 'not_found' } };
@@ -174,16 +195,10 @@ export function registerParts(app, { db, config }) {
         audit(db, request, 'part.photo_added', params.data.id);
         return { status: 201, body: { id: photoId, kind: kind.data, contentType: file.mimetype, sizeBytes: buffer.length, createdAt: timestamp } };
       }).immediate();
-      if (outcome.status !== 201) return reply.code(outcome.status).send(outcome.body);
-      // The file is written after the transaction commits; a failure removes both sides so a
-      // rejected or failed upload never leaves an orphan file or a dangling row.
-      try {
-        await mkdir(directory, { recursive: true });
-        await writeFile(storedPath, buffer);
-      } catch {
-        db.prepare('DELETE FROM part_photos WHERE id = ?').run(photoId);
+      if (outcome.status !== 201) {
+        // Rejected after the file was written: remove it so no private image outlives a failed upload.
         try { await rm(storedPath, { force: true }); } catch { /* best effort */ }
-        return reply.code(500).send({ error: 'photo_store_failed' });
+        return reply.code(outcome.status).send(outcome.body);
       }
       return reply.code(201).send(outcome.body);
     });
@@ -204,18 +219,23 @@ export function registerParts(app, { db, config }) {
     api.delete('/parts/:id/photos/:photoId', async (request, reply) => {
       const params = photoParam.safeParse(request.params);
       if (!params.success) return bad(reply, params.error.issues);
-      const outcome = db.transaction(() => {
-        const row = db.prepare('SELECT ph.*, e.contract_id, e.date FROM part_photos ph JOIN parts p ON p.id = ph.part_id JOIN service_entries e ON e.id = p.entry_id WHERE ph.id = ? AND ph.part_id = ?').get(params.data.photoId, params.data.id);
-        if (!row) return { status: 404, body: { error: 'not_found' } };
-        if (monthClosed(db, row.contract_id, row.date)) return { status: 409, body: { error: 'closing_closed' } };
-        db.prepare('DELETE FROM part_photos WHERE id = ?').run(params.data.photoId);
-        audit(db, request, 'part.photo_deleted', params.data.id);
-        return { status: 204, storedPath: row.stored_path };
-      }).immediate();
-      if (outcome.status === 204) {
-        try { await rm(outcome.storedPath, { force: true }); } catch { /* file already gone */ }
-        return reply.code(204).send();
+      const row = db.prepare('SELECT ph.*, e.contract_id, e.date FROM part_photos ph JOIN parts p ON p.id = ph.part_id JOIN service_entries e ON e.id = p.entry_id WHERE ph.id = ? AND ph.part_id = ?').get(params.data.photoId, params.data.id);
+      if (!row) return reply.code(404).send({ error: 'not_found' });
+      if (monthClosed(db, row.contract_id, row.date)) return reply.code(409).send({ error: 'closing_closed' });
+      // The file is removed before the row: if the unlink fails the row survives and the
+      // operator can retry, instead of keeping an unreferenced private file on disk.
+      try { await rm(row.stored_path); }
+      catch (error) {
+        if (error?.code === 'ENOENT') { /* file already gone: the row is safe to delete */ }
+        else return reply.code(500).send({ error: 'photo_delete_failed' });
       }
+      const outcome = db.transaction(() => {
+        const removed = db.prepare('DELETE FROM part_photos WHERE id = ? AND part_id = ?').run(params.data.photoId, params.data.id);
+        if (!removed.changes) return { status: 404, body: { error: 'not_found' } };
+        audit(db, request, 'part.photo_deleted', params.data.id);
+        return { status: 204 };
+      }).immediate();
+      if (outcome.status === 204) return reply.code(204).send();
       return reply.code(outcome.status).send(outcome.body);
     });
   }, { prefix: '/api' });
