@@ -523,3 +523,115 @@ test('a stale original that commits after the refusal shows PAID and never autho
     assert.deepEqual(closes, ['close'], 'the operator can leave the wizard once the payment is durable');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
+
+// The shell owns navigation, so the wizard must report its payment lock to the host exactly like
+// the closing module does: a pending or uncertain payment blocks module, account and logout
+// navigation outside the dialog, and the lock is released when the payment resolves.
+test('the wizard reports its payment lock to the host navigation', async () => {
+  const original = globalThis.fetch;
+  const pending = deferred();
+  const server = wizardServer();
+  server.on(async ({ url, method }) => (url === '/api/closings/closing-1/payment' && method === 'POST' ? pending.promise : undefined));
+  globalThis.fetch = server.fetchStub;
+  const locks = [];
+  const { container, root } = await renderWizard(scope({ onPaymentLock: locked => locks.push(locked) }));
+  try {
+    await reachClosingStep(container);
+    assert.equal(locks.includes(true), false, 'loading the closing never takes the host navigation lock');
+    fillPayment(container, { amount: '200.00', payer: '11222333000181', pix: 'PIX-HOST' });
+    await submit(paymentForm(container));
+    await settle(2);
+    assert.equal(locks.at(-1), true, 'the pending payment takes the host navigation lock');
+
+    const payment = { id: 'pay-host', source: 'MANUAL', amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-HOST', paidAt: '2026-10-01T10:00:00.000Z' };
+    const paid = { ...baseClosing, state: 'PAID', paidAt: payment.paidAt, payerCnpj: payment.payerCnpj, pixReference: payment.pixReference, paidAmountCents: payment.amountCents };
+    server.setClosings([paid]);
+    server.setDetail({ ...baseDetail, ...paid, payments: [payment], previousPaymentId: payment.id });
+    await act(async () => { pending.resolve(reply({ id: 'closing-1', state: 'PAID', payment })); await tick(); });
+    await settle();
+    assert.equal(locks.at(-1), false, 'the resolved payment releases the host navigation lock');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+// R3-001/R4-001: the step-3 detail read can complete while the invoice save is in flight and
+// replace the wizard closing row. It is the same closing and scope, so the successful save must
+// still be applied instead of leaving the superseded invoice on screen.
+test('a detail read completing during an in-flight invoice save never discards the saved invoice', async () => {
+  const original = globalThis.fetch;
+  const detailRead = deferred();
+  const invoiceSave = deferred();
+  const priorPayment = { id: 'pay-old', source: 'MANUAL', amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-OLD', paidAt: '2026-09-20T10:00:00.000Z' };
+  const durableDetail = { ...baseDetail, payments: [priorPayment], previousPaymentId: 'pay-old' };
+  let firstRead = true;
+  const server = wizardServer({ detailReader: () => { if (!firstRead) return null; firstRead = false; return detailRead.promise; } });
+  server.on(async ({ url, method }) => {
+    if (url !== '/api/closings/closing-1/invoice' || method !== 'PUT') return undefined;
+    return invoiceSave.promise;
+  });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderWizard(scope());
+  try {
+    await reachClosingStep(container);
+    assert.equal(server.detailReads().length, 1, 'the step read of the detail is still in flight');
+    fillInvoice(container, { number: 'NF-2', total: '250.00' });
+    await submit(container.querySelector('#invoice-number').closest('form'));
+    await settle(2);
+    assert.equal(server.writes().length, 1, 'the invoice save is pending');
+
+    await act(async () => { detailRead.resolve(reply(durableDetail)); await tick(); });
+    await settle();
+    assert.match(container.textContent, /PIX-OLD/, 'the in-flight read is applied to the closing of the step');
+
+    await act(async () => { invoiceSave.resolve(reply({ invoiceNumber: 'NF-2', invoiceTotalCents: 25000, invoiceIssuedAt: '2026-09-30', dueDate: '2026-10-30', differenceCents: 5000, matchesTotal: false })); await tick(); });
+    await settle();
+    assert.match(container.textContent, /Fatura NF-2 · R\$\s250,00/, 'the successful save is applied even though a read replaced the closing row');
+    assert.doesNotMatch(container.textContent, /NF-1/, 'the superseded invoice is never shown as the saved one');
+    assert.equal(container.querySelector('#invoice-number').value, 'NF-2', 'the saved invoice fills the form');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+// The wizard identity is the closing of the selected contract and month, never the object
+// instance: leaving the scope discards a late invoice response instead of writing it into the
+// closing of another month.
+test('an invoice save response is discarded after a real scope change', async () => {
+  const original = globalThis.fetch;
+  const invoiceSave = deferred();
+  const server = wizardServer();
+  server.on(async ({ url, method }) => {
+    if (url !== '/api/closings/closing-1/invoice' || method !== 'PUT') return undefined;
+    return invoiceSave.promise;
+  });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderWizard(scope());
+  try {
+    await reachClosingStep(container);
+    fillInvoice(container, { number: 'NF-2', total: '250.00' });
+    await submit(container.querySelector('#invoice-number').closest('form'));
+    await settle(2);
+    assert.equal(server.writes().length, 1, 'the invoice save is pending');
+
+    // The operator leaves the billed closing, changes the month and advances again: the previous
+    // closing is gone from the step, so its late invoice response has no closing to update.
+    await click(buttonByText(container, 'Voltar'));
+    await settle();
+    await click(buttonByText(container, 'Voltar'));
+    await settle();
+    assert.match(container.textContent, /Passo 1 de 3/);
+    server.setClosings([]);
+    server.setDetail(null);
+    type(container.querySelector('input[type="month"]'), '2026-10');
+    await click(nextButton(container));
+    await settle();
+    await click(nextButton(container));
+    await settle();
+    assert.match(container.textContent, /Passo 3 de 3/);
+    assert.match(container.textContent, /Ainda não existe fechamento para este mês/);
+    assertAbsent(container.querySelector('#invoice-number'), 'the previous scope invoice form is gone');
+
+    await act(async () => { invoiceSave.resolve(reply({ invoiceNumber: 'NF-2', invoiceTotalCents: 25000, invoiceIssuedAt: '2026-09-30', dueDate: '2026-10-30', differenceCents: 5000, matchesTotal: false })); await tick(); });
+    await settle();
+    assert.doesNotMatch(container.textContent, /NF-2/, 'the previous scope invoice never appears in the new scope');
+    assertAbsent(container.querySelector('#invoice-number'), 'the late response never recreates the previous scope form');
+    assert.equal(server.writes().length, 1, 'no other write is started by the discarded response');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../api.js';
+import { ownsClosing as ownsClosingIdentity } from './closingIdentity.js';
 import { BillingBreakdown } from './Overview.jsx';
 import { brl, hours, whatsappSummary } from '../format.js';
 import Scope from '../components/Scope.jsx';
@@ -110,8 +111,13 @@ export default function Closing({ shared }) {
     }
   }, []);
 
-  // The form owns navigation while a write is pending or its outcome is unresolved.
+  // The form owns navigation while a write is pending or its outcome is unresolved, including the
+  // shell navigation: the app must never unmount this closing through the sidebar, the account
+  // module or a user logout before the payment is resolved.
   const handleLockChange = useCallback(locked => setPaymentLocked(Boolean(locked)), []);
+  const reportPaymentLock = shared.onPaymentLock;
+  useEffect(() => { reportPaymentLock?.(paymentLocked); }, [paymentLocked, reportPaymentLock]);
+  useEffect(() => () => { reportPaymentLock?.(false); }, [reportPaymentLock]);
   const handlePaid = useCallback(result => {
     setClosing(current => {
       if (!current || result?.id !== current.id) return current;
@@ -164,14 +170,19 @@ export default function Closing({ shared }) {
   }
 
   const clientName = activeClient?.name ?? '';
+  // The identity of a closing is its row id under the scope it belongs to, never the object
+  // instance: a detail read that completes while a save is in flight replaces the row without
+  // changing which closing it is, so the successful response must still be applied (R3-001). A
+  // scope change is another closing (or none), and a reopen, transition or payment between the save
+  // and its response is a real state change: both drop the late response entirely.
+  const ownsClosing = row => ownsClosingIdentity(closingRef.current, row, scopeRef.current);
   const invoiceSaved = (registeredClosing, saved) => {
-    // The form reports the closing snapshot it was opened for. A scope change, reopen or
-    // reload replaces that object, so a late response is dropped even when the id is the same.
-    if (!closingRef.current || closingRef.current !== registeredClosing) return;
+    if (!ownsClosing(registeredClosing)) return;
     // The save supersedes every detail read already in flight; their invoice fields are older
     // than the invoice just registered, so they are never applied to this row.
     saveGeneration.current += 1;
-    setClosing(current => (current === registeredClosing ? { ...current, ...saved } : current));
+    const target = closingRef.current;
+    setClosing(current => (current && target && current.id === target.id ? { ...current, ...saved } : current));
     dialog?.notify('Fatura externa registrada.', 'Concluído');
   };
   const message = summary ? whatsappSummary({ clientName, month, totals: summary.totals }) : '';

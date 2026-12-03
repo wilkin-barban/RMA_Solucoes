@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../../api.js';
+import { ownsClosing as ownsClosingIdentity } from '../closingIdentity.js';
 import { brl, hours } from '../../format.js';
 import WizardDialog from '../../components/WizardDialog.jsx';
 import InvoiceForm from '../../components/InvoiceForm.jsx';
@@ -105,6 +106,12 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
   }
 
   const handleLockChange = useCallback(locked => setPaymentLocked(Boolean(locked)), []);
+  // The form owns the exits of the wizard while a write is pending or its outcome is unresolved,
+  // including the shell navigation behind the dialog: the app must never unmount this wizard
+  // through the sidebar, the account module or a user logout before the payment is resolved.
+  const reportPaymentLock = shared.onPaymentLock;
+  useEffect(() => { reportPaymentLock?.(paymentLocked); }, [paymentLocked, reportPaymentLock]);
+  useEffect(() => () => { reportPaymentLock?.(false); }, [reportPaymentLock]);
   const handlePaid = useCallback(outcome => {
     setResult(current => {
       if (!current?.closing || outcome?.id !== current.closing.id) return current;
@@ -125,14 +132,18 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
     return refreshDetail();
   }, [refreshDetail]);
 
+  // The identity of a closing is its row id under the contract and month it belongs to, never the
+  // object instance: a detail read that completes while a save is in flight replaces the row
+  // without changing which closing it is, so the successful response must still be applied
+  // (R3-001). Leaving the scope, or a state change between the save and its response, is a
+  // different closing state and drops the late response.
+  const ownsClosing = row => ownsClosingIdentity(closingRef.current, row, { contractId, month });
   const invoiceSaved = (registered, saved) => {
-    // The form reports the closing snapshot it was opened for: a late response of a replaced
-    // closing is dropped even when the id matches.
-    if (!closingRef.current || closingRef.current !== registered) return;
+    if (!ownsClosing(registered)) return;
     // One generation for one concern: the save supersedes every detail read that already started,
     // and the read token keeps governing which read is the newest one.
     saveGeneration.current += 1;
-    setResult(current => (current?.closing === registered ? { ...current, closing: { ...current.closing, ...saved } } : current));
+    setResult(current => (current?.closing && current.closing.id === registered.id ? { ...current, closing: { ...current.closing, ...saved } } : current));
   };
 
   async function pdf() {

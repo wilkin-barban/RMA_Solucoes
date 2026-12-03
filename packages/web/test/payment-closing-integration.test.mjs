@@ -422,3 +422,81 @@ test('a delayed initial detail read never restores the invoice fields of a newer
     assert.equal(container.querySelector('#invoice-number').value, 'NF-2', 'the invoice form keeps the saved number');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
+
+// R3-001/R4-001: a detail read that started before the invoice save can complete while that save
+// is still in flight and replace the closing row with the invoice the save is about to supersede.
+// That read describes the same closing and scope, so the successful response must still be applied
+// and the superseded invoice must never stay on screen as if it were the saved one.
+test('a detail read completing during an in-flight invoice save never discards the saved invoice', async () => {
+  const original = globalThis.fetch;
+  const detailRead = deferred();
+  const invoiceSave = deferred();
+  const priorPayment = { id: 'pay-old', source: 'MANUAL', amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-OLD', paidAt: '2026-09-20T10:00:00.000Z' };
+  const durableDetail = { ...baseDetail, payments: [priorPayment], previousPaymentId: 'pay-old' };
+  let firstRead = true;
+  const server = closingServer({ detailReader: () => { if (!firstRead) return null; firstRead = false; return detailRead.promise; } });
+  server.on(async ({ url, method }) => {
+    if (url !== '/api/closings/closing-1/invoice' || method !== 'PUT') return undefined;
+    return invoiceSave.promise;
+  });
+  globalThis.fetch = server.fetchStub;
+  const { shared } = scope();
+  const { container, root } = await renderClosing(shared);
+  try {
+    assert.equal(server.detailReads().length, 1, 'the initial detail read is still in flight');
+    type(container.querySelector('#invoice-number'), 'NF-2');
+    type(container.querySelector('#invoice-total'), '250.00');
+    await submit(container.querySelector('#invoice-number').closest('form'));
+    await settle(2);
+    assert.equal(server.writes().filter(call => call.url.endsWith('/invoice')).length, 1, 'the invoice save is pending');
+
+    // The read belongs to this closing and was started before the save: it is applied while the
+    // save is still in flight, replacing the closing object of the module.
+    await act(async () => { detailRead.resolve(reply(durableDetail)); await tick(); });
+    await settle();
+    assert.match(container.textContent, /PIX-OLD/, 'the in-flight read is applied to the same closing');
+
+    await act(async () => { invoiceSave.resolve(reply({ invoiceNumber: 'NF-2', invoiceTotalCents: 25000, invoiceIssuedAt: '2026-09-30', dueDate: '2026-10-30', differenceCents: 5000, matchesTotal: false })); await tick(); });
+    await settle();
+    assert.match(container.textContent, /Fatura NF-2 · R\$\s250,00/, 'the successful save is applied even though a read replaced the closing row');
+    assert.doesNotMatch(container.textContent, /NF-1/, 'the superseded invoice is never shown as the saved one');
+    assert.equal(container.querySelector('#invoice-number').value, 'NF-2', 'the saved invoice fills the form');
+    assert.equal(container.querySelector('#invoice-total').value, '250.00', 'the saved total fills the form');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+// The identity that matters is the closing and its scope, never the object instance: a genuine
+// scope change is another closing (or none) and its late invoice response is discarded entirely.
+test('an invoice save response is discarded after a real scope change', async () => {
+  const original = globalThis.fetch;
+  const invoiceSave = deferred();
+  const server = closingServer();
+  server.on(async ({ url, method }) => {
+    if (url !== '/api/closings/closing-1/invoice' || method !== 'PUT') return undefined;
+    return invoiceSave.promise;
+  });
+  globalThis.fetch = server.fetchStub;
+  const { shared } = scope();
+  const { container, root } = await renderClosing(shared);
+  try {
+    type(container.querySelector('#invoice-number'), 'NF-2');
+    type(container.querySelector('#invoice-total'), '250.00');
+    await submit(container.querySelector('#invoice-number').closest('form'));
+    await settle(2);
+    assert.equal(server.writes().length, 1, 'the invoice save is pending');
+
+    // A true scope change: another month without a closing replaces the module content.
+    server.setClosings([]);
+    server.setDetail(null);
+    const otherScope = scope({ month: '2026-10' }).shared;
+    await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Closing, { shared: otherScope }))); });
+    await settle();
+    assert.match(container.textContent, /Ainda não há fechamento para este mês/, 'the other scope has no closing');
+    assert.equal(container.querySelector('#invoice-number'), null, 'the previous scope form is gone');
+
+    await act(async () => { invoiceSave.resolve(reply({ invoiceNumber: 'NF-2', invoiceTotalCents: 25000, invoiceIssuedAt: '2026-09-30', dueDate: '2026-10-30', differenceCents: 5000, matchesTotal: false })); await tick(); });
+    await settle();
+    assert.equal(container.querySelector('#invoice-number'), null, 'the late response never recreates the previous scope form');
+    assert.doesNotMatch(container.textContent, /NF-2/, 'the previous scope invoice never appears in the new scope');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
