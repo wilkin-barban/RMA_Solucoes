@@ -201,6 +201,15 @@ export function parameterError(problem) {
     mfa_already_enabled: 'A verificação em duas etapas já está ativa nesta conta.',
     mfa_not_enabled: 'A verificação em duas etapas não está ativa nesta conta.',
     mfa_setup_required: 'Inicie a configuração da verificação em duas etapas antes de confirmar o código.',
+    payment_validation_required: 'Registre o pagamento pelo formulário de pagamento do fechamento.',
+    invoice_required: 'Registre a fatura externa antes de registrar o pagamento. Informe número, total e data de emissão da fatura.',
+    client_cnpj_required: 'Complete o CNPJ do cliente antes de registrar o pagamento. Edite o cliente em Parâmetros › Clientes.',
+    client_cnpj_invalid: 'O CNPJ do cliente é inválido. Corrija o cadastro em Parâmetros › Clientes antes de registrar o pagamento.',
+    payer_cnpj_mismatch: 'O CNPJ do pagador não confere com o CNPJ do cliente.',
+    payment_amount_mismatch: 'O valor recebido difere do total da fatura registrada.',
+    pix_reference_reused: 'Esta referência PIX já foi usada em outro pagamento. Informe uma referência única.',
+    repayment_confirmation_required: 'Confirme o histórico de pagamentos anteriores antes de registrar um novo pagamento.',
+    legacy_history_conflict: 'O histórico de pagamentos deste fechamento está inconsistente. Nenhuma alteração foi feita; regularize o histórico antes de tentar novamente.',
     closing_not_frozen: 'A fatura externa só pode ser registrada depois que o fechamento for enviado para conferência. Avance a situação e tente novamente.',
     paid_closing_immutable: 'A fatura de um fechamento pago não pode ser alterada. Reabra o fechamento para corrigir a fatura.',
     invalid_payment_term: 'O prazo de pagamento do contrato é inválido. Corrija o contrato antes de registrar a fatura.',
@@ -243,6 +252,30 @@ export function validCnpj(value) {
     return remainder < 2 ? 0 : 11 - remainder;
   };
   return digit(12) === Number(digits[12]) && digit(13) === Number(digits[13]);
+}
+
+const centsLabel = cents => Number.isFinite(cents)
+  ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100)
+  : '';
+
+/** Payment errors carry the exact amounts and CNPJs the human must compare against the proof. */
+export function paymentError(problem) {
+  const code = problem?.payload?.error ?? problem?.message;
+  const payload = problem?.payload ?? {};
+  if (code === 'payment_amount_mismatch' && Number.isFinite(payload.expectedCents)) {
+    const provided = Number.isFinite(payload.providedCents) ? ` (informado: ${centsLabel(payload.providedCents)})` : '';
+    return `O valor recebido difere do total da fatura (${centsLabel(payload.expectedCents)})${provided}. Informe o valor exato da fatura registrada.`;
+  }
+  if (code === 'payer_cnpj_mismatch') {
+    const expected = payload.expectedCnpj ? ` (${payload.expectedCnpj})` : '';
+    return `O CNPJ do pagador não confere com o CNPJ do cliente${expected}. Corrija o CNPJ informado ou o cadastro do cliente em Parâmetros › Clientes.`;
+  }
+  if (code === 'invalid_request' && Array.isArray(payload.issues) && payload.issues.some(issue => issue?.path?.[0] === 'payerCnpj')) {
+    return 'Informe um CNPJ de pagador válido, com 14 dígitos e dígitos verificadores corretos.';
+  }
+  if (code === 'invalid_transition' && payload.to === 'PAID') return 'O fechamento mudou de situação e não aceita pagamento agora. Atualize o fechamento e confira a situação antes de tentar novamente.';
+  if (code === 'invalid_closing_snapshot') return 'O valor congelado do fechamento é inválido. Reabra o fechamento e congele o mês novamente antes de registrar o pagamento.';
+  return parameterError(problem);
 }
 
 export function validateRate(rate) {
@@ -310,6 +343,7 @@ export const api = {
   closing: id => request(`/closings/${id}`),
   createClosing: body => request('/closings', { method: 'POST', body }),
   registerInvoice: (id, body) => request(`/closings/${id}/invoice`, { method: 'PUT', body }),
+  payClosing: (id, body) => request(`/closings/${id}/payment`, { method: 'POST', body }),
   transition: (id, to) => request(`/closings/${id}/transition`, { method: 'POST', body: { to } }),
   reopen: (id, reason) => request(`/closings/${id}/reopen`, { method: 'POST', body: { reason } }),
   closingPdf: id => request(`/closings/${id}/pdf`, { raw: true })

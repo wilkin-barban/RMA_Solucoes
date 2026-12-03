@@ -1,0 +1,438 @@
+import { useEffect, useRef, useState } from 'react';
+import { api, parseAmountCents, paymentError, validCnpj } from '../api.js';
+import { brl } from '../format.js';
+
+/**
+ * Manual payment component (slice 3 of the payment UI).
+ *
+ * It is intentionally standalone: no Closing, wizard or App module imports it yet, so the
+ * component is not reachable from the app until a host adopts it. The host contract is:
+ *
+ * - `closing`: the closing row (`id`, `state`, invoice fields, paid_* summary).
+ * - `detail`: the closing detail (`payments`, `previousPaymentId`, `paymentHistoryStatus`,
+ *   `pendingPaymentId`, `pendingPayment`).
+ * - `client`: the client of the closing contract; its CNPJ authorizes the manual payment.
+ * - `onRefresh`: must return a promise of a **new** closing detail read after the call, or a
+ *   falsy value when the read failed. Never pass a cached or already resolved value, and never
+ *   the detail object already handed in: only a new, authorizable read may end an uncertain
+ *   outcome.
+ * - `onLockChange`: emitted with `true` while a write is pending or the outcome is
+ *   unresolved, so the host blocks unmount, navigation, scope change and reopening.
+ * - `onPaid`: emitted with the API result of a recorded payment.
+ * - `onAddCnpj`: emitted when the client CNPJ must be completed before paying.
+ * - `operationLocked`: `true` while the host runs another operation on this closing.
+ */
+const sourceLabels = {
+  MANUAL: 'Manual',
+  LEGACY_PAID: 'LEGACY_PAID · legado com baixa registrada',
+  LEGACY_AMBIGUOUS: 'LEGACY_AMBIGUOUS · legado com origem ambígua'
+};
+const sourceClass = {
+  MANUAL: 'text-[#8ED9B6]',
+  LEGACY_PAID: 'text-[#E6B78B]',
+  LEGACY_AMBIGUOUS: 'text-[#FCA5A5]'
+};
+// History states the API can authorize a payment from. Anything else stays fail-closed.
+const usableHistory = new Set(['ok', 'pending_capture']);
+const digits = value => String(value ?? '').replace(/\D/g, '');
+const formatCnpj = value => {
+  const clean = digits(value);
+  return clean.length === 14 ? `${clean.slice(0, 2)}.${clean.slice(2, 5)}.${clean.slice(5, 8)}/${clean.slice(8, 12)}-${clean.slice(12)}` : clean;
+};
+const normalizeReference = value => (typeof value === 'string' ? value.trim().toLocaleLowerCase('pt-BR') : '');
+// A server failure, timeout or lost connection leaves the outcome uncertain. A 4xx is a
+// deterministic rejection and never recorded a payment.
+const uncertainStatus = status => typeof status !== 'number' || status >= 500 || [408, 425, 429].includes(status);
+// A verification may only unlock on a read the component can trust: a new object (the detail
+// already handed in cannot be newer than itself), the same closing, and a history state the
+// API can authorize from. A stale or incomplete read unlocks nothing.
+const usableVerification = (fresh, closingId, currentDetail, propDetail) => Boolean(fresh)
+  && typeof fresh === 'object'
+  && fresh !== currentDetail
+  && fresh !== propDetail
+  && fresh.id === closingId
+  && Array.isArray(fresh.payments)
+  && usableHistory.has(fresh.paymentHistoryStatus);
+
+function PaymentRecord({ payment }) {
+  return (
+    <li className="rounded-lg border border-[#1D3A47] bg-[#0F2632] p-2.5">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className={`font-semibold ${sourceClass[payment.source] ?? 'text-[#CFE0E9]'}`}>{sourceLabels[payment.source] ?? payment.source ?? 'Origem não informada'}</span>
+        <span className="tabular text-[#E6EEF3]">{payment.amountCents == null ? 'Valor não registrado' : brl(payment.amountCents)}</span>
+        {payment.pixReference && <span className="text-[#9FB3BF]">PIX {payment.pixReference}</span>}
+        {payment.paidAt && <time className="tabular text-[#9FB3BF]" dateTime={payment.paidAt}>{new Date(payment.paidAt).toLocaleString('pt-BR')}</time>}
+      </div>
+      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[#9FB3BF]">
+        {payment.payerCnpj && <span>Pagador {formatCnpj(payment.payerCnpj)}</span>}
+        {payment.invoiceNumber && <span>Fatura {payment.invoiceNumber}{payment.invoiceTotalCents != null ? ` · ${brl(payment.invoiceTotalCents)}` : ''}</span>}
+        {payment.note && <span className="w-full">{payment.note}</span>}
+      </div>
+    </li>
+  );
+}
+
+export default function PaymentForm({ closing, detail, client, onPaid, onRefresh, onAddCnpj, onLockChange, operationLocked }) {
+  // Only a detail that belongs to the current closing may seed the live history: a host that
+  // switches closing before delivering its own detail must never leak the previous history.
+  // Identity is required (no id-less acceptance) and membership is rechecked during render, so the
+  // intermediate render before effects cannot display the previous closing history either.
+  const belongsToClosing = value => Boolean(value) && typeof closing?.id === 'string' && value.id === closing.id;
+  const [liveDetail, setLiveDetail] = useState(() => (belongsToClosing(detail) ? detail : null));
+  useEffect(() => {
+    setLiveDetail(belongsToClosing(detail) ? detail : null);
+  }, [detail, closing?.id]);
+
+  const visibleDetail = belongsToClosing(liveDetail) ? liveDetail : (belongsToClosing(detail) ? detail : null);
+  const payments = visibleDetail?.payments ?? [];
+  const historyStatus = visibleDetail?.paymentHistoryStatus;
+  const pendingCapture = historyStatus === 'pending_capture';
+  // The API already includes the preview in `payments`; for pending capture it is the pending
+  // record itself, never a prior payment to confirm. Show it once, from `pendingPayment`.
+  const pendingPreview = pendingCapture ? (visibleDetail?.pendingPayment ?? null) : null;
+  const storedPayments = pendingCapture ? [] : payments;
+  const hasHistory = storedPayments.length > 0;
+  // The allocator reserves the pending id server-side; only that id can capture the evidence atomically.
+  const pendingPaymentId = pendingCapture ? (visibleDetail?.pendingPaymentId ?? null) : null;
+  const pendingSafe = Boolean(pendingPaymentId) && Boolean(pendingPreview);
+  const historyReady = historyStatus === 'ok';
+  const historyBlocked = !historyReady && !pendingSafe;
+  const currentState = (visibleDetail !== detail && visibleDetail?.state) ? visibleDetail.state : closing?.state;
+  const clientDigits = digits(client?.cnpj);
+  const cnpjComplete = validCnpj(clientDigits);
+  const invoiceReady = Boolean(closing?.invoiceNumber) && closing?.invoiceTotalCents != null;
+
+  const [amount, setAmount] = useState('');
+  const [payerCnpj, setPayerCnpj] = useState('');
+  const [pixReference, setPixReference] = useState('');
+  const [note, setNote] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [pendingConfirmed, setPendingConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [gate, setGate] = useState(null);
+  const inFlight = useRef(false);
+  const verification = useRef(0);
+  const mounted = useRef(true);
+  const historySignature = storedPayments.map(payment => `${payment.id}:${payment.source}`).join('|');
+  const previousHistory = useRef(historySignature);
+  const previousPendingId = useRef(pendingPaymentId);
+
+  // A response is only useful for the instance that started it: after unmount no late read
+  // may change state, unlock a payment or emit another lock for the host.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      verification.current += 1;
+    };
+  }, []);
+
+  // Any history change invalidates a confirmation the human gave for the old history.
+  useEffect(() => {
+    if (previousHistory.current === historySignature) return;
+    previousHistory.current = historySignature;
+    setConfirmed(false);
+    setPendingConfirmed(false);
+  }, [historySignature]);
+  useEffect(() => {
+    if (previousPendingId.current === pendingPaymentId) return;
+    previousPendingId.current = pendingPaymentId;
+    setPendingConfirmed(false);
+  }, [pendingPaymentId]);
+
+  // A pending request or an unresolved uncertainty must block navigation that would unmount this form.
+  // A recorded result is already resolved, so it no longer needs to trap the surrounding host.
+  const navigationLocked = busy || (Boolean(gate) && gate.kind !== 'recorded');
+  useEffect(() => { onLockChange?.(navigationLocked); }, [navigationLocked, onLockChange]);
+  useEffect(() => () => { onLockChange?.(false); }, [onLockChange]);
+
+  async function verify(currentGate) {
+    const token = verification.current + 1;
+    verification.current = token;
+    const closingId = closing?.id;
+    if (currentGate.kind !== 'refresh') setError('');
+    setGate({ ...currentGate, loading: true, failed: false });
+    let fresh = null;
+    try {
+      fresh = await onRefresh?.();
+    } catch {
+      fresh = null;
+    }
+    if (!mounted.current || verification.current !== token) return;
+    if (!usableVerification(fresh, closingId, liveDetail, detail)) {
+      if (currentGate.kind !== 'refresh') setError('');
+      setGate({ ...currentGate, loading: false, failed: true });
+      return;
+    }
+    setLiveDetail(fresh);
+    if (currentGate.kind === 'refresh') {
+      setConfirmed(false);
+      setPendingConfirmed(false);
+      setError('');
+      const freshPendingSafe = fresh.paymentHistoryStatus !== 'pending_capture' || (Boolean(fresh.pendingPaymentId) && Boolean(fresh.pendingPayment));
+      setNotice(fresh.state && fresh.state !== 'BILLED'
+        ? 'Histórico de pagamentos atualizado. O fechamento não está mais faturado.'
+        : !freshPendingSafe
+          ? 'Histórico de pagamentos atualizado.'
+          : 'Histórico de pagamentos atualizado. Revise os registros acima e confirme novamente antes de registrar.');
+      setGate(null);
+      return;
+    }
+    const reference = normalizeReference(currentGate.payload?.pixReference ?? currentGate.pixReference);
+    const expectedAmount = currentGate.payload?.amountCents;
+    const expectedPayer = digits(currentGate.payload?.payerCnpj);
+    const matchingReference = Boolean(reference)
+      ? fresh.payments.filter(payment => normalizeReference(payment.pixReference) === reference)
+      : [];
+    const recorded = Number.isSafeInteger(expectedAmount)
+      && expectedPayer.length === 14
+      && matchingReference.some(payment => payment.amountCents === expectedAmount && digits(payment.payerCnpj) === expectedPayer);
+    const referenceConflict = !recorded && matchingReference.length > 0;
+    setConfirmed(false);
+    setPendingConfirmed(false);
+    if (recorded) {
+      setError('');
+      setGate({ kind: 'recorded' });
+      setNotice('Pagamento confirmado no servidor. O valor foi localizado no histórico de pagamentos.');
+      return;
+    }
+    if (referenceConflict) {
+      setError('');
+      setNotice('');
+      setGate({ ...currentGate, payload: currentGate.payload, loading: false, failed: false, absent: false, duplicate: false, notBilled: false, conflict: true });
+      return;
+    }
+    // A read that does not contain the payment is NOT proof that it was never recorded: the
+    // original request may still be committing. Never reopen a free new payment from it.
+    if (fresh.state !== 'BILLED') {
+      setError('');
+      setGate({ ...currentGate, payload: currentGate.payload, loading: false, failed: false, absent: false, duplicate: false, notBilled: true, conflict: false });
+      return;
+    }
+    setError('');
+    setGate({ ...currentGate, payload: currentGate.payload, loading: false, failed: false, absent: true, duplicate: false, notBilled: false, conflict: false });
+  }
+
+  async function resendSame() {
+    if (inFlight.current || !gate?.payload || operationLocked) return;
+    inFlight.current = true;
+    onLockChange?.(true);
+    setBusy(true);
+    try {
+      const result = await api.payClosing(closing.id, gate.payload);
+      if (!mounted.current) return;
+      setAmount('');
+      setPayerCnpj('');
+      setPixReference('');
+      setNote('');
+      setConfirmed(false);
+      setPendingConfirmed(false);
+      setGate(null);
+      setNotice('');
+      setError('');
+      onPaid?.(result);
+    } catch (problem) {
+      if (!mounted.current) return;
+      const code = problem?.payload?.error ?? problem?.message;
+      if (code === 'pix_reference_reused') {
+        setError(paymentError(problem));
+        setGate({ ...gate, loading: false, failed: false, absent: false, duplicate: true, notBilled: false, conflict: false });
+      } else if (uncertainStatus(problem?.status)) {
+        setError('');
+        setGate({ ...gate, loading: false, failed: false, absent: false, duplicate: false, conflict: false });
+      } else {
+        setError(paymentError(problem));
+      }
+    } finally {
+      if (mounted.current) {
+        inFlight.current = false;
+        setBusy(false);
+      }
+    }
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (inFlight.current || gate || operationLocked) return;
+    const amountCents = parseAmountCents(amount);
+    if (amountCents === null) { setError('Informe o valor recebido em reais, com até duas casas decimais.'); return; }
+    const payer = payerCnpj.trim();
+    if (!payer) { setError('Informe o CNPJ do pagador.'); return; }
+    if (!/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/.test(payer)) {
+      setError('Informe o CNPJ do pagador com 14 dígitos ou no formato 00.000.000/0000-00.');
+      return;
+    }
+    const reference = pixReference.trim();
+    if (!reference) { setError('Informe a referência PIX única do recebimento.'); return; }
+    if (hasHistory && !confirmed) {
+      setError('Confirme o histórico de pagamentos anteriores antes de registrar um novo pagamento.');
+      return;
+    }
+    if (pendingSafe && !pendingConfirmed) {
+      setError('Confirme o pagamento legado pendente antes de registrar um novo pagamento.');
+      return;
+    }
+    const previousPaymentId = pendingSafe ? pendingPaymentId : hasHistory ? visibleDetail?.previousPaymentId ?? storedPayments.at(-1)?.id ?? null : null;
+    inFlight.current = true;
+    onLockChange?.(true);
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api.payClosing(closing.id, {
+        amountCents,
+        payerCnpj: payer,
+        pixReference: reference,
+        ...(note.trim() ? { note: note.trim() } : {}),
+        ...(previousPaymentId ? { previousPaymentId } : {})
+      });
+      if (!mounted.current) return;
+      setAmount('');
+      setPayerCnpj('');
+      setPixReference('');
+      setNote('');
+      setConfirmed(false);
+      setPendingConfirmed(false);
+      setGate(null);
+      setNotice('');
+      onPaid?.(result);
+    } catch (problem) {
+      if (!mounted.current) return;
+      const code = problem?.payload?.error ?? problem?.message;
+      if (code === 'repayment_confirmation_required') {
+        setConfirmed(false);
+        setPendingConfirmed(false);
+        setNotice('');
+        setError(paymentError(problem));
+        onLockChange?.(true);
+        const nextGate = { kind: 'refresh', loading: false, failed: false };
+        setGate(nextGate);
+        await verify(nextGate);
+      } else if (uncertainStatus(problem?.status)) {
+        // The outcome is unknown: never retry automatically and never allow a second payment
+        // until the human asks the server for the current state.
+        setError('');
+        setNotice('');
+        onLockChange?.(true);
+        setGate({ kind: 'verify', pixReference: reference, loading: false, failed: false, payload: {
+          amountCents,
+          payerCnpj: payer,
+          pixReference: reference,
+          ...(note.trim() ? { note: note.trim() } : {}),
+          ...(previousPaymentId ? { previousPaymentId } : {})
+        } });
+      } else {
+        setError(paymentError(problem));
+      }
+    } finally {
+      if (mounted.current) {
+        inFlight.current = false;
+        setBusy(false);
+      }
+    }
+  }
+
+  return (
+    <section aria-labelledby="payment-section-title">
+      <h3 id="payment-section-title" className="text-sm font-semibold text-[#E6EEF3]">Pagamento manual</h3>
+      {hasHistory && <ol aria-label="Histórico de pagamentos" className="mt-2 space-y-2 text-xs">{storedPayments.map(payment => <PaymentRecord key={payment.id} payment={payment} />)}</ol>}
+      {pendingPreview && (
+        <ul aria-label="Pagamento legado aguardando registro" className="mt-2 space-y-2 text-xs">
+          <PaymentRecord payment={pendingPreview} />
+        </ul>
+      )}
+      {pendingCapture && pendingSafe && (
+        <p className="mt-2 text-xs leading-relaxed text-[#E6B78B]" role="status">Há um pagamento legado pendente de registro. Confirme abaixo para registrá-lo atomicamente junto com este pagamento.</p>
+      )}
+      {pendingCapture && !pendingSafe && (
+        <p className="mt-2 text-xs leading-relaxed text-[#FCA5A5]" role="alert">Existe um pagamento legado pendente sem identificador seguro de registro. Nenhuma alteração foi feita e o pagamento manual está bloqueado. Informe esta situação ao suporte com o contrato e o mês.</p>
+      )}
+      {historyStatus === 'reservation_conflict' && (
+        <p className="mt-2 text-xs leading-relaxed text-[#FCA5A5]" role="alert">O histórico de pagamentos deste fechamento está inconsistente (conflito de identificadores). Nenhuma alteração foi feita e o pagamento manual está bloqueado até a regularização. Informe esta situação ao suporte com o contrato e o mês.</p>
+      )}
+      {!historyReady && !pendingCapture && historyStatus !== 'reservation_conflict' && (
+        <p className="mt-2 text-xs leading-relaxed text-[#FCA5A5]" role="alert">Não foi possível verificar o histórico de pagamentos. O pagamento manual está bloqueado; atualize o fechamento antes de tentar novamente.</p>
+      )}
+      {gate && (
+        <div className="mt-2 rounded-lg border border-[#7A5A2A] bg-[#221A12] p-2.5 text-xs leading-relaxed text-[#F5C68B]" role="alert">
+          {gate.loading
+            ? (gate.kind === 'refresh' ? 'Atualizando o histórico de pagamentos antes de uma nova confirmação…' : 'Verificando a situação do pagamento no servidor…')
+            : gate.failed
+              ? 'A verificação retornou uma leitura desatualizada ou incompleta do fechamento. Nenhum pagamento pode ser enviado até uma nova verificação.'
+              : gate.kind === 'refresh'
+                ? 'O histórico de pagamentos precisa ser atualizado antes de uma nova confirmação.'
+                : gate.kind === 'recorded'
+                  ? 'Pagamento localizado no histórico; o fechamento precisa ser atualizado antes de qualquer nova ação.'
+                  : gate.conflict
+                    ? 'Esta referência PIX já foi usada em outro registro do histórico com valor ou pagador diferente e não confirma esta tentativa. Nenhuma nova tentativa será enviada; faça uma nova verificação ou acione o suporte com o contrato e o mês.'
+                    : gate.notBilled
+                      ? 'O pagamento anterior não foi localizado no servidor e o fechamento não está mais faturado. Nenhuma nova tentativa será enviada; informe o suporte com o contrato e o mês.'
+                      : gate.duplicate
+                        ? 'O pagamento anterior pode ainda estar em processamento. A referência já foi usada no servidor; verifique a situação antes de qualquer outra ação.'
+                        : gate.absent
+                          ? 'O pagamento anterior pode ainda estar em processamento: esta leitura não confirma que ele foi registrado nem que não foi. Nenhum pagamento diferente será aceito; se necessário, reenvie exatamente o mesmo pagamento.'
+                          : 'Não foi possível confirmar se o pagamento foi registrado. Nenhuma nova tentativa de pagamento será enviada até que a situação seja verificada no servidor.'}
+          {(gate.absent || gate.duplicate) && gate.payload && (
+            <p className="mt-2 tabular">Pagamento enviado · {brl(gate.payload.amountCents)} · PIX {gate.payload.pixReference}</p>
+          )}
+          {gate.conflict && gate.payload && (
+            <p className="mt-2 tabular">Tentativa enviada · {brl(gate.payload.amountCents)} · PIX {gate.payload.pixReference} · pagador {formatCnpj(gate.payload.payerCnpj)}</p>
+          )}
+          {gate.kind !== 'recorded' && !gate.loading && (
+            gate.absent && !gate.duplicate
+              ? <button type="button" className="btn mt-2 text-xs" onClick={resendSame} disabled={busy || Boolean(operationLocked)}>Reenviar o mesmo pagamento</button>
+              : <button type="button" className="btn mt-2 text-xs" onClick={() => verify(gate)}>{gate.failed ? 'Tentar verificar novamente' : gate.kind === 'refresh' ? 'Tentar atualizar o histórico' : (gate.notBilled || gate.conflict) ? 'Verificar situação novamente' : 'Verificar situação agora'}</button>
+          )}
+        </div>
+      )}
+      {notice && <p className="mt-2 text-xs leading-relaxed text-[#E6B78B]" role="status">{notice}</p>}
+      {closing?.state === 'PAID' && (
+        <p className="mt-2 text-xs leading-relaxed text-[#CFE0E9]">
+          Pagamento registrado{closing.paidAt ? ` em ${new Date(closing.paidAt).toLocaleString('pt-BR')}` : ''} · {brl(closing.paidAmountCents)} · PIX {closing.pixReference ?? '—'} · pagador {formatCnpj(closing.payerCnpj) || '—'}
+        </p>
+      )}
+      {!historyBlocked && !gate && closing?.state !== 'PAID' && (
+        currentState !== 'BILLED'
+          ? <p className="mt-2 text-xs leading-relaxed text-[#9FB3BF]">O pagamento só pode ser registrado quando o fechamento estiver faturado.</p>
+          : !invoiceReady
+            ? <p className="mt-2 text-xs leading-relaxed text-[#E6B78B]" role="status">Registre a fatura externa antes de registrar o pagamento.</p>
+            : !cnpjComplete
+              ? <div className="mt-2 text-xs leading-relaxed text-[#E6B78B]">
+                  <p role="status">{clientDigits ? 'O CNPJ do cliente é inválido. Corrija o cadastro antes de registrar o pagamento.' : 'Complete o CNPJ do cliente antes de registrar o pagamento.'}</p>
+                  {onAddCnpj && <button className="btn mt-2 text-xs" type="button" onClick={onAddCnpj}>{clientDigits ? 'Corrigir CNPJ do cliente' : 'Adicionar CNPJ do cliente'}</button>}
+                </div>
+              : <form onSubmit={submit} className="mt-2 grid items-end gap-2 sm:grid-cols-2">
+                  {operationLocked && <p className="text-xs leading-relaxed text-[#E6B78B] sm:col-span-2" role="status">Aguarde a conclusão da operação em andamento neste fechamento antes de registrar o pagamento.</p>}
+                  <label className="min-w-0 text-xs text-[#9FB3BF]">Valor recebido (R$)
+                    <input id="payment-amount" className="field mt-1 tabular" type="number" min="0" step="0.01" required value={amount} onChange={event => setAmount(event.target.value)} />
+                  </label>
+                  <label className="min-w-0 text-xs text-[#9FB3BF]">CNPJ do pagador
+                    <input id="payment-payer-cnpj" className="field mt-1" required name="payerCnpj" inputMode="numeric" maxLength={18} value={payerCnpj} onChange={event => setPayerCnpj(event.target.value)} />
+                  </label>
+                  <label className="min-w-0 text-xs text-[#9FB3BF]">Referência PIX (única)
+                    <input id="payment-pix-reference" className="field mt-1" required maxLength={200} value={pixReference} onChange={event => setPixReference(event.target.value)} />
+                  </label>
+                  <label className="min-w-0 text-xs text-[#9FB3BF]">Observação (opcional)
+                    <input id="payment-note" className="field mt-1" maxLength={500} value={note} onChange={event => setNote(event.target.value)} />
+                  </label>
+                  <p className="text-[11px] leading-relaxed text-[#9FB3BF] sm:col-span-2">Fatura registrada: {brl(closing.invoiceTotalCents)} · CNPJ do cliente: {formatCnpj(clientDigits) || '—'}. Informe abaixo o valor e o CNPJ exatamente como no comprovante.</p>
+                  {hasHistory && (
+                    <label className="flex items-start gap-2 text-xs leading-relaxed text-[#E6B78B] sm:col-span-2">
+                      <input id="payment-confirm-history" type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
+                      <span>Confirmo que revisei o histórico de pagamentos anteriores ({storedPayments.length}) e que este é um novo pagamento.</span>
+                    </label>
+                  )}
+                  {pendingSafe && (
+                    <label className="flex items-start gap-2 text-xs leading-relaxed text-[#E6B78B] sm:col-span-2">
+                      <input id="payment-confirm-pending" type="checkbox" checked={pendingConfirmed} onChange={event => setPendingConfirmed(event.target.checked)} />
+                      <span>Confirmo que revisei o pagamento legado pendente e autorizo o registro dele junto com este pagamento.</span>
+                    </label>
+                  )}
+                  <button className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy || Boolean(gate) || Boolean(operationLocked)}>{busy ? 'Registrando…' : 'Registrar pagamento'}</button>
+                </form>
+      )}
+      {error && <p className="mt-2 text-sm text-[#FCA5A5]" role="alert">{error}</p>}
+    </section>
+  );
+}
