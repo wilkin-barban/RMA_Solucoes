@@ -56,6 +56,7 @@ const click = async element => {
 };
 const buttonByText = (container, text) => [...container.querySelectorAll('button')].find(button => button.textContent.trim() === text);
 const invoiceForm = container => container.querySelector('#invoice-number')?.closest('form') ?? null;
+const paymentForm = container => container.querySelector('#payment-amount')?.closest('form') ?? null;
 
 const summary = {
   totals: { normalMinutes: 60, extraMinutes: 0, specialMinutes: 0, totalMinutes: 60, amountCents: 20000 },
@@ -229,7 +230,12 @@ test('closing registers the external invoice with number, exact total and local 
     assert.match(container.textContent, /Total da fatura confere com o total apurado do mês\./);
     assert.equal(container.querySelector('#invoice-number').value, 'NF-7', 'the form stays prefilled for corrections');
     assert.equal(container.querySelector('#invoice-total').value, '200.00');
-    assert.equal(container.querySelector('#payment-amount'), null, 'the registered invoice alone must not open a payment form');
+    assert.ok(paymentForm(container), 'a billed closing with a registered invoice and client CNPJ offers the manual payment form');
+    assert.equal(container.querySelector('#payment-amount').value, '', 'the received amount is never prefilled');
+    assert.equal(container.querySelector('#payment-payer-cnpj').value, '', 'the payer CNPJ is never prefilled');
+    assert.equal(container.querySelector('#payment-pix-reference').value, '', 'the PIX reference is never prefilled');
+    assert.equal(container.querySelector('#payment-confirm-history'), null, 'there is no history to confirm');
+    assert.equal(server.calls.filter(call => call.method === 'POST').length, 0, 'showing the payment form never submits a payment');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 

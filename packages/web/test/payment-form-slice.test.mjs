@@ -988,3 +988,98 @@ test('the payment helper posts to the closing payment endpoint and maps billing 
   assert.match(paymentError({ payload: { error: 'legacy_history_conflict' } }), /inconsistente/);
   assert.match(paymentError({ payload: { error: 'invalid_closing_snapshot' } }), /antes de registrar o pagamento/);
 });
+
+// R3-003: the typed proof belongs to the closing it was typed for. A host that switches
+// closing before unmounting the form must never carry the previous values over.
+test('switching to another closing clears the typed proof instead of reusing it', async () => {
+  const server = await mountPayment();
+  try {
+    const { container } = server;
+    fillPayment(container, { amount: '150.00', payer: '11.222.333/0001-81', pix: 'PIX-OLD', note: 'Comprovante antigo' });
+    assert.equal(container.querySelector('#payment-pix-reference').value, 'PIX-OLD');
+
+    await server.rerender({ closing: { ...baseClosing, id: 'closing-2' }, detail: { ...baseDetail, id: 'closing-2' } });
+    assert.equal(container.querySelector('#payment-amount').value, '', 'the previous amount cannot follow another closing');
+    assert.equal(container.querySelector('#payment-payer-cnpj').value, '', 'the previous payer cannot follow another closing');
+    assert.equal(container.querySelector('#payment-pix-reference').value, '', 'the previous PIX reference cannot follow another closing');
+    assert.equal(container.querySelector('#payment-note').value, '', 'the previous note cannot follow another closing');
+  } finally { await server.unmount(); }
+});
+
+// R3-001: an identical resend can be rejected deterministically (for example the client CNPJ
+// was removed meanwhile). Repeating the same payload can never succeed, so the gate must offer
+// a verification/escape action instead of leaving only the blind resend.
+test('a deterministic rejection of the identical resend offers verification instead of a dead end', async () => {
+  const reads = [deferred(), deferred()];
+  let refreshCalls = 0;
+  let posts = 0;
+  const recorded = { ...baseDetail, state: 'PAID', payments: [{ id: 'pay-rejected', source: 'MANUAL', amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-REJECTED', paidAt: '2026-10-01T12:00:00.000Z' }], previousPaymentId: 'pay-rejected' };
+  const server = await mountPayment({
+    onRefresh: () => { const read = reads[refreshCalls]; refreshCalls += 1; return read.promise; }
+  });
+  server.setHandler(async ({ url }) => {
+    if (url !== '/api/closings/closing-1/payment') return reply({ error: 'not_found' }, 404);
+    posts += 1;
+    if (posts === 1) return reply({ error: 'bad_gateway' }, 502);
+    return reply({ error: 'client_cnpj_required', clientId: 'c1', message: 'Complete o CNPJ do cliente.' }, 409);
+  });
+  try {
+    const { container } = server;
+    fillPayment(container, { pix: 'PIX-REJECTED' });
+    await submit(paymentForm(container));
+    await settle(4);
+    assert.equal(server.posts().length, 1);
+
+    await click(buttonByText(container, 'Verificar situação agora'));
+    await act(async () => { reads[0].resolve({ ...baseDetail, payments: [] }); await tick(); });
+    await settle();
+    assert.ok(buttonByText(container, 'Reenviar o mesmo pagamento'));
+
+    await click(buttonByText(container, 'Reenviar o mesmo pagamento'));
+    await settle(4);
+    assert.equal(server.posts().length, 2);
+    assert.match(container.textContent, /Complete o CNPJ do cliente/);
+    assertAbsent(buttonByText(container, 'Reenviar o mesmo pagamento'), 'a rejected resend cannot be repeated blindly');
+    assert.ok(buttonByText(container, 'Verificar situação agora'), 'the rejection offers a verification/escape action');
+    assertAbsent(paymentForm(container), 'no free payment is opened after a rejected resend');
+    assert.equal(server.lock.at(-1), true, 'a rejected resend keeps the closing locked until verified');
+
+    await click(buttonByText(container, 'Verificar situação agora'));
+    await act(async () => { reads[1].resolve(recorded); await tick(); });
+    await settle();
+    assert.equal(refreshCalls, 2, 'the escape action performs a new verification read');
+    assert.match(container.textContent, /Pagamento confirmado no servidor/);
+    assert.equal(server.lock.at(-1), false);
+    assert.equal(server.posts().length, 2);
+  } finally { await server.unmount(); }
+});
+
+// R3-002: a recorded outcome must not trap the closing forever. Once a later detail shows the
+// closing billed again (reopened and re-frozen), a new payment is authorizable and the gate
+// must clear.
+test('a recorded gate clears when a later closing state allows a new payment', async () => {
+  const recordedDetail = { ...baseDetail, state: 'PAID', payments: [{ id: 'pay-lost', source: 'MANUAL', amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-LOST', paidAt: '2026-10-01T12:00:00.000Z' }], previousPaymentId: 'pay-lost' };
+  const server = await mountPayment({ onRefresh: async () => recordedDetail });
+  server.setHandler(async ({ url }) => {
+    if (url !== '/api/closings/closing-1/payment') return reply({ error: 'not_found' }, 404);
+    throw new TypeError('network down');
+  });
+  try {
+    const { container } = server;
+    fillPayment(container, { pix: 'PIX-LOST' });
+    await submit(paymentForm(container));
+    await settle(4);
+    await click(buttonByText(container, 'Verificar situação agora'));
+    await settle();
+    assert.match(container.textContent, /Pagamento confirmado no servidor/);
+    assertAbsent(paymentForm(container), 'a recorded outcome hides the form');
+
+    const reopenedClosing = { ...baseClosing, state: 'BILLED' };
+    await server.rerender({ closing: reopenedClosing, detail: { ...recordedDetail, state: 'BILLED' } });
+    assert.ok(paymentForm(container), 'a closing billed again allows a new payment');
+    assert.equal(container.querySelector('#payment-confirm-history')?.checked, false, 'the retained history needs a new explicit confirmation');
+    assert.match(container.textContent, /PIX-LOST/, 'the retained history stays visible');
+    assert.doesNotMatch(container.textContent, /Pagamento confirmado no servidor/, 'the obsolete recorded notice is gone');
+    assert.doesNotMatch(container.textContent, /Pagamento localizado no histórico/, 'the obsolete recorded gate is gone');
+  } finally { await server.unmount(); }
+});

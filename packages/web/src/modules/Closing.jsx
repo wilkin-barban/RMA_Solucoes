@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../api.js';
 import { BillingBreakdown } from './Overview.jsx';
 import { brl, hours, whatsappSummary } from '../format.js';
@@ -7,52 +7,138 @@ import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 import InvoiceForm from '../components/InvoiceForm.jsx';
+import PaymentForm from '../components/PaymentForm.jsx';
 
-const next = { DRAFT: 'SENT', SENT: 'BILLED', BILLED: 'PAID' };
+// PAID is intentionally absent: the paid state is only reachable through the validated payment
+// endpoint, never by a plain status transition.
+const next = { DRAFT: 'SENT', SENT: 'BILLED' };
 const stateLabels = { DRAFT: 'Rascunho', SENT: 'Enviado', BILLED: 'Faturado', PAID: 'Pago' };
-const advanceLabels = { DRAFT: 'Enviar para conferência', SENT: 'Marcar como faturado', BILLED: 'Marcar como pago' };
+const advanceLabels = { DRAFT: 'Enviar para conferência', SENT: 'Marcar como faturado' };
+// Fields the closing detail owns; a fresh read is the authority for them.
+const detailFields = ['state', 'lockedAt', 'reopenedReason', 'invoiceNumber', 'invoiceTotalCents', 'invoiceIssuedAt', 'dueDate',
+  'differenceCents', 'matchesTotal', 'paidAt', 'payerCnpj', 'pixReference', 'paidAmountCents'];
+const closingFields = fresh => Object.fromEntries(detailFields.map(field => [field, fresh[field] ?? null]));
 
 export default function Closing({ shared }) {
   const { contractId, month, clients, contracts } = shared;
   const [closing, setClosing] = useState(null);
+  const [detail, setDetail] = useState(null);
   const [summary, setSummary] = useState(null);
   const [error, setError] = useErrorState();
+  const [detailError, setDetailError] = useState('');
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
+  const [paymentLocked, setPaymentLocked] = useState(false);
   const loadToken = useRef(0);
+  const detailToken = useRef(0);
   const closingRef = useRef(null);
+  const scopeRef = useRef({ contractId, month });
   const dialog = useDialog();
 
+  scopeRef.current = { contractId, month };
   useEffect(() => { closingRef.current = closing; }, [closing]);
+  useEffect(() => { if (!closing) setPaymentLocked(false); }, [closing]);
 
   const load = async () => {
     const token = ++loadToken.current;
-    setError(''); setClosing(null); setSummary(null);
+    detailToken.current += 1;
+    closingRef.current = null;
+    setError(''); setClosing(null); setDetail(null); setDetailError(''); setSummary(null);
     try {
       const list = await api.closings(contractId);
       if (token !== loadToken.current) return;
       const current = list.find(item => item.month === month) ?? null;
+      closingRef.current = current;
       setClosing(current);
       const nextSummary = await api.summary(contractId, month);
-      if (token === loadToken.current) setSummary(nextSummary);
+      if (token !== loadToken.current) return;
+      setSummary(nextSummary);
+      if (current) {
+        // The payment form needs the durable history of this closing before it may authorize anything.
+        // A detail read failure only blocks the payment/history panel, never the monthly summary.
+        try {
+          const fresh = await api.closing(current.id);
+          if (token === loadToken.current && fresh?.id === current.id) {
+            setDetail(fresh);
+            // The closing row came from the list before this detail read: keep its invoice and state
+            // fields consistent with the durable detail so the form never authorizes from a stale state.
+            setClosing(row => (row && row.id === fresh.id ? { ...row, ...closingFields(fresh) } : row));
+          }
+        } catch (problem) {
+          if (token === loadToken.current) setDetailError(parameterError(problem));
+        }
+      }
     } catch (problem) { if (token === loadToken.current) setError(parameterError(problem)); }
   };
   useEffect(() => {
-    if (!contractId) { loadToken.current += 1; setClosing(null); setSummary(null); setError(''); return; }
+    if (!contractId) { loadToken.current += 1; detailToken.current += 1; closingRef.current = null; setClosing(null); setDetail(null); setSummary(null); setError(''); return; }
     load();
-    return () => { loadToken.current += 1; };
+    return () => { loadToken.current += 1; detailToken.current += 1; };
   }, [contractId, month]);
 
+  // A refresh is a genuinely new read: the payment form may only end an uncertain outcome with a
+  // detail it did not have before. The host keeps the returned object and mirrors its fields.
+  const refreshDetail = useCallback(async () => {
+    const active = closingRef.current;
+    const id = active?.id;
+    if (!id) return null;
+    const generation = loadToken.current;
+    const scope = { ...scopeRef.current };
+    const token = ++detailToken.current;
+    try {
+      const fresh = await api.closing(id);
+      if (generation !== loadToken.current || token !== detailToken.current) return null;
+      if (scopeRef.current.contractId !== scope.contractId || scopeRef.current.month !== scope.month) return null;
+      if (closingRef.current?.id !== id || fresh?.id !== id) return null;
+      setDetailError('');
+      setDetail(fresh);
+      setClosing(current => (current && current.id === fresh.id ? { ...current, ...closingFields(fresh) } : current));
+      return fresh;
+    } catch (problem) {
+      if (generation === loadToken.current && token === detailToken.current) setDetailError(parameterError(problem));
+      return null;
+    }
+  }, []);
+
+  // The form owns navigation while a write is pending or its outcome is unresolved.
+  const handleLockChange = useCallback(locked => setPaymentLocked(Boolean(locked)), []);
+  const handlePaid = useCallback(result => {
+    setClosing(current => {
+      if (!current || result?.id !== current.id) return current;
+      const payment = result.payment ?? {};
+      return {
+        ...current,
+        state: result.state ?? 'PAID',
+        paidAt: payment.paidAt ?? current.paidAt,
+        payerCnpj: payment.payerCnpj ?? current.payerCnpj,
+        pixReference: payment.pixReference ?? current.pixReference,
+        paidAmountCents: payment.amountCents ?? current.paidAmountCents
+      };
+    });
+    // The durable history is refreshed: the recorded payment must be visible, not only assumed.
+    return refreshDetail();
+  }, [refreshDetail]);
+
+  const activeContract = contracts.find(contract => contract.id === (closing?.contractId ?? contractId)) ?? null;
+  const activeClient = clients.find(client => client.id === activeContract?.clientId) ?? null;
+  function addCnpj() {
+    if (activeClient) shared.selectScope?.(activeClient.id, activeContract?.id ?? contractId);
+    shared.openModule?.('parameters');
+  }
+
   async function create() {
+    if (paymentLocked) return;
     setBusy(true);
     try { const created = await api.createClosing({ contractId, month }); setClosing(created); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); }
   }
   async function advance() {
+    if (paymentLocked || !closing || !next[closing.state]) return;
     setBusy(true);
     try { await api.transition(closing.id, next[closing.state]); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); }
   }
   async function reopen(event) {
     event.preventDefault();
+    if (paymentLocked || busy) return;
     setBusy(true);
     try { await api.reopen(closing.id, reason); setReason(''); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); }
   }
@@ -67,7 +153,7 @@ export default function Closing({ shared }) {
     } catch (problem) { setError(problem?.payload?.detail ?? parameterError(problem)); }
   }
 
-  const clientName = clients.find(client => client.id === contracts.find(contract => contract.id === contractId)?.clientId)?.name ?? '';
+  const clientName = activeClient?.name ?? '';
   const invoiceSaved = (registeredClosing, saved) => {
     // The form reports the closing snapshot it was opened for. A scope change, reopen or
     // reload replaces that object, so a late response is dropped even when the id is the same.
@@ -76,6 +162,11 @@ export default function Closing({ shared }) {
     dialog?.notify('Fatura externa registrada.', 'Concluído');
   };
   const message = summary ? whatsappSummary({ clientName, month, totals: summary.totals }) : '';
+  // Scope setters are neutralized while the payment form owns this closing: changing client,
+  // contract or month would unmount it with a pending or uncertain payment.
+  const scopeShared = paymentLocked
+    ? { ...shared, setClientId: () => {}, setContractId: () => {}, setMonth: () => {} }
+    : shared;
   return (
     <section aria-labelledby="closing-title">
       <div className="module-head">
@@ -85,7 +176,8 @@ export default function Closing({ shared }) {
           <HelpButton moduleId="closing" />
         </div>
       </div>
-      <Scope shared={shared} />
+      <Scope shared={scopeShared} />
+      {paymentLocked && <p className="mb-4 text-xs leading-relaxed text-[#E6B78B]" role="status">Há um pagamento pendente ou não confirmado neste fechamento. Conclua, reenvie ou verifique a situação antes de trocar cliente, contrato ou mês, reabrir ou avançar.</p>}
       {!summary && !error && <Loading />}
       {summary && (
         <div className="grid items-start gap-4 xl:grid-cols-[1.2fr_1fr]">
@@ -102,22 +194,22 @@ export default function Closing({ shared }) {
             </dl>
             <BillingBreakdown breakdown={summary.breakdown} total={summary.totals.amountCents} embedded />
             <div className="mt-4 flex flex-wrap gap-2">
-              {!closing && <button className="btn btn-primary" type="button" onClick={create} disabled={busy}>Criar rascunho</button>}
-              {closing && next[closing.state] && <button className="btn btn-primary" type="button" onClick={advance} disabled={busy}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
+              {!closing && <button className="btn btn-primary" type="button" onClick={create} disabled={busy || paymentLocked}>Criar rascunho</button>}
+              {closing && next[closing.state] && <button className="btn btn-primary" type="button" onClick={advance} disabled={busy || paymentLocked}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
               {closing && <button className="btn" type="button" onClick={openPdf}>Abrir PDF A4</button>}
               {message && <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">Resumo para WhatsApp</a>}
             </div>
             {closing && closing.state !== 'DRAFT' && (
               <form onSubmit={reopen} className="mt-4 flex flex-wrap items-end gap-2 border-t border-[#274755] pt-3">
                 <label className="flex-1 text-xs text-[#9FB3BF]">Reabrir com motivo registrado<input className="field mt-1" required minLength={1} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
-                <button className="btn" type="submit" disabled={busy}>Reabrir</button>
+                <button className="btn" type="submit" disabled={busy || paymentLocked}>Reabrir</button>
               </form>
             )}
           </div>
           <div className="panel p-4">
             <h2 className="mb-2 text-sm font-semibold">Histórico do fechamento</h2>
             {!closing && <Empty>Ainda não há fechamento para este mês.</Empty>}
-            {closing && <History id={closing.id} />}
+            {closing && <History detail={detail?.id === closing.id ? detail : null} error={detailError} onRetry={refreshDetail} />}
           </div>
         </div>
       )}
@@ -130,28 +222,37 @@ export default function Closing({ shared }) {
           />
         </div>
       )}
+      {closing && (
+        <div className="panel mt-4 p-4">
+          {detail?.id === closing.id
+            ? <PaymentForm
+                closing={closing}
+                detail={detail}
+                client={activeClient}
+                operationLocked={busy}
+                onPaid={handlePaid}
+                onRefresh={refreshDetail}
+                onAddCnpj={addCnpj}
+                onLockChange={handleLockChange}
+              />
+            : detailError
+              ? <p className="text-sm text-[#FCA5A5]" role="alert">Não foi possível carregar o pagamento deste fechamento. Atualize a página e tente novamente.</p>
+              : <Loading label="Carregando pagamento…" />}
+        </div>
+      )}
     </section>
   );
 }
 
-function History({ id }) {
-  const [detail, setDetail] = useState(null);
-  const [error, setError] = useState('');
-  const token = useRef(0);
-  const load = () => {
-    const current = ++token.current;
-    setError(''); setDetail(null);
-    api.closing(id).then(data => { if (current === token.current) setDetail(data); }).catch(problem => { if (current === token.current) setError(parameterError(problem)); });
-  };
-  useEffect(() => { load(); return () => { token.current += 1; }; }, [id]);
-  if (error) return <div><p className="text-sm text-[#FCA5A5]" role="alert">{error}</p><button className="btn mt-3 text-xs" type="button" onClick={load}>Tentar novamente</button></div>;
+function History({ detail, error, onRetry }) {
+  if (error) return <div><p className="text-sm text-[#FCA5A5]" role="alert">{error}</p><button className="btn mt-3 text-xs" type="button" onClick={onRetry}>Tentar novamente</button></div>;
   if (!detail) return <Loading label="Carregando histórico…" />;
   return (
     <ol className="space-y-2 text-xs">
       {detail.events.map((event, index) => (
         <li key={`${event.createdAt}-${index}`} className="history-event">
           <span className="history-dot" aria-hidden="true" />
-          <span className="history-copy"><span className="font-semibold">{event.action === 'CREATE' ? 'Rascunho criado' : event.action === 'REOPEN' ? 'Fechamento reaberto' : 'Mudança de situação'}</span>{event.toState ? <span className="history-transition">{event.fromState ? `${stateLabels[event.fromState] ?? event.fromState} → ` : ''}{stateLabels[event.toState] ?? event.toState}</span> : null}{event.reason ? <span className="block text-[#9FB3BF]">{event.reason}</span> : null}</span>
+          <span className="history-copy"><span className="font-semibold">{event.action === 'CREATE' ? 'Rascunho criado' : event.action === 'REOPEN' ? 'Fechamento reaberto' : event.action === 'PAYMENT' ? 'Pagamento registrado' : 'Mudança de situação'}</span>{event.toState ? <span className="history-transition">{event.fromState ? `${stateLabels[event.fromState] ?? event.fromState} → ` : ''}{stateLabels[event.toState] ?? event.toState}</span> : null}{event.reason ? <span className="block text-[#9FB3BF]">{event.reason}</span> : null}</span>
           <time className="tabular whitespace-nowrap text-[#9FB3BF]" dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString('pt-BR')}</time>
         </li>
       ))}

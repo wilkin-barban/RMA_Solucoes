@@ -187,11 +187,15 @@ export const helpTopics = {
       },
       {
         label: 'Avançar Situação',
-        explanation: 'Transiciona o fechamento para a próxima etapa do ciclo operacional (DRAFT → SENT → BILLED → PAID).'
+        explanation: 'Transiciona o fechamento entre rascunho, enviado e faturado (DRAFT → SENT → BILLED). A situação paga (PAID) não é alcançada por este botão: ela só é registrada pelo formulário de pagamento manual, com valor, CNPJ do pagador e referência PIX conferidos pelo servidor.'
       },
       {
         label: 'Fatura Externa',
         explanation: 'Copie da fatura emitida fora do sistema o número, o total exato em reais e a data de emissão. O total não é corrigido automaticamente para o total apurado: o vencimento é calculado a partir da emissão mais o prazo de pagamento do contrato. Enquanto houver diferença entre a fatura e o total apurado do mês, o painel mostra o valor da diferença e o total apurado para conferência. A fatura de um fechamento pago não pode ser alterada: reabra o fechamento para corrigi-la.'
+      },
+      {
+        label: 'Pagamento Manual',
+        explanation: 'O pagamento só pode ser registrado quando o fechamento está faturado e a fatura externa já foi registrada. Copie do comprovante o valor exato (sem arredondar centavos), o CNPJ do pagador (o mesmo CNPJ do cliente) e a referência PIX única do recebimento: uma referência já usada é recusada. Se o histórico tiver pagamentos anteriores, confirme a revisão antes de registrar um novo. O CNPJ do cliente precisa estar completo; quando faltar, o formulário leva à edição do cliente em Parâmetros. Enquanto o envio está pendente ou o resultado não foi confirmado, trocar cliente, contrato ou mês, reabrir ou avançar fica bloqueado para não perder o formulário; use «Verificar situação» para consultar o servidor e «Reenviar o mesmo pagamento» apenas quando a verificação permitir.'
       },
       {
         label: 'Reabertura de Fechamento',

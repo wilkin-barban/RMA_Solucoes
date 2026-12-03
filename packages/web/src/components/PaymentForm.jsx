@@ -118,6 +118,10 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
   const historySignature = storedPayments.map(payment => `${payment.id}:${payment.source}`).join('|');
   const previousHistory = useRef(historySignature);
   const previousPendingId = useRef(pendingPaymentId);
+  // A typed proof belongs to the closing (and state) it was typed for. A host that switches
+  // closing before unmounting this form must never carry the previous values over.
+  const closingSignature = `${closing?.id ?? ''}|${closing?.state ?? ''}`;
+  const previousClosing = useRef(closingSignature);
 
   // A response is only useful for the instance that started it: after unmount no late read
   // may change state, unlock a payment or emit another lock for the host.
@@ -141,6 +145,23 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
     previousPendingId.current = pendingPaymentId;
     setPendingConfirmed(false);
   }, [pendingPaymentId]);
+  useEffect(() => {
+    if (previousClosing.current === closingSignature) return;
+    previousClosing.current = closingSignature;
+    setAmount('');
+    setPayerCnpj('');
+    setPixReference('');
+    setNote('');
+    setConfirmed(false);
+    setPendingConfirmed(false);
+  }, [closingSignature]);
+  // A recorded outcome must not trap the closing forever: once a later detail or closing state
+  // makes a new payment authorizable again, the gate clears instead of staying in the way.
+  useEffect(() => {
+    if (gate?.kind !== 'recorded' || currentState !== 'BILLED' || (!historyReady && !pendingSafe)) return;
+    setGate(null);
+    setNotice('');
+  }, [gate, currentState, historyReady, pendingSafe]);
 
   // A pending request or an unresolved uncertainty must block navigation that would unmount this form.
   // A recorded result is already resolved, so it no longer needs to trap the surrounding host.
@@ -201,18 +222,18 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
     if (referenceConflict) {
       setError('');
       setNotice('');
-      setGate({ ...currentGate, payload: currentGate.payload, loading: false, failed: false, absent: false, duplicate: false, notBilled: false, conflict: true });
+      setGate({ ...currentGate, payload: currentGate.payload, loading: false, failed: false, absent: false, duplicate: false, notBilled: false, conflict: true, rejected: false });
       return;
     }
     // A read that does not contain the payment is NOT proof that it was never recorded: the
     // original request may still be committing. Never reopen a free new payment from it.
     if (fresh.state !== 'BILLED') {
       setError('');
-      setGate({ ...currentGate, payload: currentGate.payload, loading: false, failed: false, absent: false, duplicate: false, notBilled: true, conflict: false });
+      setGate({ ...currentGate, payload: currentGate.payload, loading: false, failed: false, absent: false, duplicate: false, notBilled: true, conflict: false, rejected: false });
       return;
     }
     setError('');
-    setGate({ ...currentGate, payload: currentGate.payload, loading: false, failed: false, absent: true, duplicate: false, notBilled: false, conflict: false });
+    setGate({ ...currentGate, payload: currentGate.payload, loading: false, failed: false, absent: true, duplicate: false, notBilled: false, conflict: false, rejected: false });
   }
 
   async function resendSame() {
@@ -243,7 +264,10 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
         setError('');
         setGate({ ...gate, loading: false, failed: false, absent: false, duplicate: false, conflict: false });
       } else {
+        // A deterministic rejection can never be fixed by repeating the same payload; the
+        // gate must offer a verification/escape action instead of a blind resend.
         setError(paymentError(problem));
+        setGate({ ...gate, loading: false, failed: false, absent: false, duplicate: false, conflict: false, rejected: true });
       }
     } finally {
       if (mounted.current) {
@@ -366,7 +390,9 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
                   ? 'Pagamento localizado no histórico; o fechamento precisa ser atualizado antes de qualquer nova ação.'
                   : gate.conflict
                     ? 'Esta referência PIX já foi usada em outro registro do histórico com valor ou pagador diferente e não confirma esta tentativa. Nenhuma nova tentativa será enviada; faça uma nova verificação ou acione o suporte com o contrato e o mês.'
-                    : gate.notBilled
+                    : gate.rejected
+                      ? 'O reenvio do mesmo pagamento foi recusado pelo servidor e não será repetido automaticamente. Verifique a situação no servidor antes de qualquer nova ação.'
+                      : gate.notBilled
                       ? 'O pagamento anterior não foi localizado no servidor e o fechamento não está mais faturado. Nenhuma nova tentativa será enviada; informe o suporte com o contrato e o mês.'
                       : gate.duplicate
                         ? 'O pagamento anterior pode ainda estar em processamento. A referência já foi usada no servidor; verifique a situação antes de qualquer outra ação.'
