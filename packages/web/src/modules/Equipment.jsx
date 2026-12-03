@@ -46,6 +46,8 @@ export default function Equipment({ shared }) {
   const [category, setCategory] = useState('flow');
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
+  const [partHistory, setPartHistory] = useState(null);
+  const [partHistoryError, setPartHistoryError] = useState('');
   const [detailBusy, setDetailBusy] = useState(false);
   const [detailError, setDetailError] = useState('');
   const [editForm, setEditForm] = useState(null);
@@ -74,6 +76,13 @@ export default function Equipment({ shared }) {
       setDetail(data);
       setEditForm({ name: data.name, category: data.category });
     }).catch(problem => { if (alive) setDetailError(parameterError(problem)); }).finally(() => { if (alive) setDetailBusy(false); });
+    return () => { alive = false; };
+  }, [selectedId]);
+
+  useEffect(() => {
+    let alive = true;
+    setPartHistory(null); setPartHistoryError('');
+    if (selectedId) api.equipmentParts(selectedId).then(data => { if (alive) setPartHistory(data); }).catch(problem => { if (alive) setPartHistoryError(parameterError(problem)); });
     return () => { alive = false; };
   }, [selectedId]);
 
@@ -230,6 +239,14 @@ export default function Equipment({ shared }) {
             {detail && !detailBusy && detail.visits.length > 0 && <ul className="equipment-visits">{detail.visits.map(visit => <li key={visit.id}><span><strong className="tabular">{dateBR(visit.date)}</strong> · {visit.start ?? '—'}–{visit.end ?? '—'} · {hours(visit.workedMinutes)}</span><span>{contractLabel(visit.contractId)}</span></li>)}</ul>}
           </div>
         </div>
+
+        <section className="equipment-detail-section equipment-history" aria-label="Histórico de peças">
+          <div className="equipment-section-head"><h3>Histórico de peças</h3></div>
+          {partHistoryError && <p role="alert">{partHistoryError}</p>}
+          {!partHistory && !partHistoryError && <Loading label="Carregando peças…" />}
+          {partHistory?.length === 0 && <p>Nenhuma peça registrada para este equipamento.</p>}
+          {partHistory?.length > 0 && <ul className="equipment-visits">{partHistory.map(part => <li key={part.id}><span>{part.name} · {dateBR(part.entryDate)}</span><span>{contractLabel(part.contractId)}</span></li>)}</ul>}
+        </section>
 
         <div className="equipment-detail-footer">
           <div className="flex flex-wrap items-center gap-2">

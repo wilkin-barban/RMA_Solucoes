@@ -167,9 +167,10 @@ export function setExpiredHandler(handler) {
 
 async function request(path, { method = 'GET', body, retry = true, raw = false } = {}) {
   const headers = {};
-  if (body !== undefined) headers['content-type'] = 'application/json';
+  const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (body !== undefined && !multipart) headers['content-type'] = 'application/json';
   if (accessToken) headers.authorization = `Bearer ${accessToken}`;
-  const response = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const response = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : multipart ? body : JSON.stringify(body) });
   if (response.status === 401 && retry && refreshToken) {
     const refreshed = await refresh();
     if (refreshed) return request(path, { method, body, retry: false, raw });
@@ -279,6 +280,10 @@ export function parameterError(problem) {
     client_has_equipments: 'Não é possível excluir o cliente: existem equipamentos vinculados.',
     equipment_has_entries: 'Este equipamento possui lançamentos vinculados e não pode ser excluído ou movido. O histórico das visitas precisa ser preservado.',
     equipment_client_mismatch: 'O equipamento selecionado não pertence ao cliente deste contrato. Atualize a seleção e tente novamente.',
+    photo_limit_reached: 'Limite de 5 fotos nesta coluna atingido. Exclua uma foto antes de adicionar outra.',
+    closing_closed: 'O mês está fechado. Reabra o fechamento para alterar peças ou fotos.',
+    unsupported_media_type: 'Foto inválida. Escolha uma imagem JPEG ou PNG válida.',
+    file_too_large: 'A foto excede 10 MB. Escolha um arquivo menor.',
     duplicate_equipment: 'O mesmo equipamento foi selecionado mais de uma vez. Remova a duplicidade e tente novamente.',
     client_trashed: 'O contrato não foi restaurado porque seu cliente está na lixeira. Restaure o cliente primeiro e tente novamente.',
     purge_blocked: 'Não é possível esvaziar clientes que ainda possuem contratos. Esvazie os contratos primeiro.',
@@ -437,6 +442,15 @@ export const api = {
   createEquipment: body => request('/equipments', { method: 'POST', body }),
   updateEquipment: (id, body) => request(`/equipments/${id}`, { method: 'PUT', body }),
   equipmentUsage: id => request(`/equipments/${id}/usage`),
+  equipmentParts: id => request(`/equipments/${id}/parts`),
+  parts: entryId => request(`/parts?entryId=${encodeURIComponent(entryId)}`),
+  createPart: body => request('/parts', { method: 'POST', body }),
+  updatePart: (id, body) => request(`/parts/${id}`, { method: 'PUT', body }),
+  deletePart: id => request(`/parts/${id}`, { method: 'DELETE' }),
+  partPhotos: id => request(`/parts/${id}/photos`),
+  partPhoto: (id, photoId) => request(`/parts/${id}/photos/${photoId}`, { raw: true }),
+  uploadPartPhoto: (id, kind, file) => { const body = new FormData(); body.append('kind', kind); body.append('file', file); return request(`/parts/${id}/photos`, { method: 'POST', body }); },
+  deletePartPhoto: (id, photoId) => request(`/parts/${id}/photos/${photoId}`, { method: 'DELETE' }),
   deleteEquipment: id => request(`/equipments/${id}`, { method: 'DELETE' }),
   holidays: () => request('/holidays'),
   createHoliday: body => request('/holidays', { method: 'POST', body }),

@@ -69,7 +69,11 @@ export const helpTopics = {
       },
       {
         label: 'Peças e Materiais',
-        explanation: 'Peças ou insumos aplicados devem ser descritos no campo Observação, como registro técnico do atendimento. O valor da visita considera apenas horas e contrato; a cobrança separada de materiais é uma funcionalidade futura.'
+        explanation: 'Abra Peças no lançamento para cadastrar nome, custo, observações e uma máquina associada à visita. Edite ou exclua peças enquanto o mês estiver em rascunho; meses enviados exigem reabertura. O custo da peça integra a apuração mensal.'
+      },
+      {
+        label: 'Fotos antes e depois',
+        explanation: 'Cada peça aceita até 5 fotos Antes e 5 Depois, em JPEG ou PNG de até 10 MB cada. Use os campos de arquivo para enviar e Excluir foto para remover. As imagens são acessíveis somente com sessão autenticada e não podem ser alteradas após o fechamento.'
       },
       {
         label: 'Prévia de Horas e Valor',
@@ -100,6 +104,10 @@ export const helpTopics = {
       {
         label: 'Uso e histórico',
         explanation: 'Cada máquina mostra quantas visitas já recebeu, a data da última visita e os contratos em que apareceu. Esse vínculo vem dos lançamentos; o equipamento pertence ao cliente, não ao contrato.'
+      },
+      {
+        label: 'Histórico de peças',
+        explanation: 'Selecione uma máquina para consultar as peças vinculadas, com a data do lançamento e o contrato.'
       },
       {
         label: 'Contrato no histórico',

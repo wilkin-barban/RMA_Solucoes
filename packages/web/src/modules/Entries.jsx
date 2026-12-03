@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, parameterError } from '../api.js';
+import { api, parameterError, parseAmountCents } from '../api.js';
 import { VisitCalculation } from './Overview.jsx';
 import { brl, dateBR, hours } from '../format.js';
 import Scope from '../components/Scope.jsx';
@@ -32,6 +32,7 @@ export default function Entries({ shared }) {
   const [error, setError] = useErrorState();
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [selectedEntry, setSelectedEntry] = useState(null);
   const [revision, setRevision] = useState(0);
   const dialog = useDialog();
   const loadToken = useRef(0);
@@ -53,6 +54,7 @@ export default function Entries({ shared }) {
       return () => { alive = false; loadToken.current += 1; };
     }
     setEntries(null); setError('');
+    setSelectedEntry(null);
     setEditing(null);
     setForm(previous => ({ ...blank, date: previous.date }));
     load();
@@ -211,13 +213,14 @@ export default function Entries({ shared }) {
                       <td className="tabular">{entry.end ?? '—'}</td>
                       <td><span className="entry-equipment-names">{entry.equipmentIds?.length ? entry.equipmentIds.map(id => equipments.find(item => item.id === id)?.name ?? id.slice(0, 8)).join(', ') : '—'}</span></td>
                       <td className="num"><EntryAmount id={entry.id} refreshKey={revision} /></td>
-                      <td><div className="flex flex-wrap gap-1.5"><button className="btn text-xs" type="button" onClick={() => startEdit(entry)}>Editar</button><button className="btn text-xs" type="button" onClick={() => removeEntry(entry)}>Excluir</button></div></td>
+                      <td><div className="flex flex-wrap gap-1.5"><button className="btn text-xs" type="button" onClick={() => setSelectedEntry(current => current === entry.id ? null : entry.id)} aria-expanded={selectedEntry === entry.id}>Peças</button><button className="btn text-xs" type="button" onClick={() => startEdit(entry)}>Editar</button><button className="btn text-xs" type="button" onClick={() => removeEntry(entry)}>Excluir</button></div></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
+          {entries?.find(entry => entry.id === selectedEntry) && <PartsPanel key={`${contractId}:${month}:${selectedEntry}`} entry={entries.find(entry => entry.id === selectedEntry)} equipments={equipments} contractId={contractId} month={month} onChanged={load} />}
         </div>
       </div>
     </section>
@@ -237,4 +240,101 @@ function EntryAmount({ id, refreshKey }) {
   useEffect(() => { load(); return () => { request.current += 1; }; }, [id, refreshKey]);
   if (state.status === 'error') return <button type="button" className="entry-amount-error" onClick={load} title={state.message} aria-label="Recalcular o valor deste lançamento">Erro · recalcular</button>;
   return <span className="tabular">{state.status === 'loading' ? '…' : brl(state.amount)}</span>;
+}
+
+function PartsPanel({ entry, equipments, contractId, month, onChanged }) {
+  const [parts, setParts] = useState(null);
+  const [writable, setWritable] = useState(false);
+  const [closingMessage, setClosingMessage] = useState('Verificando a situação do mês…');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({ name: '', cost: '', notes: '', equipmentId: '' });
+  const dialog = useDialog();
+  const machines = equipments.filter(item => (entry.equipmentIds ?? []).includes(item.id));
+  const reload = async () => setParts(await api.parts(entry.id));
+  useEffect(() => {
+    let active = true;
+    api.parts(entry.id).then(data => { if (active) setParts(data); }).catch(problem => { if (active) setError(parameterError(problem)); });
+    api.closings(contractId).then(rows => {
+      if (!active) return;
+      const closing = rows.find(row => row.month === month);
+      const allowed = !closing || closing.state === 'DRAFT';
+      setWritable(allowed);
+      setClosingMessage(allowed ? '' : 'O mês não está em rascunho. Reabra o fechamento para alterar peças ou fotos.');
+    }).catch(() => { if (active) setClosingMessage('Não foi possível verificar a situação do mês. Atualize a página para tentar novamente.'); });
+    return () => { active = false; };
+  }, [entry.id, contractId, month]);
+  const reset = () => { setEditing(null); setForm({ name: '', cost: '', notes: '', equipmentId: '' }); };
+  async function mutate(action) {
+    if (!writable || busy) return;
+    setBusy(true); setError('');
+    try { await action(); await reload(); await onChanged(); }
+    catch (problem) { setError(parameterError(problem)); if ((problem?.payload?.error ?? problem?.message) === 'closing_closed') { setWritable(false); setClosingMessage('O mês não está em rascunho. Reabra o fechamento para alterar peças ou fotos.'); } }
+    finally { setBusy(false); }
+  }
+  async function save(event) {
+    event.preventDefault();
+    const costCents = parseAmountCents(form.cost);
+    if (costCents === null || costCents > 100000000) { setError('Informe um custo válido entre R$ 0 e R$ 1.000.000,00, com até dois centavos.'); return; }
+    const body = { equipmentId: form.equipmentId, name: form.name.trim(), costCents, notes: form.notes };
+    if (!body.name || !machines.some(item => item.id === body.equipmentId)) { setError('Informe o nome e selecione uma máquina deste lançamento.'); return; }
+    await mutate(async () => { if (editing) await api.updatePart(editing, body); else await api.createPart({ ...body, entryId: entry.id }); reset(); });
+  }
+  async function remove(part) {
+    if (await dialog.confirm(`Excluir a peça ${part.name} e suas fotos?`, 'Excluir peça')) await mutate(() => api.deletePart(part.id));
+  }
+  return <section className="border-t border-[#274755] p-4" aria-label={`Peças do lançamento de ${dateBR(entry.date)}`}>
+    <h3 className="font-semibold">Peças · {dateBR(entry.date)}</h3>
+    {closingMessage && <p role="status" className="my-2 text-xs">{closingMessage}</p>}
+    {error && <p role="alert" className="my-2 text-xs text-[#FCA5A5]">{error}</p>}
+    {!parts && !error && <Loading />}
+    {parts?.length === 0 && <p className="my-2 text-xs">Nenhuma peça neste lançamento.</p>}
+    {parts?.map(part => <article key={part.id} className="my-3 border-t border-[#274755] pt-3">
+      <p><strong>{part.name}</strong> · {brl(part.costCents)} · {equipments.find(item => item.id === part.equipmentId)?.name ?? 'Máquina indisponível'} · {part.photos} foto(s)</p>
+      {part.notes && <p className="text-xs">{part.notes}</p>}
+      <div className="my-2 flex gap-2"><button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => { setEditing(part.id); setForm({ name: part.name, cost: (part.costCents / 100).toFixed(2), notes: part.notes ?? '', equipmentId: part.equipmentId }); }}>Editar peça</button><button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => remove(part)}>Excluir peça</button></div>
+      <PartPhotos partId={part.id} writable={writable} busy={busy} mutate={mutate} />
+    </article>)}
+    <form onSubmit={save} className="mt-3 grid gap-2" aria-label={editing ? 'Editar peça' : 'Adicionar peça'}>
+      <h4>{editing ? 'Editar peça' : 'Adicionar peça'}</h4>
+      {!machines.length && <p className="text-xs">Associe uma máquina ao lançamento antes de adicionar peças.</p>}
+      <label>Nome<input className="field" required maxLength={200} value={form.name} disabled={!writable || busy} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
+      <label>Custo (R$)<input className="field" required inputMode="decimal" value={form.cost} disabled={!writable || busy} onChange={event => setForm({ ...form, cost: event.target.value })} /></label>
+      <label>Máquina<select className="field" required value={form.equipmentId} disabled={!writable || busy} onChange={event => setForm({ ...form, equipmentId: event.target.value })}><option value="">Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>Observações<textarea className="field" maxLength={2000} value={form.notes} disabled={!writable || busy} onChange={event => setForm({ ...form, notes: event.target.value })} /></label>
+      <div className="flex gap-2"><button className="btn btn-primary" disabled={!writable || busy || !machines.length}>{editing ? 'Salvar peça' : 'Adicionar peça'}</button>{editing && <button type="button" className="btn" onClick={reset}>Cancelar</button>}</div>
+    </form>
+  </section>;
+}
+
+function PartPhotos({ partId, writable, busy, mutate }) {
+  const [photos, setPhotos] = useState(null);
+  const [error, setError] = useState('');
+  const reload = async () => setPhotos(await api.partPhotos(partId));
+  useEffect(() => { let active = true; api.partPhotos(partId).then(data => { if (active) setPhotos(data); }).catch(problem => { if (active) setError(parameterError(problem)); }); return () => { active = false; }; }, [partId]);
+  async function upload(kind, event) {
+    const file = event.target.files?.[0]; event.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png'].includes(file.type)) { setError('Escolha uma foto JPEG ou PNG.'); return; }
+    if (file.size > 10 * 1024 * 1024) { setError('A foto excede 10 MB. Escolha um arquivo menor.'); return; }
+    setError(''); await mutate(async () => { await api.uploadPartPhoto(partId, kind, file); await reload(); });
+  }
+  return <div>{error && <p role="alert">{error}</p>}{!photos && !error && <p>Carregando fotos…</p>}<div className="grid grid-cols-2 gap-3">{['BEFORE', 'AFTER'].map(kind => {
+    const list = photos?.filter(photo => photo.kind === kind) ?? [];
+    const label = kind === 'BEFORE' ? 'Antes' : 'Depois';
+    return <section key={kind}><h5>{label} · {list.length}/5</h5>{list.map(photo => <div key={photo.id}><PhotoThumbnail partId={partId} photo={photo} /><button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => mutate(async () => { await api.deletePartPhoto(partId, photo.id); await reload(); })}>Excluir foto {label}</button></div>)}<label className="text-xs">Adicionar foto {label}<input type="file" accept="image/jpeg,image/png" disabled={!writable || busy || !photos || list.length >= 5} onChange={event => upload(kind, event)} /></label></section>;
+  })}</div></div>;
+}
+
+function PhotoThumbnail({ partId, photo }) {
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let active = true, objectUrl;
+    api.partPhoto(partId, photo.id).then(response => response.blob()).then(blob => { if (active) { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); } }).catch(() => { if (active) setError(true); });
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [partId, photo.id]);
+  if (error) return <p role="status">Não foi possível carregar a foto.</p>;
+  return url ? <img src={url} alt={`Foto ${photo.kind === 'BEFORE' ? 'antes' : 'depois'}`} className="h-24 w-24 object-cover" /> : <span>Carregando foto…</span>;
 }

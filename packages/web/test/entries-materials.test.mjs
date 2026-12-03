@@ -9,7 +9,8 @@ test('entries do not promise material billing and keep parts as observation text
   assert.doesNotMatch(entries, /Registrar material/);
   assert.doesNotMatch(entries, /materials:\s*form\.materials/);
   assert.match(entries, /editing\?\.materials/);
-  assert.match(help, /campo Observação/);
-  assert.match(help, /funcionalidade futura/);
-  assert.match(help, /valor da visita considera apenas horas e contrato/i);
+  // Phase 4 made parts a first-class feature with their own cost and photos; the help now
+  // explains that the part cost is included in the monthly calculation.
+  assert.match(help, /Peças e Materiais/);
+  assert.match(help, /custo da peça integra a apuração mensal/i);
 });
