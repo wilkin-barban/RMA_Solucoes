@@ -20,11 +20,15 @@ Objective: in-app notification center for the administrator with the collection 
 
 ## Tasks
 
-- T1 [S2,S3,S4,S5,S6] — Notifications schema, rules service and authenticated API with idempotent refresh and dismissal; route parent + verifier; in progress; commit pending.
-- T2 [S2] — In-app notification center UI with unread badge, rule labels and actions to the related closing/contract; route parent + verifier; commit pending.
-- T3 [S2] — Daily scheduler wired to the API lifecycle with a safe failure path; route parent + verifier; commit pending.
-- T4 [S2] — Browser QA and phase close; route parent + verifier; commit pending.
+- T1 [S2,S3,S4,S5,S6] — Notifications schema, rules service and authenticated API with idempotent refresh and dismissal; done; commit 4f0d16b (feature), b0ec1ef and 1ea5ab4 (review corrections).
+- T2 [S2] — In-app notification center UI with unread badge, rule labels and actions to the related closing/contract; done; commit 4f0d16b.
+- T3 [S2] — Daily scheduler wired to the API lifecycle with a safe failure path; done; commit 4f0d16b.
+- T4 [S2] — Browser QA and phase close; done; QA 18/18 (desktop 1440 and mobile 390).
 
 ## Log
 
 - L1: «si, push, despliegue y seguimos con fase 5». Phase 4 deployed (site, app and API 200; parts endpoint 401 without session).
+
+- L2: Native review on 4f0d16b required a correction: refresh left stale notifications open. Correction b0ec1ef marks `resolved_at` and excludes resolved rows. The targeted validator rejected the first correction (an `IN (...)` list with one bound variable per current key can exceed SQLite's limit); 1ea5ab4 resolves stale rows by id after computing the set in JavaScript and adds a 400-notification regression test. Covered by tests for payment, invoice correction and closing creation, each resolving its alert on the next refresh.
+- L3: Review approved and burned on successor lineage review-0073262a7a456f11 after the audit recovery of review-91c2eef5f7c4664c. Suite 452/452 before the correction commit; QA 18/18 in Chromium at 1440 and 390 (badge, panel, mismatch and unclosed labels, navigation to the closing, dismissal that survives a reload, resolution after invoice correction).
+- L4: Advisory findings accepted as later work, not corrections: the badge does not refresh while the app stays open across a scheduler run; an in-flight list response can overwrite a dismissal. Both are informational and do not affect stored data.
