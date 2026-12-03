@@ -8,6 +8,7 @@ import { registerResources } from './routes/resources.js';
 import { registerEntries } from './routes/entries.js';
 import { registerClosings } from './routes/closings.js';
 import { registerAttachments } from './routes/attachments.js';
+import { registerParts } from './routes/parts.js';
 import { registerTrash } from './routes/trash.js';
 
 export function buildApp({ config = loadConfig(), db, audit } = {}) {
@@ -86,5 +87,6 @@ export function buildApp({ config = loadConfig(), db, audit } = {}) {
   registerEntries(app, { db: database });
   registerClosings(app, { db: database });
   registerAttachments(app, { db: database, config });
+  registerParts(app, { db: database });
   return app;
 }

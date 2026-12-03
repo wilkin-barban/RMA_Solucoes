@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, entryPayload } from './helpers.mjs';
+
+const req = (ctx, method, url, payload) => ctx.app.inject({ method, url, headers: ctx.headers, ...(payload === undefined ? {} : { payload }) });
+const ok = (r, status = 200) => { assert.equal(r.statusCode, status, r.body); return r.json(); };
+
+async function fixture() {
+  const ctx = await setup();
+  const entry = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00' })), 201);
+  return { ctx, entry };
+}
+
+test('a part requires an existing entry, a machine of the same client and no closed month', async () => {
+  const { ctx, entry } = await fixture();
+  try {
+    assert.equal((await req(ctx, 'POST', '/api/parts', { entryId: '00000000-0000-4000-8000-000000000000', equipmentId: ctx.equipmentId, name: 'Peça', costCents: 1000 })).json().error, 'entry_required');
+    assert.equal((await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: '00000000-0000-4000-8000-000000000000', name: 'Peça', costCents: 1000 })).json().error, 'equipment_client_mismatch');
+    const otherClient = ok(await req(ctx, 'POST', '/api/clients', { name: 'Outro', cnpj: '11444777000161' }), 201);
+    const otherEquipment = ok(await req(ctx, 'POST', '/api/equipments', { clientId: otherClient.id, name: 'Máquina alheia', category: 'flow' }), 201);
+    assert.equal((await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: otherEquipment.id, name: 'Peça', costCents: 1000 })).json().error, 'equipment_client_mismatch');
+
+    // A valid part carries the entry's client, never a client sent by the caller.
+    const part = ok(await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Peça válida', costCents: 2500, notes: 'Garantia' }), 201);
+    assert.equal(part.clientId, ctx.clientId);
+    assert.equal(part.costCents, 2500);
+    assert.equal(part.photos, 0);
+
+    const closing = ok(await req(ctx, 'POST', '/api/closings', { contractId: ctx.contractId, month: '2026-09' }), 201);
+    ok(await req(ctx, 'POST', `/api/closings/${closing.id}/transition`, { to: 'SENT' }));
+    assert.equal((await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Peça tardia', costCents: 1000 })).json().error, 'closing_closed');
+    assert.equal((await req(ctx, 'PUT', `/api/parts/${part.id}`, { equipmentId: ctx.equipmentId, name: 'Peça editada', costCents: 3000 })).json().error, 'closing_closed');
+    assert.equal((await req(ctx, 'DELETE', `/api/parts/${part.id}`)).json().error, 'closing_closed');
+    const stored = ok(await req(ctx, 'GET', `/api/parts?entryId=${entry.id}`));
+    assert.deepEqual(stored.map(p => p.name), ['Peça válida'], 'rejected writes changed nothing');
+  } finally { await ctx.app.close(); }
+});
+
+test('parts list by entry, machine history and audited events', async () => {
+  const { ctx, entry } = await fixture();
+  try {
+    const part = ok(await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Resistência', costCents: 4500 }), 201);
+    ok(await req(ctx, 'PUT', `/api/parts/${part.id}`, { equipmentId: ctx.equipmentId, name: 'Resistência nova', costCents: 5000, notes: 'Trocada' }));
+    const listed = ok(await req(ctx, 'GET', `/api/parts?entryId=${entry.id}`));
+    assert.deepEqual(listed.map(p => [p.name, p.costCents, p.notes]), [['Resistência nova', 5000, 'Trocada']]);
+    const history = ok(await req(ctx, 'GET', `/api/equipments/${ctx.equipmentId}/parts`));
+    assert.equal(history.length, 1);
+    assert.equal(history[0].entryDate, '2026-09-02');
+    assert.equal(history[0].contractId, ctx.contractId);
+    const actions = ctx.db.prepare("SELECT action FROM audit_events WHERE entity = 'part' AND entity_id = ? ORDER BY rowid").all(part.id).map(row => row.action);
+    assert.deepEqual(actions, ['part.created', 'part.updated']);
+    assert.equal((await req(ctx, 'DELETE', `/api/parts/${part.id}`)).statusCode, 204);
+    assert.deepEqual(ok(await req(ctx, 'GET', `/api/parts?entryId=${entry.id}`)), []);
+    assert.deepEqual(ctx.db.prepare("SELECT action FROM audit_events WHERE entity = 'part' AND entity_id = ? ORDER BY rowid").all(part.id).map(row => row.action), ['part.created', 'part.updated', 'part.deleted']);
+  } finally { await ctx.app.close(); }
+});
+
+test('parts routes require a session and validate identifiers', async () => {
+  const { ctx, entry } = await fixture();
+  try {
+    assert.equal((await ctx.app.inject({ method: 'GET', url: '/api/parts?entryId=' + entry.id })).statusCode, 401);
+    assert.equal((await req(ctx, 'GET', '/api/parts?entryId=nope')).statusCode, 400);
+    assert.equal((await req(ctx, 'GET', '/api/equipments/00000000-0000-4000-8000-000000000000/parts')).statusCode, 404);
+    assert.equal((await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: '  ', costCents: 1 })).statusCode, 400);
+    assert.equal((await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Peça', costCents: -1 })).statusCode, 400);
+  } finally { await ctx.app.close(); }
+});
