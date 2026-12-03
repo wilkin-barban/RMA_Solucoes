@@ -24,7 +24,9 @@ Build and run the static website independently with `docker compose up -d --buil
 The API requires `JWT_SECRET` and fails closed without it. Keep that value outside the repository in a private env file, for example `~/.config/rma-solucoes/api.env` with mode `600`, and recreate the containers with:
 
 ```sh
-docker compose --env-file ~/.config/rma-solucoes/api.env -f docker-compose.yml -f docker-compose.edge.yml up -d
+scripts/deploy.sh          # local stack; reads ~/.config/rma-solucoes/api.env
+RMA_EDGE=1 scripts/deploy.sh   # also applies docker-compose.edge.yml
+RMA_DRY_RUN=1 scripts/deploy.sh  # print the commands without running them
 ```
 
 The SQLite database and uploaded photos live in the `rma-data` volume. Create or reset the operator account with `npm run seed --workspace @rma/backend` and your own `SEED_EMAIL` / `SEED_PASSWORD`; never commit those values or the env file.
