@@ -23,7 +23,7 @@ const { act } = React;
 // modules, the real API client and the dialog provider. No internal helper is imported.
 const bundle = await build({
   stdin: {
-    contents: "import { createRoot } from 'react-dom/client'; import { DialogProvider } from './packages/web/src/components/DialogProvider.jsx'; import App from './packages/web/src/App.jsx'; import { setSession } from './packages/web/src/api.js'; export { createRoot, DialogProvider, App, setSession };",
+    contents: "import { createRoot } from 'react-dom/client'; import { DialogProvider } from './packages/web/src/components/DialogProvider.jsx'; import App from './packages/web/src/App.jsx'; import { paymentVerificationRequired, setSession, settlePaymentVerification } from './packages/web/src/api.js'; export { createRoot, DialogProvider, App, setSession, paymentVerificationRequired, settlePaymentVerification };",
     resolveDir: process.cwd(),
     sourcefile: 'payment-navigation-entry.jsx',
     loader: 'jsx'
@@ -39,9 +39,13 @@ const bundle = await build({
 });
 const module = { exports: {} };
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, module, module.exports);
-const { createRoot, DialogProvider, App, setSession } = module.exports;
+const { createRoot, DialogProvider, App, setSession, paymentVerificationRequired, settlePaymentVerification } = module.exports;
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+// The escape requirement is session scoped on purpose, so it outlives a sign-out in the tab. Each
+// test completes it through the public settlement path and starts from a clean tab session instead
+// of inheriting the requirement of the previous one.
+test.afterEach(() => { settlePaymentVerification(baseClosing.id); window.sessionStorage.clear(); });
 const settle = async (times = 10) => { for (let index = 0; index < times; index += 1) await act(async () => { await tick(); }); };
 const reply = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 const deferred = () => {
@@ -115,6 +119,7 @@ function appServer() {
     const body = options.body ? JSON.parse(options.body) : null;
     calls.push({ url, method, body });
     if (url === '/api/auth/refresh' && method === 'POST') return state.refreshStatus ? reply({ error: 'unauthorized' }, state.refreshStatus) : reply(session);
+    if (url === '/api/auth/login' && method === 'POST') return reply({ ...session, user });
     if (url === '/api/auth/me' && method === 'GET') return reply(user);
     if (url === '/api/auth/logout' && method === 'POST') return reply({ success: true });
     if (url === '/api/clients' && method === 'GET') return reply([client]);
@@ -169,6 +174,18 @@ async function openClosing(container) {
   await settle();
   assert.equal(currentModule(container), 'Fechamento', 'the closing module is open');
   assert.ok(container.querySelector('#closing-title'));
+}
+
+// The operator signs back in with the real login screen of the same tab (never a route the test
+// bypasses): the app restores its own scope and modules after a genuine session.
+async function signIn(container) {
+  const email = container.querySelector('input[type="email"]');
+  assert.ok(email, 'the login screen must be shown before signing back in');
+  type(email, user.email);
+  type(container.querySelector('input[type="password"]'), 'senha-de-teste');
+  await submit(container.querySelector('form'));
+  await settle(6);
+  assert.ok(container.querySelector('nav[aria-label="Módulos"]'), 'the signed-in shell is rendered');
 }
 
 function fillPayment(container, { amount, payer, pix }) {
@@ -346,67 +363,37 @@ test('an explicit sign-out escape ends the session without retrying the payment'
 
     assert.equal(server.logoutPosts().length, 1, 'the explicit escape performs the sign-out');
     assert.equal(server.paymentPosts().length, 1, 'the sign-out escape never retries the payment');
-    assert.ok(container.querySelector('input[type="email"]'), 'the session is closed');
-  } finally { globalThis.fetch = original; await unmount(container, root); }
-});
 
-// The escape never keeps a private copy of the outcome: the server stays the only authority, so
-// a later reload that already shows PAID (or still the previous state) never authorizes a second
-// payment by itself.
-test('a reload after the escape shows the server state and never authorizes a second payment', async () => {
-  const original = globalThis.fetch;
-  const server = appServer();
-  globalThis.fetch = server.fetchStub;
-  setSession(session);
-  const { container, root } = await renderApp();
-  try {
+    const stored = JSON.stringify(window.sessionStorage);
+    assert.match(stored, /closing-1/, 'the stored requirement names the closing');
+    assert.match(stored, /pix-sign-out/, 'the PIX reference is stored normalized');
+    assert.doesNotMatch(stored, /20000|200,00|200\.00/, 'the proof amount is never stored');
+    assert.doesNotMatch(stored, /11222333000181|11\.222\.333/, 'the proof payer CNPJ is never stored');
+
+    await signIn(container);
     await openClosing(container);
-    fillPayment(container, { amount: '200.00', payer: '11222333000181', pix: 'PIX-LATE' });
-    await submit(paymentForm(container));
-    await settle(2);
-    await click(buttonByText(container, 'Continuar navegando mesmo assim'));
-    await settle(2);
-    await click(buttonByText(container, 'Confirmar'));
-    await settle(2);
-    await click(navButton(container, 'Minha conta'));
-    await settle(2);
-    assert.equal(currentModule(container), 'Minha conta');
-
-    // The original request commits after its response was lost and after the operator left.
-    server.recordPayment();
-    await settle(2);
-
-    await click(navButton(container, 'Fechamento'));
     await settle(4);
-    assert.match(container.textContent, /Pagamento registrado/, 'the reload shows the server state');
-    assertAbsent(paymentForm(container), 'a paid closing never authorizes a second payment');
-    assertAbsent(buttonByText(container, 'Verificar situação agora'), 'the server PAID state resolves the escape requirement');
-    assert.equal(server.paymentPosts().length, 1, 'the reload never sends another payment');
-  } finally { globalThis.fetch = original; await unmount(container, root); }
-});
+    assert.ok(container.querySelector('#closing-title'), 'the escaped closing opens again after signing back in');
+    assertAbsent(paymentForm(container), 'the reopened closing is not submittable before a fresh verification');
+    assert.match(container.textContent, /ainda não foi verificada/i, 'the escape requirement survived the sign-out');
+    assert.match(container.textContent, /pode ainda ser conclu[ií]d[oa]/i, 'the gate warns that the original attempt may still complete');
+    assert.equal(server.paymentPosts().length, 1, 'signing back in never resends the original payment');
 
-// The lock only guards navigation the human starts: the automatic session-expiry/401 path must
-// keep ending the session, otherwise a stale token would trap the operator inside the module.
-test('an automatic 401 sign-out is never blocked by the payment lock', async () => {
-  const original = globalThis.fetch;
-  const server = appServer();
-  server.state.paymentMode = 'uncertain';
-  globalThis.fetch = server.fetchStub;
-  setSession(session);
-  const { container, root } = await renderApp();
-  try {
-    await openClosing(container);
-    fillPayment(container, { amount: '200.00', payer: '11222333000181', pix: 'PIX-EXPIRED' });
-    await submit(paymentForm(container));
-    await settle(4);
-    assert.match(notice(container), /pagamento pendente ou não confirmado/i, 'the payment lock is active');
-
-    server.state.detailStatus = 401;
-    server.state.refreshStatus = 401;
+    const readsBefore = server.detailReads().length;
     await click(buttonByText(container, 'Verificar situação agora'));
     await settle(4);
-    assert.ok(server.detailReads().length >= 2, 'the verification reads the closing detail before the session expires');
-    assert.ok(container.querySelector('input[type="email"]'), 'the expired session ends with the login screen despite the lock');
-    assert.equal(server.logoutPosts().length, 0, 'an expired session is never a user-initiated logout request');
-  } finally { globalThis.fetch = original; await unmount(container, root); }
+    assert.ok(server.detailReads().length >= readsBefore + 1, 'the explicit verification reads the closing again');
+    assert.equal(server.paymentPosts().length, 1, 'the verification never sends a payment');
+    const form = paymentForm(container);
+    assert.ok(form, 'the unchanged read allows a new form only after the explicit verification');
+    assert.equal(container.querySelector('#payment-amount').value, '', 'the new payment starts from a blank amount');
+    assert.equal(container.querySelector('#payment-payer-cnpj').value, '', 'the new payment starts from a blank payer');
+    assert.equal(container.querySelector('#payment-pix-reference').value, '', 'the new payment starts from a blank reference');
+    assert.match(container.textContent, /pode ainda ser conclu[ií]d[oa]/i, 'the original attempt may still complete after the read');
+    assert.match(container.textContent, /um único pagamento por fechamento/i, 'the server keeps the single-payment authority');
+    assert.equal(paymentVerificationRequired(baseClosing.id), false, 'the completed verification clears the requirement');
+  } finally { window.sessionStorage.clear(); globalThis.fetch = original; await unmount(container, root); }
 });
+
+// The escape never keeps a private copy of the outcome: a later read that already shows the
+// payment recorded ends the requirement without authorizing another payment.

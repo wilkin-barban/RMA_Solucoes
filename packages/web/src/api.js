@@ -34,33 +34,92 @@ let onExpired = () => {};
 // always be able to leave the module or sign out. Escaping records which closing was still
 // locked; when that closing is opened again its payment form starts gated and only a new,
 // trustable server read may release it. This registry lives outside React because the escape
-// unmounts the form that owned the lock, and it is cleared with the session: after a sign-out
-// the next session reads the server from scratch anyway.
+// unmounts the form that owned the lock. The requirement is session scoped: it is deliberately
+// kept across a sign-out of the same tab (R3-001), so only a completed verification, or a read
+// that already shows the payment recorded, may settle it.
 const lockedPaymentClosings = new Map();
-const paymentsAwaitingVerification = new Set();
+/** closingId → normalized PIX reference of the attempt currently in flight. */
+const pendingPaymentReferences = new Map();
+/** closingId → normalized PIX reference of the escaped attempt waiting for a verification. */
+const paymentsAwaitingVerification = new Map();
+/** Closings whose requirement was already settled in this page session. */
+const verifiedPaymentClosings = new Set();
+
+const ESCAPED_PAYMENT_KEY = 'rma.payment.escaped.';
+const escapedPaymentKey = closingId => `${ESCAPED_PAYMENT_KEY}${closingId}`;
+/** Same normalization the form applies, so identity never depends on padding or letter case. */
+export const normalizePixReference = value => (typeof value === 'string' ? value.trim().toLocaleLowerCase('pt-BR') : '');
+
+// The requirement is mirrored in the session storage of the tab so that it survives a sign-out
+// and the next sign-in. Only the closing id and the normalized PIX reference are stored: the
+// amount, the payer CNPJ and the rest of the typed proof never leave the mounted form. A store
+// that cannot be read is not proof that no escape was recorded, so `known: false` fails closed.
+const readEscapedReference = closingId => {
+  const store = sessionStore();
+  if (!store) return { known: false, reference: '' };
+  try {
+    const raw = store.getItem(escapedPaymentKey(closingId));
+    if (raw === null) return { known: true, reference: null };
+    const parsed = JSON.parse(raw);
+    return { known: true, reference: typeof parsed?.reference === 'string' ? parsed.reference : '' };
+  } catch { return { known: false, reference: '' }; }
+};
+const persistEscapedReference = (closingId, reference) => {
+  const store = sessionStore();
+  if (!store) return false;
+  try {
+    store.setItem(escapedPaymentKey(closingId), JSON.stringify({ closingId, reference: normalizePixReference(reference) }));
+    return true;
+  } catch { return false; }
+};
 
 export function registerLockedPayment(closingId, locked) {
   if (!closingId) return;
   const count = lockedPaymentClosings.get(closingId) ?? 0;
   if (locked) lockedPaymentClosings.set(closingId, count + 1);
   else if (count > 1) lockedPaymentClosings.set(closingId, count - 1);
-  else lockedPaymentClosings.delete(closingId);
+  else {
+    lockedPaymentClosings.delete(closingId);
+    pendingPaymentReferences.delete(closingId);
+  }
+}
+
+/** Records which PIX reference the attempt in flight carries, without any other proof data. */
+export function notePendingPaymentReference(closingId, reference) {
+  if (!closingId) return;
+  const normalized = normalizePixReference(reference);
+  if (normalized) pendingPaymentReferences.set(closingId, normalized);
 }
 
 /** Marks every closing that is locked right now as requiring a fresh verification. */
 export function escapeLockedPayments() {
   const escaped = [...lockedPaymentClosings.keys()];
-  for (const closingId of escaped) paymentsAwaitingVerification.add(closingId);
+  for (const closingId of escaped) {
+    const reference = pendingPaymentReferences.get(closingId) ?? paymentsAwaitingVerification.get(closingId) ?? '';
+    paymentsAwaitingVerification.set(closingId, reference);
+    verifiedPaymentClosings.delete(closingId);
+    persistEscapedReference(closingId, reference);
+  }
   return escaped;
 }
 
 export function paymentVerificationRequired(closingId) {
-  return Boolean(closingId) && paymentsAwaitingVerification.has(closingId);
+  if (!closingId) return false;
+  if (verifiedPaymentClosings.has(closingId)) return false;
+  if (paymentsAwaitingVerification.has(closingId)) return true;
+  const stored = readEscapedReference(closingId);
+  if (!stored.known) return true;
+  if (stored.reference === null) return false;
+  paymentsAwaitingVerification.set(closingId, stored.reference);
+  return true;
 }
 
 /** Only a usable fresh verification or a server PAID state may settle the requirement. */
 export function settlePaymentVerification(closingId) {
-  if (closingId) paymentsAwaitingVerification.delete(closingId);
+  if (!closingId) return;
+  paymentsAwaitingVerification.delete(closingId);
+  verifiedPaymentClosings.add(closingId);
+  write(sessionStore(), escapedPaymentKey(closingId), null);
 }
 
 export function setSession(tokens, { remember } = {}) {
@@ -89,8 +148,11 @@ export function clearSession() {
   accessToken = null;
   refreshToken = null;
   sessionExpiresAt = null;
+  // The escape requirement is session scoped, not token scoped (R3-001): signing out must never
+  // erase the verification an escaped payment still owes, otherwise the next sign-in of this tab
+  // would reopen the closing immediately submittable.
   lockedPaymentClosings.clear();
-  paymentsAwaitingVerification.clear();
+  pendingPaymentReferences.clear();
   clearStoredSession();
 }
 export function hasSession() {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, parseAmountCents, paymentError, paymentVerificationRequired, registerLockedPayment, settlePaymentVerification, validCnpj } from '../api.js';
+import { api, normalizePixReference, notePendingPaymentReference, parseAmountCents, paymentError, paymentVerificationRequired, registerLockedPayment, settlePaymentVerification, validCnpj } from '../api.js';
 import { brl } from '../format.js';
 
 /**
@@ -39,7 +39,6 @@ const formatCnpj = value => {
   const clean = digits(value);
   return clean.length === 14 ? `${clean.slice(0, 2)}.${clean.slice(2, 5)}.${clean.slice(5, 8)}/${clean.slice(8, 12)}-${clean.slice(12)}` : clean;
 };
-const normalizeReference = value => (typeof value === 'string' ? value.trim().toLocaleLowerCase('pt-BR') : '');
 // A server failure, timeout or lost connection leaves the outcome uncertain. A 4xx is a
 // deterministic rejection and never recorded a payment.
 const uncertainStatus = status => typeof status !== 'number' || status >= 500 || [408, 425, 429].includes(status);
@@ -188,7 +187,11 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
     return () => registerLockedPayment(closing.id, false);
   }, [closing?.id, navigationLocked]);
   useEffect(() => {
-    if (paymentVerificationRequired(closing?.id) && resolvedState === 'PAID') settlePaymentVerification(closing?.id);
+    if (!paymentVerificationRequired(closing?.id) || resolvedState !== 'PAID') return;
+    settlePaymentVerification(closing?.id);
+    // A PAID closing hides the form either way; an escaped gate must not outlive the requirement
+    // it was standing for when a late read resolves the outcome as recorded.
+    setGate(current => (current?.escaped ? null : current));
   }, [closing?.id, resolvedState]);
 
   async function verify(currentGate) {
@@ -237,11 +240,11 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
       setGate(null);
       return;
     }
-    const reference = normalizeReference(currentGate.payload?.pixReference ?? currentGate.pixReference);
+    const reference = normalizePixReference(currentGate.payload?.pixReference ?? currentGate.pixReference);
     const expectedAmount = currentGate.payload?.amountCents;
     const expectedPayer = digits(currentGate.payload?.payerCnpj);
     const matchingReference = Boolean(reference)
-      ? fresh.payments.filter(payment => normalizeReference(payment.pixReference) === reference)
+      ? fresh.payments.filter(payment => normalizePixReference(payment.pixReference) === reference)
       : [];
     const recorded = Number.isSafeInteger(expectedAmount)
       && expectedPayer.length === 14
@@ -287,6 +290,9 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
     onLockChange?.(true);
     setBusy(true);
     try {
+      // Only the closing id and the normalized reference are kept by the escape registry, so a
+      // sign-out during this write can still require a fresh verification without any proof data.
+      notePendingPaymentReference(closing.id, gate.payload?.pixReference);
       const result = await api.payClosing(closing.id, gate.payload);
       if (!mounted.current) return;
       setAmount('');
@@ -366,6 +372,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
     setBusy(true);
     setError('');
     try {
+      notePendingPaymentReference(closing.id, reference);
       const result = await api.payClosing(closing.id, {
         amountCents,
         payerCnpj: payer,
