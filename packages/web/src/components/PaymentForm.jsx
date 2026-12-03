@@ -232,6 +232,15 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
       setGate({ ...currentGate, payload: currentGate.payload, loading: false, failed: false, absent: false, duplicate: false, notBilled: true, conflict: false, rejected: false });
       return;
     }
+    // A deterministic refusal of the identical resend can never be fixed by repeating the same
+    // payload, so the verified absence of the payment is the only supported way out (R4-001).
+    // Never offer that payload again and never unlock silently: the operator must release a new
+    // registration explicitly.
+    if (currentGate.rejected) {
+      setError('');
+      setGate({ ...currentGate, payload: currentGate.payload, loading: false, failed: false, absent: false, duplicate: false, notBilled: false, conflict: false, rejected: false, release: true });
+      return;
+    }
     setError('');
     setGate({ ...currentGate, payload: currentGate.payload, loading: false, failed: false, absent: true, duplicate: false, notBilled: false, conflict: false, rejected: false });
   }
@@ -275,6 +284,23 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
         setBusy(false);
       }
     }
+  }
+
+  // The verified refusal ends the gate only through this explicit action: the refused proof is
+  // discarded, nothing is sent, and the host is released because the human chose to start over.
+  // The client cannot prove the original attempt is terminal, so the message states what the
+  // server enforces instead: one payment per closing, whatever arrives twice is refused.
+  function releaseRegistration() {
+    if (busy || operationLocked) return;
+    setGate(null);
+    setError('');
+    setAmount('');
+    setPayerCnpj('');
+    setPixReference('');
+    setNote('');
+    setConfirmed(false);
+    setPendingConfirmed(false);
+    setNotice('O registro anterior foi recusado e a situação foi verificada no servidor. A tentativa original pode ainda estar em processamento: o servidor aceita um único pagamento por fechamento e recusará uma segunda baixa. Informe novamente os dados do comprovante para registrar um novo pagamento.');
   }
 
   async function submit(event) {
@@ -390,7 +416,9 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
                   ? 'Pagamento localizado no histórico; o fechamento precisa ser atualizado antes de qualquer nova ação.'
                   : gate.conflict
                     ? 'Esta referência PIX já foi usada em outro registro do histórico com valor ou pagador diferente e não confirma esta tentativa. Nenhuma nova tentativa será enviada; faça uma nova verificação ou acione o suporte com o contrato e o mês.'
-                    : gate.rejected
+                    : gate.release
+                      ? 'A situação foi verificada no servidor: o reenvio do mesmo pagamento foi recusado e ele não consta nesta leitura do histórico. Este comprovante não será enviado novamente. A tentativa original pode ainda estar em processamento: o servidor aceita um único pagamento por fechamento e recusará uma segunda baixa. Libere um novo registro para digitar os dados corretos.'
+                      : gate.rejected
                       ? 'O reenvio do mesmo pagamento foi recusado pelo servidor e não será repetido automaticamente. Verifique a situação no servidor antes de qualquer nova ação.'
                       : gate.notBilled
                       ? 'O pagamento anterior não foi localizado no servidor e o fechamento não está mais faturado. Nenhuma nova tentativa será enviada; informe o suporte com o contrato e o mês.'
@@ -406,9 +434,11 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
             <p className="mt-2 tabular">Tentativa enviada · {brl(gate.payload.amountCents)} · PIX {gate.payload.pixReference} · pagador {formatCnpj(gate.payload.payerCnpj)}</p>
           )}
           {gate.kind !== 'recorded' && !gate.loading && (
-            gate.absent && !gate.duplicate
-              ? <button type="button" className="btn mt-2 text-xs" onClick={resendSame} disabled={busy || Boolean(operationLocked)}>Reenviar o mesmo pagamento</button>
-              : <button type="button" className="btn mt-2 text-xs" onClick={() => verify(gate)}>{gate.failed ? 'Tentar verificar novamente' : gate.kind === 'refresh' ? 'Tentar atualizar o histórico' : (gate.notBilled || gate.conflict) ? 'Verificar situação novamente' : 'Verificar situação agora'}</button>
+            gate.release
+              ? <button type="button" className="btn mt-2 text-xs" onClick={releaseRegistration} disabled={busy || Boolean(operationLocked)}>Liberar novo registro</button>
+              : gate.absent && !gate.duplicate
+                ? <button type="button" className="btn mt-2 text-xs" onClick={resendSame} disabled={busy || Boolean(operationLocked)}>Reenviar o mesmo pagamento</button>
+                : <button type="button" className="btn mt-2 text-xs" onClick={() => verify(gate)}>{gate.failed ? 'Tentar verificar novamente' : gate.kind === 'refresh' ? 'Tentar atualizar o histórico' : (gate.notBilled || gate.conflict) ? 'Verificar situação novamente' : 'Verificar situação agora'}</button>
           )}
         </div>
       )}

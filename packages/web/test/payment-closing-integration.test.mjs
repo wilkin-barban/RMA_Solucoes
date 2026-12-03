@@ -105,7 +105,7 @@ function scope(overrides = {}) {
   return { shared, events };
 }
 
-function closingServer({ closings = [baseClosing], detail = baseDetail } = {}) {
+function closingServer({ closings = [baseClosing], detail = baseDetail, detailReader } = {}) {
   const calls = [];
   let currentClosings = closings;
   let currentDetail = detail;
@@ -116,7 +116,7 @@ function closingServer({ closings = [baseClosing], detail = baseDetail } = {}) {
     calls.push({ url, method, body });
     if (method === 'GET' && url.startsWith('/api/closings?')) return reply(currentClosings);
     if (method === 'GET' && url.endsWith('/summary')) return reply(summary);
-    if (method === 'GET' && /^\/api\/closings\/[^/]+$/.test(url)) return reply(currentDetail);
+    if (method === 'GET' && /^\/api\/closings\/[^/]+$/.test(url)) return detailReader?.() ?? reply(currentDetail);
     const custom = await handler({ url, method, body, calls });
     if (custom !== undefined) return custom;
     return reply({ error: 'not_found' }, 404);
@@ -385,5 +385,40 @@ test('a reopened closing billed again accepts the next payment with the retained
     const second = server.writes().filter(call => call.url === '/api/closings/closing-1/payment')[1];
     assert.equal(second.body.previousPaymentId, 'pay-9', 'the confirmed history is sent as the previous payment');
     assert.equal(second.body.pixReference, 'PIX-10');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+// R3-001: the list row is read before the closing detail, so a delayed detail read that started
+// before a newer invoice save must never restore the superseded invoice fields.
+test('a delayed initial detail read never restores the invoice fields of a newer save', async () => {
+  const original = globalThis.fetch;
+  const delayed = deferred();
+  let firstRead = true;
+  const server = closingServer({ detailReader: () => { if (!firstRead) return null; firstRead = false; return delayed.promise; } });
+  server.on(async ({ url, method, body }) => {
+    if (url !== '/api/closings/closing-1/invoice' || method !== 'PUT') return undefined;
+    return reply({ invoiceNumber: body.number, invoiceTotalCents: body.totalCents, invoiceIssuedAt: body.issuedAt, dueDate: '2026-10-30', differenceCents: 5000, matchesTotal: false });
+  });
+  globalThis.fetch = server.fetchStub;
+  const { shared } = scope();
+  const { container, root } = await renderClosing(shared);
+  try {
+    assert.equal(server.detailReads().length, 1, 'the initial detail read is still in flight');
+    type(container.querySelector('#invoice-number'), 'NF-2');
+    type(container.querySelector('#invoice-total'), '250.00');
+    await submit(container.querySelector('#invoice-number').closest('form'));
+    await settle();
+    assert.match(container.textContent, /NF-2/, 'the newer invoice is saved');
+    assert.match(container.textContent, /250,00/);
+
+    await act(async () => { delayed.resolve(reply(baseDetail)); await tick(); });
+    await settle();
+    assert.match(container.textContent, /NF-2/, 'a delayed read never restores the previous invoice number');
+    assert.doesNotMatch(container.textContent, /NF-1/, 'the superseded invoice number never comes back');
+    // The invoice authority is the closing value rendered by the form, not the document text: the
+    // frozen snapshot total legitimately renders as R$ 200,00 in the difference line of a 250,00
+    // invoice, so a document-wide "no 200,00" check would reject a correct screen.
+    assert.equal(container.querySelector('#invoice-total').value, '250.00', 'the invoice form keeps the saved total');
+    assert.equal(container.querySelector('#invoice-number').value, 'NF-2', 'the invoice form keeps the saved number');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });

@@ -1083,3 +1083,196 @@ test('a recorded gate clears when a later closing state allows a new payment', a
     assert.doesNotMatch(container.textContent, /Pagamento localizado no histórico/, 'the obsolete recorded gate is gone');
   } finally { await server.unmount(); }
 });
+
+// R4-001: a deterministic refusal of the identical resend must not leave the closing locked with
+// no way out. The refused payload is never resent blindly again; only a fresh verification plus an
+// explicit recovery action may release the host, and the next attempt is typed from scratch.
+test('a deterministic refusal of the identical resend offers a verified recovery instead of a permanent lock', async () => {
+  let refreshCalls = 0;
+  const server = await mountPayment({ onRefresh: async () => { refreshCalls += 1; return { ...baseDetail }; } });
+  server.setHandler(async ({ url }) => {
+    if (url !== '/api/closings/closing-1/payment') return reply({ error: 'not_found' }, 404);
+    if (server.posts().length === 1) return reply({ error: 'bad_gateway' }, 502);
+    return reply({ error: 'closing_busy', message: 'Fechamento ocupado. Tente novamente.' }, 409);
+  });
+  try {
+    const { container } = server;
+    fillPayment(container, { pix: 'PIX-REFUSED', note: 'Comprovante 1' });
+    await submit(paymentForm(container));
+    await settle(4);
+    assert.equal(server.posts().length, 1);
+    assert.equal(server.lock.at(-1), true, 'the unresolved outcome locks the host');
+
+    await click(buttonByText(container, 'Verificar situação agora'));
+    assert.equal(refreshCalls, 1);
+    assert.ok(buttonByText(container, 'Reenviar o mesmo pagamento'));
+
+    await click(buttonByText(container, 'Reenviar o mesmo pagamento'));
+    await settle();
+    assert.equal(server.posts().length, 2);
+    assert.equal(server.posts()[1].body.pixReference, 'PIX-REFUSED');
+    assert.match(container.textContent, /recusado pelo servidor/);
+    assertAbsent(buttonByText(container, 'Reenviar o mesmo pagamento'), 'a deterministic refusal is never resent blindly');
+    assert.ok(buttonByText(container, 'Verificar situação agora'), 'the refusal can still be verified on the server');
+    assert.equal(server.lock.at(-1), true, 'the refused attempt keeps the host locked until it is verified');
+
+    assert.equal(refreshCalls, 1);
+    await click(buttonByText(container, 'Verificar situação agora'));
+    await settle();
+    assert.equal(refreshCalls, 2, 'the escape path needs a genuinely new verification read');
+    assertAbsent(buttonByText(container, 'Reenviar o mesmo pagamento'), 'no blind resend after a verified refusal');
+    assertAbsent(paymentForm(container), 'the refusal is not silently unlocked without the explicit action');
+    assert.ok(buttonByText(container, 'Liberar novo registro'), 'the verified refusal offers an explicit supported recovery');
+    assert.equal(server.lock.at(-1), true, 'the locked host waits for the explicit recovery action');
+
+    await click(buttonByText(container, 'Liberar novo registro'));
+    await settle();
+    assert.ok(paymentForm(container), 'the operator can start a new, retyped payment');
+    assert.equal(container.querySelector('#payment-amount').value, '', 'the refused amount is not carried over');
+    assert.equal(container.querySelector('#payment-payer-cnpj').value, '', 'the refused payer is not carried over');
+    assert.equal(container.querySelector('#payment-pix-reference').value, '', 'the refused reference is not carried over');
+    assert.match(container.textContent, /Informe novamente os dados do comprovante/);
+    assert.equal(server.lock.at(-1), false, 'the explicit recovery releases the host lock');
+    assert.equal(server.posts().length, 2, 'the recovery never sends another payment by itself');
+  } finally { await server.unmount(); }
+});
+
+// R4-001: the release is the only escape of a refused attempt, so it must be the last gate rule.
+// Every precedence test below reaches the same refused gate: an ambiguous first attempt, an
+// inconclusive read that only allows the identical resend, and that resend refused with a 4xx.
+// The read that follows the refusal is injected so a single rule is observed at a time.
+async function refusedGate({ finalRead, pix = 'PIX-REFUSED', amount = '200.00', payer = '11.222.333/0001-81' }) {
+  const reads = [{ ...baseDetail, payments: [] }, finalRead];
+  let refreshCalls = 0;
+  const server = await mountPayment({
+    onRefresh: async () => { const read = reads[Math.min(refreshCalls, reads.length - 1)]; refreshCalls += 1; return read; }
+  });
+  server.setHandler(async ({ url }) => {
+    if (url !== '/api/closings/closing-1/payment') return reply({ error: 'not_found' }, 404);
+    if (server.posts().length === 1) return reply({ error: 'bad_gateway' }, 502);
+    return reply({ error: 'closing_busy', message: 'Fechamento ocupado. Tente novamente.' }, 409);
+  });
+  const { container } = server;
+  fillPayment(container, { amount, payer, pix });
+  await submit(paymentForm(container));
+  await settle(4);
+  assert.equal(server.posts().length, 1, 'the uncertain attempt is never retried automatically');
+  await click(buttonByText(container, 'Verificar situação agora'));
+  await settle();
+  assert.ok(buttonByText(container, 'Reenviar o mesmo pagamento'), 'an inconclusive read only allows the identical resend');
+  await click(buttonByText(container, 'Reenviar o mesmo pagamento'));
+  await settle();
+  assert.equal(server.posts().length, 2, 'the identical resend reached the server');
+  assertAbsent(buttonByText(container, 'Reenviar o mesmo pagamento'), 'the refused proof is never resent blindly');
+  assertAbsent(buttonByText(container, 'Liberar novo registro'), 'the refusal is never released before a new verification');
+  return server;
+}
+
+// R4-001 precedence, rule 1: a record matching reference, amount and payer wins over the release.
+test('a refusal verified against a recorded payment never offers the release', async () => {
+  const committed = {
+    ...baseDetail,
+    state: 'PAID',
+    payments: [{ id: 'pay-committed', source: 'MANUAL', amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-REFUSED', paidAt: '2026-10-01T12:00:00.000Z' }],
+    previousPaymentId: 'pay-committed'
+  };
+  const server = await refusedGate({ finalRead: committed });
+  try {
+    const { container } = server;
+    await click(buttonByText(container, 'Verificar situação agora'));
+    await settle();
+    assert.match(container.textContent, /Pagamento confirmado no servidor/, 'the committed original is reported as recorded');
+    assertAbsent(buttonByText(container, 'Liberar novo registro'), 'a recorded payment wins over the release');
+    assertAbsent(buttonByText(container, 'Reenviar o mesmo pagamento'), 'a recorded payment is never resent');
+    assertAbsent(paymentForm(container), 'a recorded payment never authorizes another one');
+    assert.equal(server.lock.at(-1), false, 'a recorded outcome no longer traps the host');
+    assert.equal(server.posts().length, 2, 'confirming the recorded payment never sends another one');
+  } finally { await server.unmount(); }
+});
+
+// R4-001 precedence, rule 2: a PIX reference used by another record wins over the release.
+test('a refusal verified against a reused PIX reference never offers the release', async () => {
+  const conflicting = {
+    ...baseDetail,
+    payments: [{ id: 'pay-other', source: 'MANUAL', amountCents: 15000, payerCnpj: '11222333000181', pixReference: 'PIX-REFUSED', paidAt: '2026-10-01T12:00:00.000Z' }],
+    previousPaymentId: 'pay-other'
+  };
+  const server = await refusedGate({ finalRead: conflicting });
+  try {
+    const { container } = server;
+    await click(buttonByText(container, 'Verificar situação agora'));
+    await settle();
+    assert.match(container.textContent, /referência PIX já foi usada/i, 'the conflicting record keeps the attempt blocked');
+    assertAbsent(buttonByText(container, 'Liberar novo registro'), 'a conflicting record wins over the release');
+    assert.ok(buttonByText(container, 'Verificar situação novamente'), 'the conflict keeps the verified read available');
+    assertAbsent(paymentForm(container), 'a conflicting attempt never authorizes another payment');
+    assert.equal(server.lock.at(-1), true, 'a conflicting attempt keeps the host locked');
+    assert.equal(server.posts().length, 2, 'the conflict never resends the refused payload');
+  } finally { await server.unmount(); }
+});
+
+// R4-001 precedence, rule 3: a closing that is no longer billed wins over the release.
+test('a refusal verified against a closing that is no longer billed never offers the release', async () => {
+  const server = await refusedGate({ finalRead: { ...baseDetail, state: 'PAID', payments: [] } });
+  try {
+    const { container } = server;
+    await click(buttonByText(container, 'Verificar situação agora'));
+    await settle();
+    assert.match(container.textContent, /não está mais faturado/, 'the unpaid read of a closing that left BILLED is reported');
+    assertAbsent(buttonByText(container, 'Liberar novo registro'), 'a closing that is no longer billed wins over the release');
+    assertAbsent(paymentForm(container), 'the refused proof is never released for a closing that left BILLED');
+    assert.equal(server.lock.at(-1), true, 'a closing that left BILLED keeps the host locked');
+  } finally { await server.unmount(); }
+});
+
+// R4-001 triangulation: the release is gated behind a verification read the component can trust,
+// so a stale or unusable read keeps the refusal locked instead of unlocking it.
+test('a refusal verified with an unusable read never offers the release', async () => {
+  const server = await refusedGate({ finalRead: { ...baseDetail, payments: [], paymentHistoryStatus: 'failed' } });
+  try {
+    const { container } = server;
+    await click(buttonByText(container, 'Verificar situação agora'));
+    await settle();
+    assert.match(container.textContent, /leitura desatualizada ou incompleta/, 'an untrustworthy read is reported');
+    assertAbsent(buttonByText(container, 'Liberar novo registro'), 'an unusable read never releases the refusal');
+    assert.ok(buttonByText(container, 'Tentar verificar novamente'), 'the refused attempt can be verified again');
+    assertAbsent(paymentForm(container), 'an unusable read unlocks nothing');
+    assert.equal(server.lock.at(-1), true, 'an unusable read keeps the host locked');
+  } finally { await server.unmount(); }
+});
+
+// R4-001 precedence, rule 4 (last): only a billed closing with no record of the attempt and no
+// reference conflict may be released, and the release states what the client cannot prove.
+test('the release is only offered last and states that the original attempt may still commit', async () => {
+  const server = await refusedGate({ finalRead: { ...baseDetail, payments: [] } });
+  try {
+    const { container } = server;
+    await click(buttonByText(container, 'Verificar situação agora'));
+    await settle();
+    const release = buttonByText(container, 'Liberar novo registro');
+    assert.ok(release, 'a verified refusal of an absent payment offers the release');
+    assertAbsent(buttonByText(container, 'Reenviar o mesmo pagamento'), 'the release is never a blind resend');
+    assertAbsent(paymentForm(container), 'the release only opens the form when the human asks for it');
+    assert.match(container.textContent, /pode ainda estar em processamento/, 'the escape states that the original attempt may still be processing');
+    assert.match(container.textContent, /um único pagamento por fechamento/, 'the escape states that the server enforces a single payment');
+    assert.equal(server.lock.at(-1), true, 'the host stays locked until the release is explicit');
+
+    await click(release);
+    await settle();
+    const form = paymentForm(container);
+    assert.ok(form, 'the release opens a new, human-entered payment');
+    assert.equal(container.querySelector('#payment-amount').value, '', 'the new payment starts from a blank amount');
+    assert.equal(container.querySelector('#payment-payer-cnpj').value, '', 'the new payment starts from a blank payer');
+    assert.equal(container.querySelector('#payment-pix-reference').value, '', 'the new payment starts from a blank reference');
+    assert.match(container.textContent, /pode ainda estar em processamento/, 'the released screen keeps stating that the original may still commit');
+    assert.match(container.textContent, /um único pagamento por fechamento/, 'the released screen keeps stating the single-payment rule');
+    assertAbsent(buttonByText(container, 'Reenviar o mesmo pagamento'), 'the released screen never offers the refused payload');
+    assert.equal(server.lock.at(-1), false, 'the release unlocks the host for a new payment');
+    assert.equal(server.posts().length, 2, 'the release never sends a payment by itself');
+
+    // A new payload is typed from scratch: the release never reuses the refused proof.
+    await submit(form);
+    assert.equal(server.posts().length, 2, 'a blank released form never posts the refused proof');
+    assert.match(container.textContent, /Informe o valor recebido/, 'the released form validates whatever the human types');
+  } finally { await server.unmount(); }
+});

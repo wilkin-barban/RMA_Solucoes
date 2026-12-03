@@ -1,15 +1,45 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../../api.js';
 import { brl, hours } from '../../format.js';
 import WizardDialog from '../../components/WizardDialog.jsx';
+import InvoiceForm from '../../components/InvoiceForm.jsx';
+import PaymentForm from '../../components/PaymentForm.jsx';
 
-const transitions = { DRAFT: ['SENT', 'Enviar para conferência'], SENT: ['BILLED', 'Marcar como faturado'], BILLED: ['PAID', 'Marcar como pago'] };
+// PAID is intentionally absent: the paid state is only reachable through the validated payment
+// endpoint, never by a plain status transition.
+const transitions = { DRAFT: ['SENT', 'Enviar para conferência'], SENT: ['BILLED', 'Marcar como faturado'] };
 const labels = { DRAFT: 'Rascunho', SENT: 'Enviado', BILLED: 'Faturado', PAID: 'Pago' };
+// The invoice and payment panels belong to the billed phase only: DRAFT and SENT keep the plain
+// transition they had before the payment slice. PAID keeps the panels so the recorded payment and
+// the immutable invoice of a paid closing stay visible in the wizard.
+const paymentStep = closing => closing?.state === 'BILLED' || closing?.state === 'PAID';
+const invoiceKey = closing => `wizard-invoice-${closing.id}-${closing.invoiceNumber ?? 'none'}-${closing.invoiceTotalCents ?? 'none'}`;
+// Fields the closing detail owns; a fresh read is the authority for them. The wizard mirrors the
+// closing module with the same list, so a list row that still says BILLED can never authorize a
+// payment for a closing the server already paid.
+const detailFields = ['state', 'lockedAt', 'reopenedReason', 'invoiceNumber', 'invoiceTotalCents', 'invoiceIssuedAt', 'dueDate',
+  'differenceCents', 'matchesTotal', 'paidAt', 'payerCnpj', 'pixReference', 'paidAmountCents'];
+const closingFields = fresh => Object.fromEntries(detailFields.map(field => [field, fresh[field] ?? null]));
+
 export default function ClosingWizard({ shared, onClose, onSuccess }) {
   const [step, setStep] = useState(1), [contractId, setContractId] = useState(shared.contractId), [month, setMonth] = useState(shared.month);
   const [result, setResult] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [attempt, setAttempt] = useState(0);
+  // The durable history of the closing is a separate read: the wizard may only offer the manual
+  // payment once the payments of this exact closing are known.
+  const [detail, setDetail] = useState(null), [detailError, setDetailError] = useState('');
+  // The form owns the exits while a payment is pending or its outcome is unresolved.
+  const [paymentLocked, setPaymentLocked] = useState(false);
+  const detailToken = useRef(0);
+  // Every registered invoice increments the generation: a detail read that started before a newer
+  // save describes the previous invoice and must never be applied (R3-001).
+  const saveGeneration = useRef(0);
+  const closingRef = useRef(null);
   const selected = shared.contracts.find(item => item.id === contractId);
   const client = shared.clients.find(item => item.id === selected?.clientId);
+  const closing = result?.closing ?? null;
+  const billed = paymentStep(closing);
+  closingRef.current = closing;
+
   useEffect(() => {
     let active = true;
     if (step !== 2 || !selected || !month) return () => { active = false; };
@@ -22,7 +52,91 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
     }).catch(problem => { if (active) setError(parameterError(problem)); });
     return () => { active = false; };
   }, [step, contractId, month, attempt]);
+
+  // The billed step reads the durable detail of the closing it is about to pay. Only this read
+  // (same token, no newer invoice save) may seed the payment panel, and only it may correct the
+  // closing row: a read superseded by a newer invoice save is dropped entirely, so the merge below
+  // can never restore superseded invoice fields (R3-001).
+  useEffect(() => {
+    if (step !== 3 || !closing?.id) return undefined;
+    const id = closing.id;
+    const token = ++detailToken.current;
+    const generation = saveGeneration.current;
+    setDetail(null); setDetailError('');
+    api.closing(id).then(fresh => {
+      if (token !== detailToken.current || generation !== saveGeneration.current) return;
+      if (fresh?.id !== id) return;
+      // The step row came from the closing list before this read: keep its state, invoice and
+      // payment fields consistent with the durable detail, exactly like the closing module does.
+      setResult(current => (current?.closing?.id === fresh.id ? { ...current, closing: { ...current.closing, ...closingFields(fresh) } } : current));
+      setDetail(fresh);
+    }).catch(problem => { if (token === detailToken.current) setDetailError(parameterError(problem)); });
+    return () => { detailToken.current += 1; };
+  }, [step, closing?.id, attempt]);
+
+  // A refresh is a genuinely new read: the payment form may only end an uncertain outcome with a
+  // detail it did not have before, so a superseded or failed read returns null and unlocks nothing.
+  // The read that succeeds is also the authority for the closing row: a stale BILLED row whose
+  // original attempt already committed must show PAID instead of another payable closing.
+  const refreshDetail = useCallback(async () => {
+    const id = closingRef.current?.id;
+    if (!id) return null;
+    const token = ++detailToken.current;
+    const generation = saveGeneration.current;
+    try {
+      const fresh = await api.closing(id);
+      if (token !== detailToken.current || generation !== saveGeneration.current) return null;
+      if (closingRef.current?.id !== id || fresh?.id !== id) return null;
+      setDetailError('');
+      setDetail(fresh);
+      setResult(current => (current?.closing?.id === fresh.id ? { ...current, closing: { ...current.closing, ...closingFields(fresh) } } : current));
+      return fresh;
+    } catch (problem) {
+      if (token === detailToken.current) setDetailError(parameterError(problem));
+      return null;
+    }
+  }, []);
+
+  function addCnpj() {
+    // The payment form never edits the client: it sends the operator to the client registry with
+    // the same scope, exactly like the closing module does.
+    if (client) shared.selectScope?.(client.id, contractId);
+    shared.openModule?.('parameters');
+  }
+
+  const handleLockChange = useCallback(locked => setPaymentLocked(Boolean(locked)), []);
+  const handlePaid = useCallback(outcome => {
+    setResult(current => {
+      if (!current?.closing || outcome?.id !== current.closing.id) return current;
+      const payment = outcome.payment ?? {};
+      return {
+        ...current,
+        closing: {
+          ...current.closing,
+          state: outcome.state ?? 'PAID',
+          paidAt: payment.paidAt ?? current.closing.paidAt,
+          payerCnpj: payment.payerCnpj ?? current.closing.payerCnpj,
+          pixReference: payment.pixReference ?? current.closing.pixReference,
+          paidAmountCents: payment.amountCents ?? current.closing.paidAmountCents
+        }
+      };
+    });
+    // The durable history is refreshed: the recorded payment must be visible, not only assumed.
+    return refreshDetail();
+  }, [refreshDetail]);
+
+  const invoiceSaved = (registered, saved) => {
+    // The form reports the closing snapshot it was opened for: a late response of a replaced
+    // closing is dropped even when the id matches.
+    if (!closingRef.current || closingRef.current !== registered) return;
+    // One generation for one concern: the save supersedes every detail read that already started,
+    // and the read token keeps governing which read is the newest one.
+    saveGeneration.current += 1;
+    setResult(current => (current?.closing === registered ? { ...current, closing: { ...current.closing, ...saved } } : current));
+  };
+
   async function pdf() {
+    if (busy || paymentLocked) return;
     setBusy(true); setError('');
     try {
       const response = await api.closingPdf(result.closing.id);
@@ -32,7 +146,9 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
     } catch (problem) { setError(problem?.payload?.detail ?? parameterError(problem)); }
     finally { setBusy(false); }
   }
+
   async function next() {
+    if (busy || paymentLocked) return;
     setError('');
     if (step === 1) {
       if (!selected || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return setError('Selecione um contrato e um mês válido.');
@@ -48,10 +164,32 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
     } catch (problem) { setError(parameterError(problem)); }
     finally { setBusy(false); }
   }
-  const closing = result?.closing;
-  return <WizardDialog title="Fechamento assistido" subtitle="Confira o mês e execute a próxima ação disponível." step={step} busy={busy} error={error} onClose={onClose} onBack={() => { setError(''); setStep(step - 1); }} onNext={step === 3 && closing && !transitions[closing.state] ? undefined : next} nextDisabled={step === 2 && !result} nextLabel={step === 3 ? closing ? transitions[closing.state]?.[1] : 'Criar rascunho' : undefined}>
+
+  const back = () => { if (busy || paymentLocked) return; setError(''); setStep(step - 1); };
+  // While the payment form owns this closing the dialog is busy for every exit: Cancelar and
+  // Voltar are disabled, Escape and the backdrop are ignored, and no next action is offered.
+  const blocked = busy || paymentLocked;
+  const canAdvance = !(step === 3 && closing && !transitions[closing.state]) && !paymentLocked;
+  const detailReady = Boolean(closing) && detail?.id === closing.id;
+  return <WizardDialog title="Fechamento assistido" subtitle="Confira o mês e execute a próxima ação disponível." step={step} busy={blocked} error={error} onClose={onClose} onBack={back} onNext={canAdvance ? next : undefined} nextDisabled={step === 2 && !result} nextLabel={step === 3 ? closing ? transitions[closing.state]?.[1] : 'Criar rascunho' : undefined}>
+    {paymentLocked && <p className="mb-3 text-xs leading-relaxed text-[#E6B78B]" role="status">Há um pagamento pendente ou não confirmado neste fechamento. Verifique ou libere o registro antes de fechar o assistente.</p>}
     {step === 1 && <div className="wizard-grid"><label className="wizard-label">Contrato<select className="field mt-1" value={contractId} onChange={event => setContractId(event.target.value)}><option value="">Selecione</option>{shared.contracts.map(item => <option key={item.id} value={item.id}>{shared.clients.find(c => c.id === item.clientId)?.name ?? 'Cliente'} · {item.id.slice(0, 8)}</option>)}</select></label><label className="wizard-label">Mês<input className="field mt-1" type="month" value={month} onChange={event => setMonth(event.target.value)} /></label></div>}
     {step === 2 && <>{!result && !error && <p>Carregando resumo…</p>}{error && <button type="button" className="btn" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button>}{result && <><p><strong>{client?.name ?? 'Cliente'}</strong> · {month}</p><p>Situação: {closing ? labels[closing.state] ?? closing.state : 'Sem fechamento'}</p><dl className="wizard-totals">{[['Normal', hours(result.summary.totals.normalMinutes)], ['Extra', hours(result.summary.totals.extraMinutes)], ['Especial', hours(result.summary.totals.specialMinutes)], ['Total', brl(result.summary.totals.amountCents)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></>}</>}
-    {step === 3 && <><p>{closing ? `Situação atual: ${labels[closing.state] ?? closing.state}.` : 'Ainda não existe fechamento para este mês.'}</p><p>{closing?.state === 'PAID' ? 'Este fechamento já foi pago.' : closing && !transitions[closing.state] ? 'Não há ação disponível para esta situação.' : `Próxima ação: ${closing ? transitions[closing.state][1] : 'Criar rascunho'}.`}</p>{closing && <button type="button" className="btn mt-3" disabled={busy} onClick={pdf}>Abrir PDF</button>}</>}
+    {step === 3 && <><p>{closing ? `Situação atual: ${labels[closing.state] ?? closing.state}.` : 'Ainda não existe fechamento para este mês.'}</p>
+      {billed
+        ? <>
+            <p>Registre a fatura externa e depois o pagamento manual recebido. Cada etapa só é liberada depois da anterior.</p>
+            <div className="mt-3 rounded-lg border border-[#1D3A47] bg-[#0F2632] p-3"><InvoiceForm key={invoiceKey(closing)} closing={closing} onSaved={invoiceSaved} /></div>
+            <div className="mt-3 rounded-lg border border-[#1D3A47] bg-[#0F2632] p-3">
+              {detailReady
+                ? <PaymentForm closing={closing} detail={detail} client={client} operationLocked={busy} onPaid={handlePaid} onRefresh={refreshDetail} onAddCnpj={addCnpj} onLockChange={handleLockChange} />
+                : detailError
+                  ? <div><p className="text-sm text-[#FCA5A5]" role="alert">Não foi possível carregar o pagamento deste fechamento. Nenhum pagamento será registrado sem o histórico deste fechamento.</p><button className="btn mt-2 text-xs" type="button" onClick={() => setAttempt(value => value + 1)}>Tentar carregar o pagamento novamente</button></div>
+                  : <div><p className="text-xs text-[#9FB3BF]" role="status">Carregando o pagamento…</p><button className="btn mt-2 text-xs" type="button" onClick={() => setAttempt(value => value + 1)}>Tentar carregar o pagamento novamente</button></div>}
+            </div>
+          </>
+        : <><p>{closing?.state === 'PAID' ? 'Este fechamento já foi pago.' : closing && !transitions[closing.state] ? 'Não há ação disponível para esta situação.' : `Próxima ação: ${closing ? transitions[closing.state][1] : 'Criar rascunho'}.`}</p></>}
+      {closing && <button type="button" className="btn mt-3" disabled={blocked} onClick={pdf}>Abrir PDF</button>}
+    </>}
   </WizardDialog>;
 }

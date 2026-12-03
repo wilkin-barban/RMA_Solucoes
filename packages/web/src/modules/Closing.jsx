@@ -31,6 +31,9 @@ export default function Closing({ shared }) {
   const [paymentLocked, setPaymentLocked] = useState(false);
   const loadToken = useRef(0);
   const detailToken = useRef(0);
+  // Every registered invoice increments the generation: a detail read that started before the
+  // save still describes the previous invoice and must never be applied (R3-001).
+  const saveGeneration = useRef(0);
   const closingRef = useRef(null);
   const scopeRef = useRef({ contractId, month });
   const dialog = useDialog();
@@ -57,8 +60,11 @@ export default function Closing({ shared }) {
         // The payment form needs the durable history of this closing before it may authorize anything.
         // A detail read failure only blocks the payment/history panel, never the monthly summary.
         try {
+          const saved = saveGeneration.current;
           const fresh = await api.closing(current.id);
-          if (token === loadToken.current && fresh?.id === current.id) {
+          // A read started before a newer invoice save carries the superseded invoice fields: only
+          // the read nobody superseded may correct the row (R3-001).
+          if (token === loadToken.current && saved === saveGeneration.current && fresh?.id === current.id) {
             setDetail(fresh);
             // The closing row came from the list before this detail read: keep its invoice and state
             // fields consistent with the durable detail so the form never authorizes from a stale state.
@@ -83,11 +89,15 @@ export default function Closing({ shared }) {
     const id = active?.id;
     if (!id) return null;
     const generation = loadToken.current;
+    const saved = saveGeneration.current;
     const scope = { ...scopeRef.current };
     const token = ++detailToken.current;
     try {
       const fresh = await api.closing(id);
       if (generation !== loadToken.current || token !== detailToken.current) return null;
+      // A save that happened after this read started supersedes it: returning null keeps the form
+      // from using a stale detail to end an uncertain outcome.
+      if (saved !== saveGeneration.current) return null;
       if (scopeRef.current.contractId !== scope.contractId || scopeRef.current.month !== scope.month) return null;
       if (closingRef.current?.id !== id || fresh?.id !== id) return null;
       setDetailError('');
@@ -158,6 +168,9 @@ export default function Closing({ shared }) {
     // The form reports the closing snapshot it was opened for. A scope change, reopen or
     // reload replaces that object, so a late response is dropped even when the id is the same.
     if (!closingRef.current || closingRef.current !== registeredClosing) return;
+    // The save supersedes every detail read already in flight; their invoice fields are older
+    // than the invoice just registered, so they are never applied to this row.
+    saveGeneration.current += 1;
     setClosing(current => (current === registeredClosing ? { ...current, ...saved } : current));
     dialog?.notify('Fatura externa registrada.', 'Concluído');
   };
@@ -237,7 +250,7 @@ export default function Closing({ shared }) {
               />
             : detailError
               ? <p className="text-sm text-[#FCA5A5]" role="alert">Não foi possível carregar o pagamento deste fechamento. Atualize a página e tente novamente.</p>
-              : <Loading label="Carregando pagamento…" />}
+              : <div><Loading label="Carregando pagamento…" /><button className="btn mt-3 text-xs" type="button" onClick={refreshDetail}>Tentar carregar o pagamento novamente</button></div>}
         </div>
       )}
     </section>
