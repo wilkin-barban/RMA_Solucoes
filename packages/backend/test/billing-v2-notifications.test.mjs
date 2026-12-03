@@ -99,13 +99,27 @@ test('resolved conditions leave the center on the next refresh', async () => {
     // Creating the missing closing resolves the unclosed alert.
     const missingBefore = list.filter(n => n.rule === 'missing_closing');
     assert.ok(missingBefore.length >= 1);
-    const target = missingBefore.find(n => n.contractId === other.id && n.month === PREV2);
-    if (target) {
-      ok(await req(ctx, 'POST', '/api/closings', { contractId: other.id, month: PREV2 }), 201);
-      ok(await req(ctx, 'POST', '/api/notifications/refresh'));
-      const after = ok(await req(ctx, 'GET', '/api/notifications'));
-      assert.equal(after.some(n => n.id === target.id), false, 'creating the closing resolves the alert');
-    }
+    const target = missingBefore.find(n => n.contractId === other.id && n.month === PREV);
+    assert.ok(target, 'the unclosed contract alerts for the previous month');
+    ok(await req(ctx, 'POST', '/api/closings', { contractId: other.id, month: PREV }), 201);
+    ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+    const after = ok(await req(ctx, 'GET', '/api/notifications'));
+    assert.equal(after.some(n => n.id === target.id), false, 'creating the closing resolves the alert');
     assert.equal(ok(await req(ctx, 'GET', '/api/notifications?includeDismissed=true')).some(n => n.rule === 'invoice_mismatch'), false, 'resolved rows are not listed even with dismissed included');
+  } finally { await ctx.app.close(); }
+});
+
+test('a large refresh does not exceed the SQLite bound-variable limit', async () => {
+  const ctx = await setup();
+  try {
+    // 400 open notifications is far beyond any real calendar but well under SQLite's variable cap;
+    // the old NOT IN (...) statement scaled one variable per condition. Insert directly to keep the
+    // fixture fast, then refresh with a smaller current set so all 400 become stale.
+    const now = new Date().toISOString();
+    const insert = ctx.db.prepare('INSERT INTO notifications (id, key, rule, severity, title, message, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)');
+    for (let i = 0; i < 400; i += 1) insert.run(`${String(i).padStart(8, '0')}-0000-4000-8000-000000000000`, `overdue_payment:bulk-${i}`, 'overdue_payment', 'danger', 't', 'm', now, now);
+    ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+    const remaining = ok(await req(ctx, 'GET', '/api/notifications'));
+    assert.equal(remaining.some(n => n.key.startsWith('overdue_payment:bulk-')), false, 'every stale notification was resolved in one refresh');
   } finally { await ctx.app.close(); }
 });
