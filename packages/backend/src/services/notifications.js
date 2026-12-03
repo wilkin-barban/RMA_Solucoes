@@ -92,10 +92,19 @@ export function refreshNotifications(db, today) {
   const insert = db.prepare(
     `INSERT INTO notifications (id, key, rule, severity, closing_id, contract_id, client_id, month, title, message, created_at, updated_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-     ON CONFLICT(key) DO UPDATE SET severity = excluded.severity, title = excluded.title, message = excluded.message, updated_at = excluded.updated_at
+     ON CONFLICT(key) DO UPDATE SET severity = excluded.severity, title = excluded.title, message = excluded.message, updated_at = excluded.updated_at, resolved_at = NULL
      WHERE notifications.dismissed_at IS NULL`
   );
-  db.transaction(() => { for (const item of items) insert.run(randomUUID(), item.key, item.rule, item.severity, item.closingId, item.contractId, item.clientId, item.month, item.title, item.message, timestamp, timestamp); })();
+  // A condition that no longer holds is resolved, never left open: the center must show current
+  // pending work, not the history of what was once pending.
+  const keys = items.map(item => item.key);
+  const resolveStale = keys.length
+    ? db.prepare(`UPDATE notifications SET resolved_at = ? WHERE resolved_at IS NULL AND key NOT IN (${keys.map(() => '?').join(',')})`)
+    : db.prepare('UPDATE notifications SET resolved_at = ? WHERE resolved_at IS NULL');
+  db.transaction(() => {
+    for (const item of items) insert.run(randomUUID(), item.key, item.rule, item.severity, item.closingId, item.contractId, item.clientId, item.month, item.title, item.message, timestamp, timestamp);
+    resolveStale.run(timestamp, ...keys);
+  })();
   return items.length;
 }
 

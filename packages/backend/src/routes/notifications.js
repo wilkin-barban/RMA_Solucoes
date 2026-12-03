@@ -13,7 +13,7 @@ export function registerNotifications(app, { db }) {
       if (!query.success) return reply.code(400).send({ error: 'invalid_request', issues: query.error.issues });
       const includeDismissed = query.data.includeDismissed === 'true';
       const rows = db.prepare(
-        `SELECT * FROM notifications ${includeDismissed ? '' : 'WHERE dismissed_at IS NULL'}
+        `SELECT * FROM notifications WHERE resolved_at IS NULL ${includeDismissed ? '' : 'AND dismissed_at IS NULL'}
          ORDER BY CASE severity WHEN 'danger' THEN 0 ELSE 1 END, updated_at DESC, rowid DESC`
       ).all();
       return rows.map(mapNotification);

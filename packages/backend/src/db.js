@@ -531,7 +531,7 @@ export function migrate(db) {
     db.exec(`CREATE TABLE IF NOT EXISTS notifications (
       id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, rule TEXT NOT NULL, severity TEXT NOT NULL CHECK (severity IN ('warning','danger')),
       closing_id TEXT REFERENCES monthly_closings(id), contract_id TEXT REFERENCES contracts(id), client_id TEXT REFERENCES clients(id),
-      month TEXT, title TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, dismissed_at TEXT
+      month TEXT, title TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, dismissed_at TEXT, resolved_at TEXT
     );
     CREATE INDEX IF NOT EXISTS notifications_open ON notifications(dismissed_at, severity);
     CREATE TABLE IF NOT EXISTS audit_events (
@@ -552,6 +552,8 @@ export function migrate(db) {
       size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 10485760), created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS part_photos_part ON part_photos(part_id)`);
+    const notificationColumns = db.pragma('table_info(notifications)').map(column => column.name);
+    if (notificationColumns.length && !notificationColumns.includes('resolved_at')) db.exec('ALTER TABLE notifications ADD COLUMN resolved_at TEXT');
     const equipmentColumns = db.pragma('table_info(equipments)').map(column => column.name);
     if (['id', 'client_id'].every(name => columns.includes(name)) &&
         ['id', 'contract_id'].every(name => entries.includes(name)) &&

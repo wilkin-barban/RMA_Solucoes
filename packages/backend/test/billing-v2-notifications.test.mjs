@@ -4,14 +4,17 @@ import { setup, entryPayload } from './helpers.mjs';
 
 const req = (ctx, method, url, payload) => ctx.app.inject({ method, url, headers: ctx.headers, ...(payload === undefined ? {} : { payload }) });
 const ok = (r, status = 200) => { assert.equal(r.statusCode, status, r.body); return r.json(); };
-const TODAY = '2026-12-03';
+const TODAY = new Date().toISOString().slice(0, 10);
+const MONTH = TODAY.slice(0, 7);
+const PREV = (() => { const [y, m] = MONTH.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
+const PREV2 = (() => { const [y, m] = PREV.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
 const shift = (date, days) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
 
-async function closedMonth(ctx, { dueOffset, invoiceTotal, state = 'BILLED', month = '2026-09', contractId = ctx.contractId } = {}) {
+async function closedMonth(ctx, { dueOffset, invoiceTotal, state = 'BILLED', month = PREV, contractId = ctx.contractId } = {}) {
   const entry = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId, start: '08:00', end: '09:00', date: `${month}-02` })), 201);
   const closing = ok(await req(ctx, 'POST', '/api/closings', { contractId, month }), 201);
   ok(await req(ctx, 'POST', `/api/closings/${closing.id}/transition`, { to: 'SENT' }));
-  const issuedAt = '2026-09-30';
+  const issuedAt = `${month}-01`;
   ok(await req(ctx, 'PUT', `/api/closings/${closing.id}/invoice`, { number: `NF-${month}`, totalCents: invoiceTotal, issuedAt }));
   if (dueOffset != null) ctx.db.prepare('UPDATE monthly_closings SET due_date = ? WHERE id = ?').run(shift(TODAY, dueOffset), closing.id);
   if (state !== 'SENT') ok(await req(ctx, 'POST', `/api/closings/${closing.id}/transition`, { to: 'BILLED' }));
@@ -25,8 +28,9 @@ test('notifications surface overdue, due soon, invoice mismatch and missing clos
     const overdue = await closedMonth(ctx, { dueOffset: -31, invoiceTotal: 20000, state: 'BILLED' });
     const soon = ok(await req(ctx, 'POST', '/api/contracts', { clientId: ctx.clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' }), 201);
     ok(await req(ctx, 'POST', `/api/contracts/${soon.id}/rates`, { effectiveFrom: '2026-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 }), 201);
-    const soonClosing = await closedMonth(ctx, { dueOffset: 3, invoiceTotal: 20000, state: 'BILLED', month: '2026-10', contractId: soon.id });
-    const mismatch = await closedMonth(ctx, { dueOffset: 40, invoiceTotal: 25000, state: 'BILLED', month: '2026-08' });
+    const soonMonth = (() => { const [y, m] = MONTH.split('-').map(Number); return `${y}-${String(m).padStart(2, '0')}`; })();
+    const soonClosing = await closedMonth(ctx, { dueOffset: 3, invoiceTotal: 20000, state: 'BILLED', month: soonMonth, contractId: soon.id });
+    const mismatch = await closedMonth(ctx, { dueOffset: 40, invoiceTotal: 25000, state: 'BILLED', month: PREV2 });
 
     ok(await req(ctx, 'POST', '/api/notifications/refresh'));
     const list = ok(await req(ctx, 'GET', '/api/notifications'));
@@ -38,7 +42,7 @@ test('notifications surface overdue, due soon, invoice mismatch and missing clos
 
     // The missing-closing rule names the previous month for the contract without a closing.
     const missing = list.find(n => n.rule === 'missing_closing');
-    assert.equal(missing.month, '2026-11');
+    assert.equal(missing.month, PREV);
 
     // Refreshing again is idempotent: no duplicates.
     const before = list.length;
@@ -61,6 +65,8 @@ test('a paid closing drops its payment reminders and notifications require a ses
   try {
     ctx.db.prepare('UPDATE clients SET cnpj = ? WHERE id = ?').run('11222333000181', ctx.clientId);
     const { closing } = await closedMonth(ctx, { dueOffset: -40, invoiceTotal: 20000, state: 'BILLED' });
+    ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+    assert.equal(ok(await req(ctx, 'GET', '/api/notifications')).some(n => n.rule === 'overdue_payment'), true, 'the reminder exists before paying');
     ok(await req(ctx, 'POST', `/api/closings/${closing.id}/payment`, { amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-NOTIF' }));
     ok(await req(ctx, 'POST', '/api/notifications/refresh'));
     const remaining = ok(await req(ctx, 'GET', '/api/notifications')).filter(n => n.closingId === closing.id && (n.rule === 'overdue_payment' || n.rule === 'payment_due_soon'));
@@ -68,5 +74,38 @@ test('a paid closing drops its payment reminders and notifications require a ses
     assert.equal((await ctx.app.inject({ method: 'GET', url: '/api/notifications' })).statusCode, 401);
     assert.equal((await req(ctx, 'GET', '/api/notifications?includeDismissed=maybe')).statusCode, 400);
     assert.equal((await req(ctx, 'PATCH', '/api/notifications/00000000-0000-4000-8000-000000000000/dismiss')).statusCode, 404);
+  } finally { await ctx.app.close(); }
+});
+
+test('resolved conditions leave the center on the next refresh', async () => {
+  const ctx = await setup();
+  try {
+    ctx.db.prepare('UPDATE clients SET cnpj = ? WHERE id = ?').run('11222333000181', ctx.clientId);
+    // A mismatch is created first, then corrected to the frozen total.
+    const mismatch = await closedMonth(ctx, { dueOffset: 40, invoiceTotal: 25000, state: 'BILLED', month: PREV });
+    // A contract with no closing for PREV2 triggers the missing-closing rule.
+    const other = ok(await req(ctx, 'POST', '/api/contracts', { clientId: ctx.clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' }), 201);
+    ok(await req(ctx, 'POST', `/api/contracts/${other.id}/rates`, { effectiveFrom: '2026-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 }), 201);
+    ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+    let list = ok(await req(ctx, 'GET', '/api/notifications'));
+    assert.ok(list.some(n => n.rule === 'invoice_mismatch'), 'mismatch is visible while it holds');
+
+    const frozen = JSON.parse(ctx.db.prepare('SELECT snapshot_json FROM monthly_closings WHERE id = ?').get(mismatch.closing.id).snapshot_json).totals.amountCents;
+    ok(await req(ctx, 'PUT', `/api/closings/${mismatch.closing.id}/invoice`, { number: `NF-${PREV}`, totalCents: frozen, issuedAt: `${PREV}-01` }));
+    ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+    list = ok(await req(ctx, 'GET', '/api/notifications'));
+    assert.equal(list.some(n => n.rule === 'invoice_mismatch'), false, 'a corrected invoice resolves its notification');
+
+    // Creating the missing closing resolves the unclosed alert.
+    const missingBefore = list.filter(n => n.rule === 'missing_closing');
+    assert.ok(missingBefore.length >= 1);
+    const target = missingBefore.find(n => n.contractId === other.id && n.month === PREV2);
+    if (target) {
+      ok(await req(ctx, 'POST', '/api/closings', { contractId: other.id, month: PREV2 }), 201);
+      ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+      const after = ok(await req(ctx, 'GET', '/api/notifications'));
+      assert.equal(after.some(n => n.id === target.id), false, 'creating the closing resolves the alert');
+    }
+    assert.equal(ok(await req(ctx, 'GET', '/api/notifications?includeDismissed=true')).some(n => n.rule === 'invoice_mismatch'), false, 'resolved rows are not listed even with dismissed included');
   } finally { await ctx.app.close(); }
 });
