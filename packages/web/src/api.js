@@ -450,6 +450,7 @@ export const api = {
   deleteEntry: id => request(`/entries/${id}`, { method: 'DELETE' }),
   calculation: id => request(`/entries/${id}/calculation`),
   summary: (contractId, month) => request(`/contracts/${contractId}/months/${month}/summary`),
+  history: filters => { const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== '' && value != null)); return request(`/history${query.size ? `?${query}` : ''}`); },
   closings: contractId => request(`/closings${contractId ? `?contractId=${contractId}` : ''}`),
   closing: id => request(`/closings/${id}`),
   createClosing: body => request('/closings', { method: 'POST', body }),

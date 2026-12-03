@@ -8,6 +8,7 @@ import Parameters from './modules/Parameters.jsx';
 import Trash from './modules/Trash.jsx';
 import Account from './modules/Account.jsx';
 import Closing from './modules/Closing.jsx';
+import History from './modules/History.jsx';
 import { currentMonth } from './format.js';
 import { useDialog } from './components/DialogProvider.jsx';
 
@@ -17,6 +18,7 @@ const modules = [
   { id: 'equipment', label: 'Equipamentos', Icon: IconGear },
   { id: 'parameters', label: 'Parâmetros', Icon: IconSlider },
   { id: 'closing', label: 'Fechamento', Icon: IconFile },
+  { id: 'history', label: 'Histórico', Icon: IconHistory },
   { id: 'trash', label: 'Lixeira', Icon: IconTrash },
   { id: 'account', label: 'Minha conta', Icon: IconUser }
 ];
@@ -27,6 +29,7 @@ function IconGear() { return <svg width="18" height="18" viewBox="0 0 18 18" fil
 function IconSlider() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M2 5h14M2 9h14M2 13h14" stroke="currentColor" strokeWidth="1.5" /><circle cx="6" cy="5" r="1.8" fill="currentColor" /><circle cx="12" cy="9" r="1.8" fill="currentColor" /><circle cx="8" cy="13" r="1.8" fill="currentColor" /></svg>; }
 function IconTrash() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 5h12M7 2h4M5 5l.7 10h6.6L13 5M7.5 7.5v5M10.5 7.5v5" stroke="currentColor" strokeWidth="1.5" /></svg>; }
 function IconUser() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="6" r="2.7" stroke="currentColor" strokeWidth="1.5" /><path d="M3.8 15c.5-2.7 2.3-4.1 5.2-4.1s4.7 1.4 5.2 4.1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>; }
+function IconHistory() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="6.5" stroke="currentColor" strokeWidth="1.5" /><path d="M9 5v4l3 2M3 3v3h3" stroke="currentColor" strokeWidth="1.5" /></svg>; }
 function IconFile() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4 2h6l4 4v10H4z" stroke="currentColor" strokeWidth="1.5" /><path d="M10 2v4h4M6.5 11h5M6.5 13.5h3" stroke="currentColor" strokeWidth="1.5" /></svg>; }
 
 export default function App() {
@@ -190,7 +193,11 @@ export default function App() {
     scopeRef.current = { clientId: client, contractId: contract };
     setClientId(client); setContractId(contract);
   };
-  const shared = { clients, contracts, clientId, setClientId, contractId, setContractId, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, openModule: navigate, onPaymentLock: setPaymentLock };
+  const openHistoryClosing = (client, contract, selectedMonth) => {
+    if (paymentLockRef.current && !paymentEscapedRef.current) return;
+    selectScope(client, contract); setMonth(selectedMonth); navigate('closing');
+  };
+  const shared = { openHistoryClosing, clients, contracts, clientId, setClientId, contractId, setContractId, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, openModule: navigate, onPaymentLock: setPaymentLock };
   const paymentBlocked = paymentLock && !paymentEscaped;
 
   return (
@@ -248,6 +255,7 @@ export default function App() {
           {active === 'equipment' && <Equipment shared={shared} />}
           {active === 'parameters' && <Parameters shared={shared} />}
           {active === 'closing' && <Closing shared={shared} />}
+          {active === 'history' && <History shared={shared} />}
           {active === 'trash' && <Trash shared={shared} />}
           {active === 'account' && <Account shared={shared} />}
           </>}

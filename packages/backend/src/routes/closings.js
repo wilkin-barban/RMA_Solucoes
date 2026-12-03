@@ -29,11 +29,12 @@ const immediateClosing = (db, fn) => {
     return { status: 503, body: { error: 'closing_busy', message: 'Fechamento ocupado. Tente novamente.' } };
   }
 };
-const frozenTotal = row => {
+const frozenValue = (row, key) => {
   if (row.state === 'DRAFT' || !row.snapshot_json) return null;
-  try { const value = JSON.parse(row.snapshot_json)?.totals?.amountCents; return Number.isSafeInteger(value) && value >= 0 ? value : null; }
+  try { const value = JSON.parse(row.snapshot_json)?.totals?.[key]; return Number.isSafeInteger(value) && value >= 0 ? value : null; }
   catch { return null; }
 };
+const frozenTotal = row => frozenValue(row, 'amountCents');
 const mapPayment = row => ({
   id: row.id, closingId: row.closing_id, source: row.source, amountCents: row.amount_cents ?? null, payerCnpj: row.payer_cnpj ?? null,
   pixReference: row.pix_reference ?? null, paidAt: row.paid_at ?? null, paidBy: row.paid_by ?? null, note: row.note ?? null,
@@ -83,7 +84,7 @@ export function registerClosings(app, { db }) {
     // are unpaginated; client text is a case-insensitive name or CNPJ-digits substring.
     api.get('/history', async (request, reply) => {
       const query = z.strictObject({
-        client: z.string().trim().min(1).max(200).optional(), contractId: z.uuid().optional(),
+        client: z.string().trim().min(1).max(200).optional(), clientId: z.uuid().optional(), contractId: z.uuid().optional(),
         year: z.string().regex(/^(?!0000)\d{4}$/).optional(), month: z.string().regex(/^(0[1-9]|1[0-2])$/).optional(),
         contractType: z.enum(['VARIABLE', 'FIXED_MONTHLY']).optional(), paymentStatus: z.enum(['pending', 'paid']).optional(),
         includeDraft: z.enum(['true', 'false']).optional()
@@ -98,6 +99,7 @@ export function registerClosings(app, { db }) {
       return rows.filter(row => {
         const paid = row.state === 'PAID';
         return (row.state !== 'DRAFT' || filters.includeDraft === 'true') &&
+          (!filters.clientId || row.client_id === filters.clientId) &&
           (!filters.contractId || row.contract_id === filters.contractId) &&
           (!filters.year || row.month.slice(0, 4) === filters.year) &&
           (!filters.month || row.month.slice(5, 7) === filters.month) &&
@@ -107,7 +109,7 @@ export function registerClosings(app, { db }) {
       }).map(row => {
         const paid = row.state === 'PAID', total = frozenTotal(row);
         return { contractId: row.contract_id, clientId: row.client_id, clientName: row.client_name, clientCnpj: row.client_cnpj ?? null,
-          contractType: row.contract_type, month: row.month, closingId: row.id, state: row.state, calculatedTotalCents: total,
+          contractType: row.contract_type, month: row.month, closingId: row.id, state: row.state, calculatedTotalCents: total, totalMinutes: frozenValue(row, 'totalMinutes'),
           invoiceNumber: row.invoice_number ?? null, invoiceTotalCents: row.invoice_total_cents ?? null,
           invoiceIssuedAt: row.invoice_issued_at ?? null, dueDate: row.due_date ?? null,
           paymentStatus: paid ? 'paid' : 'pending', paidAt: paid ? row.paid_at ?? null : null,

@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { Window } from 'happy-dom';
+import { build } from 'esbuild';
+
+const window = new Window({ url: 'http://localhost/' });
+Object.assign(globalThis, { window, document: window.document, HTMLElement: window.HTMLElement, Event: window.Event, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+const require = createRequire(import.meta.url);
+const React = require('react');
+const { act } = React;
+const bundle = await build({ stdin: { contents: "export { createRoot } from 'react-dom/client'; export { default as History } from './packages/web/src/modules/History.jsx'; export { default as App } from './packages/web/src/App.jsx'; export { DialogProvider } from './packages/web/src/components/DialogProvider.jsx'; export { setSession } from './packages/web/src/api.js';", resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', define: { 'import.meta.env.BASE_URL': '"/app/"' }, external: ['react', 'react/*', 'react-dom', 'react-dom/*'] });
+const mod = { exports: {} }; new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, mod, mod.exports);
+const { createRoot, History, App, DialogProvider, setSession } = mod.exports;
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await tick(); }); };
+const row = { clientId: 'c1', clientName: 'Cliente Teste', clientCnpj: '11222333000181', contractId: 'ct1', contractType: 'VARIABLE', month: '2026-09', closingId: 'cl1', calculatedTotalCents: 20000, totalMinutes: 60, invoiceNumber: 'NF-1', invoiceTotalCents: 21000, dueDate: '2026-10-30', paymentStatus: 'pending', paidAt: null, internalPdfAvailable: true };
+async function render(fetcher) {
+  globalThis.fetch = fetcher;
+  const container = document.createElement('div'); document.body.append(container);
+  const root = createRoot(container); const opened = [];
+  await act(async () => { root.render(React.createElement(History, { shared: { openHistoryClosing: (...args) => opened.push(args) } })); }); await settle();
+  return { container, opened, close: async () => { await act(async () => root.unmount()); container.remove(); } };
+}
+const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+
+test('filters, empty state, row actions and payment labels', async () => {
+  const calls = []; const original = globalThis.fetch;
+  const view = await render(async url => { calls.push(url); return response([row, { ...row, closingId: 'cl2', paymentStatus: 'paid', paidAt: '2026-11-01T12:00:00Z' }]); });
+  try {
+    for (const label of ['Cliente ou CNPJ', 'Ano', 'Mês', 'Tipo de contrato', 'Pagamento']) assert.ok([...view.container.querySelectorAll('label')].some(el => el.textContent.includes(label)), label);
+    assert.match(view.container.textContent, /Cliente Teste/); assert.match(view.container.textContent, /NF-1/); assert.match(view.container.textContent, /200,00/);
+    assert.match(view.container.textContent, /Pendente/); assert.match(view.container.textContent, /Pago/);
+    assert.ok(view.container.querySelector('[aria-label="Pagamento pendente"] svg')); assert.ok(view.container.querySelector('[aria-label="Pagamento pago"] svg'));
+    assert.ok(view.container.querySelector('button') && calls[0].startsWith('/api/history'));
+    await act(async () => { [...view.container.querySelectorAll('button')].find(b => b.textContent === 'Abrir mês').click(); });
+    assert.deepEqual(view.opened[0], ['c1', 'ct1', '2026-09']);
+    assert.ok(view.container.querySelector('a[href="/api/closings/cl1/pdf"]'));
+    assert.match(decodeURIComponent(view.container.querySelector('a[href^="https://wa.me/"]').href), /Total 01h00 · R\$/);
+  } finally { await view.close(); globalThis.fetch = original; }
+  const empty = await render(async () => response([]));
+  try { assert.match(empty.container.textContent, /nenhum mês fechado/i); } finally { await empty.close(); globalThis.fetch = original; }
+});
+
+test('filter interactions combine once per change and client shortcut uses identity', async () => {
+  const original = globalThis.fetch; const calls = [];
+  const view = await render(async url => { calls.push(url); return response([row]); });
+  const control = label => [...view.container.querySelectorAll('label')].find(el => el.textContent.includes(label)).querySelector('input,select');
+  const change = async (label, value) => {
+    const el = control(label); const before = calls.length;
+    await act(async () => {
+      const proto = el.tagName === 'INPUT' ? window.HTMLInputElement.prototype : window.HTMLSelectElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
+      el.dispatchEvent(new window.Event(el.tagName === 'INPUT' ? 'input' : 'change', { bubbles: true }));
+    });
+    await settle(); assert.equal(calls.length, before + 1, label);
+  };
+  try {
+    await change('Ano', '2026');
+    assert.equal(new URL(calls.at(-1), 'http://localhost').search, '?year=2026');
+    await change('Mês', '09'); await change('Tipo de contrato', 'VARIABLE'); await change('Pagamento', 'paid');
+    assert.deepEqual(Object.fromEntries(new URL(calls.at(-1), 'http://localhost').searchParams), { year: '2026', month: '09', contractType: 'VARIABLE', paymentStatus: 'paid' });
+    const before = calls.length;
+    await act(async () => { [...view.container.querySelectorAll('button')].find(b => b.textContent === 'Histórico do cliente').click(); }); await settle();
+    assert.equal(calls.length, before + 1);
+    assert.deepEqual(Object.fromEntries(new URL(calls.at(-1), 'http://localhost').searchParams), { clientId: 'c1' });
+  } finally { await view.close(); globalThis.fetch = original; }
+});
+
+test('opening a history month selects its client, contract and month in Fechamento', async () => {
+  const original = globalThis.fetch; const calls = [];
+  setSession({ accessToken: 'test', refreshToken: 'test', sessionExpiresAt: new Date(Date.now() + 3600000).toISOString() });
+  globalThis.fetch = async url => {
+    calls.push(url);
+    if (url === '/api/auth/refresh') return response({ accessToken: 'test', refreshToken: 'test', sessionExpiresAt: new Date(Date.now() + 3600000).toISOString() });
+    if (url === '/api/auth/me') return response({ name: 'Admin' });
+    if (url === '/api/clients') return response([{ id: 'c1', name: 'Cliente Teste' }, { id: 'c2', name: 'Outro' }]);
+    if (url === '/api/contracts') return response([{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }, { id: 'ct2', clientId: 'c2', billingMode: 'HOURLY_FROM_FIRST_VISIT' }]);
+    if (url.startsWith('/api/history')) return response([row]);
+    if (url.endsWith('/summary')) return response({ clientName: 'Cliente Teste', totals: { normalMinutes: 0, extraMinutes: 0, specialMinutes: 0, totalMinutes: 0, amountCents: 0 }, breakdown: { visits: [] }, entries: [] });
+    if (url.startsWith('/api/closings?')) return response([]);
+    return response([]);
+  };
+  const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
+  try {
+    await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(App))); }); await settle();
+    const nav = [...container.querySelectorAll('nav button')].find(b => b.textContent.trim() === 'Histórico'); assert.ok(nav);
+    await act(async () => { nav.click(); }); await settle();
+    const open = [...container.querySelectorAll('button')].find(b => b.textContent === 'Abrir mês'); assert.ok(open);
+    await act(async () => { open.click(); }); await settle();
+    assert.equal(container.querySelector('.rail-link[aria-current="page"]')?.textContent.trim(), 'Fechamento');
+    assert.ok(calls.some(url => url === '/api/contracts/ct1/months/2026-09/summary'));
+    const selects = [...container.querySelectorAll('select')];
+    assert.ok(selects.some(el => el.value === 'c1')); assert.ok(selects.some(el => el.value === 'ct1'));
+    assert.ok([...container.querySelectorAll('input')].some(el => el.value === '2026-09'));
+  } finally { await act(async () => root.unmount()); container.remove(); globalThis.fetch = original; window.sessionStorage.clear(); }
+});
+
+test('API errors expose retry', async () => {
+  const original = globalThis.fetch; const view = await render(async () => response({}, 500));
+  try { assert.match(view.container.textContent, /não foi possível carregar/i); assert.ok([...view.container.querySelectorAll('button')].some(b => /tentar novamente/i.test(b.textContent))); }
+  finally { await view.close(); globalThis.fetch = original; }
+});

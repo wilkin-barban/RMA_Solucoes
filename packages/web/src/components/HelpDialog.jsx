@@ -2,6 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDialog } from './DialogProvider.jsx';
 
 export const helpTopics = {
+  history: {
+    title: 'Histórico', summary: 'Arquivo dos meses fechados de todos os clientes.',
+    sections: [
+      { label: 'Filtros', explanation: 'Busque por cliente ou CNPJ e filtre por ano, mês, tipo de contrato e pagamento.' },
+      { label: 'Valores e ações', explanation: 'O total calculado vem do fechamento congelado. Abra o mês em Fechamento para registrar pagamento ou reabrir com motivo.' }
+    ]
+  },
   overview: {
     title: 'Visão geral',
     summary: 'Painel executivo com os principais indicadores de horas e faturamento acumulado no mês de apuração.',

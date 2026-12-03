@@ -1,0 +1,57 @@
+import { useEffect, useState } from 'react';
+import { api } from '../api.js';
+import { brl, hours, monthLabel } from '../format.js';
+import { HelpButton } from '../components/HelpDialog.jsx';
+
+const blank = { client: '', clientId: '', year: '', month: '', contractType: '', paymentStatus: '' };
+const types = { VARIABLE: 'Variável', FIXED_MONTHLY: 'Mensal fixo' };
+const date = value => value ? value.slice(0, 10).split('-').reverse().join('/') : '—';
+const money = value => value == null ? '—' : brl(value);
+
+export default function History({ shared }) {
+  const [filters, setFilters] = useState(blank);
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState(false);
+  const [pdfError, setPdfError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const update = (key, value) => setFilters(current => ({ ...current, [key]: value, ...(key === 'client' ? { clientId: '' } : {}) }));
+  useEffect(() => {
+    let alive = true;
+    setRows(null); setError(false);
+    if (filters.year && !/^[1-9]\d{3}$/.test(filters.year)) return () => { alive = false; };
+    api.history({ ...filters, client: filters.client.trim() }).then(result => { if (alive) setRows(result); }).catch(() => { if (alive) setError(true); });
+    return () => { alive = false; };
+  }, [filters, attempt]);
+  async function download(event, row) {
+    event.preventDefault(); setPdfError(false);
+    try {
+      const response = await api.closingPdf(row.closingId);
+      if (!response.ok) throw new Error('pdf');
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a'); link.href = url; link.download = `fechamento-${row.month}.pdf`; link.click();
+      URL.revokeObjectURL(url);
+    } catch { setPdfError(true); }
+  }
+  return <section aria-labelledby="history-title">
+    <div className="module-head"><h1 id="history-title">Histórico</h1><HelpButton moduleId="history" /></div>
+    <div className="panel mb-4 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-5">
+      <label className="text-xs text-[#9FB3BF]">Cliente ou CNPJ<input className="field mt-1" value={filters.client} onChange={e => update('client', e.target.value)} /></label>
+      <label className="text-xs text-[#9FB3BF]">Ano<input className="field mt-1" inputMode="numeric" maxLength={4} value={filters.year} onChange={e => update('year', e.target.value)} /></label>
+      <label className="text-xs text-[#9FB3BF]">Mês<select className="field mt-1" value={filters.month} onChange={e => update('month', e.target.value)}><option value="">Todos</option>{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>{String(i + 1).padStart(2, '0')}</option>)}</select></label>
+      <label className="text-xs text-[#9FB3BF]">Tipo de contrato<select className="field mt-1" value={filters.contractType} onChange={e => update('contractType', e.target.value)}><option value="">Todos</option>{Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <label className="text-xs text-[#9FB3BF]">Pagamento<select className="field mt-1" value={filters.paymentStatus} onChange={e => update('paymentStatus', e.target.value)}><option value="">Todos</option><option value="pending">Pendente</option><option value="paid">Pago</option></select></label>
+      <button type="button" className="btn" onClick={() => setFilters(blank)}>Limpar filtros</button>
+    </div>
+    {filters.year && !/^[1-9]\d{3}$/.test(filters.year) ? <p role="alert">Informe um ano com quatro dígitos.</p> : error ? <div role="alert"><p>Não foi possível carregar o histórico.</p><button className="btn mt-2" type="button" onClick={() => setAttempt(n => n + 1)}>Tentar novamente</button></div> : !rows ? <p role="status">Carregando histórico…</p> : <>
+      <p className="mb-3 text-sm text-[#9FB3BF]">{rows.length} {rows.length === 1 ? 'resultado' : 'resultados'}</p>
+      {pdfError && <p role="alert">Não foi possível baixar o PDF. Tente novamente.</p>}
+      {!rows.length ? <p className="panel p-4">Nenhum mês fechado para os filtros selecionados.</p> : <div className="space-y-3">{rows.map(row => <article key={row.closingId} className="panel p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{row.clientName} · {monthLabel(row.month)}</h2><span aria-label={row.paymentStatus === 'paid' ? 'Pagamento pago' : 'Pagamento pendente'} className={row.paymentStatus === 'paid' ? 'text-[#8ED9B6]' : 'text-[#FCA5A5]'}><svg className="mr-1 inline" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="7" stroke="currentColor" /><path d={row.paymentStatus === 'paid' ? 'M4 8l3 3 5-6' : 'M8 4v5M8 12v1'} stroke="currentColor" strokeWidth="1.5" /></svg>{row.paymentStatus === 'paid' ? 'Pago' : 'Pendente'}</span></div>
+        <p className="mt-1 text-xs text-[#9FB3BF]">CNPJ: {row.clientCnpj || '—'} · {types[row.contractType] ?? row.contractType}</p>
+        <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-5"><div><dt>Total calculado</dt><dd>{money(row.calculatedTotalCents)}</dd></div><div><dt>Fatura externa</dt><dd>{row.invoiceNumber || '—'} · {money(row.invoiceTotalCents)}</dd></div><div><dt>Vencimento</dt><dd>{date(row.dueDate)}</dd></div><div><dt>Pago em</dt><dd>{date(row.paidAt)}</dd></div></dl>
+        <div className="mt-4 flex flex-wrap gap-2"><button type="button" className="btn" onClick={() => shared.openHistoryClosing(row.clientId, row.contractId, row.month)}>Abrir mês</button>{row.internalPdfAvailable && <a className="btn" href={`/api/closings/${encodeURIComponent(row.closingId)}/pdf`} onClick={event => download(event, row)}>Baixar PDF interno</a>}<a className="btn" href={`https://wa.me/?text=${encodeURIComponent(`Fechamento ${monthLabel(row.month)} · ${row.clientName}\nTotal ${row.totalMinutes == null ? '—' : hours(row.totalMinutes)} · ${money(row.calculatedTotalCents)}`)}`} target="_blank" rel="noreferrer">Resumo para WhatsApp</a><button type="button" className="btn" onClick={() => setFilters({ ...blank, clientId: row.clientId })}>Histórico do cliente</button></div>
+        <p className="mt-2 text-xs text-[#9FB3BF]">Para registrar pagamento ou reabrir, abra o mês em Fechamento.</p>
+      </article>)}</div>}
+    </>}
+  </section>;
+}
