@@ -19,7 +19,12 @@ async function render(fetcher) {
   globalThis.fetch = fetcher;
   const container = document.createElement('div'); document.body.append(container);
   const root = createRoot(container); const opened = [];
-  await act(async () => { root.render(React.createElement(History, { shared: { openHistoryClosing: (...args) => opened.push(args) } })); }); await settle();
+  const shared = {
+    openHistoryClosing: (...args) => opened.push(args),
+    clients: [{ id: 'c1', name: 'Cliente Teste' }],
+    contracts: [{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }]
+  };
+  await act(async () => { root.render(React.createElement(History, { shared })); }); await settle();
   return { container, opened, close: async () => { await act(async () => root.unmount()); container.remove(); } };
 }
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -60,10 +65,15 @@ test('filter interactions combine once per change and client shortcut uses ident
     assert.equal(new URL(calls.at(-1), 'http://localhost').search, '?year=2026');
     await change('Mês', '09'); await change('Tipo de contrato', 'VARIABLE'); await change('Pagamento', 'paid');
     assert.deepEqual(Object.fromEntries(new URL(calls.at(-1), 'http://localhost').searchParams), { year: '2026', month: '09', contractType: 'VARIABLE', paymentStatus: 'paid' });
+    await change('Contrato', 'ct1');
+    assert.equal(Object.fromEntries(new URL(calls.at(-1), 'http://localhost').searchParams).contractId, 'ct1', 'a specific contract can be searched');
     const before = calls.length;
     await act(async () => { [...view.container.querySelectorAll('button')].find(b => b.textContent === 'Histórico do cliente').click(); }); await settle();
     assert.equal(calls.length, before + 1);
     assert.deepEqual(Object.fromEntries(new URL(calls.at(-1), 'http://localhost').searchParams), { clientId: 'c1' });
+    assert.match(view.container.textContent, /Cliente filtrado: Cliente Teste/, 'the hidden client filter is shown');
+    await act(async () => { [...view.container.querySelectorAll('button')].find(b => b.textContent === 'Remover filtro').click(); }); await settle();
+    assert.equal(Object.fromEntries(new URL(calls.at(-1), 'http://localhost').searchParams).clientId, undefined, 'removing the chip clears the client filter');
   } finally { await view.close(); globalThis.fetch = original; }
 });
 
