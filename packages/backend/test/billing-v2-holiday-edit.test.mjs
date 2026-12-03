@@ -27,6 +27,20 @@ const openSession = async path => {
 };
 const closeSession = async ({ app, db }) => { await app.close(); db.close(); };
 
+test('seeded holidays and API creates share one strictly increasing revision sequence', async () => {
+  const { app, headers, db } = await setup();
+  try {
+    const seeded = db.prepare('SELECT version FROM holidays ORDER BY version').all().map(row => row.version);
+    assert.ok(seeded.length > 0);
+    assert.equal(new Set(seeded).size, seeded.length, 'seeded revisions are unique');
+    assert.ok(seeded.every((version, index) => index === 0 || version > seeded[index - 1]));
+    const created = await app.inject({ method: 'POST', url: '/api/holidays', headers, payload: { date: '2028-02-02', name: 'Teste', scope: 'municipal' } });
+    assert.equal(created.statusCode, 201);
+    assert.ok(created.json().version > seeded.at(-1), 'API revision follows every seeded revision');
+    assert.equal(new Set([...seeded, created.json().version]).size, seeded.length + 1);
+  } finally { await app.close(); }
+});
+
 test('editing an existing holiday changes only name and scope and preserves the enabled state', async () => {
   const { app, headers, db } = await setup();
   // Revisions are issued by one database-wide counter, so the revision a successful write

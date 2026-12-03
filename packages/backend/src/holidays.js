@@ -22,11 +22,11 @@ export const CURITIBA_HOLIDAYS = Object.freeze([
 ]);
 
 // S9: revisions are issued by the database-wide monotonic counter created by the migration (see
-// `revision_counter` in db.js), never by the row or by the column default. The statement is the
-// same one the API write path uses, so a revision is unique for the lifetime of the database.
+// `revision_counter` in db.js), never by the row or by the column default. Both seeding and
+// API writes use this allocator, so a revision is unique for the lifetime of the database.
 // Seeding is itself a write: a date deleted and recreated by a later open consumes a fresh
 // revision instead of restarting at one a client already holds (ABA).
-const nextRevision = db => db.prepare(`INSERT INTO revision_counter (name, value) VALUES ('holiday', 1)
+export const nextHolidayRevision = db => db.prepare(`INSERT INTO revision_counter (name, value) VALUES ('holiday', 1)
   ON CONFLICT(name) DO UPDATE SET value = value + 1 RETURNING value`).get().value;
 
 /**
@@ -48,7 +48,7 @@ export function seedCuritibaHolidays(db) {
   for (const holiday of CURITIBA_HOLIDAYS) {
     if (exists.get(holiday.date)) continue;
     // OR IGNORE stays as a guard so a concurrent insert can never fail the open or overwrite a row.
-    if (revisioned) insert.run(holiday.date, holiday.name, holiday.scope, nextRevision(db));
+    if (revisioned) insert.run(holiday.date, holiday.name, holiday.scope, nextHolidayRevision(db));
     else insert.run(holiday.date, holiday.name, holiday.scope);
   }
 }

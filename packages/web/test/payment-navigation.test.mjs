@@ -358,6 +358,7 @@ test('an explicit sign-out escape ends the session without retrying the payment'
     await settle(2);
     const confirmation = container.querySelector('#app-dialog-message')?.textContent ?? '';
     assert.match(confirmation, /pode ainda ser concluído/i, 'the sign-out escape warns that the attempt may still complete');
+    assert.match(confirmation, /exigência de verificação permanece ao sair/i, 'the warning explains that signing out preserves the requirement');
     await click(buttonByText(container, 'Confirmar'));
     await settle(4);
 

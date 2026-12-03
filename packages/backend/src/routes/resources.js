@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { clientSchema, contractSchema, effectiveRateScheduleSchema, equipmentSchema, holidaySchema } from '@rma/contracts';
+import { nextHolidayRevision } from '../holidays.js';
 
 const idParam = z.object({ id: z.uuid() });
 const now = () => new Date().toISOString();
@@ -71,13 +72,7 @@ const holidayConflict = reply => reply.code(409).send({
   error: 'holiday_version_conflict',
   message: 'O feriado foi alterado por outro operador. Atualize a lista e revise os valores atuais antes de salvar novamente.'
 });
-// Issues the next revision from the database-wide counter. It must run inside the same IMMEDIATE
-// transaction as the conditional write: the revision a client receives is then unique for the life
-// of the database, so deleting and recreating a date never hands out a revision someone still
-// holds. Without the counter, a recreated row would restart at the stored value and an old writer
-// would match it again (ABA).
-const nextHolidayRevision = db => db.prepare(`INSERT INTO revision_counter (name, value) VALUES ('holiday', 1)
-  ON CONFLICT(name) DO UPDATE SET value = value + 1 RETURNING value`).get().value;
+// The shared revision allocator runs inside the same IMMEDIATE transaction as each API write.
 
 export function registerResources(app, { db }) {
   app.register(async api => {

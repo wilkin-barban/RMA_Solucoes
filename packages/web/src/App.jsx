@@ -126,7 +126,7 @@ export default function App() {
   }, []);
   const signOutAnyway = useCallback(async () => {
     const confirmed = await dialogRef.current?.confirm(
-      'O pagamento pode ainda ser concluído pelo servidor. Nenhum novo pagamento será enviado. Ao entrar novamente, o fechamento será lido do servidor e exigirá uma nova verificação antes de registrar outra baixa.',
+      'O pagamento pode ainda ser concluído pelo servidor. Nenhum novo pagamento será enviado. A exigência de verificação permanece ao sair. Ao entrar novamente, o fechamento será lido do servidor e exigirá uma nova verificação antes de registrar outra baixa.',
       'Sair mesmo assim'
     );
     if (!confirmed) return;
