@@ -87,6 +87,6 @@ export function buildApp({ config = loadConfig(), db, audit } = {}) {
   registerEntries(app, { db: database });
   registerClosings(app, { db: database });
   registerAttachments(app, { db: database, config });
-  registerParts(app, { db: database });
+  registerParts(app, { db: database, config });
   return app;
 }

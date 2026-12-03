@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { z } from 'zod';
 
 const now = () => new Date().toISOString();
@@ -46,7 +48,17 @@ const mapPart = row => ({
   photos: Number(row.photo_count ?? 0)
 });
 
-export function registerParts(app, { db }) {
+const photoKinds = z.enum(['BEFORE', 'AFTER']);
+const photoParam = z.object({ id: z.uuid(), photoId: z.uuid() });
+const imageTypes = { 'image/jpeg': { extension: '.jpg', magic: [0xff, 0xd8, 0xff] }, 'image/png': { extension: '.png', magic: [0x89, 0x50, 0x4e, 0x47] } };
+const MAX_PHOTOS_PER_KIND = 5;
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const isImage = (mimetype, buffer) => {
+  const type = imageTypes[mimetype];
+  return Boolean(type) && buffer.length > 0 && type.magic.every((byte, index) => buffer[index] === byte);
+};
+
+export function registerParts(app, { db, config }) {
   app.register(async api => {
     api.addHook('onRequest', app.authenticate);
 
@@ -120,6 +132,90 @@ export function registerParts(app, { db }) {
         return { status: 204 };
       }).immediate();
       if (outcome.status === 204) return reply.code(204).send();
+      return reply.code(outcome.status).send(outcome.body);
+    });
+
+    api.get('/parts/:id/photos', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const part = db.prepare('SELECT id FROM parts WHERE id = ?').get(params.data.id);
+      if (!part) return reply.code(404).send({ error: 'not_found' });
+      return db.prepare(
+        `SELECT id, kind, content_type, size_bytes, created_at FROM part_photos WHERE part_id = ?
+         ORDER BY CASE kind WHEN 'BEFORE' THEN 0 ELSE 1 END, rowid`
+      ).all(params.data.id).map(row => ({ id: row.id, kind: row.kind, contentType: row.content_type, sizeBytes: row.size_bytes, createdAt: row.created_at }));
+    });
+
+    api.post('/parts/:id/photos', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const file = await request.file({ limits: { fileSize: MAX_PHOTO_BYTES, files: 1 } }).catch(() => null);
+      if (!file) return reply.code(400).send({ error: 'file_required' });
+      const kind = photoKinds.safeParse(file.fields?.kind?.value);
+      if (!kind.success) return reply.code(400).send({ error: 'invalid_kind' });
+      let buffer;
+      try { buffer = await file.toBuffer(); }
+      catch { return reply.code(413).send({ error: 'file_too_large' }); }
+      if (buffer.length === 0) return reply.code(400).send({ error: 'file_required' });
+      if (buffer.length > MAX_PHOTO_BYTES) return reply.code(413).send({ error: 'file_too_large' });
+      if (!isImage(file.mimetype, buffer)) return reply.code(415).send({ error: 'unsupported_media_type' });
+      const directory = join(config.photosDir, 'parts', params.data.id);
+      const photoId = randomUUID();
+      const storedPath = join(directory, `${photoId}${imageTypes[file.mimetype].extension}`);
+      const outcome = db.transaction(() => {
+        const part = db.prepare('SELECT p.id, p.entry_id, e.contract_id, e.date FROM parts p JOIN service_entries e ON e.id = p.entry_id WHERE p.id = ?').get(params.data.id);
+        if (!part) return { status: 404, body: { error: 'not_found' } };
+        if (monthClosed(db, part.contract_id, part.date)) return { status: 409, body: { error: 'closing_closed' } };
+        const count = db.prepare('SELECT count(*) n FROM part_photos WHERE part_id = ? AND kind = ?').get(params.data.id, kind.data).n;
+        if (count >= MAX_PHOTOS_PER_KIND) return { status: 409, body: { error: 'photo_limit_reached', kind: kind.data, limit: MAX_PHOTOS_PER_KIND } };
+        const timestamp = now();
+        db.prepare('INSERT INTO part_photos (id, part_id, kind, filename, content_type, stored_path, size_bytes, created_at) VALUES (?,?,?,?,?,?,?,?)')
+          .run(photoId, params.data.id, kind.data, `${photoId}${imageTypes[file.mimetype].extension}`, file.mimetype, storedPath, buffer.length, timestamp);
+        audit(db, request, 'part.photo_added', params.data.id);
+        return { status: 201, body: { id: photoId, kind: kind.data, contentType: file.mimetype, sizeBytes: buffer.length, createdAt: timestamp } };
+      }).immediate();
+      if (outcome.status !== 201) return reply.code(outcome.status).send(outcome.body);
+      // The file is written after the transaction commits; a failure removes both sides so a
+      // rejected or failed upload never leaves an orphan file or a dangling row.
+      try {
+        await mkdir(directory, { recursive: true });
+        await writeFile(storedPath, buffer);
+      } catch {
+        db.prepare('DELETE FROM part_photos WHERE id = ?').run(photoId);
+        try { await rm(storedPath, { force: true }); } catch { /* best effort */ }
+        return reply.code(500).send({ error: 'photo_store_failed' });
+      }
+      return reply.code(201).send(outcome.body);
+    });
+
+    api.get('/parts/:id/photos/:photoId', async (request, reply) => {
+      const params = photoParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const row = db.prepare('SELECT * FROM part_photos WHERE id = ? AND part_id = ?').get(params.data.photoId, params.data.id);
+      if (!row) return reply.code(404).send({ error: 'not_found' });
+      try {
+        const buffer = await readFile(row.stored_path);
+        return reply.header('content-type', row.content_type).header('cache-control', 'private, no-store').send(buffer);
+      } catch {
+        return reply.code(404).send({ error: 'not_found' });
+      }
+    });
+
+    api.delete('/parts/:id/photos/:photoId', async (request, reply) => {
+      const params = photoParam.safeParse(request.params);
+      if (!params.success) return bad(reply, params.error.issues);
+      const outcome = db.transaction(() => {
+        const row = db.prepare('SELECT ph.*, e.contract_id, e.date FROM part_photos ph JOIN parts p ON p.id = ph.part_id JOIN service_entries e ON e.id = p.entry_id WHERE ph.id = ? AND ph.part_id = ?').get(params.data.photoId, params.data.id);
+        if (!row) return { status: 404, body: { error: 'not_found' } };
+        if (monthClosed(db, row.contract_id, row.date)) return { status: 409, body: { error: 'closing_closed' } };
+        db.prepare('DELETE FROM part_photos WHERE id = ?').run(params.data.photoId);
+        audit(db, request, 'part.photo_deleted', params.data.id);
+        return { status: 204, storedPath: row.stored_path };
+      }).immediate();
+      if (outcome.status === 204) {
+        try { await rm(outcome.storedPath, { force: true }); } catch { /* file already gone */ }
+        return reply.code(204).send();
+      }
       return reply.code(outcome.status).send(outcome.body);
     });
   }, { prefix: '/api' });
