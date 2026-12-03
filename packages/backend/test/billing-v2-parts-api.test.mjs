@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { setup, entryPayload } from './helpers.mjs';
 
@@ -63,5 +64,29 @@ test('parts routes require a session and validate identifiers', async () => {
     assert.equal((await req(ctx, 'GET', '/api/equipments/00000000-0000-4000-8000-000000000000/parts')).statusCode, 404);
     assert.equal((await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: '  ', costCents: 1 })).statusCode, 400);
     assert.equal((await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Peça', costCents: -1 })).statusCode, 400);
+  } finally { await ctx.app.close(); }
+});
+
+test('the update response reports the real photo count', async () => {
+  const { ctx, entry } = await fixture();
+  try {
+    const part = ok(await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Peça com foto', costCents: 1000 }), 201);
+    const timestamp = new Date().toISOString();
+    for (const kind of ['BEFORE', 'AFTER']) {
+      ctx.db.prepare('INSERT INTO part_photos (id, part_id, kind, filename, content_type, stored_path, size_bytes, created_at) VALUES (?,?,?,?,?,?,?,?)')
+        .run(randomUUID(), part.id, kind, `${kind.toLowerCase()}.jpg`, 'image/jpeg', `/tmp/${kind}.jpg`, 10, timestamp);
+    }
+    const updated = ok(await req(ctx, 'PUT', `/api/parts/${part.id}`, { equipmentId: ctx.equipmentId, name: 'Peça com duas fotos', costCents: 1200 }));
+    assert.equal(updated.photos, 2, 'the update response keeps the photo count');
+  } finally { await ctx.app.close(); }
+});
+
+test('a failing audit insert rolls the part mutation back', async () => {
+  const { ctx, entry } = await fixture();
+  try {
+    ctx.db.exec('DROP TABLE audit_events');
+    const failed = await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Peça sem trilha', costCents: 1000 });
+    assert.ok(failed.statusCode >= 500, `audit failure must fail the operation, got ${failed.statusCode}`);
+    assert.deepEqual(ok(await req(ctx, 'GET', `/api/parts?entryId=${entry.id}`)), [], 'no part is committed without its audit event');
   } finally { await ctx.app.close(); }
 });

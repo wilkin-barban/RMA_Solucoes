@@ -32,11 +32,12 @@ const monthClosed = (db, contractId, date) => Boolean(db.prepare(
 const sameClient = (db, entry, equipmentId) => db.prepare(
   'SELECT id FROM equipments WHERE id = ? AND client_id = ?'
 ).get(equipmentId, entry.client_id);
+// The part history is part of the operation, not a best-effort side effect: the audit insert runs
+// inside the same transaction, so a failure rolls the mutation back instead of committing a part
+// with no trace of who created, changed or deleted it.
 const audit = (db, request, action, partId) => {
-  try {
-    db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(randomUUID(), 'part', partId, action, request.user.sub, now());
-  } catch { /* audit must never mask the operation outcome */ }
+  db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(randomUUID(), 'part', partId, action, request.user.sub, now());
 };
 const mapPart = row => ({
   id: row.id, entryId: row.entry_id, clientId: row.client_id, equipmentId: row.equipment_id,
@@ -101,7 +102,7 @@ export function registerParts(app, { db }) {
         db.prepare('UPDATE parts SET equipment_id = ?, name = ?, cost_cents = ?, notes = ?, updated_at = ? WHERE id = ?')
           .run(parsed.data.equipmentId, parsed.data.name, parsed.data.costCents, parsed.data.notes ?? null, now(), params.data.id);
         audit(db, request, 'part.updated', params.data.id);
-        return { status: 200, body: mapPart(db.prepare('SELECT * FROM parts WHERE id = ?').get(params.data.id)) };
+        return { status: 200, body: mapPart(db.prepare(`SELECT p.*, (SELECT count(*) FROM part_photos ph WHERE ph.part_id = p.id) AS photo_count FROM parts p WHERE p.id = ?`).get(params.data.id)) };
       }).immediate();
       return reply.code(outcome.status).send(outcome.body);
     });
