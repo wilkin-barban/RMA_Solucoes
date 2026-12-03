@@ -19,7 +19,7 @@ Risk: items 1 (payment records), 3 (existing API/UI contracts) and 4 (concurrenc
 - T5 [S9] — Holiday optimistic concurrency with conflict reporting; route worker + verifier; done; commits 0c2f529 and fbb7edf, review approved.
 - T6 [S10] — Safe navigation/logout escape for an unsettled or uncertain payment; route worker + verifier; done; commits 0c2f529 and fbb7edf, review approved.
 - T7 [S9,S10] — Consolidate the holiday revision allocator and verify the sign-out escape wording/behavior; route worker + verifier; done; commit e640bf9.
-- T8 [S9] — Document the holiday revision contract (Zod + OpenAPI) and extend the state/edit matrix and real-flow PDF coverage; route worker + verifier; in progress.
+- T8 [S9] — Document the holiday revision contract (Zod + OpenAPI) and extend the state/edit matrix and real-flow PDF coverage; route parent + verifier; done; commit 6492903.
 
 ## Log
 - L1: «si, avanza con ella y con los controles de feriados».
@@ -48,3 +48,4 @@ Risk: items 1 (payment records), 3 (existing API/UI contracts) and 4 (concurrenc
 - L24: «Podemos atacar los pendientes informativos nuevos?» — approved follow-ups: single revision allocator implementation and sign-out escape wording check.
 - L25: T7 commit e640bf9 (36 lines): single shared revision allocator used by seeding and API writes, plus corrected sign-out escape copy and help; sign-out persistence verified unchanged. Focused 20/20 and 25/25, independent 45/45, full build/OpenAPI/suite 405/405 GREEN. Native assess returned reviewDue false (under_budget, medium risk), so no new review was started for this refactor.
 - L26: «Arranca por los puntos 1, 2 y 4» — user authorizes: holiday revision contract docs, wider state/edit matrix, and a PDF generated from the real closing flow. Production-copy migration stays pending an explicit decision.
+- L27: T8 commit 6492903: holiday `version` documented in the Zod schema with accurate conflict/legacy semantics; holiday endpoints added to the OpenAPI generator matching Fastify bodies exactly (required fields, `\S` name pattern, additionalProperties false, 404/409), openapi.json regenerated; new closing state matrix tests (reopen/refreeze with invoice retained, re-billing after paid reopen, fixed contract, edits per state including PAID rejection, invalid transitions, event order) and a real-flow PDF test. The PDF now prints the external invoice line (number/total/issue/due) and the payment line (date/PIX/amount/payer) only when present. Full build/OpenAPI/suite 418/418 GREEN; independent verification approved all three units after two correction rounds. Native assess reports reviewDue false (medium risk, under_budget). Remaining for phase 1-2 closure: production-copy migration decision.
