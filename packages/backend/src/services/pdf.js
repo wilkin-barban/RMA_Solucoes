@@ -63,6 +63,14 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
     classified, number: closing.id?.slice(0, 8) ?? 'Não informado',
     contractId: shortId(summary.contractId ?? closing.contract_id),
     state: closing.state ?? summary.state ?? null,
+    invoiceNumber: closing.invoice_number ?? closing.invoiceNumber ?? null,
+    invoiceTotalCents: closing.invoice_total_cents ?? closing.invoiceTotalCents ?? null,
+    invoiceIssuedAt: closing.invoice_issued_at ?? closing.invoiceIssuedAt ?? null,
+    dueDate: closing.due_date ?? closing.dueDate ?? null,
+    paidAt: closing.paid_at ?? closing.paidAt ?? null,
+    pixReference: closing.pix_reference ?? closing.pixReference ?? null,
+    paidAmountCents: closing.paid_amount_cents ?? closing.paidAmountCents ?? null,
+    payerCnpj: closing.payer_cnpj ?? closing.payerCnpj ?? null,
     draft: (closing.state ?? summary.state) === 'DRAFT', issueDate: (closing.created_at ?? closing.createdAt ?? new Date().toISOString()).slice(0, 10),
     period: summary.month, client: clientName,
     modality: fixed ? 'Contrato fixo mensal' : modality === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono com visitas incluídas' : modality === 'HOURLY_FROM_FIRST_VISIT' ? 'Por hora desde a primeira visita' : 'Não informada no fechamento',
@@ -95,6 +103,10 @@ export function buildClosingPdf({ clientName, closing, summary }) {
   line(`Cliente: ${model.client}`);
   line(`Modalidade: ${model.modality}`);
   line(`Contrato: ${model.contractId}    Situação: ${model.state ?? 'Não informada'}`);
+  // The external invoice is the reference Ronaldo reconciles against the bank; the payment line
+  // documents the manual PIX settlement. Both are omitted when absent, never invented.
+  if (model.invoiceNumber) line(`Fatura externa: ${model.invoiceNumber}${model.invoiceTotalCents == null ? '' : ` · ${BRL(model.invoiceTotalCents)}`}${model.invoiceIssuedAt ? ` · emitida em ${dateBR(model.invoiceIssuedAt)}` : ''}${model.dueDate ? ` · vencimento ${dateBR(model.dueDate)}` : ''}`);
+  if (model.paidAt) line(`Pagamento: ${dateBR(model.paidAt.slice(0, 10))}${model.pixReference ? ` · PIX ${model.pixReference}` : ''}${model.paidAmountCents == null ? '' : ` · ${BRL(model.paidAmountCents)}`}${model.payerCnpj ? ` · pagador ${model.payerCnpj}` : ''}`);
   if (model.draft) { ensure(26); doc.font('Helvetica-Bold').fontSize(10).fillColor('#8A3A2A').text('Documento de conferência — não é fatura definitiva.', left, doc.y, { width }); doc.moveDown(0.5); }
   section('Detalhamento dos serviços');
   ensure(30);

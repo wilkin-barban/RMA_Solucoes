@@ -11,6 +11,66 @@ const document = {
   info: { title: 'RMA API', version: '1.0.0' },
   paths: {
     '/api/health': { get: { operationId: 'getHealth', responses: { 200: { description: 'Database is available', content: { 'application/json': { schema: { $ref: '#/components/schemas/HealthResponse' } } } } } } },
+    '/api/holidays': {
+      get: {
+        operationId: 'listHolidays',
+        summary: 'List the holiday calendar ordered by date',
+        responses: {
+          200: { description: 'Holiday rows with their revision', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Holiday' } } } } },
+          401: { description: 'unauthorized' }
+        }
+      },
+      post: {
+        operationId: 'registerHoliday',
+        summary: 'Create a holiday or update name/scope of an existing date',
+        description: 'Creation keeps the historical upsert behavior by date and never changes the enabled state. The write takes the next database-wide revision, so a date recreated after a delete starts above every revision ever issued and a stale client can never overwrite it.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['date', 'name', 'scope'], additionalProperties: false, properties: { date: { type: 'string', format: 'date' }, name: { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' }, scope: { type: 'string', enum: ['national', 'state', 'municipal'] } } } } } },
+        responses: {
+          201: { description: 'Holiday stored with its new revision', content: { 'application/json': { schema: { $ref: '#/components/schemas/Holiday' } } } },
+          400: { description: 'invalid_request: malformed date, name or scope' },
+          401: { description: 'unauthorized' }
+        }
+      }
+    },
+    '/api/holidays/{date}': {
+      parameters: [{ name: 'date', in: 'path', required: true, schema: { type: 'string', format: 'date' } }],
+      put: {
+        operationId: 'updateHoliday',
+        summary: 'Change the name and scope of an existing holiday',
+        description: 'The date is immutable and the enabled state is untouched. Send the revision you read: a stale revision, including one held for a deleted or reseeded date, is rejected with 409 holiday_version_conflict and nothing is written. Omitting the revision keeps the historical unconditional behavior for legacy callers.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'scope'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' }, scope: { type: 'string', enum: ['national', 'state', 'municipal'] }, version: { type: 'integer', minimum: 0 } } } } } },
+        responses: {
+          200: { description: 'Holiday updated with its new revision', content: { 'application/json': { schema: { $ref: '#/components/schemas/Holiday' } } } },
+          400: { description: 'invalid_request: malformed body' },
+          401: { description: 'unauthorized' },
+          404: { description: 'not_found: the date does not exist' },
+          409: { description: 'holiday_version_conflict: the revision is stale and nothing was written' }
+        }
+      },
+      patch: {
+        operationId: 'setHolidayEnabled',
+        summary: 'Activate or deactivate an existing holiday',
+        description: 'Only the enabled flag changes; name, scope and date stay untouched. Send the revision you read: a stale revision is rejected with 409 holiday_version_conflict and nothing is written. A disabled holiday is not treated as a holiday when classifying visits.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['enabled'], properties: { enabled: { type: 'boolean' }, version: { type: 'integer', minimum: 0 } }, additionalProperties: false } } } },
+        responses: {
+          200: { description: 'Holiday with its new revision', content: { 'application/json': { schema: { $ref: '#/components/schemas/Holiday' } } } },
+          400: { description: 'invalid_request: malformed body' },
+          401: { description: 'unauthorized' },
+          404: { description: 'not_found: the date does not exist' },
+          409: { description: 'holiday_version_conflict: the revision is stale and nothing was written' }
+        }
+      },
+      delete: {
+        operationId: 'deleteHoliday',
+        summary: 'Delete a holiday from the calendar',
+        responses: {
+          204: { description: 'Holiday deleted' },
+          400: { description: 'invalid_request: malformed date' },
+          401: { description: 'unauthorized' },
+          404: { description: 'not_found: the date does not exist' }
+        }
+      }
+    },
     '/api/closings/{id}/payment': { post: {
       operationId: 'registerClosingPayment',
       summary: 'Register the full manual PIX payment of a billed closing',

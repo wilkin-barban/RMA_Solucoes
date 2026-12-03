@@ -9,7 +9,8 @@ export const clientSchema = z.strictObject({ id, name, cnpj: z.string().regex(/^
 export type Client = z.infer<typeof clientSchema>;
 export const equipmentSchema = z.strictObject({ id, clientId: id, name });
 export type Equipment = z.infer<typeof equipmentSchema>;
-export const holidaySchema = z.strictObject({ date: z.iso.date(), name, scope: z.enum(['national', 'state', 'municipal']).optional(), enabled: z.boolean().optional() });
+export const holidaySchema = z.strictObject({ date: z.iso.date(), name, scope: z.enum(['national', 'state', 'municipal']).optional(), enabled: z.boolean().optional(), version: count.optional() })
+  .describe('Holiday calendar row. `version` is a database-wide monotonic revision. Echo the value you read when you PUT or PATCH /api/holidays/{date}: a stale revision is rejected with 409 holiday_version_conflict and nothing is written, and a stale revision never matches a recreated or reseeded date. Omitting `version` keeps the historical unconditional write for legacy callers, which can overwrite a concurrent change by design.');
 export type Holiday = z.infer<typeof holidaySchema>;
 export const effectiveRateScheduleSchema = z.strictObject({ id, contractId: id, effectiveFrom: z.iso.date(), effectiveTo: z.iso.date().nullable().optional(), parameters: rateScheduleSchema })
   .refine(value => value.effectiveTo == null || value.effectiveTo >= value.effectiveFrom, 'Effective end must not precede start')
