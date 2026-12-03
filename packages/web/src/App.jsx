@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, clearSession, createScopeRefresh, getSessionExpiresAt, hasSession, reconcileScope, refresh, setExpiredHandler, setSession } from './api.js';
+import { api, clearSession, createScopeRefresh, escapeLockedPayments, getSessionExpiresAt, hasSession, reconcileScope, refresh, setExpiredHandler, setSession } from './api.js';
 import Login from './modules/Login.jsx';
 import Overview from './modules/Overview.jsx';
 import Entries from './modules/Entries.jsx';
@@ -39,9 +39,12 @@ export default function App() {
   const refreshData = useCallback(() => setDataRevision(value => value + 1), []);
   // A pending or unresolved payment owns the shell navigation: the closing module and the wizard
   // report it here, so unmounting them through the sidebar, the account module or a user logout is
-  // never possible. The automatic session paths below keep their own power to end the session.
+  // never possible without an explicit decision. The escape marks the involved closing for a fresh
+  // verification and only releases this shell lock: the form itself stays gated on return.
   const [paymentLock, setPaymentLock] = useState(false);
+  const [paymentEscaped, setPaymentEscaped] = useState(false);
   const paymentLockRef = useRef(false);
+  const paymentEscapedRef = useRef(false);
   const [clients, setClients] = useState([]);
   const [contracts, setContracts] = useState([]);
   const [scopeError, setScopeError] = useState(false);
@@ -56,6 +59,9 @@ export default function App() {
   const scopeRef = useRef({ clientId, contractId });
   scopeRef.current = { clientId, contractId };
   paymentLockRef.current = paymentLock;
+  paymentEscapedRef.current = paymentEscaped;
+
+  useEffect(() => { if (!paymentLock) setPaymentEscaped(false); }, [paymentLock]);
 
   const resetScope = useCallback(() => {
     scopeRef.current = { clientId: '', contractId: '' };
@@ -93,14 +99,39 @@ export default function App() {
 
   // Navigation the human starts is refused while a payment is pending or its outcome is unresolved.
   // The expiry timer and the expired-session handler call `logout` directly, so an automatic
-  // sign-out is never blocked by this lock.
+  // sign-out is never blocked by this lock. An explicit escape (below) releases this shell lock
+  // after recording the closing for a fresh verification.
   const navigate = useCallback(id => {
-    if (paymentLockRef.current) return;
+    if (paymentLockRef.current && !paymentEscapedRef.current) return;
     setActive(id);
   }, []);
   const logoutFromUi = useCallback(() => {
-    if (paymentLockRef.current) return;
+    if (paymentLockRef.current && !paymentEscapedRef.current) return;
     logout();
+  }, [logout]);
+
+  // R4-001: the operator may always leave. The escape never sends or retries a payment; it only
+  // releases the shell lock after an explicit confirmation and warns that the original attempt
+  // may still commit. The closing is left requiring a fresh server verification, and the server
+  // keeps the single-payment authority.
+  const continueNavigating = useCallback(async () => {
+    const confirmed = await dialogRef.current?.confirm(
+      'O pagamento pode ainda ser concluído pelo servidor. Nenhum novo pagamento será enviado por esta ação. Ao voltar ao fechamento, a situação será recarregada do servidor e o formulário ficará bloqueado até uma nova verificação.',
+      'Continuar navegando mesmo assim'
+    );
+    if (!confirmed) return;
+    escapeLockedPayments();
+    paymentEscapedRef.current = true;
+    setPaymentEscaped(true);
+  }, []);
+  const signOutAnyway = useCallback(async () => {
+    const confirmed = await dialogRef.current?.confirm(
+      'O pagamento pode ainda ser concluído pelo servidor. Nenhum novo pagamento será enviado. Ao entrar novamente, o fechamento será lido do servidor e exigirá uma nova verificação antes de registrar outra baixa.',
+      'Sair mesmo assim'
+    );
+    if (!confirmed) return;
+    escapeLockedPayments();
+    await logout();
   }, [logout]);
 
   useEffect(() => {
@@ -160,6 +191,7 @@ export default function App() {
     setClientId(client); setContractId(contract);
   };
   const shared = { clients, contracts, clientId, setClientId, contractId, setContractId, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, openModule: navigate, onPaymentLock: setPaymentLock };
+  const paymentBlocked = paymentLock && !paymentEscaped;
 
   return (
     <div className="flex h-full min-h-screen flex-col">
@@ -172,16 +204,16 @@ export default function App() {
           </div>
         </div>
         <div className="flex items-center gap-3 text-xs">
-          <button type="button" className="account-trigger" onClick={() => navigate('account')} aria-label="Abrir minha conta" aria-disabled={paymentLock || undefined}>
+          <button type="button" className="account-trigger" onClick={() => navigate('account')} aria-label="Abrir minha conta" aria-disabled={paymentBlocked || undefined}>
             <IconUser /><span className="hidden sm:inline">{user.name}</span>
           </button>
-          <button type="button" className="btn" onClick={logoutFromUi} aria-disabled={paymentLock || undefined}>Sair</button>
+          <button type="button" className="btn" onClick={logoutFromUi} aria-disabled={paymentBlocked || undefined}>Sair</button>
         </div>
       </header>
       <div className="flex flex-1 flex-col md:flex-row">
         <nav aria-label="Módulos" className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-[#1E3D4B] bg-[color:var(--color-rail)] p-2 md:w-60 md:flex-col md:border-b-0 md:border-r md:p-3">
           {modules.map(({ id, label, Icon }) => (
-            <button key={id} type="button" className="rail-link whitespace-nowrap" aria-current={active === id ? 'page' : undefined} aria-disabled={paymentLock || undefined} onClick={() => navigate(id)}>
+            <button key={id} type="button" className="rail-link whitespace-nowrap" aria-current={active === id ? 'page' : undefined} aria-disabled={paymentBlocked || undefined} onClick={() => navigate(id)}>
               <Icon /><span>{label}</span>
             </button>
           ))}
@@ -193,7 +225,22 @@ export default function App() {
           </div>
         </nav>
         <main className="min-w-0 flex-1 p-4 sm:p-6">
-          {paymentLock && <p className="payment-navigation-notice mb-4 rounded-lg border border-[#7A5A2A] bg-[#221A12] px-4 py-3 text-xs leading-relaxed text-[#F5C68B]" role="status">Há um pagamento pendente ou não confirmado em um fechamento. Trocar de módulo, abrir a conta e sair ficam bloqueados até concluir, reenviar ou verificar a situação do pagamento.</p>}
+          {paymentLock && (
+            <div className="payment-navigation-notice mb-4 rounded-lg border border-[#7A5A2A] bg-[#221A12] px-4 py-3 text-xs leading-relaxed text-[#F5C68B]" role="status">
+              <p>Há um pagamento pendente ou não confirmado em um fechamento. Trocar de módulo, abrir a conta e sair ficam bloqueados até concluir, reenviar ou verificar a situação do pagamento.</p>
+              {!paymentEscaped ? (
+                <>
+                  <p className="mt-2">Você pode sair mesmo assim, sem esperar a confirmação. Nenhum novo pagamento será enviado; a tentativa pode ainda ser concluída pelo servidor, que aceita um único pagamento por fechamento. Ao voltar ao fechamento, a situação será recarregada do servidor e o formulário exigirá uma nova verificação.</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button type="button" className="btn text-xs" onClick={continueNavigating}>Continuar navegando mesmo assim</button>
+                    <button type="button" className="btn text-xs" onClick={signOutAnyway}>Sair mesmo assim</button>
+                  </div>
+                </>
+              ) : (
+                <p className="mt-2">Você escolheu continuar com um pagamento pendente ou não confirmado. Nenhum novo pagamento foi enviado; a situação será relida do servidor quando você voltar ao fechamento.</p>
+              )}
+            </div>
+          )}
           {scopeError && <button className="btn mb-4" type="button" onClick={() => refreshScope()}>Tentar atualizar clientes e contratos novamente</button>}
           {scopeLoading ? <p role="status">Carregando clientes e contratos…</p> : <>
           {active === 'overview' && <Overview shared={shared} />}

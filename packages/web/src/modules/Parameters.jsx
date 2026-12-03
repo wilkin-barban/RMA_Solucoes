@@ -110,6 +110,10 @@ export default function Parameters({ shared }) {
   };
 
   const isMissingHoliday = problem => problem?.status === 404 || problem?.payload?.error === 'not_found';
+  // A stale revision means another operator already wrote the values this draft was based on.
+  // The draft is closed (not re-sent) so the refreshed list is the only thing the operator can
+  // copy into a new, deliberate edit.
+  const isHolidayConflict = problem => problem?.payload?.error === 'holiday_version_conflict';
 
   const runHoliday = async (date, call, { onSuccess, onFailure } = {}) => {
     let failure = null;
@@ -241,7 +245,7 @@ export default function Parameters({ shared }) {
     if (savingHolidayInFlight.current) return;
     if (holidayInFlight.current.has(item.date) || holidayAwaiting.current.has(item.date)) return;
     setError('');
-    setEditingHoliday({ date: item.date, name: item.name, scope: item.scope ?? 'national' });
+    setEditingHoliday({ date: item.date, name: item.name, scope: item.scope ?? 'national', version: item.version });
   };
 
   const saveHoliday = event => {
@@ -253,10 +257,10 @@ export default function Parameters({ shared }) {
     if (!beginHolidayWork(date)) { setError('Aguarde a verificação deste feriado antes de salvar novamente.'); return; }
     savingHolidayInFlight.current = true;
     setSavingHoliday(true);
-    return runHoliday(date, () => api.updateHoliday(date, { name, scope: editingHoliday.scope }), {
+    return runHoliday(date, () => api.updateHoliday(date, { name, scope: editingHoliday.scope, ...(editingHoliday.version === undefined ? {} : { version: editingHoliday.version }) }), {
       onSuccess: () => setEditingHoliday(current => (current?.date === date ? null : current)),
       onFailure: problem => {
-        if (isMissingHoliday(problem)) setEditingHoliday(current => (current?.date === date ? null : current));
+        if (isMissingHoliday(problem) || isHolidayConflict(problem)) setEditingHoliday(current => (current?.date === date ? null : current));
       }
     }).finally(() => {
       savingHolidayInFlight.current = false;
@@ -266,7 +270,7 @@ export default function Parameters({ shared }) {
 
   const toggleHoliday = item => {
     if (!beginHolidayWork(item.date)) return;
-    return runHoliday(item.date, () => api.setHolidayEnabled(item.date, item.enabled === false));
+    return runHoliday(item.date, () => api.setHolidayEnabled(item.date, item.enabled === false, item.version));
   };
 
   const deleteHoliday = async item => {

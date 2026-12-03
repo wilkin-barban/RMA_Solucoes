@@ -21,7 +21,13 @@ const cnpj = z.string().refine(validCnpj, 'Invalid CNPJ').transform(value => val
 const newClientInput = clientInput.extend({ cnpj });
 const updateClientInput = clientInput.extend({ cnpj: cnpj.optional() });
 const holidayInput = holidaySchema.pick({ date: true, name: true }).extend({ scope: z.enum(['national', 'state', 'municipal']) });
-const holidayUpdateInput = z.strictObject({ name: holidayInput.shape.name, scope: holidayInput.shape.scope });
+// The revision is optional in the payload so legacy callers (imports, scripts, older clients)
+// keep their unconditional behavior. That stays safe: an unconditional write still consumes a
+// fresh database revision, so it can never make a stale conditional write match, and it can only
+// overwrite values by explicitly omitting the revision. The web client always sends the revision
+// it read, and a supplied stale revision is rejected without writing anything.
+const holidayVersion = z.number().int().nonnegative().optional();
+const holidayUpdateInput = z.strictObject({ name: holidayInput.shape.name, scope: holidayInput.shape.scope, version: holidayVersion });
 const contractInput = z.strictObject({
   clientId: z.uuid(), billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']).optional(),
   includedVisits: z.number().int().nonnegative().default(0), retainerFeeCents: z.number().int().nonnegative().default(0),
@@ -48,7 +54,7 @@ const rateInput = z.strictObject({
 
 const mapClient = row => ({ id: row.id, name: row.name, cnpj: row.cnpj ?? null });
 const mapEquipment = row => ({ id: row.id, clientId: row.client_id, name: row.name, category: row.category });
-const mapHoliday = row => ({ date: row.date, name: row.name, scope: row.scope, enabled: row.enabled === 1 });
+const mapHoliday = row => ({ date: row.date, name: row.name, scope: row.scope, enabled: row.enabled === 1, version: row.version ?? 0 });
 const mapContract = row => ({ id: row.id, clientId: row.client_id, billingMode: row.billing_mode, includedVisits: row.included_visits, retainerFeeCents: row.retainer_fee_cents, contractType: row.contract_type, monthlyFeeCents: row.monthly_fee_cents, paymentTermDays: row.payment_term_days, active: row.active === 1 });
 export const mapRate = row => ({
   id: row.id, contractId: row.contract_id, effectiveFrom: row.effective_from, effectiveTo: row.effective_to,
@@ -59,6 +65,19 @@ export const mapRate = row => ({
 
 const bad = (reply, issues) => reply.code(400).send({ error: 'invalid_request', issues });
 const missing = reply => reply.code(404).send({ error: 'not_found' });
+// S9: a stale expected revision is a conflict, never an overwrite. Nothing is written and the
+// operator must review the current calendar before deciding to edit again.
+const holidayConflict = reply => reply.code(409).send({
+  error: 'holiday_version_conflict',
+  message: 'O feriado foi alterado por outro operador. Atualize a lista e revise os valores atuais antes de salvar novamente.'
+});
+// Issues the next revision from the database-wide counter. It must run inside the same IMMEDIATE
+// transaction as the conditional write: the revision a client receives is then unique for the life
+// of the database, so deleting and recreating a date never hands out a revision someone still
+// holds. Without the counter, a recreated row would restart at the stored value and an old writer
+// would match it again (ABA).
+const nextHolidayRevision = db => db.prepare(`INSERT INTO revision_counter (name, value) VALUES ('holiday', 1)
+  ON CONFLICT(name) DO UPDATE SET value = value + 1 RETURNING value`).get().value;
 
 export function registerResources(app, { db }) {
   app.register(async api => {
@@ -185,25 +204,52 @@ export function registerResources(app, { db }) {
     api.get('/holidays', async () => db.prepare('SELECT * FROM holidays ORDER BY date').all().map(mapHoliday));
     api.patch('/holidays/:date', async (request, reply) => {
       const params = z.object({ date: z.iso.date() }).safeParse(request.params);
-      const parsed = z.strictObject({ enabled: z.boolean() }).safeParse(request.body);
+      const parsed = z.strictObject({ enabled: z.boolean(), version: holidayVersion }).safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const result = db.prepare('UPDATE holidays SET enabled = ? WHERE date = ?').run(Number(parsed.data.enabled), params.data.date);
-      if (!result.changes) return missing(reply);
-      return { ...mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(params.data.date)), enabled: parsed.data.enabled };
+      // The read, the revision check and the write share one IMMEDIATE transaction, so a stale
+      // writer is rejected deterministically and performs no write at all.
+      const outcome = db.transaction(() => {
+        const current = db.prepare('SELECT version FROM holidays WHERE date = ?').get(params.data.date);
+        if (!current) return { status: 'missing' };
+        if (parsed.data.version !== undefined && parsed.data.version !== current.version) return { status: 'conflict' };
+        const version = nextHolidayRevision(db);
+        const result = db.prepare('UPDATE holidays SET enabled = ?, version = ? WHERE date = ? AND version = ?').run(Number(parsed.data.enabled), version, params.data.date, current.version);
+        if (!result.changes) return { status: 'conflict' };
+        return { status: 'ok', holiday: mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(params.data.date)) };
+      }).immediate();
+      if (outcome.status === 'missing') return missing(reply);
+      if (outcome.status === 'conflict') return holidayConflict(reply);
+      return outcome.holiday;
     });
     api.put('/holidays/:date', async (request, reply) => {
       const params = z.object({ date: z.iso.date() }).safeParse(request.params);
       const parsed = holidayUpdateInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const result = db.prepare('UPDATE holidays SET name = ?, scope = ? WHERE date = ?').run(parsed.data.name, parsed.data.scope, params.data.date);
-      if (!result.changes) return missing(reply);
-      return mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(params.data.date));
+      const outcome = db.transaction(() => {
+        const current = db.prepare('SELECT version FROM holidays WHERE date = ?').get(params.data.date);
+        if (!current) return { status: 'missing' };
+        if (parsed.data.version !== undefined && parsed.data.version !== current.version) return { status: 'conflict' };
+        const version = nextHolidayRevision(db);
+        const result = db.prepare('UPDATE holidays SET name = ?, scope = ?, version = ? WHERE date = ? AND version = ?').run(parsed.data.name, parsed.data.scope, version, params.data.date, current.version);
+        if (!result.changes) return { status: 'conflict' };
+        return { status: 'ok', holiday: mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(params.data.date)) };
+      }).immediate();
+      if (outcome.status === 'missing') return missing(reply);
+      if (outcome.status === 'conflict') return holidayConflict(reply);
+      return outcome.holiday;
     });
     api.post('/holidays', async (request, reply) => {
       const parsed = holidayInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
-      db.prepare('INSERT INTO holidays (date, name, scope) VALUES (?, ?, ?) ON CONFLICT(date) DO UPDATE SET name = excluded.name, scope = excluded.scope').run(parsed.data.date, parsed.data.name, parsed.data.scope);
-      return reply.code(201).send(mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(parsed.data.date)));
+      // Creation keeps the historical upsert behavior and never changes the enabled state. The
+      // upsert takes its revision from the same counter, so a recreated date starts above every
+      // revision ever issued: a client holding the deleted row's revision cannot overwrite it.
+      const holiday = db.transaction(() => {
+        const version = nextHolidayRevision(db);
+        db.prepare('INSERT INTO holidays (date, name, scope, version) VALUES (?, ?, ?, ?) ON CONFLICT(date) DO UPDATE SET name = excluded.name, scope = excluded.scope, version = excluded.version').run(parsed.data.date, parsed.data.name, parsed.data.scope, version);
+        return mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(parsed.data.date));
+      }).immediate();
+      return reply.code(201).send(holiday);
     });
     api.delete('/holidays/:date', async (request, reply) => {
       const parsed = z.object({ date: z.iso.date() }).safeParse(request.params);

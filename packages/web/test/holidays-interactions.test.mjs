@@ -75,8 +75,11 @@ const dismissDialog = async container => {
 const holidayToggle = (container, date) => container.querySelector(`#holiday-enabled-${date}`);
 const statusOf = (container, date) => holidayToggle(container, date)?.closest('label')?.textContent.trim() ?? '';
 
-const natal = { date: '2026-12-25', name: 'Natal', scope: 'national', enabled: true };
-const corpus = { date: '2027-05-27', name: 'Corpus Christi', scope: 'municipal', enabled: false };
+const natal = { date: '2026-12-25', name: 'Natal', scope: 'national', enabled: true, version: 0 };
+const corpus = { date: '2027-05-27', name: 'Corpus Christi', scope: 'municipal', enabled: false, version: 0 };
+// The server rule under test: a supplied revision that is no longer current is a conflict and
+// never a write. A payload without a revision stays unconditional for legacy callers.
+const versionConflict = () => reply({ error: 'holiday_version_conflict', message: 'O feriado foi alterado por outro operador. Atualize a lista e revise os valores atuais antes de salvar novamente.' }, 409);
 
 const holidayServer = ({ initial = [natal, corpus], patch, put, listGate } = {}) => {
   const calls = [];
@@ -98,9 +101,10 @@ const holidayServer = ({ initial = [natal, corpus], patch, put, listGate } = {})
         if (existing) {
           existing.name = body.name;
           existing.scope = body.scope;
+          existing.version = (existing.version ?? 0) + 1;
           return reply({ ...existing }, 201);
         }
-        const created = { date: body.date, name: body.name, scope: body.scope, enabled: true };
+        const created = { date: body.date, name: body.name, scope: body.scope, enabled: true, version: 0 };
         rows = [...rows, created].sort((left, right) => left.date.localeCompare(right.date));
         return reply({ ...created }, 201);
       }
@@ -112,7 +116,9 @@ const holidayServer = ({ initial = [natal, corpus], patch, put, listGate } = {})
           if (overridden) return overridden;
         }
         if (!row) return reply({ error: 'not_found' }, 404);
+        if (body.version !== undefined && body.version !== row.version) return versionConflict();
         row.enabled = body.enabled;
+        row.version = (row.version ?? 0) + 1;
         return reply({ ...row });
       }
       if (match && method === 'PUT') {
@@ -122,8 +128,10 @@ const holidayServer = ({ initial = [natal, corpus], patch, put, listGate } = {})
         }
         const row = rows.find(item => item.date === match[1]);
         if (!row) return reply({ error: 'not_found' }, 404);
+        if (body.version !== undefined && body.version !== row.version) return versionConflict();
         row.name = body.name;
         row.scope = body.scope;
+        row.version = (row.version ?? 0) + 1;
         return reply({ ...row });
       }
       if (match && method === 'DELETE') {
@@ -183,7 +191,7 @@ test('holiday panel shows the stored enabled state and toggles it through the AP
     const patches = server.calls.filter(call => call.method === 'PATCH');
     assert.equal(patches.length, 1);
     assert.equal(patches[0].url, '/api/holidays/2026-12-25');
-    assert.deepEqual(patches[0].body, { enabled: false });
+    assert.deepEqual(patches[0].body, { enabled: false, version: 0 }, 'the toggle sends the revision read with the row');
     assert.equal(statusOf(container, natal.date), 'Inativo');
     assert.equal(holidayToggle(container, natal.date).checked, false);
     assert.deepEqual(server.rows().map(row => [row.date, row.enabled]), [[natal.date, false], [corpus.date, false]]);
@@ -193,7 +201,7 @@ test('holiday panel shows the stored enabled state and toggles it through the AP
     const second = server.calls.filter(call => call.method === 'PATCH');
     assert.equal(second.length, 2);
     assert.equal(second[1].url, '/api/holidays/2027-05-27');
-    assert.deepEqual(second[1].body, { enabled: true });
+    assert.deepEqual(second[1].body, { enabled: true, version: 0 }, 'the second toggle uses the refreshed revision');
     assert.equal(statusOf(container, corpus.date), 'Ativo');
   } finally {
     globalThis.fetch = original;
@@ -225,7 +233,7 @@ test('editing a holiday keeps its date fixed and updates name and scope by that 
     const puts = server.calls.filter(call => call.method === 'PUT');
     assert.equal(puts.length, 1);
     assert.equal(puts[0].url, `/api/holidays/${natal.date}`);
-    assert.deepEqual(puts[0].body, { name: 'Natal de 2026', scope: 'municipal' });
+    assert.deepEqual(puts[0].body, { name: 'Natal de 2026', scope: 'municipal', version: 0 }, 'the edit sends the revision read with the row');
     assert.equal(server.calls.some(call => call.method === 'POST'), false, 'editing must not upsert by date');
     assert.equal(container.querySelector(`#holiday-edit-name-${natal.date}`), null, 'saving must close the edit form');
     assert.match(container.textContent, /Natal de 2026/);
@@ -321,6 +329,99 @@ test('repeated holiday submissions are ignored while the same request is in flig
     await settle(8);
     assert.equal(statusOf(container, natal.date), 'Inativo');
     assert.match(container.textContent, /Confraternização Universal/);
+  } finally {
+    globalThis.fetch = original;
+    await unmount(container, root);
+  }
+});
+
+test('a concurrent holiday edit is rejected and the refreshed list is the operator review', async () => {
+  const original = globalThis.fetch;
+  let externalWrite = true;
+  const server = holidayServer({
+    initial: [natal, corpus],
+    put: async ({ rows }) => {
+      if (!externalWrite) return null;
+      externalWrite = false;
+      const row = rows.find(item => item.date === natal.date);
+      row.name = 'Natal (outro operador)';
+      row.version += 1;
+      return null;
+    }
+  });
+  globalThis.fetch = server.fetch;
+  const { container, root } = await renderParameters();
+  try {
+    await click(byLabel(container, 'Editar feriado Natal'));
+    const name = container.querySelector(`#holiday-edit-name-${natal.date}`);
+    type(name, 'Natal revisado');
+    await submit(name.closest('form'));
+    await settle(8);
+
+    const puts = server.calls.filter(call => call.method === 'PUT');
+    assert.equal(puts.length, 1, 'the stale edit is never retried automatically');
+    assert.equal(puts[0].body.version, 0, 'the edit sends the revision it read');
+    assert.match(dialogMessage(container), /alterado por outro operador/i, 'the conflict is reported');
+    assert.match(dialogMessage(container), /revise os valores atuais/i, 'the operator is told to review the current values');
+    await dismissDialog(container);
+    await settle(2);
+
+    assert.equal(container.querySelector(`#holiday-edit-name-${natal.date}`), null, 'the stale draft closes instead of being retried blindly');
+    assert.match(container.textContent, /Natal \(outro operador\)/, 'the refreshed list shows the current server values');
+    assert.doesNotMatch(container.textContent, /Natal revisado/);
+    assert.equal(statusOf(container, natal.date), 'Ativo', 'the conflict never changes the stored enabled state');
+    assert.ok(server.calls.filter(call => call.method === 'GET').length >= 2, 'an authoritative list read follows the conflict');
+
+    // Editing again starts from the revision just read, so the explicit review leads to a write.
+    await click(byLabel(container, 'Editar feriado Natal (outro operador)'));
+    const reviewed = container.querySelector(`#holiday-edit-name-${natal.date}`);
+    type(reviewed, 'Natal conferido');
+    await submit(reviewed.closest('form'));
+    await settle(8);
+    const reviewedPuts = server.calls.filter(call => call.method === 'PUT');
+    assert.equal(reviewedPuts.length, 2);
+    assert.equal(reviewedPuts[1].body.version, 1, 'the reviewed edit uses the refreshed revision');
+    assert.match(container.textContent, /Natal conferido/);
+    assert.equal(dialogMessage(container), '', 'the reviewed edit no longer reports a conflict');
+  } finally {
+    globalThis.fetch = original;
+    await unmount(container, root);
+  }
+});
+
+test('a concurrent holiday toggle is rejected and the refreshed list keeps the other writer state', async () => {
+  const original = globalThis.fetch;
+  let externalWrite = true;
+  const server = holidayServer({
+    initial: [natal],
+    patch: async ({ row }) => {
+      if (!externalWrite) return null;
+      externalWrite = false;
+      row.version += 1;
+      return null;
+    }
+  });
+  globalThis.fetch = server.fetch;
+  const { container, root } = await renderParameters();
+  try {
+    await click(holidayToggle(container, natal.date));
+    await settle(8);
+    const patches = server.calls.filter(call => call.method === 'PATCH');
+    assert.equal(patches.length, 1, 'a rejected toggle is never retried automatically');
+    assert.equal(patches[0].body.version, 0);
+    assert.match(dialogMessage(container), /alterado por outro operador/i);
+    await dismissDialog(container);
+    await settle(2);
+
+    assert.equal(statusOf(container, natal.date), 'Ativo', 'the refreshed list keeps the value written by the other operator');
+    assert.equal(holidayToggle(container, natal.date).disabled, false, 'the verified date unlocks for a deliberate new attempt');
+
+    await click(holidayToggle(container, natal.date));
+    await settle(8);
+    const retried = server.calls.filter(call => call.method === 'PATCH');
+    assert.equal(retried.length, 2, 'only a deliberate new toggle follows the review');
+    assert.equal(retried[1].body.version, 1, 'the new toggle uses the refreshed revision');
+    assert.equal(statusOf(container, natal.date), 'Inativo');
   } finally {
     globalThis.fetch = original;
     await unmount(container, root);
@@ -725,19 +826,21 @@ test('the API client updates an existing holiday by date and explains its failur
   const calls = [];
   globalThis.fetch = async (url, options = {}) => {
     calls.push({ url, method: options.method ?? 'GET', body: options.body ? JSON.parse(options.body) : null });
-    return reply({ date: '2026-12-25', name: 'Natal', scope: 'national', enabled: true });
+    return reply({ date: '2026-12-25', name: 'Natal', scope: 'national', enabled: true, version: 4 });
   };
   try {
-    await api.updateHoliday('2026-12-25', { name: 'Natal', scope: 'national' });
+    await api.updateHoliday('2026-12-25', { name: 'Natal', scope: 'national', version: 3 });
     assert.equal(calls[0].url, '/api/holidays/2026-12-25');
     assert.equal(calls[0].method, 'PUT');
-    assert.deepEqual(calls[0].body, { name: 'Natal', scope: 'national' });
-    await api.setHolidayEnabled('2026-12-25', false);
+    assert.deepEqual(calls[0].body, { name: 'Natal', scope: 'national', version: 3 }, 'the edit sends the expected revision');
+    await api.setHolidayEnabled('2026-12-25', false, 4);
     assert.equal(calls[1].url, '/api/holidays/2026-12-25');
     assert.equal(calls[1].method, 'PATCH');
-    assert.deepEqual(calls[1].body, { enabled: false });
+    assert.deepEqual(calls[1].body, { enabled: false, version: 4 }, 'the toggle sends the expected revision');
     assert.match(holidayError({ payload: { error: 'not_found' } }), /não existe mais/);
     assert.match(holidayError(new Error('invalid_request')), /Confira o nome e a abrangência/);
+    assert.match(holidayError({ payload: { error: 'holiday_version_conflict' } }), /alterado por outro operador/i);
+    assert.match(holidayError({ payload: { error: 'holiday_version_conflict' } }), /revise os valores atuais/i);
   } finally { globalThis.fetch = original; }
 });
 
@@ -750,4 +853,6 @@ test('parameters help explains activating, editing and the fixed holiday date', 
   assert.match(section.explanation, /especia/i);
   assert.match(section.explanation, /sem recriar/i);
   assert.match(section.explanation, /sem mudar a ativação/i);
+  assert.match(section.explanation, /outro operador|outra pessoa|concorr/i);
+  assert.match(section.explanation, /revise|revisar/i);
 });

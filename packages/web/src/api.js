@@ -29,6 +29,40 @@ let refreshToken = storedRefresh();
 let sessionExpiresAt = storedExpires();
 let onExpired = () => {};
 
+// --- Payment navigation escape registry (R4-001) ------------------------------------------
+// The app-level navigation lock protects a pending or unresolved payment, but the operator must
+// always be able to leave the module or sign out. Escaping records which closing was still
+// locked; when that closing is opened again its payment form starts gated and only a new,
+// trustable server read may release it. This registry lives outside React because the escape
+// unmounts the form that owned the lock, and it is cleared with the session: after a sign-out
+// the next session reads the server from scratch anyway.
+const lockedPaymentClosings = new Map();
+const paymentsAwaitingVerification = new Set();
+
+export function registerLockedPayment(closingId, locked) {
+  if (!closingId) return;
+  const count = lockedPaymentClosings.get(closingId) ?? 0;
+  if (locked) lockedPaymentClosings.set(closingId, count + 1);
+  else if (count > 1) lockedPaymentClosings.set(closingId, count - 1);
+  else lockedPaymentClosings.delete(closingId);
+}
+
+/** Marks every closing that is locked right now as requiring a fresh verification. */
+export function escapeLockedPayments() {
+  const escaped = [...lockedPaymentClosings.keys()];
+  for (const closingId of escaped) paymentsAwaitingVerification.add(closingId);
+  return escaped;
+}
+
+export function paymentVerificationRequired(closingId) {
+  return Boolean(closingId) && paymentsAwaitingVerification.has(closingId);
+}
+
+/** Only a usable fresh verification or a server PAID state may settle the requirement. */
+export function settlePaymentVerification(closingId) {
+  if (closingId) paymentsAwaitingVerification.delete(closingId);
+}
+
 export function setSession(tokens, { remember } = {}) {
   accessToken = tokens?.accessToken ?? null;
   refreshToken = tokens?.refreshToken ?? null;
@@ -55,6 +89,8 @@ export function clearSession() {
   accessToken = null;
   refreshToken = null;
   sessionExpiresAt = null;
+  lockedPaymentClosings.clear();
+  paymentsAwaitingVerification.clear();
   clearStoredSession();
 }
 export function hasSession() {
@@ -224,6 +260,7 @@ export function parameterError(problem) {
 export function holidayError(problem) {
   const code = problem?.payload?.error ?? problem?.message;
   if (code === 'not_found') return 'Este feriado não existe mais no cadastro. Atualize a lista de feriados e tente novamente.';
+  if (code === 'holiday_version_conflict') return 'Este feriado foi alterado por outro operador enquanto você editava. A lista foi atualizada com os dados atuais; revise os valores atuais antes de tentar novamente.';
   if (code === 'invalid_request') return 'Confira o nome e a abrangência do feriado. A data não pode ser alterada em um feriado já cadastrado: escolha outra data somente ao cadastrar um novo.';
   return parameterError(problem);
 }
@@ -338,7 +375,7 @@ export const api = {
   deleteEquipment: id => request(`/equipments/${id}`, { method: 'DELETE' }),
   holidays: () => request('/holidays'),
   createHoliday: body => request('/holidays', { method: 'POST', body }),
-  setHolidayEnabled: (date, enabled) => request(`/holidays/${date}`, { method: 'PATCH', body: { enabled: Boolean(enabled) } }),
+  setHolidayEnabled: (date, enabled, version) => request(`/holidays/${date}`, { method: 'PATCH', body: { enabled: Boolean(enabled), ...(version === undefined ? {} : { version }) } }),
   updateHoliday: (date, body) => request(`/holidays/${date}`, { method: 'PUT', body }),
   deleteHoliday: date => request(`/holidays/${date}`, { method: 'DELETE' }),
   entries: (contractId, month) => request(`/entries?contractId=${contractId}&month=${month}`),

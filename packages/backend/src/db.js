@@ -46,7 +46,9 @@ CREATE TABLE rate_schedules (
 );
 CREATE TABLE holidays (
   date TEXT PRIMARY KEY, name TEXT NOT NULL,
-  scope TEXT NOT NULL CHECK (scope IN ('national','state','municipal'))
+  scope TEXT NOT NULL CHECK (scope IN ('national','state','municipal')),
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+  version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0)
 );
 CREATE TABLE equipments (
   id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES clients(id),
@@ -456,7 +458,22 @@ export function migrate(db) {
     if (columns.length && !columns.includes('monthly_fee_cents')) db.exec('ALTER TABLE contracts ADD COLUMN monthly_fee_cents INTEGER NOT NULL DEFAULT 0 CHECK (monthly_fee_cents >= 0)');
     if (columns.length && !columns.includes('payment_term_days')) db.exec('ALTER TABLE contracts ADD COLUMN payment_term_days INTEGER NOT NULL DEFAULT 30 CHECK (payment_term_days >= 0)');
     const holidays = db.pragma('table_info(holidays)').map(column => column.name);
+    // S9: holiday revisions must never repeat for the lifetime of the database, because a date
+    // can be deleted and created again. A per-row revision would restart at the same value and a
+    // writer holding the old revision would match the recreated row again (ABA). A single durable
+    // counter, advanced by every accepted write, is the only source of revisions.
+    db.exec('CREATE TABLE IF NOT EXISTS revision_counter (name TEXT PRIMARY KEY, value INTEGER NOT NULL CHECK (value >= 0))');
     if (holidays.length && !holidays.includes('enabled')) db.exec('ALTER TABLE holidays ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))');
+    // Optimistic concurrency for holiday edits (S9). The revision is additive: existing rows
+    // start at 0 and every accepted write advances it, so a client that read a revision can
+    // prove it is still editing the value it saw. A missing revision stays unconditional for
+    // legacy callers; the API never rewrites stored rows during this migration.
+    if (holidays.length && !holidays.includes('version')) db.exec('ALTER TABLE holidays ADD COLUMN version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0)');
+    // Seed the counter from the highest stored revision (a database written by a build that still
+    // numbered revisions per row, or one whose counter was restored from an older backup) and
+    // never lower it on reopen: restarting from a smaller value would reissue live revisions.
+    if (holidays.length && holidays.includes('version')) db.exec(`INSERT INTO revision_counter (name, value) VALUES ('holiday', (SELECT COALESCE(MAX(version), 0) FROM holidays))
+      ON CONFLICT(name) DO UPDATE SET value = MAX(value, excluded.value)`);
     const entries = db.pragma('table_info(service_entries)').map(column => column.name);
     if (entries.length && !entries.includes('holiday_legacy')) db.exec('ALTER TABLE service_entries ADD COLUMN holiday_legacy INTEGER NOT NULL DEFAULT 1 CHECK (holiday_legacy IN (0,1))');
     if (entries.length && !entries.includes('charge_treatment')) db.exec("ALTER TABLE service_entries ADD COLUMN charge_treatment TEXT CHECK (charge_treatment IN ('INCLUDED','EXTRA'))");

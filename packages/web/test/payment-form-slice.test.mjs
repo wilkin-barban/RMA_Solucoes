@@ -26,7 +26,7 @@ const { act } = React;
 // root, so this test proves the component is usable without Closing, the wizard or App.
 const bundle = await build({
   stdin: {
-    contents: "import { createRoot } from 'react-dom/client'; import PaymentForm from './packages/web/src/components/PaymentForm.jsx'; export { createRoot, PaymentForm };",
+    contents: "import { createRoot } from 'react-dom/client'; import PaymentForm from './packages/web/src/components/PaymentForm.jsx'; import { helpTopics } from './packages/web/src/components/HelpDialog.jsx'; import { escapeLockedPayments, paymentVerificationRequired } from './packages/web/src/api.js'; export { createRoot, PaymentForm, helpTopics, escapeLockedPayments, paymentVerificationRequired };",
     resolveDir: process.cwd(),
     sourcefile: 'payment-form-slice-entry.jsx',
     loader: 'jsx'
@@ -40,7 +40,7 @@ const bundle = await build({
 });
 const module = { exports: {} };
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, module, module.exports);
-const { createRoot, PaymentForm } = module.exports;
+const { createRoot, PaymentForm, helpTopics, escapeLockedPayments, paymentVerificationRequired } = module.exports;
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 const settle = async (times = 6) => { for (let index = 0; index < times; index += 1) await act(async () => { await tick(); }); };
@@ -1082,6 +1082,51 @@ test('a recorded gate clears when a later closing state allows a new payment', a
     assert.doesNotMatch(container.textContent, /Pagamento confirmado no servidor/, 'the obsolete recorded notice is gone');
     assert.doesNotMatch(container.textContent, /Pagamento localizado no histórico/, 'the obsolete recorded gate is gone');
   } finally { await server.unmount(); }
+});
+
+// The escape is only safe if the documentation states the limit of a reconciliation read: a read
+// that precedes the late commit of an ambiguous request does not prove the attempt was rejected.
+// The server's single-payment rule remains the authority.
+test('the closing help documents the reconciliation and single-payment authority of an escape', () => {
+  const sections = helpTopics.closing.sections;
+  const payment = sections.find(item => /Pagamento Manual/i.test(item.label));
+  assert.ok(payment, 'the closing help has a manual payment section');
+  assert.match(payment.explanation, /pode ainda ser concluído|ainda ser conclu/i, 'the help states that an attempt may still complete');
+  assert.match(payment.explanation, /antes de (o|a)? ?(pagamento|tentativa)|antes de ser registrado|precede/i, 'the help states that a reconciliation read can precede the late commit');
+  assert.match(payment.explanation, /um único pagamento|uma única|servidor.*autoridade|autoridade.*servidor/i, 'the help states that the server single-payment rule is the authority');
+  assert.match(payment.explanation, /navegar|sair/i, 'the help documents that the operator can leave the module');
+  assert.match(payment.explanation, /verifica/i, 'the help documents the fresh verification required on return');
+});
+
+// R4-001 at the component boundary: the escape requirement survives the unmount caused by the
+// navigation. A form reopened for that closing starts gated and only a genuinely new read may
+// release it; the gate itself never posts a payment.
+test('an escaped closing reopens gated until a genuinely new verification read', async () => {
+  const pending = new Promise(() => {});
+  const first = await mountPayment();
+  first.setHandler(async ({ url }) => (url === '/api/closings/closing-1/payment' ? pending : reply({ error: 'not_found' }, 404)));
+  fillPayment(first.container, { pix: 'PIX-ESCAPED-COMPONENT' });
+  await submit(paymentForm(first.container));
+  await settle(2);
+  assert.equal(first.posts().length, 1, 'the original payment stays pending');
+  assert.deepEqual(escapeLockedPayments(), ['closing-1'], 'the app escape records the locked closing');
+  await first.unmount();
+
+  let reads = 0;
+  const second = await mountPayment({ onRefresh: async () => { reads += 1; return { ...baseDetail }; } });
+  try {
+    assertAbsent(paymentForm(second.container), 'the reopened closing is not submittable before a fresh read');
+    assert.equal(paymentVerificationRequired('closing-1'), true, 'the escape requirement survived the unmount');
+    assert.match(second.container.textContent, /ainda não foi verificada/i);
+    assert.match(second.container.textContent, /pode ainda ser conclu[ií]d[oa]/i, 'the gate warns that the original attempt may still commit');
+
+    await click(buttonByText(second.container, 'Verificar situação agora'));
+    await settle();
+    assert.equal(reads, 1, 'the gate requires a genuinely new read');
+    assert.equal(second.posts().length, 0, 'the verification never sends a payment');
+    assert.equal(paymentVerificationRequired('closing-1'), false, 'the usable fresh read settles the requirement');
+    assert.ok(paymentForm(second.container), 'the fresh read releases the escape gate');
+  } finally { await second.unmount(); }
 });
 
 // R4-001: a deterministic refusal of the identical resend must not leave the closing locked with

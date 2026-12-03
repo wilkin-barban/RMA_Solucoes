@@ -185,6 +185,8 @@ test('a pending payment blocks module, account and logout navigation and shows a
   const { container, root } = await renderApp();
   try {
     await openClosing(container);
+    assertAbsent(buttonByText(container, 'Continuar navegando mesmo assim'), 'no escape is offered while nothing is pending');
+    assertAbsent(buttonByText(container, 'Sair mesmo assim'), 'no sign-out escape is offered while nothing is pending');
     assert.ok(paymentForm(container), 'the billed closing offers the manual payment');
     fillPayment(container, { amount: '200.00', payer: '11222333000181', pix: 'PIX-NAV' });
     await submit(paymentForm(container));
@@ -258,6 +260,8 @@ test('navigation works again once the pending payment is resolved', async () => 
     await settle();
     assert.match(container.textContent, /Pagamento registrado/, 'the payment is recorded before navigation is allowed again');
     assert.equal(notice(container), '', 'the notice disappears with the lock');
+    assertAbsent(buttonByText(container, 'Continuar navegando mesmo assim'), 'a resolved payment no longer offers the escape');
+    assertAbsent(buttonByText(container, 'Sair mesmo assim'), 'a resolved payment no longer offers the sign-out escape');
     await click(navButton(container, 'Lançamentos'));
     await settle(2);
     assert.equal(currentModule(container), 'Lançamentos', 'the sidebar works again once the payment is resolved');
@@ -266,6 +270,118 @@ test('navigation works again once the pending payment is resolved', async () => 
     await settle(2);
     assert.equal(currentModule(container), 'Minha conta', 'the account module is reachable again');
     assert.equal(server.logoutPosts().length, 0);
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+// R4-001: the operator must always be able to leave the module. The escape is explicit, states
+// that the attempt may still complete, never sends another payment, and leaves the closing out of
+// reach until a genuinely new verification read.
+test('an explicit navigation escape continues without sending another payment and requires a fresh verification on return', async () => {
+  const original = globalThis.fetch;
+  const server = appServer();
+  globalThis.fetch = server.fetchStub;
+  setSession(session);
+  const { container, root } = await renderApp();
+  try {
+    await openClosing(container);
+    fillPayment(container, { amount: '200.00', payer: '11222333000181', pix: 'PIX-ESCAPE' });
+    await submit(paymentForm(container));
+    await settle(2);
+    assert.equal(server.paymentPosts().length, 1, 'the payment write is pending');
+
+    const escape = buttonByText(container, 'Continuar navegando mesmo assim');
+    assert.ok(escape, 'a pending payment offers an explicit navigation escape');
+    await click(escape);
+    await settle(2);
+    const confirmation = container.querySelector('#app-dialog-message')?.textContent ?? '';
+    assert.match(confirmation, /pode ainda ser concluído/i, 'the escape warns that the original attempt may still complete');
+    assert.match(confirmation, /Nenhum novo pagamento/i, 'the escape states that no payment will be sent');
+    await click(buttonByText(container, 'Confirmar'));
+    await settle(2);
+
+    await click(navButton(container, 'Minha conta'));
+    await settle(2);
+    assert.equal(currentModule(container), 'Minha conta', 'the sidebar proceeds after the explicit escape');
+    assert.equal(server.paymentPosts().length, 1, 'the escape never sends another payment');
+
+    await click(navButton(container, 'Fechamento'));
+    await settle(4);
+    assert.ok(container.querySelector('#closing-title'), 'the escaped closing loads from the server');
+    assert.match(container.textContent, /Faturado/, 'the reload shows the unchanged server state');
+    assert.doesNotMatch(container.textContent, /Pagamento registrado/);
+    assertAbsent(paymentForm(container), 'the escaped closing stays non-submittable before a fresh verification');
+    assert.match(container.textContent, /pode ainda ser conclu[íi]d[oa]/i, 'the returned form warns that the original attempt may still complete');
+    const readsBefore = server.detailReads().length;
+    await click(buttonByText(container, 'Verificar situação agora'));
+    await settle(4);
+    assert.equal(server.detailReads().length, readsBefore + 1, 'a genuinely new server read is required');
+    assert.equal(server.paymentPosts().length, 1, 'the verification never sends a payment');
+    assert.ok(paymentForm(container), 'a usable fresh read resolves the escape gate');
+    assert.match(container.textContent, /pode ainda ser conclu[íi]d[oa]/i, 'the verified unchanged state keeps warning that the attempt may still commit');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+test('an explicit sign-out escape ends the session without retrying the payment', async () => {
+  const original = globalThis.fetch;
+  const server = appServer();
+  server.state.paymentMode = 'uncertain';
+  globalThis.fetch = server.fetchStub;
+  setSession(session);
+  const { container, root } = await renderApp();
+  try {
+    await openClosing(container);
+    fillPayment(container, { amount: '200.00', payer: '11222333000181', pix: 'PIX-SIGN-OUT' });
+    await submit(paymentForm(container));
+    await settle(4);
+    assert.match(notice(container), /pagamento pendente ou não confirmado/i);
+
+    const escape = buttonByText(container, 'Sair mesmo assim');
+    assert.ok(escape, 'an uncertain outcome offers an explicit sign-out escape');
+    await click(escape);
+    await settle(2);
+    const confirmation = container.querySelector('#app-dialog-message')?.textContent ?? '';
+    assert.match(confirmation, /pode ainda ser concluído/i, 'the sign-out escape warns that the attempt may still complete');
+    await click(buttonByText(container, 'Confirmar'));
+    await settle(4);
+
+    assert.equal(server.logoutPosts().length, 1, 'the explicit escape performs the sign-out');
+    assert.equal(server.paymentPosts().length, 1, 'the sign-out escape never retries the payment');
+    assert.ok(container.querySelector('input[type="email"]'), 'the session is closed');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+// The escape never keeps a private copy of the outcome: the server stays the only authority, so
+// a later reload that already shows PAID (or still the previous state) never authorizes a second
+// payment by itself.
+test('a reload after the escape shows the server state and never authorizes a second payment', async () => {
+  const original = globalThis.fetch;
+  const server = appServer();
+  globalThis.fetch = server.fetchStub;
+  setSession(session);
+  const { container, root } = await renderApp();
+  try {
+    await openClosing(container);
+    fillPayment(container, { amount: '200.00', payer: '11222333000181', pix: 'PIX-LATE' });
+    await submit(paymentForm(container));
+    await settle(2);
+    await click(buttonByText(container, 'Continuar navegando mesmo assim'));
+    await settle(2);
+    await click(buttonByText(container, 'Confirmar'));
+    await settle(2);
+    await click(navButton(container, 'Minha conta'));
+    await settle(2);
+    assert.equal(currentModule(container), 'Minha conta');
+
+    // The original request commits after its response was lost and after the operator left.
+    server.recordPayment();
+    await settle(2);
+
+    await click(navButton(container, 'Fechamento'));
+    await settle(4);
+    assert.match(container.textContent, /Pagamento registrado/, 'the reload shows the server state');
+    assertAbsent(paymentForm(container), 'a paid closing never authorizes a second payment');
+    assertAbsent(buttonByText(container, 'Verificar situação agora'), 'the server PAID state resolves the escape requirement');
+    assert.equal(server.paymentPosts().length, 1, 'the reload never sends another payment');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 

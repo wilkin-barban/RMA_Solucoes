@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, parseAmountCents, paymentError, validCnpj } from '../api.js';
+import { api, parseAmountCents, paymentError, paymentVerificationRequired, registerLockedPayment, settlePaymentVerification, validCnpj } from '../api.js';
 import { brl } from '../format.js';
 
 /**
@@ -98,6 +98,15 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
   const historyReady = historyStatus === 'ok';
   const historyBlocked = !historyReady && !pendingSafe;
   const currentState = (visibleDetail !== detail && visibleDetail?.state) ? visibleDetail.state : closing?.state;
+  // R4-001: a navigation escape unmounts this form while the payment is still pending or
+  // uncertain. That requirement survives the unmount in the API registry, so a form reopened for
+  // the same closing starts gated: it stays non-submittable until a genuinely new server read.
+  // A PAID read already resolves the outcome (the form is hidden either way), so it only settles
+  // the requirement without authorizing anything. The durable detail is preferred over the host
+  // row because the list can still describe the previous state during the first render after a
+  // reload.
+  const resolvedState = visibleDetail?.state ?? closing?.state;
+  const escapedVerification = paymentVerificationRequired(closing?.id) && resolvedState !== 'PAID';
   const clientDigits = digits(client?.cnpj);
   const cnpjComplete = validCnpj(clientDigits);
   const invoiceReady = Boolean(closing?.invoiceNumber) && closing?.invoiceTotalCents != null;
@@ -111,7 +120,9 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [gate, setGate] = useState(null);
+  const [gate, setGate] = useState(() => (escapedVerification
+    ? { kind: 'verify', escaped: true, loading: false, failed: false, payload: null }
+    : null));
   const inFlight = useRef(false);
   const verification = useRef(0);
   const mounted = useRef(true);
@@ -168,6 +179,17 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
   const navigationLocked = busy || (Boolean(gate) && gate.kind !== 'recorded');
   useEffect(() => { onLockChange?.(navigationLocked); }, [navigationLocked, onLockChange]);
   useEffect(() => () => { onLockChange?.(false); }, [onLockChange]);
+  // The shell escape must know which closing was locked in order to require a fresh verification
+  // when it is opened again. The registration is cleared on unmount, but the verification
+  // requirement set by the escape is kept in the API registry.
+  useEffect(() => {
+    if (!closing?.id || !navigationLocked) return undefined;
+    registerLockedPayment(closing.id, true);
+    return () => registerLockedPayment(closing.id, false);
+  }, [closing?.id, navigationLocked]);
+  useEffect(() => {
+    if (paymentVerificationRequired(closing?.id) && resolvedState === 'PAID') settlePaymentVerification(closing?.id);
+  }, [closing?.id, resolvedState]);
 
   async function verify(currentGate) {
     const token = verification.current + 1;
@@ -188,6 +210,20 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
       return;
     }
     setLiveDetail(fresh);
+    if (currentGate.escaped) {
+      // The escape is only released by a new read the component can trust. It never sends a
+      // payment and never claims the original attempt was refused: the warning keeps stating that
+      // it may still commit, and the server keeps the single-payment rule as the authority.
+      settlePaymentVerification(closingId);
+      setConfirmed(false);
+      setPendingConfirmed(false);
+      setError('');
+      setGate(null);
+      setNotice(fresh.state && fresh.state !== 'BILLED'
+        ? 'A situação foi lida do servidor: o fechamento não está mais faturado. Nenhum novo pagamento foi enviado.'
+        : 'Situação verificada no servidor. Nenhum novo pagamento foi enviado. A tentativa anterior pode ainda ser concluída depois desta leitura: o servidor aceita um único pagamento por fechamento. Revise os dados antes de registrar um novo comprovante.');
+      return;
+    }
     if (currentGate.kind === 'refresh') {
       setConfirmed(false);
       setPendingConfirmed(false);
@@ -412,7 +448,9 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
               ? 'A verificação retornou uma leitura desatualizada ou incompleta do fechamento. Nenhum pagamento pode ser enviado até uma nova verificação.'
               : gate.kind === 'refresh'
                 ? 'O histórico de pagamentos precisa ser atualizado antes de uma nova confirmação.'
-                : gate.kind === 'recorded'
+                : gate.escaped
+                  ? 'A situação do pagamento anterior ainda não foi verificada desde que você saiu do módulo. Nenhum pagamento pode ser enviado até uma nova leitura do servidor.'
+                  : gate.kind === 'recorded'
                   ? 'Pagamento localizado no histórico; o fechamento precisa ser atualizado antes de qualquer nova ação.'
                   : gate.conflict
                     ? 'Esta referência PIX já foi usada em outro registro do histórico com valor ou pagador diferente e não confirma esta tentativa. Nenhuma nova tentativa será enviada; faça uma nova verificação ou acione o suporte com o contrato e o mês.'
@@ -429,6 +467,9 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
                           : 'Não foi possível confirmar se o pagamento foi registrado. Nenhuma nova tentativa de pagamento será enviada até que a situação seja verificada no servidor.'}
           {(gate.absent || gate.duplicate) && gate.payload && (
             <p className="mt-2 tabular">Pagamento enviado · {brl(gate.payload.amountCents)} · PIX {gate.payload.pixReference}</p>
+          )}
+          {gate.escaped && !gate.loading && (
+            <p className="mt-2">A tentativa anterior pode ainda ser concluída pelo servidor: uma leitura sem o pagamento não prova que ele não será registrado depois. O servidor aceita um único pagamento por fechamento e recusará uma segunda baixa.</p>
           )}
           {gate.conflict && gate.payload && (
             <p className="mt-2 tabular">Tentativa enviada · {brl(gate.payload.amountCents)} · PIX {gate.payload.pixReference} · pagador {formatCnpj(gate.payload.payerCnpj)}</p>
