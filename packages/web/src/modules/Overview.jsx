@@ -145,6 +145,13 @@ export default function Overview({ shared }) {
           ['closing', 'Fechamento assistido', 'Revise o mês e avance o fechamento.']
         ].map(([id, title, description]) => <button key={id} type="button" className="wizard-card" onClick={() => setWizard(id)}><strong>{title}</strong><span>{description}</span></button>)}
       </div>
+      <div className="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
+        <div>
+          <p className="text-sm font-semibold text-[#E6EEF3]">Histórico</p>
+          <p className="text-xs text-[#9FB3BF]">Consulte meses fechados, faturas externas e pagamentos de todos os clientes.</p>
+        </div>
+        <button type="button" className="btn" onClick={() => shared.openModule('history')}>Abrir histórico</button>
+      </div>
       {wizard === 'client' && <ClientContractWizard shared={shared} onClose={() => setWizard('')} onSuccess={success} />}
       {wizard === 'entry' && <EntryWizard shared={shared} onClose={() => setWizard('')} onSuccess={success} onClientWizard={() => setWizard('client')} />}
       {wizard === 'closing' && <ClosingWizard shared={shared} onClose={() => setWizard('')} onSuccess={success} />}
