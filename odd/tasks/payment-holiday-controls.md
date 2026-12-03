@@ -8,12 +8,16 @@ Risk: items 1 (payment records), 3 (existing API/UI contracts) and 4 (concurrenc
 - S3: «Conservar historial y exigir nueva confirmación».
 - S4: «Obligatoria y única (recomendado)»; «Solo facturado y con factura registrada».
 - S5: «el calendario de feriados esta bien por el momento, el administrador puede agregar mas si asi lo desea o editar los que ya estan en la BD».
+- S9: «podemos atacar el pendiente informativo?» / «si» — concurrent holiday edits must not silently overwrite each other; conflicts are reported and the operator reviews the current data.
+- S10: «si» — an operator must be able to leave the module or sign out even when a payment never settles, without authorizing a second payment; the server remains the single authority.
 
 ## Tasks
 - T1 [S1,S2,S3,S4] — Implement payment API, durable audit/history and concurrent validation; route worker + verifier; done; commit 4025ba0, native review approved.
 - T2 [S1,S2,S3,S4] — Implement payment UI for closing and wizard; route worker + verifier; in progress: invoice, CNPJ, form and Closing wiring approved (d238b65); wizard approved (2aa409f); app-level lock and advisory fixes committed (109c31c, approved). Final composition verified; delivery decision pending.
 - T3 [S1,S5] — Implement holiday editing and enabled controls; route worker + verifier; done for tested cases; commit 6649f8f, native review approved with advisories R3-001 and R4-001.
-- T4 [S1-S5] — Integrated verification and native reviews; route parent + verifier; pending T2; browser integration passed, payment authority unresolved.
+- T4 [S1-S5] — Integrated verification and native reviews; route parent + verifier; done for reviewed scope; merged to main locally.
+- T5 [S9] — Holiday optimistic concurrency with conflict reporting; route worker + verifier; in progress.
+- T6 [S10] — Safe navigation/logout escape for an unsettled or uncertain payment; route worker + verifier; in progress.
 
 ## Log
 - L1: «si, avanza con ella y con los controles de feriados».
@@ -37,3 +41,4 @@ Risk: items 1 (payment records), 3 (existing API/UI contracts) and 4 (concurrenc
 - L19: Final wiring commit 109c31c: App-level lock for sidebar/account/user logout (automatic expiry untouched), identity helper extracted with discriminating tests, invoice save identity id+contract+month+state. Focused 29/29+52/52, independent 81/81, full build/OpenAPI/suite 366/366 GREEN. Native review `review-7ff6399941ea6de0` approved with informational R2-001/R3-001 (state comparison cannot detect a transition away and back; a server revision would be stronger) and R4-001 (an unsettled payment or outage verification blocks all navigation/logout with no escape). Browser verification and delivery remain.
 - L20: Final branch `feat/payment-ui-final` = reviewed slices + holiday commit cherry-picked (api.js conflict resolved without duplicate helpers) + docs. Full build/OpenAPI/suite 388/388 GREEN; integrated Chromium verification desktop 50/50 and mobile 48/48 with invoice, exact payment, mismatch rejection, navigation lock, legacy CNPJ and holiday create/edit/toggle. Composed holiday cherry-pick native review `review-0414f02e84d65aa3` approved with informational R1-001/R3-002 (concurrent holiday edits overwrite name/scope), R2-001/R3-001/R4-001 (a verification read can precede a late commit of the failed mutation). Delivery shape still requires explicit decision; original branch retains the superseded big commit.
 - L21: Merge `feat/payment-ui-final` into `main` with `--no-ff` (d4ad58c), preserving both histories and no conflicts. Full build/OpenAPI/suite on main: 388/388 GREEN. Merge target itself was not separately reviewed because its content is the union of already-approved slices; native assess cannot evaluate an already-committed candidate without an explicit base and returned no valid tier. Remaining follow-ups are informational: holiday concurrent name/scope overwrite and late-commit reconciliation; R4-001 navigation lock with an unsettled payment or outage; server revision for transition-away-and-back. No push and no deployment.
+- L22: «podemos atacar el pendiente informativo?»; «si» — user authorizes addressing the informational advisories, starting with concurrent holiday edits and the navigation escape.
