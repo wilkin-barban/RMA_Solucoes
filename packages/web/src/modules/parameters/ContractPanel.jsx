@@ -46,6 +46,7 @@ export default function ContractPanel({
             >
               {isEditing ? (
                 <form onSubmit={onSave} className="space-y-3">
+                  <p className="text-xs text-[#9FB3BF]">Tipo atual: {contract.contractType === 'FIXED_MONTHLY' ? 'Mensal fixo' : 'Variável'}</p>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <ContractFields value={editing} onChange={onChangeEditing} />
                   </div>
@@ -63,7 +64,7 @@ export default function ContractPanel({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-[#E6EEF3]">
-                        {contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS'
+                        {contract.contractType === 'FIXED_MONTHLY' ? 'Mensal fixo' : contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS'
                           ? 'Abono com visitas incluídas'
                           : 'Por hora desde a primeira visita'}
                       </span>
@@ -86,7 +87,7 @@ export default function ContractPanel({
 
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#CFE0E9]">
                     <div>
-                      {contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? (
+                      {contract.contractType === 'FIXED_MONTHLY' ? <span>Mensalidade: {brl(contract.monthlyFeeCents)} · Prazo: {contract.paymentTermDays ?? 30} dias</span> : contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? (
                         <span>
                           <strong>Visitas incluídas:</strong> {contract.includedVisits} ·{' '}
                           <strong>Abono mensal:</strong> {brl(contract.retainerFeeCents)}

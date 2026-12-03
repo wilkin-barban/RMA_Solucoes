@@ -7,13 +7,18 @@ export const blankRate = () => ({
 
 export const blankHoliday = () => ({ date: '', name: '', scope: 'national' });
 
-export const blankContract = () => ({ mode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: '0', retainer: '0' });
+export const blankContract = () => ({ mode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: '0', retainer: '0', contractType: 'VARIABLE', monthlyFee: '0', paymentTermDays: '30' });
 
 export const contractDraft = contract => ({
   id: contract.id,
   mode: contract.billingMode,
   includedVisits: String(contract.includedVisits ?? 0),
-  retainer: ((contract.retainerFeeCents ?? 0) / 100).toFixed(2)
+  retainer: ((contract.retainerFeeCents ?? 0) / 100).toFixed(2),
+  contractType: contract.contractType ?? 'VARIABLE',
+  originalType: contract.contractType ?? 'VARIABLE',
+  legacyType: contract.contractType == null,
+  monthlyFee: ((contract.monthlyFeeCents ?? 0) / 100).toFixed(2),
+  paymentTermDays: String(contract.paymentTermDays ?? 30)
 });
 
 export const rateDraft = item => ({
@@ -32,11 +37,18 @@ export const rateDraft = item => ({
 
 const retainer = value => value.mode === 'RETAINER_WITH_INCLUDED_VISITS';
 
-export const contractPayload = value => ({
-  billingMode: value.mode,
-  includedVisits: retainer(value) ? Number(value.includedVisits) : 0,
-  retainerFeeCents: retainer(value) ? Math.round(Number(value.retainer) * 100) : 0
-});
+export const contractPayload = value => {
+  const converting = value.id && value.originalType !== value.contractType;
+  const fixed = value.contractType === 'FIXED_MONTHLY';
+  return {
+    billingMode: converting && fixed ? 'HOURLY_FROM_FIRST_VISIT' : value.mode,
+    includedVisits: !fixed && retainer(value) ? Number(value.includedVisits) : 0,
+    retainerFeeCents: !fixed && retainer(value) ? Math.round(Number(value.retainer) * 100) : 0,
+    ...(!value.legacyType || converting ? { contractType: value.contractType } : {}),
+    ...(fixed ? { monthlyFeeCents: Math.round(Number(value.monthlyFee) * 100) } : {}),
+    paymentTermDays: Number(value.paymentTermDays)
+  };
+};
 
 export const ratePayload = (value, effectiveTo) => ({
   effectiveFrom: value.effectiveFrom,

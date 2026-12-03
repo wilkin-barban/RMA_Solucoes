@@ -13,7 +13,8 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
   const generation = useRef(0);
   const available = shared.contracts.filter(item => item.clientId === clientId);
   const validScope = available.some(item => item.id === contractId);
-  const payload = useMemo(() => ({ clientUuid: uuid.current, contractId, ...form, start: form.attendance === 'ABSENCE' ? undefined : form.start, end: form.attendance === 'ABSENCE' ? undefined : form.end, note: form.note || undefined, materials: [] }), [contractId, form]);
+  const fixed = available.find(item => item.id === contractId)?.contractType === 'FIXED_MONTHLY';
+  const payload = useMemo(() => ({ clientUuid: uuid.current, contractId, ...form, ...(fixed && form.chargeTreatment ? { chargeTreatment: form.chargeTreatment } : { chargeTreatment: undefined }), start: form.attendance === 'ABSENCE' ? undefined : form.start, end: form.attendance === 'ABSENCE' ? undefined : form.end, note: form.note || undefined, materials: [] }), [contractId, form, fixed]);
   const signature = JSON.stringify(payload);
   const update = (key, value) => setForm(previous => ({ ...previous, [key]: value }));
   useEffect(() => {
@@ -34,6 +35,7 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
     setError('');
     if (step === 1 && !validScope) return setError('Selecione um cliente e um contrato válido.');
     if (step === 2 && (!/^\d{4}-\d{2}-\d{2}$/.test(form.date) || (form.attendance !== 'ABSENCE' && (!form.start || !form.end)))) return setError('Informe a data e os horários do atendimento.');
+    if (step === 2 && fixed && !form.chargeTreatment) return setError('Selecione se o atendimento está incluído na mensalidade ou é extra.');
     if (step < 3) { setStep(step + 1); return; }
     if (!validScope || !equipment || preview?.signature !== signature) return setError('Aguarde uma prévia atualizada antes de salvar.');
     setBusy(true);
@@ -50,6 +52,7 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
     {step === 2 && <div className="wizard-grid">
       <label className="wizard-label">Data<input className="field mt-1" type="date" value={form.date} onChange={event => update('date', event.target.value)} /></label>
       <label className="wizard-label">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}><option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option></select></label>
+      {fixed && <label className="wizard-label">Tratamento da cobrança<select className="field mt-1" value={form.chargeTreatment ?? ''} onChange={event => update('chargeTreatment', event.target.value)}><option value="">Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
       {form.attendance !== 'ABSENCE' && <><label className="wizard-label">Início<input className="field mt-1" type="time" value={form.start} onChange={event => update('start', event.target.value)} /></label><label className="wizard-label">Fim<input className="field mt-1" type="time" value={form.end} onChange={event => update('end', event.target.value)} /></label></>}
       <fieldset className="wizard-wide"><legend>Pausas e feriado</legend><div className="wizard-checks">{[['lunch', 'Almoço'], ['dinner', 'Janta'], ['holiday', 'Feriado']].map(([key, label]) => <label key={key}><input type="checkbox" checked={form[key]} onChange={event => update(key, event.target.checked)} /> {label}</label>)}</div></fieldset>
     </div>}

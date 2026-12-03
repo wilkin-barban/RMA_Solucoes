@@ -270,6 +270,9 @@ export function parameterError(problem) {
     return [problem.payload.message.trim(), detail].filter(Boolean).join(' ');
   }
   const messages = {
+    contract_type_has_entries: 'Não é possível alterar o tipo do contrato porque existem lançamentos vinculados. Mantenha o tipo anterior ou crie outro contrato.',
+    charge_treatment_required: 'Selecione se o atendimento está incluído na mensalidade ou é extra.',
+    charge_treatment_not_supported: 'Este contrato não aceita tratamento de cobrança. Selecione um contrato fixo ou remova o tratamento.',
     contract_has_entries: 'Não é possível excluir o contrato: existem lançamentos vinculados.',
     contract_has_closings: 'Não é possível excluir o contrato: existem fechamentos ou eventos de fechamento vinculados.',
     client_has_contracts: 'Não é possível excluir o cliente: existem contratos vinculados.',

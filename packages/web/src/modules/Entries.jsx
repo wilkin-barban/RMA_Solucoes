@@ -8,7 +8,7 @@ import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
 const localDate = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const blank = { date: localDate(), start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [] };
+const blank = { date: localDate(), start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [], chargeTreatment: '' };
 
 export function PreviewContext({ breakdown, preview, date, attendance, month }) {
   if (!breakdown) return <p className="mt-2 text-[#9FB3BF]">Contexto mensal indisponível. Tente novamente.</p>;
@@ -68,13 +68,15 @@ export default function Entries({ shared }) {
     return () => { active = false; };
   }, [contractId, month, entries]);
 
+  const fixed = shared.contracts.find(contract => contract.id === contractId)?.contractType === 'FIXED_MONTHLY';
   const payload = useMemo(() => ({
     clientUuid: editing?.clientUuid ?? crypto.randomUUID(), contractId, date: form.date, attendance: form.attendance,
     start: form.attendance === 'ABSENCE' ? undefined : form.start, end: form.attendance === 'ABSENCE' ? undefined : form.end,
     lunch: form.lunch, dinner: form.dinner, holiday: form.holiday, note: form.note || undefined,
     equipmentIds: form.equipmentIds,
+    ...(fixed && form.chargeTreatment ? { chargeTreatment: form.chargeTreatment } : {}),
     materials: (editing?.materials ?? []).map(material => ({ description: material.description, quantity: material.quantity, ...(material.unitPriceCents != null ? { unitPriceCents: material.unitPriceCents } : {}) }))
-  }), [form, contractId, editing]);
+  }), [form, contractId, editing, fixed]);
 
   useEffect(() => {
     if (!contractId || form.attendance === 'ABSENCE' || !form.start || !form.end) { setPreview(null); setPreviewError(''); return; }
@@ -86,6 +88,7 @@ export default function Entries({ shared }) {
 
   async function submit(event) {
     event.preventDefault();
+    if (fixed && !form.chargeTreatment) { setError('Selecione se o atendimento está incluído na mensalidade ou é extra.'); return; }
     const startedScope = `${contractId}:${month}`;
     setBusy(true); setError('');
     try {
@@ -111,7 +114,8 @@ export default function Entries({ shared }) {
       dinner: entry.dinner,
       holiday: entry.holiday,
       note: entry.note ?? '',
-      equipmentIds: entry.equipmentIds ?? []
+      equipmentIds: entry.equipmentIds ?? [],
+      chargeTreatment: entry.chargeTreatment ?? ''
     });
   }
 
@@ -151,6 +155,7 @@ export default function Entries({ shared }) {
             <label className="text-xs text-[#9FB3BF]">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
               <option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option>
             </select></label>
+            {fixed && <label className="text-xs text-[#9FB3BF]">Tratamento da cobrança<select className="field mt-1" required value={form.chargeTreatment} onChange={event => update('chargeTreatment', event.target.value)}><option value="">Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
             {form.attendance !== 'ABSENCE' && <>
               <label className="text-xs text-[#9FB3BF]">Início<input className="field mt-1" type="time" required value={form.start} onChange={event => update('start', event.target.value)} /></label>
               <label className="text-xs text-[#9FB3BF]">Fim<input className="field mt-1" type="time" required value={form.end} onChange={event => update('end', event.target.value)} /></label>
