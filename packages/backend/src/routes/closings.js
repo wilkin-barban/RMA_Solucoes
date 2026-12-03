@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { summarizeMonth } from '../services/calculation.js';
 import { buildClosingPdf } from '../services/pdf.js';
+import { nextPaymentSequence, paymentHistoryState, captureLegacyPaymentHistory, hasReservationConflict, normalizePixReference } from '../db.js';
+import { validCnpj } from './resources.js';
 
 const now = () => new Date().toISOString();
 const idParam = z.object({ id: z.uuid() });
@@ -10,6 +12,13 @@ const createInput = z.strictObject({ contractId: z.uuid(), month: z.string().reg
 const transitionInput = z.strictObject({ to: z.enum(['SENT', 'BILLED', 'PAID']), reason: z.string().min(1).max(500).optional() });
 const reopenInput = z.strictObject({ reason: z.string().min(1).max(500) });
 const invoiceInput = z.strictObject({ number: z.string().min(1).max(200).regex(/\S/), totalCents: z.number().int().nonnegative().max(100_000_000), issuedAt: z.iso.date() });
+const paymentInput = z.strictObject({
+  amountCents: z.number().int().nonnegative().max(100_000_000),
+  payerCnpj: z.string().max(20).regex(/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/),
+  pixReference: z.string().min(1).max(200).regex(/\S/),
+  note: z.string().max(500).optional(),
+  previousPaymentId: z.uuid().nullable().optional()
+});
 const nextState = { DRAFT: 'SENT', SENT: 'BILLED', BILLED: 'PAID' };
 const bad = (reply, issues) => reply.code(400).send({ error: 'invalid_request', issues });
 const missing = reply => reply.code(404).send({ error: 'not_found' });
@@ -25,12 +34,35 @@ const frozenTotal = row => {
   try { const value = JSON.parse(row.snapshot_json)?.totals?.amountCents; return Number.isSafeInteger(value) && value >= 0 ? value : null; }
   catch { return null; }
 };
+const mapPayment = row => ({
+  id: row.id, closingId: row.closing_id, source: row.source, amountCents: row.amount_cents ?? null, payerCnpj: row.payer_cnpj ?? null,
+  pixReference: row.pix_reference ?? null, paidAt: row.paid_at ?? null, paidBy: row.paid_by ?? null, note: row.note ?? null,
+  invoiceNumber: row.invoice_number ?? null, invoiceTotalCents: row.invoice_total_cents ?? null,
+  frozenTotalCents: row.frozen_total_cents ?? null, createdAt: row.created_at ?? null
+});
+// History is read through the shared helpers so previews and captures agree on identity:
+// nothing here writes, and a preview never invents an id that differs from the allocator.
+const historyFor = (db, row) => {
+  const { status, payments, pendingPaymentId, preview } = paymentHistoryState(db, row);
+  // Stored rows are mapped from columns; the pending preview already carries API shape and its
+  // id is exactly the one the allocator will persist, never a conflicting identity.
+  return { status, pendingPaymentId, preview, payments: [...payments.map(mapPayment), ...(preview ? [preview] : [])] };
+};
+const paymentsFor = (db, row) => historyFor(db, row).payments;
+// Capture only runs on paths that already decided to mutate; it uses the persisted allocator.
+const captureLegacyPayment = (db, row) => captureLegacyPaymentHistory(db, row);
+
 const mapClosing = row => {
   const total = frozenTotal(row);
   const differenceCents = total == null || row.invoice_total_cents == null ? null : row.invoice_total_cents - total;
+  const paid = row.state === 'PAID';
   return { id: row.id, contractId: row.contract_id, month: row.month, state: row.state, lockedAt: row.locked_at ?? null, reopenedReason: row.reopened_reason ?? null,
     invoiceNumber: row.invoice_number ?? null, invoiceTotalCents: row.invoice_total_cents ?? null, invoiceIssuedAt: row.invoice_issued_at ?? null, dueDate: row.due_date ?? null,
-    differenceCents, matchesTotal: differenceCents == null ? null : differenceCents === 0 };
+    differenceCents, matchesTotal: differenceCents == null ? null : differenceCents === 0,
+    // Current payment denormalization is only meaningful while the closing is paid;
+    // surviving payments stay available through the durable `payments` history.
+    paidAt: paid ? row.paid_at ?? null : null, payerCnpj: paid ? row.payer_cnpj ?? null : null,
+    pixReference: paid ? row.pix_reference ?? null : null, paidAmountCents: paid ? row.paid_amount_cents ?? null : null };
 };
 
 export function registerClosings(app, { db }) {
@@ -58,7 +90,11 @@ export function registerClosings(app, { db }) {
       if (!params.success) return bad(reply, params.error.issues);
       const row = db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(params.data.id);
       if (!row) return missing(reply);
-      return { ...mapClosing(row), events: db.prepare('SELECT action, from_state AS fromState, to_state AS toState, reason, created_at AS createdAt FROM closing_events WHERE closing_id = ? ORDER BY created_at').all(row.id) };
+      const history = historyFor(db, row);
+      return { ...mapClosing(row), payments: history.payments, previousPaymentId: history.payments.at(-1)?.id ?? null,
+        paymentHistoryStatus: history.status, pendingPaymentId: history.pendingPaymentId,
+        pendingPayment: history.preview ?? null,
+        events: db.prepare('SELECT action, from_state AS fromState, to_state AS toState, reason, created_at AS createdAt FROM closing_events WHERE closing_id = ? ORDER BY created_at, rowid').all(row.id) };
     });
 
     api.post('/closings', async (request, reply) => {
@@ -86,12 +122,82 @@ export function registerClosings(app, { db }) {
         const row = db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(params.data.id);
         if (!row) return { status: 404, body: { error: 'not_found' } };
         if (nextState[row.state] !== parsed.data.to) return { status: 409, body: { error: 'invalid_transition', from: row.state, to: parsed.data.to } };
+        // PAID is only reachable through the validated payment endpoint, so a legacy
+        // caller receives a handled error instead of silently recording a payment.
+        if (parsed.data.to === 'PAID') return { status: 409, body: { error: 'payment_validation_required', message: 'Registre o pagamento pelo endpoint de pagamento do fechamento.', paymentEndpoint: `/api/closings/${row.id}/payment` } };
         const timestamp = now();
         db.prepare('UPDATE monthly_closings SET state = ?, snapshot_json = ?, locked_at = ?, updated_at = ? WHERE id = ?')
           .run(parsed.data.to, JSON.stringify(summarizeMonth(db, row.contract_id, row.month)), timestamp, timestamp, row.id);
         db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'TRANSITION', row.state, parsed.data.to, parsed.data.reason ?? null, timestamp);
         return { body: { id: row.id, state: parsed.data.to } };
       });
+      if (outcome.status) return reply.code(outcome.status).send(outcome.body);
+      return outcome.body;
+    });
+
+    api.post('/closings/:id/payment', async (request, reply) => {
+      const params = idParam.safeParse(request.params);
+      const parsed = paymentInput.safeParse(request.body);
+      if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
+      const payerCnpj = parsed.data.payerCnpj.replace(/\D/g, '');
+      if (!validCnpj(payerCnpj)) return bad(reply, [{ path: ['payerCnpj'], message: 'Invalid CNPJ' }]);
+      const pixReference = parsed.data.pixReference.trim();
+      let outcome;
+      try {
+        outcome = immediateClosing(db, () => {
+          // IMMEDIATE gives the whole validation and the unique insert one write lock, so a
+          // concurrent request cannot slip between the reference check and the insert.
+          const row = db.prepare(`SELECT c.*, cl.id AS client_id, cl.cnpj AS client_cnpj FROM monthly_closings c
+            JOIN contracts t ON t.id = c.contract_id JOIN clients cl ON cl.id = t.client_id WHERE c.id = ?`).get(params.data.id);
+          if (!row) return { status: 404, body: { error: 'not_found' } };
+          if (row.state !== 'BILLED') return { status: 409, body: { error: 'invalid_transition', from: row.state, to: 'PAID' } };
+          if (!row.invoice_number || row.invoice_total_cents == null) return { status: 409, body: { error: 'invoice_required', message: 'Registre a fatura externa antes de marcar o fechamento como pago.' } };
+          const frozenCents = frozenTotal(row);
+          if (frozenCents == null) return { status: 409, body: { error: 'invalid_closing_snapshot', message: 'O valor congelado do fechamento é inválido; reabra e congele o mês novamente antes de registrar o pagamento.' } };
+          const clientCnpj = String(row.client_cnpj ?? '').replace(/\D/g, '');
+          if (!clientCnpj) return { status: 409, body: { error: 'client_cnpj_required', clientId: row.client_id, message: 'Complete o CNPJ do cliente antes de registrar o pagamento.' } };
+          if (!validCnpj(clientCnpj)) return { status: 409, body: { error: 'client_cnpj_invalid', clientId: row.client_id, message: 'Corrija o CNPJ do cliente antes de registrar o pagamento.' } };
+          if (payerCnpj !== clientCnpj) return { status: 409, body: { error: 'payer_cnpj_mismatch', expectedCnpj: clientCnpj, providedCnpj: payerCnpj } };
+          if (parsed.data.amountCents !== row.invoice_total_cents) return { status: 409, body: { error: 'payment_amount_mismatch', expectedCents: row.invoice_total_cents, providedCents: parsed.data.amountCents } };
+          // Compare every stored reference through the same canonical rule used for input
+          // (JS whitespace trimming + case folding). Stored values are never rewritten.
+          const storedReferences = db.prepare(`SELECT pix_reference AS reference FROM closing_payments WHERE pix_reference IS NOT NULL
+            UNION ALL SELECT pix_reference AS reference FROM monthly_closings WHERE pix_reference IS NOT NULL`).all();
+          if (storedReferences.some(stored => normalizePixReference(stored.reference) === normalizePixReference(pixReference))) {
+            return { status: 409, body: { error: 'pix_reference_reused', pixReference } };
+          }
+          // A conflicting reservation cannot be resolved by supplying any id: fail closed.
+          if (hasReservationConflict(db, row)) return { status: 409, body: { error: 'legacy_history_conflict', message: 'O histórico de pagamentos deste fechamento está inconsistente. Nenhuma alteração foi feita.' } };
+          const expectedPrevious = paymentsFor(db, row).at(-1)?.id ?? null;
+          if ((parsed.data.previousPaymentId ?? null) !== expectedPrevious) return { status: 409, body: { error: 'repayment_confirmation_required', previousPaymentId: expectedPrevious, message: 'Confirme o histórico de pagamentos antes de registrar um novo pagamento.' } };
+          const timestamp = now(), paymentId = randomUUID();
+          // A legacy closing paid before history existed is copied durably before its columns
+          // are overwritten by this payment; rejection paths never reach this point.
+          captureLegacyPayment(db, row);
+          const sequence = nextPaymentSequence(db);
+          let payment;
+          try {
+            db.prepare(`INSERT INTO closing_payments (id, closing_id, source, amount_cents, payer_cnpj, pix_reference, paid_at, paid_by, note, invoice_number, invoice_total_cents, frozen_total_cents, sequence, created_at)
+              VALUES (?, ?, 'MANUAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(paymentId, row.id, parsed.data.amountCents, payerCnpj, pixReference, timestamp, request.user.sub,
+              parsed.data.note ?? null, row.invoice_number, row.invoice_total_cents, frozenCents, sequence, timestamp);
+            payment = db.prepare('SELECT * FROM closing_payments WHERE id = ?').get(paymentId);
+          } catch (error) {
+            // Rethrow so the whole transaction (including a legacy capture) rolls back.
+            if (error.code === 'SQLITE_CONSTRAINT_UNIQUE' && String(error.message).includes('pix_reference')) {
+              throw Object.assign(new Error('pix_reference_reused'), { code: 'PAYMENT_REFERENCE_REUSED' });
+            }
+            throw error;
+          }
+          db.prepare(`UPDATE monthly_closings SET state = 'PAID', paid_at = ?, paid_by = ?, payer_cnpj = ?, pix_reference = ?, paid_amount_cents = ?, payment_note = ?, updated_at = ? WHERE id = ?`)
+            .run(timestamp, request.user.sub, payerCnpj, pixReference, parsed.data.amountCents, parsed.data.note ?? null, timestamp, row.id);
+          db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .run(randomUUID(), row.id, 'PAYMENT', row.state, 'PAID', parsed.data.note ?? null, timestamp);
+          return { body: { id: row.id, state: 'PAID', payment: mapPayment(payment) } };
+        });
+      } catch (error) {
+        if (error.code === 'PAYMENT_REFERENCE_REUSED') return reply.code(409).send({ error: 'pix_reference_reused', pixReference });
+        throw error;
+      }
       if (outcome.status) return reply.code(outcome.status).send(outcome.body);
       return outcome.body;
     });
@@ -103,6 +209,7 @@ export function registerClosings(app, { db }) {
       const outcome = immediateClosing(db, () => {
         const row = db.prepare('SELECT c.*, t.payment_term_days FROM monthly_closings c JOIN contracts t ON t.id = c.contract_id WHERE c.id = ?').get(params.data.id);
         if (!row) return { error: 'not_found', status: 404 };
+        if (row.state === 'PAID') return { error: 'paid_closing_immutable', status: 409, body: { error: 'paid_closing_immutable', message: 'A fatura de um fechamento pago não pode ser alterada. Reabra o fechamento para corrigir a fatura.' } };
         if (row.state === 'DRAFT' || !row.snapshot_json) return { error: 'closing_not_frozen', status: 409 };
         const total = frozenTotal(row);
         if (total == null) return { error: 'invalid_closing_snapshot', status: 409 };
@@ -126,6 +233,9 @@ export function registerClosings(app, { db }) {
         const row = db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(params.data.id);
         if (!row) return { status: 404, body: { error: 'not_found' } };
         if (row.state === 'DRAFT') return { status: 409, body: { error: 'invalid_transition', from: row.state, to: 'DRAFT' } };
+        if (hasReservationConflict(db, row)) return { status: 409, body: { error: 'legacy_history_conflict', message: 'O histórico de pagamentos deste fechamento está inconsistente. Nenhuma alteração foi feita.' } };
+        // Preserve paid_* evidence from closings paid before payment history existed.
+        captureLegacyPayment(db, row);
         const timestamp = now();
         db.prepare(`UPDATE monthly_closings SET state = 'DRAFT', snapshot_json = NULL, locked_at = NULL, reopened_reason = ?, reopened_at = ?, updated_at = ? WHERE id = ?`).run(parsed.data.reason, timestamp, timestamp, row.id);
         db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'REOPEN', row.state, 'DRAFT', parsed.data.reason, timestamp);

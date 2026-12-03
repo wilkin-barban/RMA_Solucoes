@@ -37,6 +37,11 @@ export default function App() {
   const [month, setMonth] = useState(currentMonth());
   const [dataRevision, setDataRevision] = useState(0);
   const refreshData = useCallback(() => setDataRevision(value => value + 1), []);
+  // A pending or unresolved payment owns the shell navigation: the closing module and the wizard
+  // report it here, so unmounting them through the sidebar, the account module or a user logout is
+  // never possible. The automatic session paths below keep their own power to end the session.
+  const [paymentLock, setPaymentLock] = useState(false);
+  const paymentLockRef = useRef(false);
   const [clients, setClients] = useState([]);
   const [contracts, setContracts] = useState([]);
   const [scopeError, setScopeError] = useState(false);
@@ -50,6 +55,7 @@ export default function App() {
   const clearContractOnRefresh = useRef(false);
   const scopeRef = useRef({ clientId, contractId });
   scopeRef.current = { clientId, contractId };
+  paymentLockRef.current = paymentLock;
 
   const resetScope = useCallback(() => {
     scopeRef.current = { clientId: '', contractId: '' };
@@ -77,6 +83,7 @@ export default function App() {
   ), [sessionKey]);
 
   const logout = useCallback(async () => {
+    setPaymentLock(false);
     refreshScope.deactivate(); resetScope(); setScopeLoading(true);
     try { await api.logout(); } catch { /* session may already be gone */ }
     clearSession();
@@ -84,8 +91,20 @@ export default function App() {
     setUser(null);
   }, [refreshScope, resetScope]);
 
+  // Navigation the human starts is refused while a payment is pending or its outcome is unresolved.
+  // The expiry timer and the expired-session handler call `logout` directly, so an automatic
+  // sign-out is never blocked by this lock.
+  const navigate = useCallback(id => {
+    if (paymentLockRef.current) return;
+    setActive(id);
+  }, []);
+  const logoutFromUi = useCallback(() => {
+    if (paymentLockRef.current) return;
+    logout();
+  }, [logout]);
+
   useEffect(() => {
-    setExpiredHandler(() => { refreshScope.deactivate(); resetScope(); setUser(null); });
+    setExpiredHandler(() => { setPaymentLock(false); refreshScope.deactivate(); resetScope(); setUser(null); });
   }, [refreshScope, resetScope]);
 
   useEffect(() => {
@@ -140,7 +159,7 @@ export default function App() {
     scopeRef.current = { clientId: client, contractId: contract };
     setClientId(client); setContractId(contract);
   };
-  const shared = { clients, contracts, clientId, setClientId, contractId, setContractId, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logout, openModule: setActive };
+  const shared = { clients, contracts, clientId, setClientId, contractId, setContractId, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, openModule: navigate, onPaymentLock: setPaymentLock };
 
   return (
     <div className="flex h-full min-h-screen flex-col">
@@ -153,16 +172,16 @@ export default function App() {
           </div>
         </div>
         <div className="flex items-center gap-3 text-xs">
-          <button type="button" className="account-trigger" onClick={() => setActive('account')} aria-label="Abrir minha conta">
+          <button type="button" className="account-trigger" onClick={() => navigate('account')} aria-label="Abrir minha conta" aria-disabled={paymentLock || undefined}>
             <IconUser /><span className="hidden sm:inline">{user.name}</span>
           </button>
-          <button type="button" className="btn" onClick={logout}>Sair</button>
+          <button type="button" className="btn" onClick={logoutFromUi} aria-disabled={paymentLock || undefined}>Sair</button>
         </div>
       </header>
       <div className="flex flex-1 flex-col md:flex-row">
         <nav aria-label="Módulos" className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-[#1E3D4B] bg-[color:var(--color-rail)] p-2 md:w-60 md:flex-col md:border-b-0 md:border-r md:p-3">
           {modules.map(({ id, label, Icon }) => (
-            <button key={id} type="button" className="rail-link whitespace-nowrap" aria-current={active === id ? 'page' : undefined} onClick={() => setActive(id)}>
+            <button key={id} type="button" className="rail-link whitespace-nowrap" aria-current={active === id ? 'page' : undefined} aria-disabled={paymentLock || undefined} onClick={() => navigate(id)}>
               <Icon /><span>{label}</span>
             </button>
           ))}
@@ -174,6 +193,7 @@ export default function App() {
           </div>
         </nav>
         <main className="min-w-0 flex-1 p-4 sm:p-6">
+          {paymentLock && <p className="payment-navigation-notice mb-4 rounded-lg border border-[#7A5A2A] bg-[#221A12] px-4 py-3 text-xs leading-relaxed text-[#F5C68B]" role="status">Há um pagamento pendente ou não confirmado em um fechamento. Trocar de módulo, abrir a conta e sair ficam bloqueados até concluir, reenviar ou verificar a situação do pagamento.</p>}
           {scopeError && <button className="btn mb-4" type="button" onClick={() => refreshScope()}>Tentar atualizar clientes e contratos novamente</button>}
           {scopeLoading ? <p role="status">Carregando clientes e contratos…</p> : <>
           {active === 'overview' && <Overview shared={shared} />}

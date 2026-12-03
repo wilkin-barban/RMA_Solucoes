@@ -201,9 +201,88 @@ export function parameterError(problem) {
     mfa_already_enabled: 'A verificação em duas etapas já está ativa nesta conta.',
     mfa_not_enabled: 'A verificação em duas etapas não está ativa nesta conta.',
     mfa_setup_required: 'Inicie a configuração da verificação em duas etapas antes de confirmar o código.',
+    payment_validation_required: 'Registre o pagamento pelo formulário de pagamento do fechamento.',
+    invoice_required: 'Registre a fatura externa antes de registrar o pagamento. Informe número, total e data de emissão da fatura.',
+    client_cnpj_required: 'Complete o CNPJ do cliente antes de registrar o pagamento. Edite o cliente em Parâmetros › Clientes.',
+    client_cnpj_invalid: 'O CNPJ do cliente é inválido. Corrija o cadastro em Parâmetros › Clientes antes de registrar o pagamento.',
+    payer_cnpj_mismatch: 'O CNPJ do pagador não confere com o CNPJ do cliente.',
+    payment_amount_mismatch: 'O valor recebido difere do total da fatura registrada.',
+    pix_reference_reused: 'Esta referência PIX já foi usada em outro pagamento. Informe uma referência única.',
+    repayment_confirmation_required: 'Confirme o histórico de pagamentos anteriores antes de registrar um novo pagamento.',
+    legacy_history_conflict: 'O histórico de pagamentos deste fechamento está inconsistente. Nenhuma alteração foi feita; regularize o histórico antes de tentar novamente.',
+    closing_not_frozen: 'A fatura externa só pode ser registrada depois que o fechamento for enviado para conferência. Avance a situação e tente novamente.',
+    paid_closing_immutable: 'A fatura de um fechamento pago não pode ser alterada. Reabra o fechamento para corrigir a fatura.',
+    invalid_payment_term: 'O prazo de pagamento do contrato é inválido. Corrija o contrato antes de registrar a fatura.',
+    invalid_closing_snapshot: 'O valor congelado do fechamento é inválido. Reabra o fechamento e congele o mês novamente antes de registrar a fatura.',
+    closing_busy: 'O fechamento está sendo atualizado por outra operação. Tente novamente em instantes.',
     invalid_request: 'Dados inválidos. Verifique as informações preenchidas.'
   };
   return messages[code] ?? messages[problem?.message] ?? 'Não foi possível concluir a operação. Verifique os dados e tente novamente.';
+}
+
+/** Holiday mutations are keyed by date, so a stale row and a malformed edit need different fixes. */
+export function holidayError(problem) {
+  const code = problem?.payload?.error ?? problem?.message;
+  if (code === 'not_found') return 'Este feriado não existe mais no cadastro. Atualize a lista de feriados e tente novamente.';
+  if (code === 'invalid_request') return 'Confira o nome e a abrangência do feriado. A data não pode ser alterada em um feriado já cadastrado: escolha outra data somente ao cadastrar um novo.';
+  return parameterError(problem);
+}
+/** Strict BRL entry: integer cents from a plain decimal amount, up to two fraction digits. */
+export function parseAmountCents(value) {
+  const text = String(value ?? '').trim();
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(text)) return null;
+  const cents = Math.round(Number(text.replace(',', '.')) * 100);
+  return Number.isSafeInteger(cents) && cents >= 0 ? cents : null;
+}
+
+/** Local calendar date (YYYY-MM-DD); never derives the day from UTC. */
+export function localIsoDate(date = new Date()) {
+  const pad = value => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** CNPJ in formatted or 14-digit form, with valid check digits and no repeated digits. */
+export function validCnpj(value) {
+  const text = String(value ?? '').trim();
+  if (!/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/.test(text)) return false;
+  const digits = text.replace(/\D/g, '');
+  if (/^(\d)\1{13}$/.test(digits)) return false;
+  const digit = length => {
+    let weight = length - 7;
+    let sum = 0;
+    for (let index = 0; index < length; index += 1) {
+      sum += Number(digits[index]) * weight;
+      weight -= 1;
+      if (weight < 2) weight = 9;
+    }
+    const remainder = sum % 11;
+    return remainder < 2 ? 0 : 11 - remainder;
+  };
+  return digit(12) === Number(digits[12]) && digit(13) === Number(digits[13]);
+}
+
+const centsLabel = cents => Number.isFinite(cents)
+  ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100)
+  : '';
+
+/** Payment errors carry the exact amounts and CNPJs the human must compare against the proof. */
+export function paymentError(problem) {
+  const code = problem?.payload?.error ?? problem?.message;
+  const payload = problem?.payload ?? {};
+  if (code === 'payment_amount_mismatch' && Number.isFinite(payload.expectedCents)) {
+    const provided = Number.isFinite(payload.providedCents) ? ` (informado: ${centsLabel(payload.providedCents)})` : '';
+    return `O valor recebido difere do total da fatura (${centsLabel(payload.expectedCents)})${provided}. Informe o valor exato da fatura registrada.`;
+  }
+  if (code === 'payer_cnpj_mismatch') {
+    const expected = payload.expectedCnpj ? ` (${payload.expectedCnpj})` : '';
+    return `O CNPJ do pagador não confere com o CNPJ do cliente${expected}. Corrija o CNPJ informado ou o cadastro do cliente em Parâmetros › Clientes.`;
+  }
+  if (code === 'invalid_request' && Array.isArray(payload.issues) && payload.issues.some(issue => issue?.path?.[0] === 'payerCnpj')) {
+    return 'Informe um CNPJ de pagador válido, com 14 dígitos e dígitos verificadores corretos.';
+  }
+  if (code === 'invalid_transition' && payload.to === 'PAID') return 'O fechamento mudou de situação e não aceita pagamento agora. Atualize o fechamento e confira a situação antes de tentar novamente.';
+  if (code === 'invalid_closing_snapshot') return 'O valor congelado do fechamento é inválido. Reabra o fechamento e congele o mês novamente antes de registrar o pagamento.';
+  return parameterError(problem);
 }
 
 export function validateRate(rate) {
@@ -237,7 +316,7 @@ export const api = {
   mfaDisable: body => request('/auth/mfa/disable', { method: 'POST', body }),
   clients: () => request('/clients'),
   createClient: (name, cnpj) => request('/clients', { method: 'POST', body: { name, cnpj } }),
-  updateClient: (id, name) => request(`/clients/${id}`, { method: 'PUT', body: { name } }),
+  updateClient: (id, name, cnpj) => request(`/clients/${id}`, { method: 'PUT', body: cnpj ? { name, cnpj } : { name } }),
   deleteClient: id => request(`/clients/${id}`, { method: 'DELETE' }),
   contracts: clientId => request(`/contracts${clientId ? `?clientId=${clientId}` : ''}`),
   createContract: body => request('/contracts', { method: 'POST', body }),
@@ -259,6 +338,8 @@ export const api = {
   deleteEquipment: id => request(`/equipments/${id}`, { method: 'DELETE' }),
   holidays: () => request('/holidays'),
   createHoliday: body => request('/holidays', { method: 'POST', body }),
+  setHolidayEnabled: (date, enabled) => request(`/holidays/${date}`, { method: 'PATCH', body: { enabled: Boolean(enabled) } }),
+  updateHoliday: (date, body) => request(`/holidays/${date}`, { method: 'PUT', body }),
   deleteHoliday: date => request(`/holidays/${date}`, { method: 'DELETE' }),
   entries: (contractId, month) => request(`/entries?contractId=${contractId}&month=${month}`),
   createEntry: body => request('/entries', { method: 'POST', body }),
@@ -270,6 +351,8 @@ export const api = {
   closings: contractId => request(`/closings${contractId ? `?contractId=${contractId}` : ''}`),
   closing: id => request(`/closings/${id}`),
   createClosing: body => request('/closings', { method: 'POST', body }),
+  registerInvoice: (id, body) => request(`/closings/${id}/invoice`, { method: 'PUT', body }),
+  payClosing: (id, body) => request(`/closings/${id}/payment`, { method: 'POST', body }),
   transition: (id, to) => request(`/closings/${id}/transition`, { method: 'POST', body: { to } }),
   reopen: (id, reason) => request(`/closings/${id}/reopen`, { method: 'POST', body: { reason } }),
   closingPdf: id => request(`/closings/${id}/pdf`, { raw: true })

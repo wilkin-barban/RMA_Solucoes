@@ -129,6 +129,10 @@ export const helpTopics = {
         explanation: 'A parametrização do sistema segue uma hierarquia direta: 1) Cadastre ou selecione um Cliente; 2) Selecione ou crie um Contrato vinculado a esse cliente, definindo sua Modalidade comercial e Abono; 3) Defina as Vigências de tarifas com faixas e valores por hora para esse contrato.'
       },
       {
+        label: 'CNPJ do Cliente',
+        explanation: 'O CNPJ identifica o cliente e é obrigatório para registrar pagamentos. Ao editar, informe 14 dígitos ou o formato 00.000.000/0000-00; o sistema confere os dígitos verificadores. Clientes antigos que ainda não têm CNPJ podem salvar apenas o nome, mas depois que um CNPJ estiver cadastrado não é possível apagar o CNPJ por este formulário: informe um CNPJ válido ou cancele a edição.'
+      },
+      {
         label: 'Modalidade do Contrato',
         explanation: 'Define como os serviços deste contrato são faturados: «Por hora desde a primeira visita» (cobrança pura por hora trabalhada multiplicada pelas tarifas da vigência) ou «Abono com visitas incluídas» (valor mensal fixo com franquia de visitas cobertas).'
       },
@@ -150,7 +154,7 @@ export const helpTopics = {
       },
       {
         label: 'Feriados (Configuração Global)',
-        explanation: 'Os feriados são regras globais do sistema, válidas para todos os clientes e contratos. Qualquer atendimento realizado em uma data de feriado tem suas horas classificadas como especiais (tarifa especial), independentemente do dia da semana. Você pode adicionar e excluir feriados na tabela.'
+        explanation: 'Os feriados são regras globais do sistema, válidas para todos os clientes e contratos. Qualquer atendimento realizado em uma data de feriado ativo tem suas horas classificadas como especiais (tarifa especial), independentemente do dia da semana. Você pode cadastrar, ativar ou desativar, editar e excluir feriados na lista: «Editar» corrige apenas o nome e a abrangência de um feriado existente, sem mudar a ativação e sem recriar feriados já excluídos. A data não pode ser alterada, porque o histórico de lançamentos e os meses já enviados para conferência dependem dela; para trocar a data, exclua o feriado e cadastre a data correta. Feriados desativados permanecem na lista para consulta, porém deixam de classificar novas horas como especiais; meses em rascunho são recalculados e meses já enviados para conferência mantêm os valores congelados. Se a verificação de uma alteração falhar, o sistema mantém o feriado bloqueado até você confirmar com «Verificar novamente», para nunca gravar um estado desatualizado.'
       }
     ]
   },
@@ -183,7 +187,15 @@ export const helpTopics = {
       },
       {
         label: 'Avançar Situação',
-        explanation: 'Transiciona o fechamento para a próxima etapa do ciclo operacional (DRAFT → SENT → BILLED → PAID).'
+        explanation: 'Transiciona o fechamento entre rascunho, enviado e faturado (DRAFT → SENT → BILLED). A situação paga (PAID) não é alcançada por este botão: ela só é registrada pelo formulário de pagamento manual, com valor, CNPJ do pagador e referência PIX conferidos pelo servidor.'
+      },
+      {
+        label: 'Fatura Externa',
+        explanation: 'Copie da fatura emitida fora do sistema o número, o total exato em reais e a data de emissão. O total não é corrigido automaticamente para o total apurado: o vencimento é calculado a partir da emissão mais o prazo de pagamento do contrato. Enquanto houver diferença entre a fatura e o total apurado do mês, o painel mostra o valor da diferença e o total apurado para conferência. A fatura de um fechamento pago não pode ser alterada: reabra o fechamento para corrigi-la.'
+      },
+      {
+        label: 'Pagamento Manual',
+        explanation: 'O pagamento só pode ser registrado quando o fechamento está faturado e a fatura externa já foi registrada. Copie do comprovante o valor exato (sem arredondar centavos), o CNPJ do pagador (o mesmo CNPJ do cliente) e a referência PIX única do recebimento: uma referência já usada é recusada. Se o histórico tiver pagamentos anteriores, confirme a revisão antes de registrar um novo. O CNPJ do cliente precisa estar completo; quando faltar, o formulário leva à edição do cliente em Parâmetros. Enquanto o envio está pendente ou o resultado não foi confirmado, trocar cliente, contrato ou mês, reabrir ou avançar fica bloqueado para não perder o formulário; use «Verificar situação» para consultar o servidor e «Reenviar o mesmo pagamento» apenas quando a verificação permitir.'
       },
       {
         label: 'Reabertura de Fechamento',

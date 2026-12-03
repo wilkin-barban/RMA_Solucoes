@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { api, completeScopeMutation, deleteContractAndClearSelection, parameterError, validateRate } from '../api.js';
+import { api, completeScopeMutation, deleteContractAndClearSelection, holidayError, parameterError, validCnpj, validateRate } from '../api.js';
 import { dateBR } from '../format.js';
 import { Loading } from '../components/State.jsx';
 import { useDialog } from '../components/DialogProvider.jsx';
@@ -17,7 +17,7 @@ import {
 
 export default function Parameters({ shared }) {
   const { clients, clientId, setClientId, contractId, setContractId, contracts, refreshScope } = shared;
-  const { rates, holidays, error, setError, reload, lifetime } = useParametersData(contractId);
+  const { rates, holidays, error, setError, reload, refreshHolidays, lifetime } = useParametersData(contractId);
   const dialog = useDialog();
 
   const [clientName, setClientName] = useState('');
@@ -33,6 +33,20 @@ export default function Parameters({ shared }) {
   const [savingRate, setSavingRate] = useState(false);
   const [rate, setRate] = useState(blankRate);
   const [holiday, setHoliday] = useState(blankHoliday);
+  const [creatingHoliday, setCreatingHoliday] = useState(false);
+  const holidayCreationInFlight = useRef(false);
+  // Each date tracks the operation that wrote it; an unlock only removes the entry of the exact
+  // operation it verified, so an older verification batch cannot release a newer one.
+  const holidayOperationSeq = useRef(0);
+  const holidayInFlight = useRef(new Map());
+  const holidayAwaiting = useRef(new Map());
+  const [pendingHolidays, setPendingHolidays] = useState([]);
+  const [holidayVerificationNeeded, setHolidayVerificationNeeded] = useState(false);
+  const holidayVerificationRequired = useRef(false);
+  const [verifyingHolidays, setVerifyingHolidays] = useState(false);
+  const [editingHoliday, setEditingHoliday] = useState(null);
+  const [savingHoliday, setSavingHoliday] = useState(false);
+  const savingHolidayInFlight = useRef(false);
 
   const activeClient = clients?.find(client => client.id === clientId) ?? null;
   const clientContracts = contracts?.filter(contract => contract.clientId === clientId) ?? [];
@@ -51,6 +65,66 @@ export default function Parameters({ shared }) {
     .then(() => lifetime.current.run(localUpdate))
     .catch(problem => lifetime.current.run(() => setError(parameterError(problem))));
 
+  const renderHolidayLocks = () => lifetime.current.run(() => setPendingHolidays([...new Set([...holidayInFlight.current.keys(), ...holidayAwaiting.current.keys()])]));
+
+  const beginHolidayWork = date => {
+    if (!date || holidayInFlight.current.has(date) || holidayAwaiting.current.has(date)) return false;
+    holidayOperationSeq.current += 1;
+    holidayInFlight.current.set(date, holidayOperationSeq.current);
+    renderHolidayLocks();
+    return true;
+  };
+
+  const settleHolidayWork = date => {
+    const operation = holidayInFlight.current.get(date);
+    holidayInFlight.current.delete(date);
+    const current = holidayAwaiting.current.get(date);
+    if (operation !== undefined && (current === undefined || current <= operation)) holidayAwaiting.current.set(date, operation);
+    renderHolidayLocks();
+  };
+
+  const requireHolidayVerification = required => {
+    if (holidayVerificationRequired.current === required) return;
+    holidayVerificationRequired.current = required;
+    lifetime.current.run(() => setHolidayVerificationNeeded(required));
+  };
+
+  // A holiday date stays locked until an authoritative calendar read is applied; a failed or
+  // ambiguous outcome fails closed instead of assuming the mutation did not commit.
+  const verifyHolidayState = async () => {
+    const pending = [...holidayAwaiting.current.entries()];
+    if (!pending.length) { requireHolidayVerification(false); return true; }
+    lifetime.current.run(() => setVerifyingHolidays(true));
+    try {
+      const applied = await refreshHolidays();
+      if (!applied) { requireHolidayVerification(true); return false; }
+      for (const [date, operation] of pending) {
+        if (holidayAwaiting.current.get(date) === operation) holidayAwaiting.current.delete(date);
+      }
+      renderHolidayLocks();
+      requireHolidayVerification(holidayAwaiting.current.size > 0);
+      return true;
+    } finally {
+      lifetime.current.run(() => setVerifyingHolidays(false));
+    }
+  };
+
+  const isMissingHoliday = problem => problem?.status === 404 || problem?.payload?.error === 'not_found';
+
+  const runHoliday = async (date, call, { onSuccess, onFailure } = {}) => {
+    let failure = null;
+    try {
+      await call();
+    } catch (problem) {
+      failure = problem;
+      lifetime.current.run(() => setError(holidayError(problem)));
+    }
+    settleHolidayWork(date);
+    if (failure) { if (onFailure) lifetime.current.run(() => onFailure(failure)); }
+    else lifetime.current.run(() => onSuccess?.());
+    return verifyHolidayState().then(() => failure);
+  };
+
   function selectClient(id) {
     setClientId?.(id);
     const next = contracts.find(contract => contract.clientId === id);
@@ -68,10 +142,21 @@ export default function Parameters({ shared }) {
 
   const saveClient = event => {
     event.preventDefault();
-    const name = editingClient?.name.trim();
+    if (!editingClient) return;
+    const name = editingClient.name.trim();
     if (!name) { setError('Informe o nome do cliente.'); return; }
+    const stored = clients?.find(client => client.id === editingClient.id);
+    const cnpj = (editingClient.cnpj ?? '').trim();
+    if (!cnpj && stored?.cnpj) {
+      setError('Este cliente já possui CNPJ cadastrado. Para salvar, informe o CNPJ novamente ou cancele a edição; não é possível apagar o CNPJ por este formulário.');
+      return;
+    }
+    if (cnpj && !validCnpj(cnpj)) {
+      setError('Informe um CNPJ válido no formato 00.000.000/0000-00, com 14 dígitos e dígitos verificadores corretos.');
+      return;
+    }
     setSavingClient(true);
-    return scopeChanged(() => { setEditingClient(null); reload(); }, () => api.updateClient(editingClient.id, name))
+    return scopeChanged(() => { setEditingClient(null); reload(); }, () => api.updateClient(editingClient.id, name, cnpj || undefined))
       .finally(() => lifetime.current.run(() => setSavingClient(false)));
   };
 
@@ -136,13 +221,64 @@ export default function Parameters({ shared }) {
 
   const createHoliday = event => {
     event.preventDefault();
-    return runLocally(() => api.createHoliday(holiday), () => { setHoliday(blankHoliday()); reload(); });
+    if (holidayCreationInFlight.current) return;
+    const date = holiday.date;
+    const name = holiday.name.trim();
+    if (!date) { setError('Informe a data do feriado.'); return; }
+    if (!name) { setError('Informe o nome do feriado.'); return; }
+    if (!beginHolidayWork(date)) { setError('Aguarde a verificação deste feriado antes de registrar novamente.'); return; }
+    holidayCreationInFlight.current = true;
+    setCreatingHoliday(true);
+    return runHoliday(date, () => api.createHoliday({ date, name, scope: holiday.scope }), {
+      onSuccess: () => setHoliday(blankHoliday())
+    }).finally(() => {
+      holidayCreationInFlight.current = false;
+      lifetime.current.run(() => setCreatingHoliday(false));
+    });
+  };
+
+  const startHolidayEdit = item => {
+    if (savingHolidayInFlight.current) return;
+    if (holidayInFlight.current.has(item.date) || holidayAwaiting.current.has(item.date)) return;
+    setError('');
+    setEditingHoliday({ date: item.date, name: item.name, scope: item.scope ?? 'national' });
+  };
+
+  const saveHoliday = event => {
+    event.preventDefault();
+    if (!editingHoliday || savingHolidayInFlight.current) return;
+    const { date } = editingHoliday;
+    const name = editingHoliday.name.trim();
+    if (!name) { setError('Informe o nome do feriado.'); return; }
+    if (!beginHolidayWork(date)) { setError('Aguarde a verificação deste feriado antes de salvar novamente.'); return; }
+    savingHolidayInFlight.current = true;
+    setSavingHoliday(true);
+    return runHoliday(date, () => api.updateHoliday(date, { name, scope: editingHoliday.scope }), {
+      onSuccess: () => setEditingHoliday(current => (current?.date === date ? null : current)),
+      onFailure: problem => {
+        if (isMissingHoliday(problem)) setEditingHoliday(current => (current?.date === date ? null : current));
+      }
+    }).finally(() => {
+      savingHolidayInFlight.current = false;
+      lifetime.current.run(() => setSavingHoliday(false));
+    });
+  };
+
+  const toggleHoliday = item => {
+    if (!beginHolidayWork(item.date)) return;
+    return runHoliday(item.date, () => api.setHolidayEnabled(item.date, item.enabled === false));
   };
 
   const deleteHoliday = async item => {
+    if (holidayInFlight.current.has(item.date) || holidayAwaiting.current.has(item.date)) return;
     if (!await dialog.confirm(`Excluir o feriado ${item.name} (${dateBR(item.date)})?`)) return;
-    return runLocally(() => api.deleteHoliday(item.date), reload);
+    if (!beginHolidayWork(item.date)) return;
+    return runHoliday(item.date, () => api.deleteHoliday(item.date), {
+      onSuccess: () => setEditingHoliday(current => (current?.date === item.date ? null : current))
+    });
   };
+
+  const retryHolidayVerification = () => verifyHolidayState();
 
   return (
     <section aria-labelledby="parameters-title">
@@ -168,8 +304,9 @@ export default function Parameters({ shared }) {
           newName={clientName}
           newCnpj={clientCnpj}
           onSelect={selectClient}
-          onStartEdit={client => { setError(''); setEditingClient({ id: client.id, name: client.name }); }}
+          onStartEdit={client => { setError(''); setEditingClient({ id: client.id, name: client.name, cnpj: client.cnpj ?? '' }); }}
           onChangeName={name => setEditingClient({ ...editingClient, name })}
+          onChangeCnpj={cnpj => setEditingClient({ ...editingClient, cnpj })}
           onSave={saveClient}
           onCancelEdit={() => setEditingClient(null)}
           onDelete={deleteClient}
@@ -216,9 +353,21 @@ export default function Parameters({ shared }) {
         <HolidaysPanel
           holidays={holidays}
           holiday={holiday}
+          creatingHoliday={creatingHoliday}
+          editingHoliday={editingHoliday}
+          savingHoliday={savingHoliday}
+          pendingHolidays={pendingHolidays}
+          verificationNeeded={holidayVerificationNeeded}
+          verifying={verifyingHolidays}
           onChange={(key, value) => setHoliday({ ...holiday, [key]: value })}
           onCreate={createHoliday}
+          onToggle={toggleHoliday}
+          onStartEdit={startHolidayEdit}
+          onChangeEdit={(key, value) => setEditingHoliday({ ...editingHoliday, [key]: value })}
+          onSaveEdit={saveHoliday}
+          onCancelEdit={() => setEditingHoliday(null)}
           onDelete={deleteHoliday}
+          onRetryVerification={retryHolidayVerification}
         />
       </div>
     </section>
