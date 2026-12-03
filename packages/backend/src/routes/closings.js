@@ -78,6 +78,43 @@ export function registerClosings(app, { db }) {
       return { ...summarizeMonth(db, params.data.id, params.data.month), clientName: client?.name ?? null };
     });
 
+    // Archive defaults to closed months. includeDraft=true also exposes reopened/live
+    // drafts, but never computes their totals or advertises an archival PDF. Results
+    // are unpaginated; client text is a case-insensitive name or CNPJ-digits substring.
+    api.get('/history', async (request, reply) => {
+      const query = z.strictObject({
+        client: z.string().trim().min(1).max(200).optional(), contractId: z.uuid().optional(),
+        year: z.string().regex(/^(?!0000)\d{4}$/).optional(), month: z.string().regex(/^(0[1-9]|1[0-2])$/).optional(),
+        contractType: z.enum(['VARIABLE', 'FIXED_MONTHLY']).optional(), paymentStatus: z.enum(['pending', 'paid']).optional(),
+        includeDraft: z.enum(['true', 'false']).optional()
+      }).safeParse(request.query);
+      if (!query.success) return bad(reply, query.error.issues);
+      const filters = query.data;
+      const rows = db.prepare(`SELECT c.*, t.client_id, t.contract_type, cl.name AS client_name, cl.cnpj AS client_cnpj
+        FROM monthly_closings c JOIN contracts t ON t.id = c.contract_id JOIN clients cl ON cl.id = t.client_id
+        ORDER BY c.month DESC, c.contract_id ASC, c.id ASC`).all();
+      const text = filters.client?.toLocaleLowerCase();
+      const digits = filters.client?.replace(/\D/g, '');
+      return rows.filter(row => {
+        const paid = row.state === 'PAID';
+        return (row.state !== 'DRAFT' || filters.includeDraft === 'true') &&
+          (!filters.contractId || row.contract_id === filters.contractId) &&
+          (!filters.year || row.month.slice(0, 4) === filters.year) &&
+          (!filters.month || row.month.slice(5, 7) === filters.month) &&
+          (!filters.contractType || row.contract_type === filters.contractType) &&
+          (!filters.paymentStatus || (paid ? 'paid' : 'pending') === filters.paymentStatus) &&
+          (!text || row.client_name.toLocaleLowerCase().includes(text) || (digits && String(row.client_cnpj ?? '').replace(/\D/g, '').includes(digits)));
+      }).map(row => {
+        const paid = row.state === 'PAID', total = frozenTotal(row);
+        return { contractId: row.contract_id, clientId: row.client_id, clientName: row.client_name, clientCnpj: row.client_cnpj ?? null,
+          contractType: row.contract_type, month: row.month, closingId: row.id, state: row.state, calculatedTotalCents: total,
+          invoiceNumber: row.invoice_number ?? null, invoiceTotalCents: row.invoice_total_cents ?? null,
+          invoiceIssuedAt: row.invoice_issued_at ?? null, dueDate: row.due_date ?? null,
+          paymentStatus: paid ? 'paid' : 'pending', paidAt: paid ? row.paid_at ?? null : null,
+          pixReference: paid ? row.pix_reference ?? null : null, internalPdfAvailable: total !== null };
+      });
+    });
+
     api.get('/closings', async (request, reply) => {
       const query = z.strictObject({ contractId: z.uuid().optional(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }).safeParse(request.query);
       if (!query.success) return bad(reply, query.error.issues);
