@@ -56,7 +56,7 @@ const rateInput = z.strictObject({
 const mapClient = row => ({ id: row.id, name: row.name, cnpj: row.cnpj ?? null });
 const mapEquipment = row => ({ id: row.id, clientId: row.client_id, name: row.name, category: row.category });
 const mapHoliday = row => ({ date: row.date, name: row.name, scope: row.scope, enabled: row.enabled === 1, version: row.version ?? 0 });
-const mapContract = row => ({ id: row.id, clientId: row.client_id, billingMode: row.billing_mode, includedVisits: row.included_visits, retainerFeeCents: row.retainer_fee_cents, contractType: row.contract_type, monthlyFeeCents: row.monthly_fee_cents, paymentTermDays: row.payment_term_days, active: row.active === 1 });
+const mapContract = row => ({ id: row.id, clientId: row.client_id, billingMode: row.billing_mode, includedVisits: row.included_visits, retainerFeeCents: row.retainer_fee_cents, contractType: row.contract_type, monthlyFeeCents: row.monthly_fee_cents, paymentTermDays: row.payment_term_days, active: row.active === 1, createdAt: row.created_at ?? null });
 export const mapRate = row => ({
   id: row.id, contractId: row.contract_id, effectiveFrom: row.effective_from, effectiveTo: row.effective_to,
   normalStart: row.normal_start, normalEnd: row.normal_end, extraEnd: row.extra_end,

@@ -330,3 +330,16 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .account-mfa-secret code { color: #e6eef3; font-size: .8rem; letter-spacing: .08em; overflow-wrap: anywhere; }
 .account-mfa-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
 @media (max-width: 600px) { .account-mfa-grid { grid-template-columns: 1fr; } }
+
+/* Parameters master-detail: the client list is the master, the selected contract and its rates
+   are the detail. On wide screens they sit side by side; the detail keeps its own scroll width. */
+.parameters-master-detail { align-items: start; }
+.parameters-master { position: sticky; top: .5rem; }
+@media (max-width: 1279px) {
+  .parameters-master { position: static; }
+}
+.parameters-detail { display: grid; gap: .75rem; }
+.parameters-detail > .panel:first-child { margin-top: 0; }
+.parameters-global { display: grid; gap: .5rem; padding-top: .5rem; border-top: 1px dashed #274755; }
+.parameters-detail-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; margin-top: .25rem; padding: .1rem .15rem; }
+.parameters-detail-head h2 { margin-top: .1rem; }

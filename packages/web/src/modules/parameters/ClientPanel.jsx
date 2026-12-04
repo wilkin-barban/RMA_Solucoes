@@ -22,8 +22,8 @@ export default function ClientPanel({
   return (
     <div className="panel p-4">
       <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-[#1E3D4B] pb-2">
-        <h2 className="text-sm font-semibold text-[#E6EEF3]">1. Clientes</h2>
-        <span className="text-xs text-[#9FB3BF]">Selecione um cliente para gerenciar</span>
+        <h2 className="text-sm font-semibold text-[#E6EEF3]">Clientes</h2>
+        <span className="text-xs text-[#9FB3BF]">Selecione para gerenciar</span>
       </div>
       <ul className="mb-4 space-y-1.5 text-sm">
         {clients?.map(client => (

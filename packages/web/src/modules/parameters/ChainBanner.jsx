@@ -1,3 +1,5 @@
+import { contractLabel } from './contractLabel.js';
+
 export default function ChainBanner({ activeClient, activeContract, rates }) {
   return (
     <div className="mb-5 rounded-xl border border-[#224553] bg-[#0E222D] p-3.5" aria-label="Cadeia de parametrização">
@@ -11,22 +13,16 @@ export default function ChainBanner({ activeClient, activeContract, rates }) {
           <span className="text-[#5B7E90]" aria-hidden="true">→</span>
           <span className="inline-flex items-center gap-1.5 rounded-md bg-[#163442] px-2.5 py-1 text-[#CFE0E9]">
             <span className="text-[11px] text-[#9FB3BF]">2. Contrato:</span>
-            <strong>
-              {activeContract
-                ? (activeContract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS'
-                  ? `Abono (${activeContract.includedVisits} visitas)`
-                  : 'Por hora')
-                : 'Nenhum'}
-            </strong>
+            <strong>{activeContract ? contractLabel(activeContract, rates) : 'Nenhum'}</strong>
           </span>
           <span className="text-[#5B7E90]" aria-hidden="true">→</span>
           <span className="inline-flex items-center gap-1.5 rounded-md bg-[#163442] px-2.5 py-1 text-[#CFE0E9]">
-            <span className="text-[11px] text-[#9FB3BF]">3. Vigências:</span>
+            <span className="text-[11px] text-[#9FB3BF]">Tarifas:</span>
             <strong>{rates ? `${rates.length} cadastrada(s)` : '0'}</strong>
           </span>
         </div>
         <p className="text-[11px] text-[#9FB3BF]">
-          Modalidade, visitas incluídas e abono pertencem ao contrato; tarifas e faixas pertencem às vigências.
+          Modalidade, visitas incluídas e abono pertencem ao contrato; tarifas e faixas pertencem às vigências dele.
         </p>
       </div>
     </div>

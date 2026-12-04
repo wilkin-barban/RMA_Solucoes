@@ -19,17 +19,13 @@ export default function RatesPanel({
   onCreate
 }) {
   return (
-    <div className="panel min-w-0 p-4 xl:col-span-2">
+    <div className="panel min-w-0 p-4">
       <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-[#E6EEF3]">
-          3. Histórico de tarifas por vigência
-          {activeContract
-            ? ` · ${activeContract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} (${activeContract.id.slice(0, 8)})`
-            : ''}
-        </h2>
+        <h3 className="text-sm font-semibold text-[#E6EEF3]">Tarifas por vigência</h3>
       </div>
       <p className="mb-3 text-xs leading-relaxed text-[#99B3BF]">
-        Cada vigência vale a partir da data «Vigente desde» até você cadastrar uma nova — não é necessário lançar uma por dia. Uma nova vigência nunca altera meses já fechados.
+        Estas tarifas valem só para este contrato. Outros clientes e contratos têm as suas próprias vigências.
+        Cada vigência vale da data «Vigente desde» até você cadastrar a seguinte, e nunca altera meses já fechados.
       </p>
 
       {activeContract?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' && <p className="mb-3 text-xs leading-relaxed text-[#CFE0E9]">No abono, estas tarifas calculam somente as visitas excedentes; as visitas incluídas fazem parte do valor mensal.</p>}
@@ -110,7 +106,7 @@ export default function RatesPanel({
             {rates?.length === 0 && (
               <tr>
                 <td colSpan={7}>
-                  <Empty>Nenhuma vigência.</Empty>
+                  <Empty>Nenhuma vigência cadastrada. Cadastre a primeira abaixo.</Empty>
                 </td>
               </tr>
             )}
@@ -118,7 +114,7 @@ export default function RatesPanel({
         </table>
       </div>
 
-      <form onSubmit={onCreate} className="rate-create-form mt-4"><div className="rate-create-head"><h3>Cadastrar nova vigência</h3><span>Os valores passam a valer a partir da data informada.</span></div><div className="rate-create-fields">
+      <form onSubmit={onCreate} className="rate-create-form mt-4" aria-label="Cadastrar nova vigência"><div className="rate-create-head"><h3>Cadastrar nova vigência</h3><span>Os valores passam a valer a partir da data informada, só neste contrato.</span></div><div className="rate-create-fields">
         <RateFields value={newRate} onChange={onChangeNew} />
         <button className="btn btn-primary" type="submit" disabled={!canCreate}>
           Nova vigência

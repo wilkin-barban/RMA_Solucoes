@@ -5,6 +5,8 @@ import { Loading } from '../components/State.jsx';
 import { useDialog } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 import ChainBanner from './parameters/ChainBanner.jsx';
+import ContractDetail from './parameters/ContractDetail.jsx';
+import MasterDetail from './parameters/MasterDetail.jsx';
 import ClientPanel from './parameters/ClientPanel.jsx';
 import ContractPanel from './parameters/ContractPanel.jsx';
 import RatesPanel from './parameters/RatesPanel.jsx';
@@ -298,82 +300,103 @@ export default function Parameters({ shared }) {
 
       {!holidays && !error && <Loading />}
 
-      <div className="grid items-start gap-4 xl:grid-cols-2">
-        <ClientPanel
-          clients={clients}
-          clientId={clientId}
-          editing={editingClient}
-          saving={savingClient}
-          creating={creatingClient}
-          newName={clientName}
-          newCnpj={clientCnpj}
-          onSelect={selectClient}
-          onStartEdit={client => { setError(''); setEditingClient({ id: client.id, name: client.name, cnpj: client.cnpj ?? '' }); }}
-          onChangeName={name => setEditingClient({ ...editingClient, name })}
-          onChangeCnpj={cnpj => setEditingClient({ ...editingClient, cnpj })}
-          onSave={saveClient}
-          onCancelEdit={() => setEditingClient(null)}
-          onDelete={deleteClient}
-          onNewNameChange={setClientName}
-          onNewCnpjChange={setClientCnpj}
-          onCreate={createClient}
-        />
+      <MasterDetail
+        master={
+          <ClientPanel
+            clients={clients}
+            clientId={clientId}
+            editing={editingClient}
+            saving={savingClient}
+            creating={creatingClient}
+            newName={clientName}
+            newCnpj={clientCnpj}
+            onSelect={selectClient}
+            onStartEdit={client => { setError(''); setEditingClient({ id: client.id, name: client.name, cnpj: client.cnpj ?? '' }); }}
+            onChangeName={name => setEditingClient({ ...editingClient, name })}
+            onChangeCnpj={cnpj => setEditingClient({ ...editingClient, cnpj })}
+            onSave={saveClient}
+            onCancelEdit={() => setEditingClient(null)}
+            onDelete={deleteClient}
+            onNewNameChange={setClientName}
+            onNewCnpjChange={setClientCnpj}
+            onCreate={createClient}
+          />
+        }
+        detail={
+          <>
+            <ContractPanel
+              activeClient={activeClient}
+              clientId={clientId}
+              clientContracts={clientContracts}
+              contractId={contractId}
+              editing={editingContract}
+              saving={savingContract}
+              newContract={newContract}
+              onActivate={id => setContractId?.(id)}
+              onDelete={deleteContract}
+              onStartEdit={contract => { setError(''); setEditingContract(contractDraft(contract)); }}
+              onChangeEditing={(key, value) => setEditingContract({ ...editingContract, [key]: value })}
+              onSave={saveContract}
+              onCancelEdit={() => setEditingContract(null)}
+              onChangeNew={(key, value) => setNewContract({ ...newContract, [key]: value })}
+              onCreate={createContract}
+            />
 
-        <ContractPanel
-          activeClient={activeClient}
-          clientId={clientId}
-          clientContracts={clientContracts}
-          contractId={contractId}
-          editing={editingContract}
-          saving={savingContract}
-          newContract={newContract}
-          onActivate={id => setContractId?.(id)}
-          onDelete={deleteContract}
-          onStartEdit={contract => { setError(''); setEditingContract(contractDraft(contract)); }}
-          onChangeEditing={(key, value) => setEditingContract({ ...editingContract, [key]: value })}
-          onSave={saveContract}
-          onCancelEdit={() => setEditingContract(null)}
-          onChangeNew={(key, value) => setNewContract({ ...newContract, [key]: value })}
-          onCreate={createContract}
-        />
+            {activeContract ? (
+              <ContractDetail activeClient={activeClient} activeContract={activeContract} rates={rates}>
+                <RatesPanel
+                  rates={rates}
+                  error={error}
+                  activeContract={activeContract}
+                  editing={editingRate}
+                  saving={savingRate}
+                  newRate={rate}
+                  canCreate={canCreateRate}
+                  onStartEdit={item => { setError(''); setEditingRate(rateDraft(item)); }}
+                  onChangeEditing={(key, value) => setEditingRate({ ...editingRate, [key]: value })}
+                  onSave={saveRate}
+                  onCancelEdit={() => setEditingRate(null)}
+                  onDelete={deleteRate}
+                  onChangeNew={(key, value) => setRate({ ...rate, [key]: value })}
+                  onCreate={createRate}
+                />
+              </ContractDetail>
+            ) : (
+              <div className="panel p-4 text-sm text-[#CFE0E9]" role="status">
+                <h3 className="mb-2 text-sm font-semibold text-[#E6EEF3]">Tarifas por vigência</h3>
+                {activeClient
+                  ? <p className="text-xs leading-relaxed text-[#99B3BF]">{activeClient.name} ainda não tem contrato selecionado. Crie ou selecione um contrato acima para ver e cadastrar as vigências deste cliente.</p>
+                  : <p className="text-xs leading-relaxed text-[#99B3BF]">Selecione um cliente na lista ao lado para ver os contratos e as tarifas por vigência.</p>}
+              </div>
+            )}
 
-        <RatesPanel
-          rates={rates}
-          error={error}
-          activeContract={activeContract}
-          editing={editingRate}
-          saving={savingRate}
-          newRate={rate}
-          canCreate={canCreateRate}
-          onStartEdit={item => { setError(''); setEditingRate(rateDraft(item)); }}
-          onChangeEditing={(key, value) => setEditingRate({ ...editingRate, [key]: value })}
-          onSave={saveRate}
-          onCancelEdit={() => setEditingRate(null)}
-          onDelete={deleteRate}
-          onChangeNew={(key, value) => setRate({ ...rate, [key]: value })}
-          onCreate={createRate}
-        />
-
-        <HolidaysPanel
-          holidays={holidays}
-          holiday={holiday}
-          creatingHoliday={creatingHoliday}
-          editingHoliday={editingHoliday}
-          savingHoliday={savingHoliday}
-          pendingHolidays={pendingHolidays}
-          verificationNeeded={holidayVerificationNeeded}
-          verifying={verifyingHolidays}
-          onChange={(key, value) => setHoliday({ ...holiday, [key]: value })}
-          onCreate={createHoliday}
-          onToggle={toggleHoliday}
-          onStartEdit={startHolidayEdit}
-          onChangeEdit={(key, value) => setEditingHoliday({ ...editingHoliday, [key]: value })}
-          onSaveEdit={saveHoliday}
-          onCancelEdit={() => setEditingHoliday(null)}
-          onDelete={deleteHoliday}
-          onRetryVerification={retryHolidayVerification}
-        />
-      </div>
+            <div className="parameters-global" aria-label="Configuração global">
+              <p className="mb-2 text-xs leading-relaxed text-[#9FB3BF]">
+                Feriados valem para todos os contratos e clientes. Não pertencem ao contrato selecionado acima.
+              </p>
+              <HolidaysPanel
+                holidays={holidays}
+                holiday={holiday}
+                creatingHoliday={creatingHoliday}
+                editingHoliday={editingHoliday}
+                savingHoliday={savingHoliday}
+                pendingHolidays={pendingHolidays}
+                verificationNeeded={holidayVerificationNeeded}
+                verifying={verifyingHolidays}
+                onChange={(key, value) => setHoliday({ ...holiday, [key]: value })}
+                onCreate={createHoliday}
+                onToggle={toggleHoliday}
+                onStartEdit={startHolidayEdit}
+                onChangeEdit={(key, value) => setEditingHoliday({ ...editingHoliday, [key]: value })}
+                onSaveEdit={saveHoliday}
+                onCancelEdit={() => setEditingHoliday(null)}
+                onDelete={deleteHoliday}
+                onRetryVerification={retryHolidayVerification}
+              />
+            </div>
+          </>
+        }
+      />
     </section>
   );
 }

@@ -14,18 +14,27 @@ const Parameters = module.exports.default;
 const render = shared => renderToStaticMarkup(React.createElement(Parameters, { shared: { clients: [], contracts: [], refreshScope() {}, ...shared } }));
 
 test('rate history contains a keyboard-accessible horizontal scroll region in a shrinkable panel', () => {
-  const html = render({ clientId: '', contractId: '' });
-  assert.match(html, /class="panel min-w-0 p-4 xl:col-span-2"/);
+  const contracts = [{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }];
+  const html = render({ clients: [{ id: 'c1', name: 'Padaria Central' }], contracts, clientId: 'c1', contractId: 'ct1' });
+  assert.match(html, /class="panel min-w-0 p-4"/);
   assert.match(html, /<div class="overflow-x-auto" role="region" aria-label="Histórico de tarifas por vigência" tabindex="0"><table class="table">/);
   for (const heading of ['Desde', 'Até', 'Normal', 'Extra', 'Especial', 'Faixas']) assert.match(html, new RegExp(`<th[^>]*>${heading}</th>`));
 });
 
-test('empty scope explains rates and disables both creation actions', () => {
+test('empty scope explains the missing step instead of showing a dead rates form', () => {
   const html = render({ clientId: '', contractId: '' });
-  assert.match(html, /Cada vigência vale a partir da data/);
-  assert.match(html, /Carregando vigências/);
-  assert.match(html, /<button[^>]*disabled=""[^>]*>Criar contrato<\/button>/);
-  assert.match(html, /<button[^>]*disabled=""[^>]*>Nova vigência<\/button>/);
+  assert.match(html, /Selecione um cliente/);
+  assert.doesNotMatch(html, /Cadastrar nova vigência/);
+  assert.doesNotMatch(html, /Histórico de tarifas por vigência/);
+  assert.match(html, /Criar contrato/);
+});
+
+test('a client without contracts is told to create one before rates exist', () => {
+  const html = render({ clients: [{ id: 'c1', name: 'Padaria Central' }], clientId: 'c1', contractId: '' });
+  assert.match(html, /Padaria Central/);
+  assert.match(html, /ainda não tem contrato/);
+  assert.match(html, /Crie um abaixo para cadastrar vigências/);
+  assert.doesNotMatch(html, /Cadastrar nova vigência/);
 });
 
 test('remounted client list follows a delayed mutation refresh in the same session', async () => {
@@ -47,18 +56,44 @@ test('remounted client list follows a delayed mutation refresh in the same sessi
 
 test('rate creation is enabled only for a contract belonging to the selected client', () => {
   const contracts = [{ id: 'x', clientId: 'a', billingMode: 'HOURLY_FROM_FIRST_VISIT' }];
-  assert.match(render({ clientId: 'a', contractId: 'x', contracts }), /<button class="btn btn-primary" type="submit">Nova vigência<\/button>/);
-  assert.match(render({ clientId: 'b', contractId: 'x', contracts }), /<button[^>]*disabled=""[^>]*>Nova vigência<\/button>/);
+  const clients = [{ id: 'a', name: 'Cliente A' }, { id: 'b', name: 'Cliente B' }];
+  assert.match(render({ clients, clientId: 'a', contractId: 'x', contracts }), /<button class="btn btn-primary" type="submit">Nova vigência<\/button>/);
+  // The contract belongs to another client, so the detail cannot offer a rate for it at all.
+  const foreign = render({ clients, clientId: 'b', contractId: 'x', contracts });
+  assert.doesNotMatch(foreign, /nova vigência/i);
+  assert.match(foreign, /não tem contrato selecionado/);
 });
 
-test('Parameters renders the explicit chain from client to contract to rates', () => {
+test('the rates block names the client and contract it belongs to', () => {
   const clients = [{ id: 'c1', name: 'Padaria Central' }];
-  const contracts = [{ id: 'ct1', clientId: 'c1', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 4, retainerFeeCents: 150000 }];
+  const contracts = [{ id: 'ct1', clientId: 'c1', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 4, retainerFeeCents: 150000, paymentTermDays: 30 }];
   const html = render({ clients, contracts, clientId: 'c1', contractId: 'ct1' });
-  assert.match(html, /Cadeia operacional|Cadeia de parametrização/i);
+  assert.match(html, /Tarifas por vigência/);
   assert.match(html, /Padaria Central/);
-  assert.match(html, /Abono/);
-  assert.match(html, /pertencem ao contrato/i);
+  assert.match(html, /Abono 4 visitas/);
+  assert.match(html, /Estas tarifas valem só para este contrato/);
+  assert.match(html, /class="parameters-detail"/);
+});
+
+test('the client list and the contract detail are separate landmarks', () => {
+  const clients = [{ id: 'c1', name: 'Padaria Central' }];
+  const contracts = [{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }];
+  const html = render({ clients, contracts, clientId: 'c1', contractId: 'ct1' });
+  assert.match(html, /class="parameters-master"/);
+  assert.match(html, /aria-label="Clientes"/);
+  assert.match(html, /aria-label="Detalhe do contrato"/);
+});
+
+test('two hourly contracts of the same client are told apart by their start date', () => {
+  const clients = [{ id: 'c1', name: 'Padaria Central' }];
+  const contracts = [
+    { id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT', createdAt: '2026-03-04T00:00:00.000Z' },
+    { id: 'ct2', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT', createdAt: '2026-07-09T00:00:00.000Z' }
+  ];
+  const html = render({ clients, contracts, clientId: 'c1', contractId: 'ct2' });
+  assert.match(html, /Por hora criado em 03\/2026/);
+  assert.match(html, /Por hora criado em 07\/2026/);
+  assert.doesNotMatch(html, /sem vigência/);
 });
 
 test('Parameters renders contract summary and edit affordance for active contract', () => {
@@ -74,6 +109,15 @@ test('Parameters explains that holidays are global and mark hours as special', (
   const html = render({ clientId: '', contractId: '' });
   assert.match(html, /feriados são globais/i);
   assert.match(html, /especia/i);
+});
+
+test('holidays are marked global and kept outside the contract detail', () => {
+  const clients = [{ id: 'c1', name: 'Padaria Central' }];
+  const contracts = [{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }];
+  const html = render({ clients, contracts, clientId: 'c1', contractId: 'ct1' });
+  assert.match(html, /class="parameters-global"/);
+  assert.match(html, /Feriados \(globais\)/);
+  assert.match(html, /valem para todos os contratos/);
 });
 
 test('Parameters renders the HelpButton in module header', () => {

@@ -1,4 +1,5 @@
 import { brl } from '../../format.js';
+import { contractLabel, contractReference } from './contractLabel.js';
 import { Empty } from '../../components/State.jsx';
 import ContractFields from './ContractFields.jsx';
 
@@ -23,9 +24,9 @@ export default function ContractPanel({
     <div className="panel p-4">
       <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-[#1E3D4B] pb-2">
         <h2 className="text-sm font-semibold text-[#E6EEF3]">
-          2. Contratos &amp; Modalidade {activeClient ? `· ${activeClient.name}` : ''}
+          Contratos {activeClient ? `de ${activeClient.name}` : ''}
         </h2>
-        <span className="text-xs text-[#9FB3BF]">Vinculados ao cliente</span>
+        <span className="text-xs text-[#9FB3BF]">Um por modalidade comercial</span>
       </div>
 
       <p className="mb-3 text-xs leading-relaxed text-[#9FB3BF]">
@@ -63,11 +64,7 @@ export default function ContractPanel({
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-[#E6EEF3]">
-                        {contract.contractType === 'FIXED_MONTHLY' ? 'Mensal fixo' : contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS'
-                          ? 'Abono com visitas incluídas'
-                          : 'Por hora desde a primeira visita'}
-                      </span>
+                      <span className="font-semibold text-[#E6EEF3]">{contractLabel(contract)}</span>
                       {isActive ? (
                         <span className="rounded bg-[#1B4332] px-1.5 py-0.5 text-[10px] font-semibold text-[#8ED9B6]">
                           ativo
@@ -82,7 +79,7 @@ export default function ContractPanel({
                         </button>
                       )}
                     </div>
-                    <span className="tabular text-[11px] text-[#9FB3BF]">{contract.id.slice(0, 8)}</span>
+                    <span className="tabular text-[11px] text-[#9FB3BF]">{contractReference(contract)}</span>
                   </div>
 
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#CFE0E9]">
@@ -108,7 +105,7 @@ export default function ContractPanel({
         })}
         {clientContracts.length === 0 && (
           <li>
-            <Empty>Nenhum contrato para este cliente.</Empty>
+            <Empty>{activeClient ? `${activeClient.name} ainda não tem contrato. Crie um abaixo para cadastrar vigências.` : 'Selecione um cliente para ver os contratos.'}</Empty>
           </li>
         )}
       </ul>

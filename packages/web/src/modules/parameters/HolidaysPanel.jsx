@@ -26,10 +26,10 @@ export default function HolidaysPanel({
 }) {
   const pending = date => pendingHolidays.includes(date);
   return (
-    <div className="panel p-4 xl:col-span-2">
+    <div className="panel p-4">
       <div className="mb-2 flex items-baseline justify-between gap-2 border-b border-[#1E3D4B] pb-2">
-        <h2 className="text-sm font-semibold text-[#E6EEF3]">4. Feriados (Globais)</h2>
-        <span className="text-xs text-[#9FB3BF]">Regra global para todos os contratos</span>
+        <h2 className="text-sm font-semibold text-[#E6EEF3]">Feriados (globais)</h2>
+        <span className="text-xs text-[#9FB3BF]">Valem para todos os contratos</span>
       </div>
 
       <div className="mb-3 rounded-lg border border-[#274755] bg-[#0E202B] p-3 text-xs leading-relaxed text-[#CFE0E9]">
