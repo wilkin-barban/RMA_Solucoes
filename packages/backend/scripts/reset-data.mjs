@@ -18,7 +18,8 @@ export const countOperationalRows = db => counts(db, operational);
 function photoTree(photosDir, db) {
   const root = resolve(photosDir);
   if (lstatSync(root).isSymbolicLink()) throw new Error('Photos directory is a symlink');
-  const parts = join(realpathSync(root), 'parts');
+  const realRoot = realpathSync(root);
+  const parts = join(realRoot, 'parts');
   const files = [], dirs = [];
   function visit(path) {
     let stat;
@@ -33,19 +34,19 @@ function photoTree(photosDir, db) {
   visit(parts);
   if (db.name && db.name !== ':memory:') {
     const database = realpathSync(db.name);
-    const rel = relative(parts, database);
-    if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) throw new Error('Database is inside parts directory');
+    const rel = relative(realRoot, database);
+    if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) throw new Error('Database is inside the photos directory');
   }
   return { files, dirs };
 }
 
-export function resetOperationalData(db, { photosDir, confirm = false, skipPhotos = false } = {}) {
+export function resetOperationalData(db, { photosDir, confirm = false } = {}) {
   const before = countOperationalRows(db);
   if (!confirm) return before;
-  if (!skipPhotos && !photosDir) throw new Error('photosDir is required unless photos are skipped');
+  if (!photosDir) throw new Error('photosDir is required');
   db.pragma('foreign_keys = ON');
   if (db.pragma('foreign_keys', { simple: true }) !== 1) throw new Error('Could not enable foreign keys');
-  const tree = skipPhotos ? { files: [], dirs: [] } : photoTree(photosDir, db);
+  const tree = photoTree(photosDir, db);
   db.transaction(() => {
     const protectedBefore = counts(db, protectedTables);
     for (const table of operational) db.prepare(`DELETE FROM ${table}`).run();
@@ -64,7 +65,7 @@ export function resetOperationalData(db, { photosDir, confirm = false, skipPhoto
 }
 
 function main(args) {
-  let dbPath, photosDir, confirm = false, skipPhotos = false;
+  let dbPath, photosDir, confirm = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--db' || arg === '--photos') {
@@ -72,17 +73,16 @@ function main(args) {
       if (!value || value.startsWith('--')) throw new Error(`${arg} requires a path`);
       if (arg === '--db') dbPath = value; else photosDir = value;
     } else if (arg === '--confirm') confirm = true;
-    else if (arg === '--skip-photos') skipPhotos = true;
     else throw new Error(`Unknown argument: ${arg}`);
   }
-  if (!dbPath || (!photosDir && !skipPhotos)) throw new Error('Usage: --db <path> (--photos <dir> | --skip-photos) [--confirm]');
+  if (!dbPath || !photosDir) throw new Error('Usage: --db <path> --photos <dir> [--confirm]');
   const db = new Database(dbPath, { fileMustExist: true, readonly: !confirm });
   try {
     console.log(`Database: ${resolve(dbPath)}`);
     const rows = countOperationalRows(db);
     for (const [table, count] of Object.entries(rows)) console.log(`${table}: ${count}`);
     if (!confirm) console.log('Dry run; no changes made.');
-    else { resetOperationalData(db, { photosDir, confirm, skipPhotos }); console.log('Reset complete; integrity_check: ok'); }
+    else { resetOperationalData(db, { photosDir, confirm }); console.log('Reset complete; integrity_check: ok'); }
   } finally { db.close(); }
 }
 

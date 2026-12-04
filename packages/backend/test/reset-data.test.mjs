@@ -97,3 +97,14 @@ test('refuses a symlinked parts directory without touching its target or rows', 
     assert.equal(countOperationalRows(db).clients, 1);
   } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('refuses a database placed anywhere inside the photos tree', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rma-reset-db-'));
+  const photos = join(dir, 'photos');
+  mkdirSync(join(photos, 'parts'), { recursive: true });
+  const nested = openDatabase(join(photos, 'data.sqlite'));
+  try {
+    assert.throws(() => resetOperationalData(nested, { photosDir: photos, confirm: true }), /photos directory/i);
+    assert.equal(nested.prepare('SELECT count(*) AS count FROM clients').get().count, 0);
+  } finally { nested.close(); rmSync(dir, { recursive: true, force: true }); }
+});
