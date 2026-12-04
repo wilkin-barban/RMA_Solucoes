@@ -59,7 +59,13 @@ export default function NotificationCenter({ onOpenClosing }) {
     // Dismissing wins over any list request already in flight.
     loadSeq.current += 1;
     setBusy(true);
-    try { await api.dismissNotification(item.id); setItems(current => current.filter(row => row.id !== item.id)); }
+    try {
+      await api.dismissNotification(item.id);
+      // A load may have started while this request was in flight and captured the row before the
+      // server committed; invalidating again makes that response stale instead of authoritative.
+      loadSeq.current += 1;
+      setItems(current => current.filter(row => row.id !== item.id));
+    }
     catch { setError(true); }
     finally { setBusy(false); }
   }

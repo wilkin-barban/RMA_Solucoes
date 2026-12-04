@@ -127,3 +127,44 @@ test('regaining focus reloads the badge without opening the center', async () =>
     assert.match(container.textContent, /2/, 'the badge shows the new count');
   } finally { await act(async () => root.unmount()); container.remove(); globalThis.fetch = original; }
 });
+
+test('a load started during a pending dismissal cannot restore it afterwards', async () => {
+  const original = globalThis.fetch;
+  setSession({ accessToken: 'test-token' });
+  let list = [items[0]];
+  let releaseDismiss = null, releaseList = null;
+  let holdingList = false, holdingDismiss = false;
+  globalThis.fetch = async (url, options = {}) => {
+    if (url.endsWith('/notifications/refresh')) return json({ refreshed: list.length });
+    if (url.includes('/notifications/') && options.method === 'PATCH') {
+      holdingDismiss = true;
+      return new Promise(resolve => { releaseDismiss = () => { list = []; resolve(json({ ...items[0] })); }; });
+    }
+    if (url.includes('/notifications')) {
+      if (!holdingList) return json(list);
+      holdingList = false;
+      const snapshot = json(list);
+      return new Promise(resolve => { releaseList = () => resolve(snapshot); });
+    }
+    return json([], 404);
+  };
+  const container = document.createElement('div'); document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(React.createElement(NotificationCenter, { onOpenClosing: () => {} })); }); await settle();
+    await act(async () => { container.querySelector('button[aria-label^="Notificações"]').click(); }); await settle();
+    // Dismissal starts and stays in flight.
+    await act(async () => { [...container.querySelectorAll('button')].filter(b => b.textContent === 'Dispensar')[0].click(); }); await settle();
+    assert.equal(holdingDismiss, true, 'the dismissal request is in flight');
+    // A focus load starts while the dismissal has not committed and captures the old list.
+    holdingList = true;
+    await act(async () => { window.dispatchEvent(new window.Event('focus')); }); await settle();
+    assert.equal(typeof releaseList, 'function', 'the load started during the dismissal is in flight');
+    // The dismissal commits first and removes the row locally.
+    await act(async () => { releaseDismiss(); await tick(); }); await settle();
+    assert.equal(container.textContent.includes('Pagamento atrasado'), false, 'the row leaves after the dismissal commits');
+    // The older load now returns its captured list; it must not resurrect the row.
+    await act(async () => { releaseList(); await tick(); }); await settle();
+    assert.equal(container.textContent.includes('Pagamento atrasado'), false, 'a load started during the dismissal cannot restore it');
+  } finally { await act(async () => root.unmount()); container.remove(); globalThis.fetch = original; }
+});
