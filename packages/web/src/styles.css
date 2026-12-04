@@ -357,7 +357,7 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
    action is an icon with an accessible name so dense tables keep one uniform line. */
 .table td.actions-cell { vertical-align: middle; }
 .table td.actions-cell .actions-row { flex-wrap: nowrap; justify-content: flex-end; }
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; min-height: 30px; border-radius: 8px; border: 1px solid #5A3038; background: #2A1519; color: #FCA5A5; font-size: .8rem; font-weight: 700; line-height: 1; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 8px; border: 1px solid #5A3038; background: #2A1519; color: #FCA5A5; font-size: .8rem; font-weight: 700; line-height: 1; }
 .icon-btn:hover { background: #3A1B21; border-color: #7F4048; }
 .icon-btn:disabled { opacity: .55; cursor: not-allowed; }
 .table th.actions-head { text-align: right; }
@@ -401,3 +401,5 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .photo-upload:hover { background: #17394A; }
 .photo-upload.is-disabled { opacity: .55; cursor: not-allowed; }
 .photo-upload input[type="file"] { width: 100%; font-size: .7rem; color: #9FB3BF; }
+/* The history filter row ends with one action that keeps its own height, never stretched by the grid. */
+.history-clear { align-self: end; justify-self: start; white-space: nowrap; }
