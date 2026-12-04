@@ -51,7 +51,7 @@ export default function ContractPanel({
                   <div className="grid gap-2 sm:grid-cols-2">
                     <ContractFields value={editing} onChange={onChangeEditing} />
                   </div>
-                  <div className="flex gap-2">
+                  <div className="actions-row actions-row-start">
                     <button className="btn btn-primary text-xs" type="submit" disabled={saving}>
                       Salvar contrato
                     </button>
@@ -93,7 +93,7 @@ export default function ContractPanel({
                         <span className="text-[#9FB3BF]">Cobrança direta de todas as horas trabalhadas</span>
                       )}
                     </div>
-                    <div className="flex gap-2">
+                    <div className="actions-row actions-row-start">
                       <button className="btn text-xs" type="button" disabled={saving} onClick={() => onStartEdit(contract)}>Editar contrato</button>
                       <button className="btn text-xs" type="button" disabled={saving} onClick={() => onDelete(contract)}>Mover para a lixeira</button>
                     </div>

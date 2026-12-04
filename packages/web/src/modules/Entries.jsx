@@ -149,7 +149,7 @@ export default function Entries({ shared }) {
         </div>
       </div>
       <Scope shared={shared} />
-      <div className="grid items-start gap-4 xl:grid-cols-[1.1fr_1fr]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
         <div className="panel p-4">
           <h2 className="mb-3 text-sm font-semibold">{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
@@ -196,24 +196,22 @@ export default function Entries({ shared }) {
             </div>
           )}
         </div>
-        <div className="panel overflow-hidden">
+        <div className="panel min-w-0 overflow-hidden">
           <h2 className="border-b border-[#274755] px-4 py-3 text-sm font-semibold">Lançamentos de {month}</h2>
           {!entries && <div className="p-4"><Loading /></div>}
           {entries && entries.length === 0 && <div className="p-4"><Empty>Nenhum lançamento neste mês.</Empty></div>}
           {entries && entries.length > 0 && (
             <div className="overflow-x-auto">
-              <table className="table">
-                <thead><tr><th>Data</th><th>Tipo</th><th>Início</th><th>Fim</th><th>Equipamentos</th><th className="num">Valor</th><th>Ações</th></tr></thead>
+              <table className="table entries-table">
+                <thead><tr><th>Data e máquina</th><th>Tipo</th><th>Horário</th><th className="num">Valor</th><th className="actions-head">Ações</th></tr></thead>
                 <tbody>
                   {entries.map(entry => (
                     <tr key={`${entry.id}:${entry.date}:${entry.start}:${entry.end}:${entry.attendance}:${entry.lunch}:${entry.dinner}:${entry.holiday}`}>
-                      <td className="tabular">{dateBR(entry.date)}</td>
+                      <td><span className="tabular entry-date">{dateBR(entry.date)}</span><span className="entry-equipment-names">{entry.equipmentIds?.length ? entry.equipmentIds.map(id => equipments.find(item => item.id === id)?.name ?? id.slice(0, 8)).join(', ') : 'Sem máquina vinculada'}</span></td>
                       <td>{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
-                      <td className="tabular">{entry.start ?? '—'}</td>
-                      <td className="tabular">{entry.end ?? '—'}</td>
-                      <td><span className="entry-equipment-names">{entry.equipmentIds?.length ? entry.equipmentIds.map(id => equipments.find(item => item.id === id)?.name ?? id.slice(0, 8)).join(', ') : '—'}</span></td>
+                      <td className="tabular entry-window">{entry.start && entry.end ? `${entry.start}–${entry.end}` : '—'}</td>
                       <td className="num"><EntryAmount id={entry.id} refreshKey={revision} /></td>
-                      <td><div className="flex flex-wrap gap-1.5"><button className="btn text-xs" type="button" onClick={() => setSelectedEntry(current => current === entry.id ? null : entry.id)} aria-expanded={selectedEntry === entry.id}>Peças</button><button className="btn text-xs" type="button" onClick={() => startEdit(entry)}>Editar</button><button className="btn text-xs" type="button" onClick={() => removeEntry(entry)}>Excluir</button></div></td>
+                      <td className="actions-cell"><div className="actions-row"><button className="btn text-xs" type="button" onClick={() => setSelectedEntry(current => current === entry.id ? null : entry.id)} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button className="btn text-xs" type="button" onClick={() => startEdit(entry)} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -284,16 +282,24 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged }) {
   async function remove(part) {
     if (await dialog.confirm(`Excluir a peça ${part.name} e suas fotos?`, 'Excluir peça')) await mutate(() => api.deletePart(part.id));
   }
-  return <section className="border-t border-[#274755] p-4" aria-label={`Peças do lançamento de ${dateBR(entry.date)}`}>
-    <h3 className="font-semibold">Peças · {dateBR(entry.date)}</h3>
+  return <section className="parts-panel" aria-label={`Peças do lançamento de ${dateBR(entry.date)}`}>
+    <header className="parts-panel-head"><h3 className="font-semibold">Peças · {dateBR(entry.date)}</h3><span className="text-xs text-[#9FB3BF]">{parts ? `${parts.length} peça(s)` : ''}</span></header>
     {closingMessage && <p role="status" className="my-2 text-xs">{closingMessage}</p>}
     {error && <p role="alert" className="my-2 text-xs text-[#FCA5A5]">{error}</p>}
     {!parts && !error && <Loading />}
     {parts?.length === 0 && <p className="my-2 text-xs">Nenhuma peça neste lançamento.</p>}
-    {parts?.map(part => <article key={part.id} className="my-3 border-t border-[#274755] pt-3">
-      <p><strong>{part.name}</strong> · {brl(part.costCents)} · {equipments.find(item => item.id === part.equipmentId)?.name ?? 'Máquina indisponível'} · {part.photos} foto(s)</p>
-      {part.notes && <p className="text-xs">{part.notes}</p>}
-      <div className="my-2 flex gap-2"><button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => { setEditing(part.id); setForm({ name: part.name, cost: (part.costCents / 100).toFixed(2), notes: part.notes ?? '', equipmentId: part.equipmentId }); }}>Editar peça</button><button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => remove(part)}>Excluir peça</button></div>
+    {parts?.map(part => <article key={part.id} className="part-card">
+      <div className="part-card-head">
+        <div className="min-w-0">
+          <p className="part-card-title">{part.name}</p>
+          <p className="part-card-meta">{brl(part.costCents)} · {equipments.find(item => item.id === part.equipmentId)?.name ?? 'Máquina indisponível'} · {part.photos} foto(s)</p>
+          {part.notes && <p className="part-card-note">{part.notes}</p>}
+        </div>
+        <div className="actions-row">
+          <button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => { setEditing(part.id); setForm({ name: part.name, cost: (part.costCents / 100).toFixed(2), notes: part.notes ?? '', equipmentId: part.equipmentId }); }}>Editar peça</button>
+          <button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => remove(part)}>Excluir peça</button>
+        </div>
+      </div>
       <PartPhotos partId={part.id} writable={writable} busy={busy} mutate={mutate} />
     </article>)}
     <form onSubmit={save} className="mt-3 grid gap-2" aria-label={editing ? 'Editar peça' : 'Adicionar peça'}>
@@ -320,11 +326,30 @@ function PartPhotos({ partId, writable, busy, mutate }) {
     if (file.size > 10 * 1024 * 1024) { setError('A foto excede 10 MB. Escolha um arquivo menor.'); return; }
     setError(''); await mutate(async () => { await api.uploadPartPhoto(partId, kind, file); await reload(); });
   }
-  return <div>{error && <p role="alert">{error}</p>}{!photos && !error && <p>Carregando fotos…</p>}<div className="grid grid-cols-2 gap-3">{['BEFORE', 'AFTER'].map(kind => {
-    const list = photos?.filter(photo => photo.kind === kind) ?? [];
-    const label = kind === 'BEFORE' ? 'Antes' : 'Depois';
-    return <section key={kind}><h5>{label} · {list.length}/5</h5>{list.map(photo => <div key={photo.id}><PhotoThumbnail partId={partId} photo={photo} /><button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => mutate(async () => { await api.deletePartPhoto(partId, photo.id); await reload(); })}>Excluir foto {label}</button></div>)}<label className="text-xs">Adicionar foto {label}<input type="file" accept="image/jpeg,image/png" disabled={!writable || busy || !photos || list.length >= 5} onChange={event => upload(kind, event)} /></label></section>;
-  })}</div></div>;
+  return <div className="part-photos">
+    {error && <p role="alert" className="text-xs text-[#FCA5A5]">{error}</p>}
+    {!photos && !error && <p className="text-xs">Carregando fotos…</p>}
+    <div className="photo-columns">
+      {['BEFORE', 'AFTER'].map(kind => {
+        const list = photos?.filter(photo => photo.kind === kind) ?? [];
+        const label = kind === 'BEFORE' ? 'Antes' : 'Depois';
+        const full = list.length >= 5;
+        return <section key={kind} className="photo-column">
+          <header className="photo-column-head"><h5>{label} · {list.length}/5</h5><span>{full ? 'Limite atingido' : `${5 - list.length} disponível(is)`}</span></header>
+          {list.length > 0 && <ul className="photo-grid">
+            {list.map(photo => <li key={photo.id} className="photo-item">
+              <PhotoThumbnail partId={partId} photo={photo} />
+              <button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => mutate(async () => { await api.deletePartPhoto(partId, photo.id); await reload(); })}>Excluir {label.toLowerCase()}</button>
+            </li>)}
+          </ul>}
+          <label className={`photo-upload${!writable || busy || !photos || full ? ' is-disabled' : ''}`}>
+            <span>{full ? `Limite de 5 fotos ${label.toLowerCase()} atingido` : `Adicionar foto ${label}`}</span>
+            <input type="file" accept="image/jpeg,image/png" disabled={!writable || busy || !photos || full} onChange={event => upload(kind, event)} />
+          </label>
+        </section>;
+      })}
+    </div>
+  </div>;
 }
 
 function PhotoThumbnail({ partId, photo }) {
@@ -336,5 +361,5 @@ function PhotoThumbnail({ partId, photo }) {
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [partId, photo.id]);
   if (error) return <p role="status">Não foi possível carregar a foto.</p>;
-  return url ? <img src={url} alt={`Foto ${photo.kind === 'BEFORE' ? 'antes' : 'depois'}`} className="h-24 w-24 object-cover" /> : <span>Carregando foto…</span>;
+  return url ? <img src={url} alt={`Foto ${photo.kind === 'BEFORE' ? 'antes' : 'depois'}`} className="photo-thumb" /> : <span className="photo-thumb-placeholder">Carregando foto…</span>;
 }

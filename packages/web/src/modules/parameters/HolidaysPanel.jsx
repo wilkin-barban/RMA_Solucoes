@@ -90,7 +90,7 @@ export default function HolidaysPanel({
                       ))}
                     </select>
                   </label>
-                  <div className="flex gap-2">
+                  <div className="actions-row actions-row-start">
                     <button className="btn btn-primary text-xs" type="submit" disabled={savingHoliday}>
                       Salvar feriado
                     </button>
@@ -113,7 +113,7 @@ export default function HolidaysPanel({
                   {scopeLabels[item.scope]}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="actions-row actions-row-start">
                 <label className="flex items-center gap-1.5 text-xs text-[#9FB3BF]" htmlFor={`holiday-enabled-${item.date}`}>
                   <input
                     id={`holiday-enabled-${item.date}`}

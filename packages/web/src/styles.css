@@ -345,3 +345,59 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .parameters-detail-head h2 { margin-top: .1rem; }
 /* The native date/time control renders in the browser locale; this is the pt-BR reading. */
 .field-reading { display: block; margin-top: .2rem; font-size: .7rem; color: #8ED9B6; }
+
+/* Action rows: one line per row, aligned to a shared rhythm, never crushing a label.
+   Used by tables, part cards and the photo manager. */
+.actions-row { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: .4rem; }
+.actions-row .btn { flex: 0 0 auto; white-space: nowrap; min-height: 30px; padding: .35rem .6rem; }
+/* Left-aligned rows (forms, panels, history cards) share the same rhythm but align to the start. */
+.actions-row-start { justify-content: flex-start; flex-wrap: wrap; row-gap: .4rem; }
+@media (max-width: 640px) { .actions-row-start .btn { padding: .35rem .55rem; } }
+/* The actions cell never collides: labels stay on one line, the row never wraps, and the delete
+   action is an icon with an accessible name so dense tables keep one uniform line. */
+.table td.actions-cell { vertical-align: middle; }
+.table td.actions-cell .actions-row { flex-wrap: nowrap; justify-content: flex-end; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; min-height: 30px; border-radius: 8px; border: 1px solid #5A3038; background: #2A1519; color: #FCA5A5; font-size: .8rem; font-weight: 700; line-height: 1; }
+.icon-btn:hover { background: #3A1B21; border-color: #7F4048; }
+.icon-btn:disabled { opacity: .55; cursor: not-allowed; }
+.table th.actions-head { text-align: right; }
+.entry-date { display: block; }
+.entry-equipment-names { display: block; font-size: .7rem; color: #9FB3BF; margin-top: .1rem; }
+.entry-window { white-space: nowrap; }
+.entries-table td.actions-cell { white-space: nowrap; }
+@media (max-width: 900px) {
+  /* On narrow screens the table scrolls; the buttons keep their own line instead of wrapping words. */
+  .table td.actions-cell { width: auto; }
+  .actions-row .btn { padding: .3rem .5rem; font-size: .72rem; }
+}
+
+/* Parts surface inside an entry. */
+.parts-panel { border-top: 1px solid #274755; padding: 1rem; display: grid; gap: .85rem; }
+.parts-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.part-card { border: 1px solid #274755; border-radius: 10px; padding: .85rem; display: grid; gap: .75rem; }
+.part-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .5rem .75rem; }
+.part-card-title { font-weight: 600; }
+.part-card-meta { font-size: .75rem; color: #9FB3BF; margin-top: .15rem; }
+.part-card-note { font-size: .75rem; color: #CFE0E9; margin-top: .25rem; }
+@media (max-width: 640px) {
+  .part-card-head { flex-direction: column; align-items: stretch; }
+  .part-card-head .actions-row { justify-content: flex-start; }
+}
+
+/* Photo manager: two labelled columns, a tidy thumbnail grid, one action per photo. */
+.part-photos { display: grid; gap: .5rem; }
+.photo-columns { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+@media (max-width: 640px) { .photo-columns { grid-template-columns: 1fr; } }
+.photo-column { border: 1px dashed #274755; border-radius: 10px; padding: .7rem; display: grid; gap: .6rem; align-content: start; }
+.photo-column-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.photo-column-head h5 { font-size: .8rem; font-weight: 600; color: #E6EEF3; }
+.photo-column-head span { font-size: .7rem; color: #9FB3BF; font-variant-numeric: tabular-nums; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .55rem; list-style: none; margin: 0; padding: 0; }
+.photo-item { display: grid; gap: .35rem; justify-items: stretch; }
+.photo-item .btn { width: 100%; justify-content: center; white-space: nowrap; }
+.photo-thumb { width: 100%; height: 6rem; object-fit: cover; border-radius: 8px; border: 1px solid #274755; background: #0B1F2A; display: block; }
+.photo-thumb-placeholder { display: grid; place-items: center; width: 100%; height: 6rem; border-radius: 8px; border: 1px dashed #274755; font-size: .7rem; color: #9FB3BF; }
+.photo-upload { display: grid; gap: .3rem; padding: .5rem .6rem; border: 1px solid #33586A; border-radius: 8px; font-size: .72rem; color: #CFE0E9; cursor: pointer; }
+.photo-upload:hover { background: #17394A; }
+.photo-upload.is-disabled { opacity: .55; cursor: not-allowed; }
+.photo-upload input[type="file"] { width: 100%; font-size: .7rem; color: #9FB3BF; }
