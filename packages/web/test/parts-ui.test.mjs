@@ -41,7 +41,7 @@ test('photos use authenticated binary retrieval and multipart upload for both co
 });
 
 test('parts errors explain corrective actions in Portuguese', () => {
-  for (const [code, expected] of Object.entries({ photo_limit_reached: /5 fotos/, closing_closed: /reabra/i, equipment_client_mismatch: /cliente/i, unsupported_media_type: /JPEG ou PNG/, file_too_large: /10 MB/ })) assert.match(parameterError({ payload: { error: code } }), expected);
+  for (const [code, expected] of Object.entries({ photo_limit_reached: /5 fotos/, closing_closed: /reabra/i, equipment_client_mismatch: /cliente/i, unsupported_media_type: /JPEG ou PNG/, file_too_large: /10 MB/, part_version_conflict: /alterada por outro operador/i })) assert.match(parameterError({ payload: { error: code } }), expected);
 });
 
 test('entry parts panel shows machine, photos and locks mutations in closed months', async () => {
