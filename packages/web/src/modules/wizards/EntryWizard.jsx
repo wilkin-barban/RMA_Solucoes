@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, parameterError } from '../../api.js';
-import { brl, hours } from '../../format.js';
+import { brl, dateReading, hours, timeReading } from '../../format.js';
 import WizardDialog from '../../components/WizardDialog.jsx';
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -50,10 +50,10 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
       {!available.length && <div><p>Nenhum contrato para este cliente. Cadastre um cliente e contrato para começar.</p><button className="btn mt-3" type="button" onClick={onClientWizard}>Novo cliente e contrato</button></div>}
     </div>}
     {step === 2 && <div className="wizard-grid">
-      <label className="wizard-label">Data<input className="field mt-1" type="date" value={form.date} onChange={event => update('date', event.target.value)} /></label>
+      <label className="wizard-label">Data<input className="field mt-1" type="date" value={form.date} onChange={event => update('date', event.target.value)} />{dateReading(form.date) && <span className="field-reading tabular">{dateReading(form.date)}</span>}</label>
       <label className="wizard-label">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}><option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option></select></label>
       {fixed && <label className="wizard-label">Tratamento da cobrança<select className="field mt-1" value={form.chargeTreatment ?? ''} onChange={event => update('chargeTreatment', event.target.value)}><option value="">Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
-      {form.attendance !== 'ABSENCE' && <><label className="wizard-label">Início<input className="field mt-1" type="time" value={form.start} onChange={event => update('start', event.target.value)} /></label><label className="wizard-label">Fim<input className="field mt-1" type="time" value={form.end} onChange={event => update('end', event.target.value)} /></label></>}
+      {form.attendance !== 'ABSENCE' && <><label className="wizard-label">Início<input className="field mt-1" type="time" value={form.start} onChange={event => update('start', event.target.value)} />{timeReading(form.start) && <span className="field-reading tabular">{timeReading(form.start)}</span>}</label><label className="wizard-label">Fim<input className="field mt-1" type="time" value={form.end} onChange={event => update('end', event.target.value)} />{timeReading(form.end) && <span className="field-reading tabular">{timeReading(form.end)}</span>}</label></>}
       <fieldset className="wizard-wide"><legend>Pausas e feriado</legend><div className="wizard-checks">{[['lunch', 'Almoço'], ['dinner', 'Janta'], ['holiday', 'Feriado']].map(([key, label]) => <label key={key}><input type="checkbox" checked={form[key]} onChange={event => update(key, event.target.checked)} /> {label}</label>)}</div></fieldset>
     </div>}
     {step === 3 && <><fieldset disabled={busy}><legend>Equipamentos</legend><div className="wizard-checks">{equipment?.map(item => <label key={item.id}><input type="checkbox" checked={form.equipmentIds.includes(item.id)} onChange={event => update('equipmentIds', event.target.checked ? [...form.equipmentIds, item.id] : form.equipmentIds.filter(id => id !== item.id))} /> {item.name}</label>)}{equipment && !equipment.length && <span>Nenhum equipamento cadastrado.</span>}{!equipment && !equipmentError && <span>Carregando equipamentos…</span>}</div></fieldset>

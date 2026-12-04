@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, localIsoDate, parameterError, parseAmountCents } from '../api.js';
-import { brl, dateBR } from '../format.js';
+import { brl, dateBR, dateReading } from '../format.js';
 
 export default function InvoiceForm({ closing, onSaved }) {
   const hasInvoice = Boolean(closing?.invoiceNumber) && closing?.invoiceTotalCents != null;
@@ -92,6 +92,7 @@ export default function InvoiceForm({ closing, onSaved }) {
               </label>
               <label className="min-w-0 text-xs text-[#9FB3BF]">Emissão da fatura
                 <input id="invoice-issued-at" className="field mt-1" type="date" required value={issuedAt} onChange={event => setIssuedAt(event.target.value)} />
+                {dateReading(issuedAt) && <span className="field-reading tabular">{dateReading(issuedAt)}</span>}
               </label>
               <button className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar fatura'}</button>
               {error && <p className="text-sm text-[#FCA5A5] sm:col-span-2" role="alert">{error}</p>}

@@ -1,3 +1,7 @@
+import { dateReading, timeReading } from '../../format.js';
+
+const reading = (type, value) => (type === 'date' ? dateReading(value) : type === 'time' ? timeReading(value) : '');
+
 const labels = {
   effectiveFrom: ['Vigente desde', { type: 'date' }],
   effectiveTo: ['Válida até', { type: 'date', required: false }],
@@ -26,6 +30,7 @@ export default function RateFields({ value, onChange }) {
             value={value[key] ?? ''}
             onChange={event => onChange(key, event.target.value)}
           />
+          {reading(input.type, value[key]) && <span className="field-reading tabular">{reading(input.type, value[key])}</span>}
         </label>
       ))}
     </>

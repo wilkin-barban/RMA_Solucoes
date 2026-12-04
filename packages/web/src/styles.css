@@ -343,3 +343,5 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .parameters-global { display: grid; gap: .5rem; padding-top: .5rem; border-top: 1px dashed #274755; }
 .parameters-detail-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; margin-top: .25rem; padding: .1rem .15rem; }
 .parameters-detail-head h2 { margin-top: .1rem; }
+/* The native date/time control renders in the browser locale; this is the pt-BR reading. */
+.field-reading { display: block; margin-top: .2rem; font-size: .7rem; color: #8ED9B6; }

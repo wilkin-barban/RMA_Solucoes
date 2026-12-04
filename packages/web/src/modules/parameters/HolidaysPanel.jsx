@@ -1,4 +1,4 @@
-import { dateBR } from '../../format.js';
+import { dateBR, dateReading } from '../../format.js';
 import { Empty } from '../../components/State.jsx';
 
 const scopeLabels = { national: 'Nacional', state: 'Paraná', municipal: 'Curitiba' };
@@ -166,6 +166,7 @@ export default function HolidaysPanel({
             value={holiday.date}
             onChange={event => onChange('date', event.target.value)}
           />
+          {dateReading(holiday.date) && <span className="field-reading tabular">{dateReading(holiday.date)}</span>}
         </label>
         <label className="text-xs text-[#9FB3BF]" htmlFor="holiday-name">
           Nome do feriado

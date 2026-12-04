@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, parameterError, parseAmountCents } from '../api.js';
 import { VisitCalculation } from './Overview.jsx';
-import { brl, dateBR, hours } from '../format.js';
+import { brl, dateBR, dateReading, hours, timeReading } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
@@ -153,14 +153,14 @@ export default function Entries({ shared }) {
         <div className="panel p-4">
           <h2 className="mb-3 text-sm font-semibold">{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-            <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={form.date} onChange={event => update('date', event.target.value)} /></label>
+            <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={form.date} onChange={event => update('date', event.target.value)} />{dateReading(form.date) && <span className="field-reading tabular">{dateReading(form.date)}</span>}</label>
             <label className="text-xs text-[#9FB3BF]">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
               <option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option>
             </select></label>
             {fixed && <label className="text-xs text-[#9FB3BF]">Tratamento da cobrança<select className="field mt-1" required value={form.chargeTreatment} onChange={event => update('chargeTreatment', event.target.value)}><option value="">Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
             {form.attendance !== 'ABSENCE' && <>
-              <label className="text-xs text-[#9FB3BF]">Início<input className="field mt-1" type="time" required value={form.start} onChange={event => update('start', event.target.value)} /></label>
-              <label className="text-xs text-[#9FB3BF]">Fim<input className="field mt-1" type="time" required value={form.end} onChange={event => update('end', event.target.value)} /></label>
+              <label className="text-xs text-[#9FB3BF]">Início<input className="field mt-1" type="time" required value={form.start} onChange={event => update('start', event.target.value)} />{timeReading(form.start) && <span className="field-reading tabular">{timeReading(form.start)}</span>}</label>
+              <label className="text-xs text-[#9FB3BF]">Fim<input className="field mt-1" type="time" required value={form.end} onChange={event => update('end', event.target.value)} />{timeReading(form.end) && <span className="field-reading tabular">{timeReading(form.end)}</span>}</label>
             </>}
             <fieldset className="sm:col-span-2">
               <legend className="mb-1 text-xs text-[#9FB3BF]">Pausas e feriado</legend>
