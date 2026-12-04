@@ -70,3 +70,60 @@ test('a failed refresh offers retry and an empty list says there is nothing pend
     assert.match(container.textContent, /Nenhuma pendência/);
   } finally { await act(async () => root.unmount()); container.remove(); globalThis.fetch = original; }
 });
+
+test('a late list response cannot restore a dismissed notification', async () => {
+  const original = globalThis.fetch;
+  setSession({ accessToken: 'test-token' });
+  let list = [...items];
+  let release = null;
+  let held = false;
+  globalThis.fetch = async (url, options = {}) => {
+    if (url.endsWith('/notifications/refresh')) return json({ refreshed: list.length });
+    if (url.includes('/notifications/') && options.method === 'PATCH') { const id = url.split('/').at(-2); list = list.filter(row => row.id !== id); return json({ ...items.find(row => row.id === id) }); }
+    if (url.includes('/notifications')) {
+      if (!held) return json(list);
+      held = false;
+      const snapshot = json(list);
+      return new Promise(resolve => { release = () => resolve(snapshot); });
+    }
+    return json([], 404);
+  };
+  const container = document.createElement('div'); document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(React.createElement(NotificationCenter, { onOpenClosing: () => {} })); }); await settle();
+    // Opening the center starts a load whose list response stays in flight.
+    held = true;
+    await act(async () => { container.querySelector('button[aria-label^="Notificações"]').click(); }); await settle();
+    assert.equal(typeof release, 'function', 'the list response is in flight');
+    // Dismissing while that response is in flight must win over it.
+    await act(async () => { [...container.querySelectorAll('button')].filter(b => b.textContent === 'Dispensar')[0].click(); }); await settle();
+    assert.equal(container.textContent.includes('Pagamento atrasado'), false, 'the dismissed item leaves at once');
+    await act(async () => { release(); await tick(); }); await settle();
+    assert.equal(container.textContent.includes('Pagamento atrasado'), false, 'the late response does not restore it');
+  } finally { await act(async () => root.unmount()); container.remove(); globalThis.fetch = original; }
+});
+
+test('regaining focus reloads the badge without opening the center', async () => {
+  const original = globalThis.fetch;
+  setSession({ accessToken: 'test-token' });
+  let list = [{ ...items[0], id: 'fresh-1' }];
+  let loads = 0;
+  globalThis.fetch = async (url, options = {}) => {
+    if (url.endsWith('/notifications/refresh')) return json({ refreshed: list.length });
+    if (url.includes('/notifications/') && options.method === 'PATCH') return json({});
+    if (url.includes('/notifications')) { loads += 1; return json(list); }
+    return json([], 404);
+  };
+  const container = document.createElement('div'); document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(React.createElement(NotificationCenter, { onOpenClosing: () => {} })); }); await settle();
+    assert.match(container.textContent, /1/);
+    // A scheduler run materialized a second notification while the panel stayed closed.
+    list = [{ ...items[0], id: 'fresh-1' }, { ...items[1], id: 'fresh-2' }];
+    await act(async () => { window.dispatchEvent(new window.Event('focus')); }); await settle();
+    assert.equal(loads >= 2, true, 'focus triggers a fresh load');
+    assert.match(container.textContent, /2/, 'the badge shows the new count');
+  } finally { await act(async () => root.unmount()); container.remove(); globalThis.fetch = original; }
+});

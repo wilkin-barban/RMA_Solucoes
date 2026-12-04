@@ -16,15 +16,35 @@ export default function NotificationCenter({ onOpenClosing }) {
   const [busy, setBusy] = useState(false);
   const boxRef = useRef(null);
 
+  // Every load carries a sequence: a late response from an older load must never overwrite the
+  // current list (for example, a list captured before a dismissal that just reached the API).
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    const seq = loadSeq.current + 1;
+    loadSeq.current = seq;
     try {
       await api.refreshNotifications();
-      setItems(await api.notifications());
+      const rows = await api.notifications();
+      if (seq !== loadSeq.current) return;
+      setItems(rows);
       setError(false);
-    } catch { setError(true); }
+    } catch { if (seq === loadSeq.current) setError(true); }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const onWake = () => { if (!document.hidden) load(); };
+    window.addEventListener('focus', onWake);
+    document.addEventListener('visibilitychange', onWake);
+    // The scheduler runs daily while the panel may stay open for hours; a bounded poll keeps the
+    // badge truthful without a subscription channel.
+    const timer = setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
+    return () => {
+      window.removeEventListener('focus', onWake);
+      document.removeEventListener('visibilitychange', onWake);
+      clearInterval(timer);
+    };
+  }, [load]);
 
   useEffect(() => {
     if (!open) return;
@@ -36,6 +56,8 @@ export default function NotificationCenter({ onOpenClosing }) {
   }, [open]);
 
   async function dismiss(item) {
+    // Dismissing wins over any list request already in flight.
+    loadSeq.current += 1;
     setBusy(true);
     try { await api.dismissNotification(item.id); setItems(current => current.filter(row => row.id !== item.id)); }
     catch { setError(true); }
