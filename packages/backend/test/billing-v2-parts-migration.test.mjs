@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { openDatabase, migrate } from '../src/db.js';
 
 test('parts require an entry, client and machine and photos require a valid part and kind', () => {
@@ -38,4 +43,20 @@ test('parts require an entry, client and machine and photos require a valid part
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM part_photos').get().n, 1);
     assert.deepEqual(db.pragma('foreign_key_check'), []);
   } finally { db.close(); }
+});
+
+test('an existing parts table gains the version column without touching its rows', () => {
+  // Production already had the parts table before this column existed, so the additive migration
+  // must run on that shape, not only on a fresh database.
+  const file = join(tmpdir(), `rma-parts-version-${randomUUID()}.db`);
+  const legacy = new DatabaseSync(file);
+  legacy.exec("CREATE TABLE parts (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, entry_id TEXT NOT NULL, equipment_id TEXT NOT NULL, name TEXT NOT NULL, cost_cents INTEGER NOT NULL, notes TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL); INSERT INTO parts VALUES ('p1','c1','e1','m1','Peça antiga',1500,NULL,'2026-01-01','2026-01-01');");
+  legacy.close();
+  try {
+    const db = openDatabase(file);
+    try {
+      assert.equal(db.prepare('PRAGMA table_info(parts)').all().some(column => column.name === 'version'), true, 'the column is added');
+      assert.deepEqual(db.prepare('SELECT name, cost_cents, version FROM parts WHERE id = ?').get('p1'), { name: 'Peça antiga', cost_cents: 1500, version: 0 });
+    } finally { db.close(); }
+  } finally { rmSync(file, { force: true }); }
 });

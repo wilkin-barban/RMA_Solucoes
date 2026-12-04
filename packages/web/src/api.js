@@ -331,6 +331,7 @@ export function holidayError(problem) {
   const code = problem?.payload?.error ?? problem?.message;
   if (code === 'not_found') return 'Este feriado não existe mais no cadastro. Atualize a lista de feriados e tente novamente.';
   if (code === 'holiday_version_conflict') return 'Este feriado foi alterado por outro operador enquanto você editava. A lista foi atualizada com os dados atuais; revise os valores atuais antes de tentar novamente.';
+  if (code === 'part_version_conflict') return 'Esta peça foi alterada por outro operador enquanto você editava. A lista foi atualizada; revise os valores atuais antes de tentar novamente.';
   if (code === 'invalid_request') return 'Confira o nome e a abrangência do feriado. A data não pode ser alterada em um feriado já cadastrado: escolha outra data somente ao cadastrar um novo.';
   return parameterError(problem);
 }

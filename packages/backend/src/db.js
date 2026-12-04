@@ -541,7 +541,7 @@ export function migrate(db) {
       id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES clients(id),
       entry_id TEXT NOT NULL REFERENCES service_entries(id), equipment_id TEXT NOT NULL REFERENCES equipments(id),
       name TEXT NOT NULL, cost_cents INTEGER NOT NULL CHECK (cost_cents >= 0), notes TEXT,
-      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      version INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS parts_entry ON parts(entry_id);
     CREATE INDEX IF NOT EXISTS parts_equipment ON parts(equipment_id);
@@ -552,6 +552,8 @@ export function migrate(db) {
       size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 10485760), created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS part_photos_part ON part_photos(part_id)`);
+    const partColumns = db.pragma('table_info(parts)').map(column => column.name);
+    if (partColumns.length && !partColumns.includes('version')) db.exec('ALTER TABLE parts ADD COLUMN version INTEGER NOT NULL DEFAULT 0');
     const notificationColumns = db.pragma('table_info(notifications)').map(column => column.name);
     if (notificationColumns.length && !notificationColumns.includes('resolved_at')) db.exec('ALTER TABLE notifications ADD COLUMN resolved_at TEXT');
     const equipmentColumns = db.pragma('table_info(equipments)').map(column => column.name);

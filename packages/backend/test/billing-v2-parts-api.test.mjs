@@ -90,3 +90,23 @@ test('a failing audit insert rolls the part mutation back', async () => {
     assert.deepEqual(ok(await req(ctx, 'GET', `/api/parts?entryId=${entry.id}`)), [], 'no part is committed without its audit event');
   } finally { await ctx.app.close(); }
 });
+
+test('a stale part version is rejected and leaves the stored part unchanged', async () => {
+  const { ctx, entry } = await fixture();
+  try {
+    const part = ok(await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Resistência', costCents: 4500 }), 201);
+    assert.equal(part.version, 0, 'a new part starts at version 0');
+    const updated = ok(await req(ctx, 'PUT', `/api/parts/${part.id}`, { equipmentId: ctx.equipmentId, name: 'Resistência nova', costCents: 5000, version: 0 }));
+    assert.equal(updated.version, 1, 'a successful update bumps the version');
+    const stale = await req(ctx, 'PUT', `/api/parts/${part.id}`, { equipmentId: ctx.equipmentId, name: 'Sobrescrita perdida', costCents: 9000, version: 0 });
+    assert.equal(stale.statusCode, 409, stale.body);
+    assert.equal(stale.json().error, 'part_version_conflict');
+    const listed = ok(await req(ctx, 'GET', `/api/parts?entryId=${entry.id}`));
+    assert.equal(listed[0].name, 'Resistência nova', 'the losing write changed nothing');
+    assert.equal(listed[0].costCents, 5000);
+    assert.equal(listed[0].version, 1, 'the version only advances on committed updates');
+    // Omitting the version keeps the previous contract for callers that cannot send one.
+    const unversioned = ok(await req(ctx, 'PUT', `/api/parts/${part.id}`, { equipmentId: ctx.equipmentId, name: 'Sem versão', costCents: 5000 }));
+    assert.equal(unversioned.version, 2);
+  } finally { await ctx.app.close(); }
+});

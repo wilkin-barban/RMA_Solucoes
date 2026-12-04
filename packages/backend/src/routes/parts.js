@@ -16,7 +16,9 @@ const partUpdate = z.strictObject({
   equipmentId: z.uuid(),
   name: z.string().min(1).max(200).regex(/\S/),
   costCents: z.number().int().nonnegative().max(100_000_000),
-  notes: z.string().max(2000).optional()
+  notes: z.string().max(2000).optional(),
+  // Optional for compatibility: when present it pins the update to the version the operator read.
+  version: z.number().int().nonnegative().optional()
 });
 const listQuery = z.strictObject({ entryId: z.uuid() });
 
@@ -44,7 +46,7 @@ const audit = (db, request, action, partId) => {
 const mapPart = row => ({
   id: row.id, entryId: row.entry_id, clientId: row.client_id, equipmentId: row.equipment_id,
   name: row.name, costCents: row.cost_cents, notes: row.notes ?? null,
-  createdAt: row.created_at, updatedAt: row.updated_at,
+  createdAt: row.created_at, updatedAt: row.updated_at, version: row.version ?? 0,
   photos: Number(row.photo_count ?? 0)
 });
 
@@ -111,8 +113,11 @@ export function registerParts(app, { db, config }) {
         const entry = entryContext(db, current.entry_id);
         if (monthClosed(db, entry.contract_id, entry.date)) return { status: 409, body: { error: 'closing_closed' } };
         if (!sameClient(db, entry, parsed.data.equipmentId)) return { status: 400, body: { error: 'equipment_client_mismatch' } };
-        db.prepare('UPDATE parts SET equipment_id = ?, name = ?, cost_cents = ?, notes = ?, updated_at = ? WHERE id = ?')
-          .run(parsed.data.equipmentId, parsed.data.name, parsed.data.costCents, parsed.data.notes ?? null, now(), params.data.id);
+        const version = Number(current.version ?? 0);
+        if (parsed.data.version !== undefined && parsed.data.version !== version) return { status: 409, body: { error: 'part_version_conflict', version } };
+        const changed = db.prepare('UPDATE parts SET equipment_id = ?, name = ?, cost_cents = ?, notes = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?')
+          .run(parsed.data.equipmentId, parsed.data.name, parsed.data.costCents, parsed.data.notes ?? null, now(), params.data.id, version);
+        if (changed.changes !== 1) return { status: 409, body: { error: 'part_version_conflict', version } };
         audit(db, request, 'part.updated', params.data.id);
         return { status: 200, body: mapPart(db.prepare(`SELECT p.*, (SELECT count(*) FROM part_photos ph WHERE ph.part_id = p.id) AS photo_count FROM parts p WHERE p.id = ?`).get(params.data.id)) };
       }).immediate();
