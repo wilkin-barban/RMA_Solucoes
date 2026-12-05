@@ -110,3 +110,23 @@ test('a stale part version is rejected and leaves the stored part unchanged', as
     assert.equal(unversioned.version, 2);
   } finally { await ctx.app.close(); }
 });
+
+test('the equipment history carries the photos of each part so the panel can show them', async () => {
+  const { ctx, entry } = await fixture();
+  try {
+    const part = ok(await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Correia', costCents: 3000 }), 201);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    for (const [kind, name] of [['BEFORE', 'antes.png'], ['AFTER', 'depois.png']]) {
+      const form = new FormData();
+      form.append('kind', kind);
+      form.append('file', new Blob([png], { type: 'image/png' }), name);
+      const uploaded = await ctx.app.inject({ method: 'POST', url: `/api/parts/${part.id}/photos`, headers: ctx.headers, payload: form });
+      assert.equal(uploaded.statusCode, 201, uploaded.body);
+    }
+    const history = ok(await req(ctx, 'GET', `/api/equipments/${ctx.equipmentId}/parts`));
+    assert.equal(history.length, 1);
+    assert.equal(history[0].photos.length, 2, 'both photos travel with the part');
+    assert.deepEqual(history[0].photos.map(photo => photo.kind).sort(), ['AFTER', 'BEFORE']);
+    assert.ok(history[0].photos.every(photo => typeof photo.id === 'string' && photo.id.length > 0));
+  } finally { await ctx.app.close(); }
+});

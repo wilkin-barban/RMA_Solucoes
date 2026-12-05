@@ -218,7 +218,7 @@ export default function Entries({ shared }) {
               </table>
             </div>
           )}
-          {entries?.find(entry => entry.id === selectedEntry) && <PartsPanel key={`${contractId}:${month}:${selectedEntry}`} entry={entries.find(entry => entry.id === selectedEntry)} equipments={equipments} contractId={contractId} month={month} onChanged={load} />}
+          {entries?.find(entry => entry.id === selectedEntry) && <PartsPanel key={`${contractId}:${month}:${selectedEntry}`} entry={entries.find(entry => entry.id === selectedEntry)} equipments={equipments} contractId={contractId} month={month} onChanged={load} onEditEntry={() => startEdit(entries.find(entry => entry.id === selectedEntry))} />}
         </div>
       </div>
     </section>
@@ -240,7 +240,7 @@ function EntryAmount({ id, refreshKey }) {
   return <span className="tabular">{state.status === 'loading' ? '…' : brl(state.amount)}</span>;
 }
 
-function PartsPanel({ entry, equipments, contractId, month, onChanged }) {
+function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEntry }) {
   const [parts, setParts] = useState(null);
   const [writable, setWritable] = useState(false);
   const [closingMessage, setClosingMessage] = useState('Verificando a situação do mês…');
@@ -304,7 +304,10 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged }) {
     </article>)}
     <form onSubmit={save} className="mt-3 grid gap-2" aria-label={editing ? 'Editar peça' : 'Adicionar peça'}>
       <h4>{editing ? 'Editar peça' : 'Adicionar peça'}</h4>
-      {!machines.length && <p className="text-xs">Associe uma máquina ao lançamento antes de adicionar peças.</p>}
+      {!machines.length && <div className="parts-need-machine">
+        <p>Associe uma máquina ao lançamento antes de adicionar peças.</p>
+        <button type="button" className="btn text-xs" onClick={onEditEntry}>Editar lançamento e associar máquina</button>
+      </div>}
       <label>Nome<input className="field" required maxLength={200} value={form.name} disabled={!writable || busy} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
       <label>Custo (R$)<input className="field" required inputMode="decimal" value={form.cost} disabled={!writable || busy} onChange={event => setForm({ ...form, cost: event.target.value })} /></label>
       <label>Máquina<select className="field" required value={form.equipmentId} disabled={!writable || busy} onChange={event => setForm({ ...form, equipmentId: event.target.value })}><option value="">Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>

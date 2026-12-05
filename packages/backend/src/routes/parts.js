@@ -78,12 +78,18 @@ export function registerParts(app, { db, config }) {
       if (!params.success) return bad(reply, params.error.issues);
       const equipment = db.prepare('SELECT id FROM equipments WHERE id = ?').get(params.data.id);
       if (!equipment) return reply.code(404).send({ error: 'not_found' });
+      const photos = db.prepare('SELECT id, part_id, kind FROM part_photos');
+      const byPart = new Map();
+      for (const photo of photos.all()) {
+        if (!byPart.has(photo.part_id)) byPart.set(photo.part_id, []);
+        byPart.get(photo.part_id).push({ id: photo.id, kind: photo.kind });
+      }
       return db.prepare(
         `SELECT p.*, e.date AS entry_date, e.contract_id,
                 (SELECT count(*) FROM part_photos ph WHERE ph.part_id = p.id) AS photo_count
          FROM parts p JOIN service_entries e ON e.id = p.entry_id
          WHERE p.equipment_id = ? ORDER BY e.date DESC, p.created_at DESC, p.rowid DESC`
-      ).all(params.data.id).map(row => ({ ...mapPart(row), entryDate: row.entry_date, contractId: row.contract_id }));
+      ).all(params.data.id).map(row => ({ ...mapPart(row), entryDate: row.entry_date, contractId: row.contract_id, photos: byPart.get(row.id) ?? [] }));
     });
 
     api.post('/parts', async (request, reply) => {

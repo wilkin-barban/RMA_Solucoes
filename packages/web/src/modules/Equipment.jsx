@@ -35,6 +35,18 @@ function UsageSummary({ usage }) {
   </div>;
 }
 
+function PartPhotoThumb({ partId, photo }) {
+  const [url, setUrl] = useState('');
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true, objectUrl;
+    api.partPhoto(partId, photo.id).then(response => response.blob()).then(blob => { if (active) { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); } }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [partId, photo.id]);
+  if (failed) return <span className="equipment-part-photo-fallback" title="Foto indisponível">—</span>;
+  return url ? <img className="equipment-part-photo" src={url} alt={`Foto ${photo.kind === 'BEFORE' ? 'antes' : 'depois'} de ${partId}`} /> : <span className="equipment-part-photo-fallback">…</span>;
+}
+
 export default function Equipment({ shared }) {
   const { clientId, refreshScope, contracts, clients, openModule } = shared;
   const [items, setItems] = useState(null);
@@ -245,7 +257,13 @@ export default function Equipment({ shared }) {
           {partHistoryError && <p role="alert">{partHistoryError}</p>}
           {!partHistory && !partHistoryError && <Loading label="Carregando peças…" />}
           {partHistory?.length === 0 && <p>Nenhuma peça registrada para este equipamento.</p>}
-          {partHistory?.length > 0 && <ul className="equipment-visits">{partHistory.map(part => <li key={part.id}><span>{part.name} · {dateBR(part.entryDate)}</span><span>{contractLabel(part.contractId)}</span></li>)}</ul>}
+          {partHistory?.length > 0 && <ul className="equipment-visits">{partHistory.map(part => <li key={part.id}>
+            <span>{part.name} · {dateBR(part.entryDate)}</span>
+            <span className="flex items-center gap-2">
+              {part.photos?.length > 0 && <span className="equipment-part-photos">{part.photos.map(photo => <PartPhotoThumb key={photo.id} partId={part.id} photo={photo} />)}</span>}
+              {contractLabel(part.contractId)}
+            </span>
+          </li>)}</ul>}
         </section>
 
         <div className="equipment-detail-footer">

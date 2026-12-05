@@ -1,7 +1,7 @@
 # RMA Soluções — Billing and Operations Architecture v2
 
 **Status:** proposed architecture and implementation plan. No code has been changed for this document.
-**Owner:** Ronaldo (single administrator). Edinaldo may operate the same workspace, but there are no roles in this version.
+**Owner:** Ronaldo (single administrator and owner). There is no second operator and no role model in this version.
 **Sources:** current implementation, `docs/domain-specification.md`, `docs/spreadsheet-analysis.md`, and Ronaldo's answers captured in this document.
 
 ## 1. Product shift
@@ -21,7 +21,7 @@ The current application is a monthly hours invoice calculator. The target applic
 | Fixed monthly contract | The monthly fee covers **unlimited ordinary visits**. Extra services and parts can be added separately; each fixed-contract entry uses an explicit `INCLUDED`/`EXTRA` treatment. |
 | Variable contract | Keep the optional monthly abono with included visits, merged with hourly billing into one `VARIABLE` type. |
 | Payment | Full payment only. Due date is the external Receita Federal invoice issue date + the contract's configurable payment-term days (default 30). The app total must match the external invoice total. The payer CNPJ from the bank PIX is checked against the client CNPJ. |
-| Roles | No roles. Ronaldo is the single administrator/owner. “Edinaldo” was a naming mistake: it is the same person. |
+| Roles | No roles. Ronaldo is the single administrator and owner. |
 | Parts | Parts belong to machines and cannot exist without a service entry. Maximum 5 "before" photos and 5 "after" photos. Photos only, each up to 10 MB. |
 | Holidays | Automatic from the holiday calendar, with an administrator option to disable a holiday. |
 | Excel | The workbook is a parity oracle only; historical months are not imported in this phase. The app must reproduce its calculations and pass parity tests. |
@@ -200,7 +200,7 @@ The app must show a **difference** when `calculated_total_cents != invoice_total
 
 The PDF becomes **“Espelho interno de cobrança”**:
 
-- internal control for Ronaldo/Edinaldo;
+- internal control for Ronaldo;
 - never presented as a tax invoice;
 - can be shared by WhatsApp if the operator chooses;
 - includes contract, client, CNPJ, month, visits, hours, extras, parts, totals and payment status;

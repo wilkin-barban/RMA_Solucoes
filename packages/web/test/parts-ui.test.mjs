@@ -75,3 +75,35 @@ test('entry parts panel shows machine, photos and locks mutations in closed mont
     assert.ok([...container.querySelectorAll('button')].find(button => button.textContent === 'Excluir peça').disabled);
   } finally { await React.act(async () => root.unmount()); container.remove(); globalThis.fetch = original; }
 });
+
+test('an entry without a machine offers a direct way to associate one', async () => {
+  const window = new Window({ url: 'http://localhost/' });
+  Object.assign(globalThis, { window, document: window.document, HTMLElement: window.HTMLElement, HTMLInputElement: window.HTMLInputElement, Event: window.Event, Node: window.Node, getComputedStyle: window.getComputedStyle.bind(window), requestAnimationFrame: callback => setTimeout(callback, 0), IS_REACT_ACT_ENVIRONMENT: true });
+  const require = createRequire(import.meta.url), React = require('react');
+  const bundle = await build({ stdin: { contents: "import {createRoot} from 'react-dom/client'; import {DialogProvider} from './packages/web/src/components/DialogProvider.jsx'; import Entries from './packages/web/src/modules/Entries.jsx'; export {createRoot, DialogProvider, Entries};", resolveDir: process.cwd(), sourcefile: 'parts-entry.jsx', loader: 'jsx' }, bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*', 'react-dom', 'react-dom/*'] });
+  const module = { exports: {} }; new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, module, module.exports);
+  const { createRoot, DialogProvider, Entries } = module.exports;
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    // The visit was saved without any machine.
+    if (url.startsWith('/api/entries?')) return json([{ id: 'entry', date: '2026-02-03', attendance: 'BILLED', equipmentIds: [] }]);
+    if (url.startsWith('/api/equipments')) return json([{ id: 'machine', name: 'Forno' }]);
+    if (url.startsWith('/api/closings')) return json([]);
+    if (url === '/api/parts?entryId=entry') return json([]);
+    if (url.endsWith('/calculation')) return json({ amountCents: 0 });
+    return json({});
+  };
+  const shared = { clients: [{ id: 'client', name: 'Cliente' }], clientId: 'client', contracts: [{ id: 'contract', clientId: 'client' }], visibleContracts: [{ id: 'contract' }], contractId: 'contract', month: '2026-02', setClientId() {}, setContractId() {}, setMonth() {} };
+  const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
+  try {
+    await React.act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Entries, { shared }))); await new Promise(resolve => setTimeout(resolve, 0)); });
+    const open = [...container.querySelectorAll('button')].find(button => button.textContent === 'Peças');
+    assert.ok(open);
+    await React.act(async () => { open.click(); await new Promise(resolve => setTimeout(resolve, 0)); });
+    assert.match(container.textContent, /Associe uma máquina ao lançamento/);
+    const fix = [...container.querySelectorAll('button')].find(button => /Editar lançamento e associar/.test(button.textContent));
+    assert.ok(fix, 'the empty state offers the fix instead of a dead end');
+    await React.act(async () => { fix.click(); await new Promise(resolve => setTimeout(resolve, 0)); });
+    assert.match(container.textContent, /Editar atendimento/, 'the entry form opens for editing');
+  } finally { await React.act(async () => root.unmount()); container.remove(); globalThis.fetch = original; }
+});
