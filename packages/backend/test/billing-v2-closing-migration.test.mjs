@@ -35,3 +35,24 @@ test('meal and collection fields migrate without changing legacy closing snapsho
     } finally { db.close(); }
   } finally { rmSync(dir, { recursive:true, force:true }); }
 });
+
+test('a frozen closing reports its own state, never the state captured in the snapshot', async () => {
+  const assert = (await import('node:assert/strict')).default;
+  const { openDatabase } = await import('../src/db.js');
+  const { summarizeMonth } = await import('../src/services/calculation.js');
+  const db = openDatabase(':memory:');
+  const now = new Date().toISOString();
+  const client = 'c1', contract = 'k1';
+  db.prepare('INSERT INTO clients (id,name,created_at) VALUES (?,?,?)').run(client, 'Cliente', now);
+  db.prepare("INSERT INTO contracts (id,client_id,billing_mode,included_visits,retainer_fee_cents,contract_type,created_at) VALUES (?,?,'HOURLY_FROM_FIRST_VISIT',0,0,'VARIABLE',?)").run(contract, client, now);
+  // A snapshot written while the closing was a draft, then frozen and paid.
+  const snapshot = JSON.stringify({ totals: { normalMinutes: 60, extraMinutes: 0, specialMinutes: 0, totalMinutes: 60, amountCents: 20000 }, state: 'DRAFT', breakdown: { modality: 'HOURLY_FROM_FIRST_VISIT', bands: {}, visits: [] } });
+  for (const state of ['SENT', 'BILLED', 'PAID']) {
+    db.prepare('DELETE FROM monthly_closings').run();
+    db.prepare("INSERT INTO monthly_closings (id,contract_id,month,state,snapshot_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?)").run(`m-${state}`, contract, '2026-12', state, snapshot, now, now);
+    const summary = summarizeMonth(db, contract, '2026-12');
+    assert.equal(summary.state, state, `the closing in ${state} must report ${state}`);
+    assert.equal(summary.totals.amountCents, 20000, 'the frozen total is preserved');
+  }
+  db.close();
+});

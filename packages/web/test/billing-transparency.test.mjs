@@ -80,3 +80,36 @@ test('status guide explains every closing state and marks the current one', () =
   assert.match(html, /status-guide-panel/);
   assert.match(html, /is-current/);
 });
+
+test('the breakdown lines add up to the total when the month has parts', () => {
+  const breakdown = {
+    modality: 'RETAINER_WITH_INCLUDED_VISITS', retainerFeeCents: 80000, includedVisits: 2, includedUsed: 2, excessVisits: 1, partsTotalCents: 12000,
+    visits: [
+      { id: 'a', date: '2026-12-02', start: '08:00', end: '10:00', attendance: 'BILLED', included: true, amountCents: 0 },
+      { id: 'b', date: '2026-12-09', start: '08:00', end: '12:00', attendance: 'BILLED', included: false, normalMinutes: 240, extraMinutes: 0, specialMinutes: 0, amountCents: 72000, schedule: { effectiveFrom: '2026-01-01', normalRateCents: 18000, extraRateCents: 24000, specialRateCents: 30000 } }
+    ]
+  };
+  // 800 (abono) + 720 (visita excedente) + 120 (peça) = 1640
+  const html = renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown, total: 164000 }));
+  assert.match(html, /Peças/, 'the parts line exists');
+  assert.match(html, /120,00/, 'the parts amount is shown');
+  assert.match(html, /total das linhas/i, 'a line totals row exists');
+  assert.match(html, /1\.640,00/, 'the reconciled total is shown');
+});
+
+test('a fixed monthly contract shows its monthly fee as a line, not only inside the total', () => {
+  const breakdown = {
+    modality: 'FIXED_MONTHLY', fixedFeeCents: 50000, includedVisits: 0, includedUsed: 0, excessVisits: 2, partsTotalCents: 9500,
+    visits: [
+      { id: 'a', date: '2026-12-07', start: '14:00', end: '15:00', attendance: 'BILLED', included: false, normalMinutes: 60, extraMinutes: 0, specialMinutes: 0, amountCents: 20000, schedule: { effectiveFrom: '2026-01-01', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000 } },
+      { id: 'b', date: '2026-12-08', start: '10:00', end: '11:00', attendance: 'BILLED', included: false, normalMinutes: 0, extraMinutes: 0, specialMinutes: 60, amountCents: 33000, schedule: { effectiveFrom: '2026-01-01', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000 } }
+    ]
+  };
+  // 500 mensalidade + 200 + 330 + 95 = 1125
+  const html = renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown, total: 112500 }));
+  assert.match(html, /Mensalidade/, 'the fixed fee has its own line');
+  assert.match(html, /500,00/, 'the fee amount is shown');
+  assert.match(html, /Peças/);
+  assert.match(html, /95,00/);
+  assert.match(html, /1\.125,00/);
+});

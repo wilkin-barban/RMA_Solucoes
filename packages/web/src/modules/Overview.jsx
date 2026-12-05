@@ -27,6 +27,14 @@ export function VisitCalculation({ visit }) {
 
 export function BillingBreakdown({ breakdown, total, embedded = false }) {
   const retainer = breakdown?.modality === 'RETAINER_WITH_INCLUDED_VISITS';
+  const fixed = breakdown?.modality === 'FIXED_MONTHLY';
+  const labour = (breakdown?.visits ?? []).reduce((sum, visit) => sum + Number(visit.amountCents ?? 0), 0);
+  const partsTotal = Number(breakdown?.partsTotalCents ?? 0);
+  const feeTotal = fixed ? Number(breakdown?.fixedFeeCents ?? 0) : retainer ? Number(breakdown?.retainerFeeCents ?? 0) : 0;
+  // The lines must reconcile with the total the month shows; when they do not, say so instead of
+  // printing a total the reader cannot rebuild.
+  const lineTotal = labour + partsTotal + feeTotal;
+  const reconciles = lineTotal === Number(total ?? 0);
   return <section className={`billing-explainer ${embedded ? 'billing-explainer--embedded' : 'panel my-4'}`} aria-label="Como este total foi calculado">
     <details className="billing-details">
       <summary className="billing-summary">
@@ -42,7 +50,7 @@ export function BillingBreakdown({ breakdown, total, embedded = false }) {
       <div className="billing-body">
         {!breakdown ? <p className="billing-note">O detalhamento não está disponível. Atualize os dados ou tente novamente mais tarde.</p> : <>
           <div className="billing-facts">
-            <div><span>Modalidade</span><strong>{retainer ? 'Abono com visitas incluídas' : 'Por hora desde a primeira visita'}</strong></div>
+            <div><span>Modalidade</span><strong>{fixed ? 'Mensal fixo' : retainer ? 'Abono com visitas incluídas' : 'Por hora desde a primeira visita'}</strong></div>
             {retainer && <div><span>Abono mensal</span><strong className="tabular">{brl(breakdown.retainerFeeCents)}</strong></div>}
             {retainer && <div><span>Visitas incluídas</span><strong className="tabular">{breakdown.includedUsed} de {breakdown.includedVisits}</strong></div>}
             <div><span>{retainer ? 'Visitas excedentes' : 'Horas registradas'}</span><strong className="tabular">{retainer ? breakdown.excessVisits : hours(breakdown.workedMinutes ?? 0)}</strong></div>
@@ -67,7 +75,18 @@ export function BillingBreakdown({ breakdown, total, embedded = false }) {
             <h3>Visitas do mês</h3>
             {breakdown.visits?.length ? <ul className="billing-visits">{breakdown.visits.map(visit => <li key={visit.id}><VisitCalculation visit={visit} /></li>)}</ul> : <p className="billing-note">Nenhuma visita no mês.</p>}
           </div>
-          <p className="billing-note">O valor de cada visita é arredondado individualmente; o total soma as visitas cobradas ao abono mensal.</p>
+          <div className="billing-section">
+            <h3>Fechamento das linhas</h3>
+            <ul className="billing-lines">
+              {fixed && <li><span>Mensalidade do contrato</span><strong className="tabular">{brl(feeTotal)}</strong></li>}
+              {retainer && <li><span>Abono mensal</span><strong className="tabular">{brl(feeTotal)}</strong></li>}
+              <li><span>Visitas do mês ({breakdown.visits?.length ?? 0})</span><strong className="tabular">{brl(labour)}</strong></li>
+              <li><span>Peças do mês</span><strong className="tabular">{brl(partsTotal)}</strong></li>
+              <li className="billing-lines-total"><span>Total das linhas</span><strong className="tabular">{brl(lineTotal)}</strong></li>
+            </ul>
+            <p className="billing-note">O valor de cada visita é arredondado individualmente. As peças entram pelo custo cadastrado em Lançamentos › Peças.</p>
+            {!reconciles && <p className="billing-note billing-note--warn" role="status">O total das linhas ({brl(lineTotal)}) difere do total do mês ({brl(total)}). Confira as peças e as visitas antes de fechar.</p>}
+          </div>
           <p className="billing-total-row"><span>Total do mês</span><strong className="tabular">{brl(total)}</strong></p>
         </>}
       </div>
@@ -178,7 +197,7 @@ export default function Overview({ shared }) {
               <p className="tabular text-[11px] text-[#9FB3BF]">{hours(summary.totals.totalMinutes)} · {monthLabel(month)}</p>
             </article>
           </div>
-          <BillingBreakdown breakdown={summary.breakdown} total={summary.totals.amountCents} />
+          <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} />
           {summary.totals.totalMinutes === 0 && (summary.breakdown?.workedMinutes ?? 0) > 0 && (
             <p className="mb-4 rounded-lg border border-[#274755] px-4 py-3 text-xs text-[#9FB3BF]">
               Sem vigência aplicada: {hours(summary.breakdown.workedMinutes)} registradas não entram nas faixas porque não há tarifa para classificá-las. Cadastre uma vigência em Parâmetros para ver a divisão normal/extra/especial.

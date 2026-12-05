@@ -409,3 +409,7 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .equipment-part-photo { width: 28px; height: 28px; object-fit: cover; border-radius: 6px; border: 1px solid #274755; display: block; }
 .equipment-part-photo-fallback { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; border: 1px dashed #274755; font-size: .7rem; color: #9FB3BF; }
 .parts-need-machine { display: grid; gap: .4rem; justify-items: start; padding: .6rem .7rem; border: 1px solid #6B4B22; border-radius: 8px; background: #241A10; font-size: .75rem; color: #E6B78B; }
+.billing-lines { display: grid; gap: .3rem; margin: .4rem 0 .6rem; padding: 0; list-style: none; }
+.billing-lines li { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; font-size: .8rem; color: #CFE0E9; }
+.billing-lines-total { border-top: 1px solid #274755; padding-top: .4rem; font-weight: 600; }
+.billing-note--warn { color: #E6B78B; }

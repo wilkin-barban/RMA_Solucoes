@@ -68,8 +68,8 @@ Each finding was checked in three places, in this order: the production database
 
 ## Tasks
 
-- **T1 [S3] Grupo A — Estado real en Visão geral.** `summarizeMonth` debe devolver el `state` de la fila `monthly_closings`, nunca el del snapshot; alternativamente, guardar el estado correcto al congelar. Test: cierre SENT → `summary.state === 'SENT'`; PAID → `'PAID'`.
-- **T2 [S3] Grupo B — Desglose completo.** Pasar `partsTotalCents`, `fixedFeeCents` y `state` a `BillingBreakdown` y renderizar las líneas "Peças" (con enlace a Lançamentos) y "Mensalidade", de modo que la suma de las líneas sea igual al total. Test: la suma de líneas del desglose coincide con `totals.amountCents` en los tres tipos de contrato.
+- **T1 [S3] Grupo A — Estado real en Visão geral. HECHO.** `summarizeMonth` debe devolver el `state` de la fila `monthly_closings`, nunca el del snapshot; alternativamente, guardar el estado correcto al congelar. Test: cierre SENT → `summary.state === 'SENT'`; PAID → `'PAID'`.
+- **T2 [S3] Grupo B — Desglose completo. HECHO.** Pasar `partsTotalCents`, `fixedFeeCents` y `state` a `BillingBreakdown` y renderizar las líneas "Peças" (con enlace a Lançamentos) y "Mensalidade", de modo que la suma de las líneas sea igual al total. Test: la suma de líneas del desglose coincide con `totals.amountCents` en los tres tipos de contrato.
 - **T3 [S3] Grupo C — Un solo límite de foto.** Subir `bodyLimit` y el límite global de multipart, o declarar el límite por ruta; dejar 10 MB en backend, formulario y Ayuda, y mostrar el mensaje de rechazo. Test: subir 6 MB acepta, 11 MB rechaza con mensaje.
 - **T4 [S3] Grupo D — Etiqueta de contrato.** Una sola función de etiqueta (`contractLabel` ya existe) usada en `Scope`, pie del rail, filtro de Equipamentos, desglose y `History`; el fijo dice "Mensal fixo" y el abono "Abono". Test de render por tipo.
 - **T5 [S3] Grupo E — CNPJ único.** Índice único parcial (solo clientes no borrados) + validación en el formulario con mensaje "Este CNPJ já está cadastrado para o cliente X". Test: alta duplicada devuelve 409.
@@ -84,3 +84,5 @@ Each finding was checked in three places, in this order: the production database
 
 - L1: Informe recibido: `/home/wilkin/adjuntos/Informe-QA-Central-Noturna.pdf`, 29 páginas, 51 hallazgos (7 altos, 18 medios, 26 bajos).
 - L2: Verificación propia: 7 altos reproducidos, con causa raíz distinta en H15 (2 MB global, no 5 MB) y H30 (el snapshot guarda `state: 'DRAFT'`). Dos hallazgos descartados: el correo alternativo de H51 no existe en la base y la sesión está configurada en 8 h, no 30 min.
+- L3: Grupo A: `summarizeMonth` ahora devuelve `state` desde la fila del cierre, no desde el snapshot; el snapshot conserva solo los números. Prueba nueva con los tres estados congelados (SENT, BILLED, PAID); 224/224 pruebas de backend en verde.
+- L4: Grupo B: el desglose recibe `partsTotalCents`, `fixedFeeCents` y `state`, y rende riza una sección "Fechamento das linhas" con mensualidad/abono, visitas, piezas y el total de las líneas, más un aviso cuando la suma no coincide con el total. La modalidad del contrato fijo ahora dice "Mensal fixo". Verificado contra producción: suma de líneas = total en el abono del Mercado (164000), en el abono de QA2 (277800) y en el mensal fixo de QA1 (112500). Dos pruebas nuevas; 205/205 pruebas web en verde.
