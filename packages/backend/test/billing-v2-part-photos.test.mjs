@@ -126,3 +126,31 @@ test('deleting a photo removes both the row and the stored file', async () => {
     assert.deepEqual(ok(await req(ctx, 'GET', `/api/parts/${part.id}/photos`)), []);
   } finally { await ctx.app.close(); }
 });
+
+test('a normal-sized photo is accepted and an oversized one is rejected with a message', async () => {
+  const { setup } = await import('./helpers.mjs');
+  const ctx = await setup();
+  try {
+    const { randomUUID } = await import('node:crypto');
+    const entry = (await ctx.app.inject({ method: 'POST', url: '/api/entries', headers: ctx.headers, payload: { clientUuid: randomUUID(), contractId: ctx.contractId, date: '2026-09-02', attendance: 'BILLED', start: '08:00', end: '09:00', equipmentIds: [], materials: [] } })).json();
+    const part = (await ctx.app.inject({ method: 'POST', url: '/api/parts', headers: ctx.headers, payload: { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Peça', costCents: 1000 } })).json();
+    // A real PNG header followed by padding to ~3 MB: bigger than the old 2 MB global limit, well
+    // inside the documented 10 MB per-photo limit.
+    const header = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    const medium = Buffer.concat([header, Buffer.alloc(3 * 1024 * 1024, 0)]);
+    const form = new FormData();
+    form.append('kind', 'BEFORE');
+    form.append('file', new Blob([medium], { type: 'image/png' }), 'media.png');
+    const accepted = await ctx.app.inject({ method: 'POST', url: `/api/parts/${part.id}/photos`, headers: ctx.headers, payload: form });
+    assert.equal(accepted.statusCode, 201, `a 3 MB photo must be accepted: ${accepted.body}`);
+
+    const huge = Buffer.concat([header, Buffer.alloc(11 * 1024 * 1024, 0)]);
+    const bigForm = new FormData();
+    bigForm.append('kind', 'AFTER');
+    bigForm.append('file', new Blob([huge], { type: 'image/png' }), 'grande.png');
+    const rejected = await ctx.app.inject({ method: 'POST', url: `/api/parts/${part.id}/photos`, headers: ctx.headers, payload: bigForm });
+    assert.equal(rejected.statusCode, 413, `an 11 MB photo must be rejected: ${rejected.body}`);
+    assert.equal(rejected.json().error, 'file_too_large', 'the rejection names the reason');
+    assert.ok(String(rejected.json().message ?? '').length > 10, 'the rejection carries a readable message');
+  } finally { await ctx.app.close(); }
+});

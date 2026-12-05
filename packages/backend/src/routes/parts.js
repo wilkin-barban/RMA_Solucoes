@@ -55,6 +55,7 @@ const photoParam = z.object({ id: z.uuid(), photoId: z.uuid() });
 const imageTypes = { 'image/jpeg': { extension: '.jpg', magic: [0xff, 0xd8, 0xff] }, 'image/png': { extension: '.png', magic: [0x89, 0x50, 0x4e, 0x47] } };
 const MAX_PHOTOS_PER_KIND = 5;
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const PHOTO_TOO_LARGE = { error: 'file_too_large', message: 'A foto excede 10 MB. Escolha um arquivo menor e tente novamente.' };
 const isImage = (mimetype, buffer) => {
   const type = imageTypes[mimetype];
   return Boolean(type) && buffer.length > 0 && type.magic.every((byte, index) => buffer[index] === byte);
@@ -173,7 +174,7 @@ export function registerParts(app, { db, config }) {
           } else fields[part.fieldname] = part.value;
         }
       } catch (error) {
-        if (error?.code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ error: 'file_too_large' });
+        if (error?.code === 'FST_REQ_FILE_TOO_LARGE' || error?.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send(PHOTO_TOO_LARGE);
         return reply.code(400).send({ error: 'invalid_request' });
       }
       if (failure) return reply.code(failure.status).send({ error: failure.error });
@@ -181,7 +182,7 @@ export function registerParts(app, { db, config }) {
       const kind = photoKinds.safeParse(fields.kind);
       if (!kind.success) return reply.code(400).send({ error: 'invalid_kind' });
       if (buffer.length === 0) return reply.code(400).send({ error: 'file_required' });
-      if (buffer.length > MAX_PHOTO_BYTES) return reply.code(413).send({ error: 'file_too_large' });
+      if (buffer.length > MAX_PHOTO_BYTES) return reply.code(413).send(PHOTO_TOO_LARGE);
       if (!isImage(file.mimetype, buffer)) return reply.code(415).send({ error: 'unsupported_media_type' });
       const directory = join(config.photosDir, 'parts', params.data.id);
       const photoId = randomUUID();

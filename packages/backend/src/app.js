@@ -14,7 +14,9 @@ import { registerTrash } from './routes/trash.js';
 
 export function buildApp({ config = loadConfig(), db, audit } = {}) {
   const database = db ?? openDatabase(config.databasePath);
-  const app = Fastify({ logger: config.production ? { redact: ['req.headers.authorization', 'req.headers.cookie'] } : false, bodyLimit: 2 * 1024 * 1024 });
+  // The body limit must cover the largest upload the API accepts (a 10 MB part photo plus its
+  // multipart envelope). A smaller global limit silently overrides the route-level one.
+  const app = Fastify({ logger: config.production ? { redact: ['req.headers.authorization', 'req.headers.cookie'] } : false, bodyLimit: 12 * 1024 * 1024 });
   app.setErrorHandler((error, request, reply) => {
     const statusCode = error.statusCode ?? 500;
     const exposed = statusCode < 500 || error.exposeDetail === true;
@@ -32,7 +34,7 @@ export function buildApp({ config = loadConfig(), db, audit } = {}) {
   app.decorate('db', database);
   app.decorate('config', config);
   app.register(fastifyJwt, { secret: config.jwtSecret });
-  app.register(multipart, { limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
+  app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
   app.decorate('authenticate', async (request, reply) => {
     try {
       await request.jwtVerify();

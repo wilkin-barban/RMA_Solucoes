@@ -107,3 +107,26 @@ test('an entry without a machine offers a direct way to associate one', async ()
     assert.match(container.textContent, /Editar atendimento/, 'the entry form opens for editing');
   } finally { await React.act(async () => root.unmount()); container.remove(); globalThis.fetch = original; }
 });
+
+test('the photo limits are stated once and agree everywhere the operator reads them', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [help, entries, api, backend] = await Promise.all([
+    readFile('packages/web/src/components/HelpDialog.jsx', 'utf8'),
+    readFile('packages/web/src/modules/Entries.jsx', 'utf8'),
+    readFile('packages/web/src/api.js', 'utf8'),
+    readFile('packages/backend/src/routes/parts.js', 'utf8')
+  ]);
+  // Every place that states the limit in MB must state the same number.
+  const stated = new Set();
+  for (const source of [help, entries, api]) {
+    for (const match of source.matchAll(/(\d+)\s*MB/g)) stated.add(match[1]);
+  }
+  assert.deepEqual([...stated], ['10'], `the operator-facing texts agree on the limit, found: ${[...stated]}`);
+
+  // The code that enforces it must match that number, whether written as MB or as bytes.
+  const byteLimits = [...backend.matchAll(/(\d+)\s*\*\s*1024\s*\*\s*1024/g)].map(match => Number(match[1]));
+  assert.ok(byteLimits.length > 0, 'the backend states its limit in bytes');
+  for (const limit of byteLimits) assert.equal(limit, 10, `backend byte limit is 10 MB, found ${limit}`);
+
+  for (const source of [help, entries]) assert.match(source, /até 5|5 fotos|5\/5/, 'the five-per-side rule is stated');
+});

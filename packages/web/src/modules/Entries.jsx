@@ -327,7 +327,10 @@ function PartPhotos({ partId, writable, busy, mutate }) {
     if (!file) return;
     if (!['image/jpeg', 'image/png'].includes(file.type)) { setError('Escolha uma foto JPEG ou PNG.'); return; }
     if (file.size > 10 * 1024 * 1024) { setError('A foto excede 10 MB. Escolha um arquivo menor.'); return; }
-    setError(''); await mutate(async () => { await api.uploadPartPhoto(partId, kind, file); await reload(); });
+    setError('');
+    // A rejected upload reports its own reason; failing here must leave the panel usable.
+    try { await mutate(async () => { await api.uploadPartPhoto(partId, kind, file); await reload(); }); }
+    catch (problem) { setError(parameterError(problem)); }
   }
   return <div className="part-photos">
     {error && <p role="alert" className="text-xs text-[#FCA5A5]">{error}</p>}
