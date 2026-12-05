@@ -26,8 +26,11 @@ Objective: verify the seven divergences reported after the guided visit as Ronal
 - T1 [S2] — Actionable empty state in the parts panel, with a test; done.
 - T2 [S3] — Photos in the equipment history (API + thumbnails), with tests; done.
 - T3 [S4] — Remove "Edinaldo" from the architecture document; done.
-- T4 [S1] — Reproduce the full flow on 02/12 and capture it; in progress.
+- T4 [S1] — Reproduce the full flow on 02/12 and capture it; done.
 
 ## Log
 
 - L1: «Verifica y corrige las divergencias de la Central Noturna encontradas en la visita guiada del 04/12/2026».
+- L2: Full flow reproduced on the Mercado Bom Dia visit of 02/12/2026: the visit had no machine, so the panel showed the new actionable empty state; the machine was associated through "Editar lançamento e associar máquina"; the part was created; both JPEGs were uploaded and both rendered at 1200 px. The same two thumbnails then appeared in the equipment history of Câmara Fria 1.
+- L3: Freeze verified: after sending the month to SENT, the panel shows "O mês não está em rascunho", both file inputs are disabled, every delete button is disabled, and the two photos stay visible.
+- L4: Captures in `/tmp/rma-diverge/`: `d1-01-sem-maquina.png`, `d1-06-fotos-carregadas.png`, `d1-07-equipamento-historico.png`, `d1-09-congelado.png`, plus `d3-conta.png`, `d2-parametros.png`, `d5-feriados.png`.
