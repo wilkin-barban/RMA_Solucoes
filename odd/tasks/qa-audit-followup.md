@@ -1,0 +1,27 @@
+# QA reaudit follow-up — Central Noturna
+
+Deliver the remaining findings in order. Work locally; publishing and deployment are separate decisions.
+
+## Specs
+
+- S1: «comienza las remediaciones, tienes luz verde».
+- S2: «`Cliente Teste QA 1` devuelve solo sus cierres; `ZZZ 1` no devuelve ninguno; las búsquedas por nombre sin dígitos y por CNPJ, con o sin máscara, siguen funcionando.»
+
+## Tasks
+
+- T1 | S1–S2 | H39 history filter | inline | verified | commit: `fix: keep mixed client names out of CNPJ matching`.
+- T2 | S1 | H33 PDF identification | pending.
+- T3 | S1 | H35 invoice audit events | pending.
+- T4 | S1 | H37 reopened-closing discrepancy | pending.
+- T5 | S1 | Reproduce H05/H12/H23, then H08/H22/H36 and H38/H51 | pending.
+- T6 | S1 | Visit calculation and preview: H10/H11/H25/H28/H29 | pending.
+- T7 | S1 | Forms and rejected actions: H06/H13/H26/H31 | pending.
+- T8 | S1 | Parts and photos: H18/H19/H20/H21/H47 | pending.
+- T9 | S1 | State and navigation: H07/H41/H43/H46/H50 | pending.
+- T10 | S1 | Copy and account: H04/H34/H52 | pending.
+- T11 | S1 | Full regression and evidence per original PDF finding | pending.
+
+## Log
+
+- L1: «comienza las remediaciones, tienes luz verde».
+- L2: H39 reproduced at the history API (RED: 3/4 passed; mixed names returned another client's closing). Restricted CNPJ matching to digit/format-only input. GREEN: 4/4 focused, build, OpenAPI, 526/526 full suite, and clean diff check.

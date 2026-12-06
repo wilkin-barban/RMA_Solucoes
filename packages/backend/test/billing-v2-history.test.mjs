@@ -51,6 +51,23 @@ test('history exposes frozen closed rows, filters, ordering and current payment 
   } finally { await ctx.app.close(); }
 });
 
+test('history treats names containing digits as names, not partial CNPJs', async () => {
+  const ctx = await setup();
+  try {
+    ok(await req(ctx, 'PUT', `/api/clients/${ctx.clientId}`, { name: 'Cliente Teste QA 1', cnpj: '11222333000181' }));
+    const other = ok(await req(ctx, 'POST', '/api/clients', { name: 'Padaria Controle', cnpj: '11444777000161' }), 201);
+    const contract = ok(await req(ctx, 'POST', '/api/contracts', { clientId: other.id, contractType: 'FIXED_MONTHLY', monthlyFeeCents: 5000 }), 201);
+    const expected = ok(await req(ctx, 'POST', '/api/closings', { contractId: ctx.contractId, month: '2026-09' }), 201);
+    ok(await req(ctx, 'POST', '/api/closings', { contractId: contract.id, month: '2026-09' }), 201);
+    const search = async text => ok(await req(ctx, 'GET', `/api/history?includeDraft=true&client=${encodeURIComponent(text)}`)).map(row => row.closingId);
+    const cases = [
+      ['Cliente Teste QA 1', [expected.id]], ['ZZZ 1', []], ['Cliente Teste QA', [expected.id]],
+      ['11222333000181', [expected.id]], ['11.222.333/0001-81', [expected.id]], ['222333', [expected.id]]
+    ];
+    assert.deepEqual(await Promise.all(cases.map(async ([text]) => [text, await search(text)])), cases);
+  } finally { await ctx.app.close(); }
+});
+
 test('history includes contract type and billing mode even when the contract is absent from the active list', async () => {
   const ctx = await setup();
   try {

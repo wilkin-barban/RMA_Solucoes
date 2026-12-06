@@ -95,7 +95,7 @@ export function registerClosings(app, { db }) {
         FROM monthly_closings c JOIN contracts t ON t.id = c.contract_id JOIN clients cl ON cl.id = t.client_id
         ORDER BY c.month DESC, c.contract_id ASC, c.id ASC`).all();
       const text = filters.client?.toLocaleLowerCase();
-      const digits = filters.client?.replace(/\D/g, '');
+      const digits = text && /^[\d./\s-]+$/.test(text) ? text.replace(/\D/g, '') : '';
       return rows.filter(row => {
         const paid = row.state === 'PAID';
         return (row.state !== 'DRAFT' || filters.includeDraft === 'true') &&
