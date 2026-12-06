@@ -134,3 +134,21 @@ test('a legacy duplicate CNPJ still allows renaming the client while the conflic
     assert.equal(moved.json().error, 'cnpj_already_used');
   } finally { await ctx.app.close(); }
 });
+
+test('editing a legacy duplicate client through the form path still succeeds when the CNPJ is reformatted', async () => {
+  const { setup } = await import('./helpers.mjs');
+  const { ensureClientCnpjProtection } = await import('../src/db.js');
+  const ctx = await setup();
+  try {
+    const a = (await ctx.app.inject({ method: 'POST', url: '/api/clients', headers: ctx.headers, payload: { name: 'Aurora', cnpj: '11.222.333/0001-81' } })).json();
+    ctx.db.exec('DROP INDEX IF EXISTS clients_live_cnpj_normalized_unique; DROP TRIGGER IF EXISTS clients_cnpj_guard_insert; DROP TRIGGER IF EXISTS clients_cnpj_guard_update');
+    ctx.db.prepare('INSERT INTO clients (id, name, cnpj, created_at) VALUES (?, ?, ?, ?)').run('22222222-2222-4222-8222-222222222222', 'Padaria Antiga', '11222333000181', new Date().toISOString());
+    ensureClientCnpjProtection(ctx.db);
+
+    // The form resubmits the CNPJ exactly as it was displayed to the operator.
+    for (const sent of ['11.222.333/0001-81', '11222333000181']) {
+      const renamed = await ctx.app.inject({ method: 'PUT', url: `/api/clients/${a.id}`, headers: ctx.headers, payload: { name: `Aurora ${sent.length}`, cnpj: sent } });
+      assert.equal(renamed.statusCode, 200, `reformatted-unchanged CNPJ ${sent} must not block the edit: ${renamed.body}`);
+    }
+  } finally { await ctx.app.close(); }
+});

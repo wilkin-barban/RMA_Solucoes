@@ -35,12 +35,12 @@ export default function Parameters({ shared }) {
   // Keep the new-contract form in step with the contract the operator is already working on, so
   // the modality and type are not silently reset to an unrelated default.
   const referenceContract = contracts.find(contract => contract.id === contractId);
-  // Seeded through blankContract so the same shape and coercion rules apply as a fresh form.
-  const contractDefaults = referenceContract ? { mode: referenceContract.billingMode, contractType: referenceContract.contractType } : {};
+  // The seeded form is only a starting point: once the operator types anything, their numbers win.
+  const [newContractTouched, setNewContractTouched] = useState(false);
   useEffect(() => {
-    if (!referenceContract) return;
-    setNewContract(current => ({ ...current, ...blankContract({ mode: current.mode, contractType: current.contractType, ...contractDefaults }) }));
-  }, [referenceContract?.id, referenceContract?.billingMode, referenceContract?.contractType]);
+    if (!referenceContract || newContractTouched) return;
+    setNewContract(blankContract({ mode: referenceContract.billingMode, contractType: referenceContract.contractType }));
+  }, [referenceContract?.id, referenceContract?.billingMode, referenceContract?.contractType, newContractTouched]);
   const [editingRate, setEditingRate] = useState(null);
   const [savingRate, setSavingRate] = useState(false);
   const [rate, setRate] = useState(blankRate);
@@ -351,7 +351,7 @@ export default function Parameters({ shared }) {
               onChangeEditing={(key, value) => setEditingContract({ ...editingContract, [key]: value })}
               onSave={saveContract}
               onCancelEdit={() => setEditingContract(null)}
-              onChangeNew={(key, value) => setNewContract({ ...newContract, [key]: value })}
+              onChangeNew={(key, value) => { setNewContractTouched(true); setNewContract({ ...newContract, [key]: value }); }}
               onCreate={createContract}
             />
 

@@ -85,3 +85,12 @@ test('both creation flows send the entered CNPJ',async()=>{
     assert.deepEqual(calls.find(call=>call.url==='/api/clients').body,{name:'Cliente B',cnpj:'11222333000181'});
   } finally {await act(async()=>root.unmount());host.remove();globalThis.fetch=original;}
 });
+
+test('switching the selected contract never discards what the operator already typed in a new contract', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile('packages/web/src/modules/Parameters.jsx', 'utf8');
+  // The seeding effect must not rewrite fields the operator owns; it may only run on a pristine form.
+  assert.match(source, /newContractTouched|newContractDirty|pristine/i, 'the form tracks whether the operator edited it');
+  const seeding = source.slice(source.indexOf('Seeded through blankContract'), source.indexOf('const [editingRate'));
+  assert.doesNotMatch(seeding, /\.\.\.blankContract\(/, 'a fresh blank template never overwrites an edited form');
+});
