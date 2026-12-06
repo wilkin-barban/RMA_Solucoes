@@ -13,6 +13,32 @@ export const dateReading = iso => {
   if (month < 1 || month > 12 || day < 1 || day > daysInMonth) return '';
   return `${match[3]}/${match[2]}/${match[1]}`;
 };
+/** The year window a date field accepts. It is wide on purpose: it covers every date the app
+ * works with and still rejects the year a misfocused `<input type="date">` segment leaves behind.
+ * The native control shares one field between the day, month and year segments, so a click near
+ * an edge can send the typed digits through all of them: 2026-12-03 becomes 0007-02-02. */
+export const MIN_ACCEPTED_YEAR = 2000;
+export const MAX_ACCEPTED_YEAR = 2100;
+/** A date a field can keep: a real calendar date inside the accepted year window. Empty values are
+ * a required-field matter for the form, not date damage. */
+export const isAcceptedDate = iso => {
+  if (!dateReading(iso)) return false;
+  const year = Number(String(iso).slice(0, 4));
+  return year >= MIN_ACCEPTED_YEAR && year <= MAX_ACCEPTED_YEAR;
+};
+/** What a date field keeps when the operator leaves it: an empty or accepted date stays as typed,
+ * and a damaged one is replaced by the last date the field already had, with a message naming both.
+ * The previous value may itself predate the accepted window (a stored record is never replaced),
+ * so any non-empty value is worth keeping. */
+export const settleDateInput = (value, fallback) => {
+  if (!value || isAcceptedDate(value)) return { value: value ?? '', notice: '' };
+  const kept = Boolean(fallback);
+  const reason = dateReading(value)
+    ? `o ano ${String(value).slice(0, 4)} está fora do intervalo aceito (${MIN_ACCEPTED_YEAR} a ${MAX_ACCEPTED_YEAR})`
+    : 'a data não existe no calendário';
+  const notice = `A data ${dateBR(value)} não foi aceita: ${reason}. ${kept ? `Mantivemos ${dateBR(fallback)}.` : 'Informe a data novamente.'}`;
+  return { value: kept ? fallback : '', notice };
+};
 export const timeReading = value => {
   const match = /^(\d{2}):(\d{2})/.exec(String(value ?? ''));
   if (!match) return '';

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, parameterError, parseAmountCents } from '../api.js';
 import { VisitCalculation } from './Overview.jsx';
-import { brl, dateBR, dateReading, holidayNames, hours, timeReading, visitDays, visitDaysReading } from '../format.js';
+import { brl, dateBR, dateReading, holidayNames, hours, isAcceptedDate, settleDateInput, timeReading, visitDays, visitDaysReading } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
@@ -29,6 +29,11 @@ export default function Entries({ shared }) {
   // The rows of the month read from the same calendar the form warns with: one read, both uses.
   const [visitCalendar, setVisitCalendar] = useState([]);
   const [form, setForm] = useState(blank);
+  const [dateNotice, setDateNotice] = useState('');
+  // The date a damaged segment edit returns to: it only follows accepted dates, so a misfocused
+  // year never replaces the date the operator already had. Typing stays untouched until the
+  // field is left, because a year is filled digit by digit (0002, 0020, 0202, 2026).
+  const lastAcceptedDate = useRef(blank.date);
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState('');
   const [summary, setSummary] = useState(null);
@@ -83,6 +88,8 @@ export default function Entries({ shared }) {
     return () => { active = false; };
   }, [contractId, form.date]);
 
+  useEffect(() => { if (isAcceptedDate(form.date)) lastAcceptedDate.current = form.date; }, [form.date]);
+
   const holidaysByDate = holidayNames(visitCalendar);
 
   const calendarHoliday = holidayCalendar.date === form.date && holidayCalendar.holidays.find(holiday => holiday.date === form.date && holiday.enabled);
@@ -97,7 +104,9 @@ export default function Entries({ shared }) {
   }), [form, contractId, editing, fixed]);
 
   useEffect(() => {
-    if (!contractId || form.attendance === 'ABSENCE' || !form.start || !form.end) { setPreview(null); setPreviewError(''); return; }
+    // A date the guard would refuse is not calculated: the preview never answers for a date the
+    // form cannot keep, and it returns as soon as the operator's date is accepted again.
+    if (!contractId || !isAcceptedDate(form.date) || form.attendance === 'ABSENCE' || !form.start || !form.end) { setPreview(null); setPreviewError(''); return; }
     let active = true;
     setPreview(null); setPreviewError('');
     const timer = setTimeout(() => { api.createPreview(payload).then(data => { if (active) setPreview(data); }).catch(problem => { if (active) { setPreview(null); setPreviewError(parameterError(problem)); } }); }, 250);
@@ -106,6 +115,12 @@ export default function Entries({ shared }) {
 
   async function submit(event) {
     event.preventDefault();
+    const settled = settleDateInput(form.date, lastAcceptedDate.current);
+    if (settled.notice) {
+      setForm(previous => ({ ...previous, date: settled.value }));
+      setDateNotice(settled.notice);
+      return;
+    }
     if (fixed && !form.chargeTreatment) { setError('Selecione se o atendimento está incluído na mensalidade ou é extra.'); return; }
     const startedScope = `${contractId}:${month}`;
     setBusy(true); setError('');
@@ -113,6 +128,7 @@ export default function Entries({ shared }) {
       if (editing) await api.updateEntry(editing.id, payload); else await api.createEntry(payload);
       if (`${scopeRef.current.contractId}:${scopeRef.current.month}` !== startedScope) return;
       setEditing(null);
+      setDateNotice('');
       setForm({ ...blank, date: form.date });
       await load();
     } catch (problem) { setError(parameterError(problem)); }
@@ -120,6 +136,17 @@ export default function Entries({ shared }) {
   }
 
   function update(key, value) { setForm(previous => ({ ...previous, [key]: value })); }
+
+  function updateDate(value) {
+    setDateNotice('');
+    update('date', value);
+  }
+
+  function settleDate() {
+    const settled = settleDateInput(form.date, lastAcceptedDate.current);
+    setDateNotice(settled.notice);
+    if (settled.notice) setForm(previous => ({ ...previous, date: settled.value }));
+  }
 
   async function canChangeEntry(entry) {
     const startedContract = contractId;
@@ -142,6 +169,9 @@ export default function Entries({ shared }) {
   async function startEdit(entry) {
     if (!entry || !await canChangeEntry(entry)) return;
     setEditing(entry);
+    // The stored date is the reference the edit returns to, even if it predates the accepted
+    // window: the form never replaces a date the record already has.
+    lastAcceptedDate.current = entry.date;
     setForm({
       date: entry.date,
       start: entry.start ?? blank.start,
@@ -158,6 +188,7 @@ export default function Entries({ shared }) {
 
   function cancelEdit() {
     setEditing(null);
+    setDateNotice('');
     setForm({ ...blank, date: form.date });
     setPreview(null); setPreviewError('');
   }
@@ -189,8 +220,8 @@ export default function Entries({ shared }) {
         <div className="panel p-4">
           <h2 className="mb-3 text-sm font-semibold">{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-            <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={form.date} onChange={event => update('date', event.target.value)} />{dateReading(form.date) && <span className="field-reading tabular">{dateReading(form.date)}</span>}</label>
-            <div className="sm:col-span-2 text-sm text-[#E6B78B]" role="status" aria-live="polite">{calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : ''}</div>
+            <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={form.date} onChange={event => updateDate(event.target.value)} onBlur={settleDate} />{dateReading(form.date) && <span className="field-reading tabular">{dateReading(form.date)}</span>}</label>
+            <div className="sm:col-span-2 text-sm text-[#E6B78B]" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
             <label className="text-xs text-[#9FB3BF]">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
               <option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option>
             </select></label>

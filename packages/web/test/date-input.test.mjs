@@ -1,0 +1,191 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import React from 'react';
+import { build } from 'esbuild';
+import { Window } from 'happy-dom';
+
+const window = new Window({ url: 'http://localhost/app/' });
+Object.assign(globalThis, { window, document: window.document, HTMLElement: window.HTMLElement, HTMLInputElement: window.HTMLInputElement, Event: window.Event, Node: window.Node, getComputedStyle: window.getComputedStyle.bind(window), requestAnimationFrame: fn => setTimeout(fn, 0), IS_REACT_ACT_ENVIRONMENT: true });
+const require = createRequire(import.meta.url);
+const { act } = React;
+
+const bundle = await build({ stdin: { contents: "import {createRoot} from 'react-dom/client'; import {DialogProvider} from './packages/web/src/components/DialogProvider.jsx'; import Entries from './packages/web/src/modules/Entries.jsx'; export {createRoot,DialogProvider,Entries};", resolveDir: process.cwd(), sourcefile: 'date-input.jsx', loader: 'jsx' }, bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*', 'react-dom', 'react-dom/*'] });
+const host = { exports: {} };
+new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, host, host.exports);
+const { createRoot, DialogProvider, Entries } = host.exports;
+
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+const settle = async () => { for (let i = 0; i < 5; i++) await act(async () => { await tick(); }); };
+// `input[type=date]` is driven through its own value setter so React sees the same DOM change the
+// browser reports; segment clicks themselves cannot be simulated in a DOM without a segment UI.
+const typeInto = async (input, value) => act(async () => {
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  input.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await tick();
+});
+const blur = async input => act(async () => {
+  input.dispatchEvent(new window.Event('focusout', { bubbles: true }));
+  await tick();
+});
+const submitOf = async node => act(async () => {
+  node.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await tick();
+});
+const messages = node => [...node.querySelectorAll('[role="status"]')].map(item => item.textContent.trim()).filter(Boolean).join(' | ');
+const dateField = node => {
+  const field = node.querySelector('form input[type=date]');
+  assert.ok(field, 'the entry form exposes its date field');
+  return field;
+};
+
+async function withScreen(run, entries = []) {
+  const original = globalThis.fetch, calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const method = options.method ?? 'GET';
+    calls.push({ url, method, body: options.body ? JSON.parse(options.body) : undefined });
+    const body = url.startsWith('/api/entries?') ? entries
+      : url === '/api/entries/preview' ? { normalMinutes: 540, extraMinutes: 0, specialMinutes: 0, totalMinutes: 540, amountCents: 0, schedule: null, included: false, workedMinutes: 540 }
+        : url.startsWith('/api/holidays') || url.includes('/equipments') || url.startsWith('/api/closings') ? []
+          : url.endsWith('/calculation') ? { amountCents: 0 }
+            : url === '/api/entries' ? { id: 'created' }
+              : {};
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const contracts = [{ id: 't', clientId: 'c' }];
+  const shared = { clients: [{ id: 'c', name: 'Cliente' }], contracts, visibleContracts: contracts, clientId: 'c', contractId: 't', month: '2026-12' };
+  try {
+    await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Entries, { shared }))); });
+    await settle();
+    await run(container, calls);
+  } finally { await act(async () => root.unmount()); container.remove(); globalThis.fetch = original; }
+}
+
+test('a damaged year segment cannot replace an already valid date', async () => {
+  await withScreen(async node => {
+    const date = dateField(node);
+    await typeInto(date, '2026-12-03');
+    await blur(date);
+    assert.equal(date.value, '2026-12-03', 'a valid date is the starting point');
+
+    // Chromium: a click ~8 px from the left edge leaves the date segments sharing the keystrokes,
+    // so typing 2027 over 2026-12-03 ends with 0007-02-02.
+    await typeInto(date, '0007-02-02');
+    await blur(date);
+
+    assert.equal(date.value, '2026-12-03', 'the already valid date is kept instead of a damaged year');
+    const text = messages(node);
+    assert.match(text, /0007/, 'the message names the refused year');
+    assert.match(text, /2000 a 2100/, 'the message states the accepted year window');
+    assert.match(text, /03\/12\/2026/, 'the message states the date that was kept');
+  });
+});
+
+test('a damaged date is never saved and the saved value is the one on screen', async () => {
+  await withScreen(async (node, calls) => {
+    const date = dateField(node);
+    await typeInto(date, '2026-12-03');
+    await blur(date);
+
+    await typeInto(date, '0007-02-02');
+    // Submit without leaving the field: the guard cannot rely on blur alone.
+    await submitOf(node);
+
+    const posts = () => calls.filter(call => call.url === '/api/entries' && call.method === 'POST');
+    assert.equal(posts().length, 0, 'no request carries the damaged date');
+    assert.equal(date.value, '2026-12-03', 'the field shows the date that will be saved');
+    assert.match(messages(node), /não foi aceita/);
+
+    await submitOf(node);
+    assert.equal(posts().length, 1);
+    assert.equal(posts()[0].body.date, '2026-12-03', 'the saved date is the value the operator sees');
+  });
+});
+
+test('typing a full valid date, including an intended year change, still works', async () => {
+  await withScreen(async node => {
+    const date = dateField(node);
+    await typeInto(date, '2026-12-03');
+    await blur(date);
+
+    // The year segment fills digit by digit; the intermediate years must stay editable.
+    for (const partial of ['0002-02-02', '0020-02-02', '0202-02-02']) {
+      await typeInto(date, partial);
+      assert.equal(date.value, partial, 'the field keeps what is being typed');
+    }
+    await typeInto(date, '2027-12-03');
+    await blur(date);
+
+    assert.equal(date.value, '2027-12-03', 'the intended year is accepted');
+    assert.doesNotMatch(messages(node), /não foi aceita/);
+  });
+});
+
+test('a one-day change across the year boundary is not mistaken for damage', async () => {
+  await withScreen(async node => {
+    const date = dateField(node);
+    await typeInto(date, '2026-12-31');
+    await blur(date);
+    await typeInto(date, '2027-01-01');
+    await blur(date);
+
+    assert.equal(date.value, '2027-01-01');
+    assert.doesNotMatch(messages(node), /não foi aceita/);
+  });
+});
+
+test('an empty date stays empty and a full valid date can follow it', async () => {
+  await withScreen(async node => {
+    const date = dateField(node);
+    await typeInto(date, '');
+    await blur(date);
+    assert.equal(date.value, '');
+    assert.doesNotMatch(messages(node), /não foi aceita/, 'clearing a date is not date damage');
+
+    await typeInto(date, '2026-12-03');
+    await blur(date);
+    assert.equal(date.value, '2026-12-03');
+    assert.doesNotMatch(messages(node), /não foi aceita/);
+  });
+});
+
+test('editing an existing entry keeps its own date when the year segment is damaged', async () => {
+  const stored = { id: 'e', clientUuid: 'u', date: '2026-12-03', start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, equipmentIds: [], chargeTreatment: null };
+  await withScreen(async (node, calls) => {
+    await act(async () => { [...node.querySelectorAll('button')].find(item => item.textContent.trim() === 'Editar').click(); await tick(); });
+    await settle();
+    const date = dateField(node);
+    assert.equal(date.value, '2026-12-03', 'the stored date is the starting point');
+
+    await typeInto(date, '0007-02-02');
+    await blur(date);
+    assert.equal(date.value, '2026-12-03', 'the entry keeps its own date, not the previous form date');
+    assert.match(messages(node), /03\/12\/2026/);
+
+    await submitOf(node);
+    const writes = calls.filter(call => call.method === 'PUT');
+    assert.equal(writes.at(-1)?.body.date, '2026-12-03');
+  }, [stored]);
+});
+
+test('the accepted year window keeps its edges and rejects a date that does not exist', async () => {
+  const { isAcceptedDate, settleDateInput } = await import('../src/format.js');
+  assert.equal(isAcceptedDate('2000-01-01'), true);
+  assert.equal(isAcceptedDate('2100-12-31'), true);
+  assert.equal(isAcceptedDate('1999-12-31'), false);
+  assert.equal(isAcceptedDate('2101-01-01'), false);
+  assert.equal(isAcceptedDate('2026-02-30'), false, 'an impossible day is not a date');
+  assert.equal(isAcceptedDate('2028-02-29'), true);
+  assert.equal(settleDateInput('', '2026-12-03').notice, '', 'an empty field is left to the required validation');
+  assert.equal(settleDateInput('0007-02-02', '2026-12-03').value, '2026-12-03');
+  const impossible = settleDateInput('2026-02-30', '2026-12-03');
+  assert.equal(impossible.value, '2026-12-03');
+  assert.match(impossible.notice, /não existe no calendário/);
+  const nothingKept = settleDateInput('0007-02-02', '');
+  assert.equal(nothingKept.value, '');
+  assert.match(nothingKept.notice, /Informe a data novamente/);
+});
