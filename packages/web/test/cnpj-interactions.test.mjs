@@ -27,6 +27,46 @@ test('client form blocks concurrent duplicate submissions',async()=>{
   } finally {await act(async()=>root.unmount());host.remove();globalThis.fetch=original;}
 });
 
+test('client form shows the existing owner after a duplicate response without an active contract',async()=>{
+  const original=globalThis.fetch, calls=[];
+  globalThis.fetch=async (url,options={})=>{
+    if(options.method==='POST' && url==='/api/clients') {
+      calls.push(JSON.parse(options.body));
+      return new Response(JSON.stringify({error:'cnpj_already_used',message:'Este CNPJ já está cadastrado para o cliente Aurora'}),{status:409,headers:{'content-type':'application/json'}});
+    }
+    return reply([]);
+  };
+  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+  try {
+    await act(async()=>{root.render(React.createElement(DialogProvider,null,React.createElement(Parameters,{shared:{clients:[],contracts:[],clientId:'',contractId:'',refreshScope:async()=>{}}})));await tick();});
+    await act(async()=>{type(host.querySelector('#client-name'),'Outra');type(host.querySelector('#client-cnpj'),'11222333000181');});
+    await act(async()=>{host.querySelector('#client-name').closest('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await tick();});
+    assert.equal(calls.length,1);
+    assert.match(host.querySelector('#client-name').closest('.panel').textContent,/Este CNPJ já está cadastrado para o cliente Aurora/);
+  } finally {await act(async()=>root.unmount());host.remove();globalThis.fetch=original;}
+});
+
+test('editing a client shows the conflicting owner in the client panel',async()=>{
+  const original=globalThis.fetch, calls=[];
+  globalThis.fetch=async (url,options={})=>{
+    if(options.method==='PUT' && url==='/api/clients/client-1') {
+      calls.push(JSON.parse(options.body));
+      return new Response(JSON.stringify({error:'cnpj_already_used',message:'Este CNPJ já está cadastrado para o cliente Aurora'}),{status:409,headers:{'content-type':'application/json'}});
+    }
+    return reply([]);
+  };
+  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+  try {
+    await act(async()=>{root.render(React.createElement(DialogProvider,null,React.createElement(Parameters,{shared:{clients:[{id:'client-1',name:'Mercado',cnpj:'11444777000161'}],contracts:[],clientId:'client-1',contractId:'',refreshScope:async()=>{}}})));await tick();});
+    await act(async()=>{host.querySelector('[aria-label="Editar Mercado"]').click();});
+    await act(async()=>{type(host.querySelector('#client-edit-cnpj'),'11222333000181');});
+    await act(async()=>{host.querySelector('#client-edit-cnpj').closest('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await tick();});
+    assert.equal(calls.length,1);
+    assert.match(host.querySelector('#client-edit-cnpj').closest('.panel').querySelector('[role="alert"]').textContent,/cliente Aurora/);
+    assert.equal(host.querySelector('#client-edit-cnpj').value,'11222333000181');
+  } finally {await act(async()=>root.unmount());host.remove();globalThis.fetch=original;}
+});
+
 test('both creation flows send the entered CNPJ',async()=>{
   const original=globalThis.fetch, calls=[];
   globalThis.fetch=async (url,options={})=>{ if(options.method==='POST') calls.push({url,body:JSON.parse(options.body)}); if(url.includes('/clients')) return reply({id:'client'}); if(url.includes('/contracts')) return reply({id:'contract'}); return reply([]); };

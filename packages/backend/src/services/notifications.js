@@ -68,7 +68,7 @@ export function collectNotifications(db, today = new Date().toISOString().slice(
   // there is no stored closing-day configuration yet, so the rule starts on day one.
   const missingMonth = previousMonth(today);
   const contracts = db.prepare(
-    `SELECT t.id, t.client_id, clients.name AS client_name
+    `SELECT t.id, t.client_id, t.contract_type, t.billing_mode, clients.name AS client_name
      FROM contracts t JOIN clients ON clients.id = t.client_id
      WHERE t.deleted_at IS NULL AND clients.deleted_at IS NULL
        AND NOT EXISTS (SELECT 1 FROM monthly_closings c WHERE c.contract_id = t.id AND c.month = ?)`
@@ -78,10 +78,20 @@ export function collectNotifications(db, today = new Date().toISOString().slice(
       key: `${RULES.UNCLOSED}:${row.id}:${missingMonth}`, rule: RULES.UNCLOSED, severity: 'warning', closingId: null,
       contractId: row.id, clientId: row.client_id, clientName: row.client_name, month: missingMonth,
       title: 'Contrato sem fechamento',
-      message: `${row.client_name} não tem fechamento em ${monthLabel(missingMonth)}.`
+      // The client alone is ambiguous: one client may hold several contracts, and two open alerts
+      // with identical text cannot be told apart by the administrator reading them.
+      message: `${row.client_name} · ${contractSummary(row)} não tem fechamento em ${monthLabel(missingMonth)}.`
     });
   }
   return items;
+}
+
+// One short, stable way to name a contract inside operator-facing text.
+function contractSummary(row) {
+  const kind = row.contract_type === 'FIXED_MONTHLY' ? 'Mensal fixo'
+    : row.billing_mode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono'
+    : 'Por hora';
+  return `contrato ${String(row.id).slice(0, 8)} (${kind})`;
 }
 
 // Materializes the conditions with a stable key: refreshing never duplicates and never revives a

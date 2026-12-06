@@ -101,6 +101,9 @@ test('resolved conditions leave the center on the next refresh', async () => {
     assert.ok(missingBefore.length >= 1);
     const target = missingBefore.find(n => n.contractId === other.id && n.month === PREV);
     assert.ok(target, 'the unclosed contract alerts for the previous month');
+    // Two contracts of the same client must be distinguishable in the notification text alone.
+    assert.match(target.message, /contrato/i, 'the missing-closing text names the contract');
+    assert.ok(target.message.length > `Contrato X não tem fechamento em MM/AAAA.`.length - 20, 'the message carries the contract, not only the client');
     ok(await req(ctx, 'POST', '/api/closings', { contractId: other.id, month: PREV }), 201);
     ok(await req(ctx, 'POST', '/api/notifications/refresh'));
     const after = ok(await req(ctx, 'GET', '/api/notifications'));

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, completeScopeMutation, deleteContractAndClearSelection, holidayError, parameterError, validCnpj, validateRate } from '../api.js';
 import { dateBR } from '../format.js';
 import { Loading } from '../components/State.jsx';
@@ -22,6 +22,7 @@ export default function Parameters({ shared }) {
   const { rates, holidays, error, setError, reload, refreshHolidays, lifetime } = useParametersData(contractId);
   const dialog = useDialog();
 
+  const [clientError, setClientError] = useState('');
   const [clientName, setClientName] = useState('');
   const [clientCnpj, setClientCnpj] = useState('');
   const [creatingClient, setCreatingClient] = useState(false);
@@ -31,6 +32,15 @@ export default function Parameters({ shared }) {
   const [editingContract, setEditingContract] = useState(null);
   const [savingContract, setSavingContract] = useState(false);
   const [newContract, setNewContract] = useState(blankContract);
+  // Keep the new-contract form in step with the contract the operator is already working on, so
+  // the modality and type are not silently reset to an unrelated default.
+  const referenceContract = contracts.find(contract => contract.id === contractId);
+  // Seeded through blankContract so the same shape and coercion rules apply as a fresh form.
+  const contractDefaults = referenceContract ? { mode: referenceContract.billingMode, contractType: referenceContract.contractType } : {};
+  useEffect(() => {
+    if (!referenceContract) return;
+    setNewContract(current => ({ ...current, ...blankContract({ mode: current.mode, contractType: current.contractType, ...contractDefaults }) }));
+  }, [referenceContract?.id, referenceContract?.billingMode, referenceContract?.contractType]);
   const [editingRate, setEditingRate] = useState(null);
   const [savingRate, setSavingRate] = useState(false);
   const [rate, setRate] = useState(blankRate);
@@ -55,12 +65,12 @@ export default function Parameters({ shared }) {
   const activeContract = clientContracts.find(contract => contract.id === contractId) ?? null;
   const canCreateRate = Boolean(contractId) && contracts.some(item => item.id === contractId && item.clientId === clientId);
 
-  const scopeChanged = async (localUpdate, call, errorHint = '') => {
+  const scopeChanged = async (localUpdate, call, errorHint = '', reportError = setError) => {
     try {
       await call();
       await completeScopeMutation(lifetime.current, localUpdate, refreshScope);
     } catch (problem) {
-      lifetime.current.run(() => setError(`${parameterError(problem)}${errorHint}`));
+      lifetime.current.run(() => reportError(`${parameterError(problem)}${errorHint}`));
     }
   };
   const runLocally = (call, localUpdate) => call()
@@ -141,28 +151,30 @@ export default function Parameters({ shared }) {
     event.preventDefault();
     if (clientCreationInFlight.current) return;
     clientCreationInFlight.current = true;
+    setClientError('');
     setCreatingClient(true);
-    return scopeChanged(() => { setClientName(''); setClientCnpj(''); reload(); }, () => api.createClient(clientName.trim(), clientCnpj.trim()), ' Confira o nome e o CNPJ. Se a conexão falhou, verifique a lista antes de tentar novamente.')
+    return scopeChanged(() => { setClientName(''); setClientCnpj(''); reload(); }, () => api.createClient(clientName.trim(), clientCnpj.trim()), ' Confira o nome e o CNPJ. Se a conexão falhou, verifique a lista antes de tentar novamente.', setClientError)
       .finally(() => { clientCreationInFlight.current = false; lifetime.current.run(() => setCreatingClient(false)); });
   };
 
   const saveClient = event => {
     event.preventDefault();
     if (!editingClient) return;
+    setClientError('');
     const name = editingClient.name.trim();
-    if (!name) { setError('Informe o nome do cliente.'); return; }
+    if (!name) { setClientError('Informe o nome do cliente.'); return; }
     const stored = clients?.find(client => client.id === editingClient.id);
     const cnpj = (editingClient.cnpj ?? '').trim();
     if (!cnpj && stored?.cnpj) {
-      setError('Este cliente já possui CNPJ cadastrado. Para salvar, informe o CNPJ novamente ou cancele a edição; não é possível apagar o CNPJ por este formulário.');
+      setClientError('Este cliente já possui CNPJ cadastrado. Para salvar, informe o CNPJ novamente ou cancele a edição; não é possível apagar o CNPJ por este formulário.');
       return;
     }
     if (cnpj && !validCnpj(cnpj)) {
-      setError('Informe um CNPJ válido no formato 00.000.000/0000-00, com 14 dígitos e dígitos verificadores corretos.');
+      setClientError('Informe um CNPJ válido no formato 00.000.000/0000-00, com 14 dígitos e dígitos verificadores corretos.');
       return;
     }
     setSavingClient(true);
-    return scopeChanged(() => { setEditingClient(null); reload(); }, () => api.updateClient(editingClient.id, name, cnpj || undefined))
+    return scopeChanged(() => { setEditingClient(null); reload(); }, () => api.updateClient(editingClient.id, name, cnpj || undefined), '', setClientError)
       .finally(() => lifetime.current.run(() => setSavingClient(false)));
   };
 
@@ -308,14 +320,15 @@ export default function Parameters({ shared }) {
             editing={editingClient}
             saving={savingClient}
             creating={creatingClient}
+            error={clientError}
             newName={clientName}
             newCnpj={clientCnpj}
             onSelect={selectClient}
-            onStartEdit={client => { setError(''); setEditingClient({ id: client.id, name: client.name, cnpj: client.cnpj ?? '' }); }}
+            onStartEdit={client => { setClientError(''); setEditingClient({ id: client.id, name: client.name, cnpj: client.cnpj ?? '' }); }}
             onChangeName={name => setEditingClient({ ...editingClient, name })}
             onChangeCnpj={cnpj => setEditingClient({ ...editingClient, cnpj })}
             onSave={saveClient}
-            onCancelEdit={() => setEditingClient(null)}
+            onCancelEdit={() => { setClientError(''); setEditingClient(null); }}
             onDelete={deleteClient}
             onNewNameChange={setClientName}
             onNewCnpjChange={setClientCnpj}

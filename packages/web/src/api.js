@@ -265,6 +265,7 @@ export function createScopeRefresh(load, onFailure, onSuccess = () => {}) {
 
 export function parameterError(problem) {
   const code = problem?.payload?.error ?? problem?.message;
+  if (code === 'cnpj_already_used') return typeof problem?.payload?.message === 'string' && problem.payload.message.trim() ? problem.payload.message : 'Este CNPJ já está cadastrado para outro cliente.';
   if (code === 'missing_rate_schedule' && typeof problem?.payload?.detail === 'string' && problem.payload.detail.trim()) return `O cálculo não foi concluído. ${problem.payload.detail}`;
   if (code === 'quota_shift_requires_rate' && typeof problem?.payload?.message === 'string' && problem.payload.message.trim()) {
     const detail = typeof problem.payload.detail === 'string' ? problem.payload.detail.trim() : '';

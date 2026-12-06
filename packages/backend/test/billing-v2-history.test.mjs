@@ -9,7 +9,7 @@ test('history exposes frozen closed rows, filters, ordering and current payment 
   const ctx = await setup();
   try {
     ok(await req(ctx, 'PUT', `/api/clients/${ctx.clientId}`, { name: 'Casa Croissant', cnpj: '11.222.333/0001-81' }));
-    const other = ok(await req(ctx, 'POST', '/api/clients', { name: 'Casa Croissant', cnpj: '11.222.333/0001-81' }), 201);
+    const other = ok(await req(ctx, 'POST', '/api/clients', { name: 'Casa Croissant', cnpj: '11.222.333/0002-62' }), 201);
     const contract = ok(await req(ctx, 'POST', '/api/contracts', { clientId: other.id, contractType: 'FIXED_MONTHLY', monthlyFeeCents: 5000 }), 201);
     const payload = entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00' });
     const visit = ok(await req(ctx, 'POST', '/api/entries', payload), 201);
@@ -25,7 +25,7 @@ test('history exposes frozen closed rows, filters, ordering and current payment 
     const draft = ok(await req(ctx, 'POST', '/api/closings', { contractId: ctx.contractId, month: '2026-11' }), 201);
     let rows = ok(await req(ctx, 'GET', '/api/history'));
     assert.deepEqual(rows.map(r => r.month), ['2026-10', '2026-09']);
-    assert.deepEqual(rows[1], { contractId: ctx.contractId, clientId: ctx.clientId, clientName: 'Casa Croissant', clientCnpj: '11222333000181', contractType: 'VARIABLE', month: '2026-09', closingId: closing.id, state: 'PAID', calculatedTotalCents: 20000, totalMinutes: 60, invoiceNumber: 'NF-1', invoiceTotalCents: 20000, invoiceIssuedAt: '2026-09-30', dueDate: '2026-10-30', paymentStatus: 'paid', paidAt: rows[1].paidAt, pixReference: 'PIX-HISTORY', internalPdfAvailable: true });
+    assert.deepEqual(rows[1], { contractId: ctx.contractId, clientId: ctx.clientId, clientName: 'Casa Croissant', clientCnpj: '11222333000181', contractType: 'VARIABLE', billingMode: 'HOURLY_FROM_FIRST_VISIT', month: '2026-09', closingId: closing.id, state: 'PAID', calculatedTotalCents: 20000, totalMinutes: 60, invoiceNumber: 'NF-1', invoiceTotalCents: 20000, invoiceIssuedAt: '2026-09-30', dueDate: '2026-10-30', paymentStatus: 'paid', paidAt: rows[1].paidAt, pixReference: 'PIX-HISTORY', internalPdfAvailable: true });
     assert.ok(rows[1].paidAt);
     for (const [query, ids] of [['client=croissant', [newer.id, closing.id]], [`clientId=${ctx.clientId}`, [closing.id]], [`clientId=${other.id}`, [newer.id]], ['client=222333', [newer.id, closing.id]], [`contractId=${contract.id}`, [newer.id]], ['year=2026&month=09', [closing.id]], ['contractType=FIXED_MONTHLY', [newer.id]], ['paymentStatus=paid', [closing.id]], ['paymentStatus=pending', [newer.id]]]) {
       assert.deepEqual(ok(await req(ctx, 'GET', `/api/history?${query}`)).map(r => r.closingId), ids, query);
@@ -48,6 +48,26 @@ test('history exposes frozen closed rows, filters, ordering and current payment 
     rows = ok(await req(ctx, 'GET', `/api/history?contractId=${ctx.contractId}`));
     assert.equal(rows[0].calculatedTotalCents, null);
     assert.equal(rows[0].internalPdfAvailable, false);
+  } finally { await ctx.app.close(); }
+});
+
+test('history includes contract type and billing mode even when the contract is absent from the active list', async () => {
+  const ctx = await setup();
+  try {
+    const retainer = ok(await req(ctx, 'POST', '/api/contracts', { clientId: ctx.clientId, contractType: 'VARIABLE', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 2, retainerFeeCents: 10000 }), 201);
+    const fixed = ok(await req(ctx, 'POST', '/api/contracts', { clientId: ctx.clientId, contractType: 'FIXED_MONTHLY', monthlyFeeCents: 5000 }), 201);
+    for (const contractId of [ctx.contractId, retainer.id, fixed.id]) {
+      ok(await req(ctx, 'POST', '/api/closings', { contractId, month: '2026-09' }), 201);
+    }
+    ctx.db.prepare('UPDATE contracts SET deleted_at = ? WHERE id = ?').run('2026-10-01', retainer.id);
+    assert.ok(!ok(await req(ctx, 'GET', '/api/contracts')).some(contract => contract.id === retainer.id));
+    const rows = ok(await req(ctx, 'GET', '/api/history?includeDraft=true'));
+    for (const [id, contractType, billingMode] of [[retainer.id, 'VARIABLE', 'RETAINER_WITH_INCLUDED_VISITS'], [ctx.contractId, 'VARIABLE', 'HOURLY_FROM_FIRST_VISIT'], [fixed.id, 'FIXED_MONTHLY', 'HOURLY_FROM_FIRST_VISIT']]) {
+      const row = rows.find(item => item.contractId === id);
+      assert.ok(row, id);
+      assert.equal(row.contractType, contractType);
+      assert.equal(row.billingMode, billingMode);
+    }
   } finally { await ctx.app.close(); }
 });
 

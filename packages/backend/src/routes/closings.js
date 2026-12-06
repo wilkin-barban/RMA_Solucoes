@@ -91,7 +91,7 @@ export function registerClosings(app, { db }) {
       }).safeParse(request.query);
       if (!query.success) return bad(reply, query.error.issues);
       const filters = query.data;
-      const rows = db.prepare(`SELECT c.*, t.client_id, t.contract_type, cl.name AS client_name, cl.cnpj AS client_cnpj
+      const rows = db.prepare(`SELECT c.*, t.client_id, t.contract_type, t.billing_mode, cl.name AS client_name, cl.cnpj AS client_cnpj
         FROM monthly_closings c JOIN contracts t ON t.id = c.contract_id JOIN clients cl ON cl.id = t.client_id
         ORDER BY c.month DESC, c.contract_id ASC, c.id ASC`).all();
       const text = filters.client?.toLocaleLowerCase();
@@ -109,7 +109,7 @@ export function registerClosings(app, { db }) {
       }).map(row => {
         const paid = row.state === 'PAID', total = frozenTotal(row);
         return { contractId: row.contract_id, clientId: row.client_id, clientName: row.client_name, clientCnpj: row.client_cnpj ?? null,
-          contractType: row.contract_type, month: row.month, closingId: row.id, state: row.state, calculatedTotalCents: total, totalMinutes: frozenValue(row, 'totalMinutes'),
+          contractType: row.contract_type, billingMode: row.billing_mode, month: row.month, closingId: row.id, state: row.state, calculatedTotalCents: total, totalMinutes: frozenValue(row, 'totalMinutes'),
           invoiceNumber: row.invoice_number ?? null, invoiceTotalCents: row.invoice_total_cents ?? null,
           invoiceIssuedAt: row.invoice_issued_at ?? null, dueDate: row.due_date ?? null,
           paymentStatus: paid ? 'paid' : 'pending', paidAt: paid ? row.paid_at ?? null : null,

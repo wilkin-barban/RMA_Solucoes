@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { clientSchema, contractSchema, effectiveRateScheduleSchema, equipmentSchema, holidaySchema } from '@rma/contracts';
 import { nextHolidayRevision } from '../holidays.js';
+import { cnpjKeySql, ensureClientCnpjProtection } from '../db.js';
 
 const idParam = z.object({ id: z.uuid() });
 const now = () => new Date().toISOString();
@@ -82,20 +83,43 @@ export function registerResources(app, { db }) {
       clients: db.prepare(`SELECT c.id, c.name, c.deleted_at AS deletedAt, u.name AS deletedByName FROM clients c LEFT JOIN users u ON u.id = c.deleted_by WHERE c.deleted_at IS NOT NULL ORDER BY c.deleted_at DESC, c.id`).all(),
       contracts: db.prepare(`SELECT c.id, c.client_id AS clientId, cl.name AS clientName, c.billing_mode AS billingMode, c.included_visits AS includedVisits, c.retainer_fee_cents AS retainerFeeCents, c.deleted_at AS deletedAt, u.name AS deletedByName, cl.deleted_at AS clientDeletedAt FROM contracts c JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.deleted_by WHERE c.deleted_at IS NOT NULL ORDER BY c.deleted_at DESC, c.id`).all().map(({ clientDeletedAt, ...row }) => ({ ...row, clientTrashed: clientDeletedAt !== null }))
     }));
+    const cnpjOwner = (cnpj, id = '') => cnpj == null ? undefined : db.prepare(`SELECT id, name FROM clients WHERE deleted_at IS NULL AND id != ? AND ${cnpjKeySql('cnpj')} = ${cnpjKeySql('?')} LIMIT 1`).get(id, cnpj);
+    const cnpjConflict = owner => ({ error: 'cnpj_already_used', message: `Este CNPJ já está cadastrado para o cliente ${owner.name}`, clientId: owner.id });
+    api.get('/clients/cnpj-conflicts', async () => {
+      const groups = new Map();
+      for (const row of db.prepare(`SELECT id, name, cnpj, ${cnpjKeySql('cnpj')} AS key FROM clients WHERE deleted_at IS NULL AND cnpj IS NOT NULL ORDER BY name, id`).all()) {
+        if (!groups.has(row.key)) groups.set(row.key, []);
+        groups.get(row.key).push(mapClient(row));
+      }
+      return [...groups].filter(([, clients]) => clients.length > 1).map(([cnpj, clients]) => ({ cnpj, clients }));
+    });
     api.get('/clients', async () => db.prepare('SELECT id, name, cnpj FROM clients WHERE deleted_at IS NULL ORDER BY name').all().map(mapClient));
     api.post('/clients', async (request, reply) => {
       const parsed = newClientInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
       const record = { id: randomUUID(), name: parsed.data.name, cnpj: parsed.data.cnpj };
-      db.prepare('INSERT INTO clients (id, name, cnpj, created_at) VALUES (?, ?, ?, ?)').run(record.id, record.name, record.cnpj, now());
+      const owner = db.transaction(() => {
+        const existing = cnpjOwner(record.cnpj);
+        if (existing) return existing;
+        db.prepare('INSERT INTO clients (id, name, cnpj, created_at) VALUES (?, ?, ?, ?)').run(record.id, record.name, record.cnpj, now());
+      }).immediate();
+      if (owner) return reply.code(409).send(cnpjConflict(owner));
       return reply.code(201).send(record);
     });
     api.put('/clients/:id', async (request, reply) => {
       const params = idParam.safeParse(request.params);
       const parsed = updateClientInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const result = db.prepare('UPDATE clients SET name = ?, cnpj = COALESCE(?, cnpj) WHERE id = ? AND deleted_at IS NULL').run(parsed.data.name, parsed.data.cnpj ?? null, params.data.id);
-      return result.changes ? mapClient(db.prepare('SELECT id, name, cnpj FROM clients WHERE id = ?').get(params.data.id)) : missing(reply);
+      const result = db.transaction(() => {
+        if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(params.data.id)) return {};
+        const owner = cnpjOwner(parsed.data.cnpj, params.data.id);
+        if (owner) return { owner };
+        db.prepare('UPDATE clients SET name = ?, cnpj = COALESCE(?, cnpj) WHERE id = ?').run(parsed.data.name, parsed.data.cnpj ?? null, params.data.id);
+        ensureClientCnpjProtection(db);
+        return { client: mapClient(db.prepare('SELECT id, name, cnpj FROM clients WHERE id = ?').get(params.data.id)) };
+      }).immediate();
+      if (result.owner) return reply.code(409).send(cnpjConflict(result.owner));
+      return result.client ?? missing(reply);
     });
     api.delete('/clients/:id', async (request, reply) => {
       const params = idParam.safeParse(request.params);
@@ -106,6 +130,7 @@ export function registerResources(app, { db }) {
         if (db.prepare('SELECT 1 FROM equipments WHERE client_id = ?').get(params.data.id)) return 'client_has_equipments';
         const timestamp = now();
         db.prepare('UPDATE clients SET deleted_at = ?, deleted_by = ? WHERE id = ?').run(timestamp, request.user.sub, params.data.id);
+        ensureClientCnpjProtection(db);
         db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'client', params.data.id, 'client.trashed', request.user.sub, timestamp);
         return null;
       }).immediate();
@@ -121,11 +146,14 @@ export function registerResources(app, { db }) {
         const client = db.prepare('SELECT * FROM clients WHERE id = ?').get(params.data.id);
         if (!client) return { error: 'not_found' };
         if (!client.deleted_at) return { error: 'client_not_deleted' };
+        const owner = cnpjOwner(client.cnpj, client.id);
+        if (owner) return { owner };
         db.prepare('UPDATE clients SET deleted_at = NULL, deleted_by = NULL WHERE id = ?').run(client.id);
         db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'client', client.id, 'client.restored', request.user.sub, now());
         return { client: mapClient(client) };
       }).immediate();
       if (result.error === 'not_found') return missing(reply);
+      if (result.owner) return reply.code(409).send(cnpjConflict(result.owner));
       if (result.error) return reply.code(409).send({ error: result.error });
       return result.client;
     });

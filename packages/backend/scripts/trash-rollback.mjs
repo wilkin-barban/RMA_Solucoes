@@ -16,6 +16,9 @@ if (!process.argv.includes('--yes')) {
       const backup = await backupDatabase(db, process.env.BACKUP_DIR ?? '/app/data/backups');
       const done = db.transaction(() => {
         if (externalRevision !== db.pragma('data_version', { simple: true })) return false;
+        // Both index generations depend on clients.deleted_at and must be removed before that column.
+        // This is inside the same transaction and after the backup, so a failed rollback keeps them.
+        db.exec('DROP TRIGGER IF EXISTS clients_cnpj_guard_insert; DROP TRIGGER IF EXISTS clients_cnpj_guard_update; DROP INDEX IF EXISTS clients_live_cnpj_normalized_unique; DROP INDEX IF EXISTS clients_live_cnpj_unique');
         db.exec('DROP TABLE IF EXISTS audit_events');
         for (const table of ['clients', 'contracts']) {
           const columns = db.pragma(`table_info(${table})`).map(column => column.name);

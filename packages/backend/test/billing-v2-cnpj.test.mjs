@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.mjs';
+import { build } from 'esbuild';
+import { createRequire } from 'node:module';
+
+test('client panel identifies legacy duplicates and explains the explicit correction path', async () => {
+  const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
+  const bundle = await build({ entryPoints: ['packages/web/src/modules/parameters/ClientPanel.jsx'], bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*'] });
+  const module = { exports: {} }; new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, module, module.exports);
+  const html = renderToStaticMarkup(React.createElement(module.exports.default, { clients: [{ id: 'a', name: 'First', cnpj: '11222333000181' }, { id: 'b', name: 'Second', cnpj: ' 11.222.333/0001-81 ' }], newName: '', newCnpj: '' }));
+  assert.match(html, /CNPJ duplicado/); assert.match(html, /First \(a\)/); assert.match(html, /Second \(b\)/); assert.match(html, /confirme/i);
+});
 
 test('new clients require valid CNPJ and legacy clients stay editable', async () => {
   const { app, headers, clientId } = await setup();
@@ -17,7 +27,80 @@ test('new clients require valid CNPJ and legacy clients stay editable', async ()
     assert.equal(edited.statusCode,200); assert.equal(edited.json().cnpj,'11222333000181');
     const legacyEdit = await app.inject({ method:'PUT', url:`/api/clients/${clientId}`, headers, payload:{ name:'Legacy updated' } });
     assert.equal(legacyEdit.statusCode,200); assert.equal(legacyEdit.json().cnpj,null);
-    const addToLegacy = await app.inject({ method:'PUT', url:`/api/clients/${clientId}`, headers, payload:{ name:'Legacy updated', cnpj:'11222333000181' } });
-    assert.equal(addToLegacy.statusCode,200); assert.equal(addToLegacy.json().cnpj,'11222333000181');
+    const addToLegacy = await app.inject({ method:'PUT', url:`/api/clients/${clientId}`, headers, payload:{ name:'Legacy updated', cnpj:'11444777000161' } });
+    assert.equal(addToLegacy.statusCode,200); assert.equal(addToLegacy.json().cnpj,'11444777000161');
   } finally { await app.close(); }
+});
+
+test('spaced legacy CNPJ conflicts on create and edit without changing its stored value', async () => {
+  const { app, db, headers, clientId } = await setup();
+  try {
+    const legacy = ' 11.222.333/0001-81 ';
+    db.prepare('UPDATE clients SET cnpj = ? WHERE id = ?').run(legacy, clientId);
+    const other = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Mercado', cnpj: '11444777000161' } });
+    assert.equal(other.statusCode, 201, other.body);
+    for (const request of [
+      { method: 'POST', url: '/api/clients', payload: { name: 'Outra', cnpj: '11222333000181' } },
+      { method: 'PUT', url: `/api/clients/${other.json().id}`, payload: { name: 'Mercado', cnpj: '11.222.333/0001-81' } }
+    ]) {
+      const result = await app.inject({ ...request, headers });
+      assert.equal(result.statusCode, 409, result.body);
+      assert.equal(result.json().error, 'cnpj_already_used');
+      assert.match(result.json().message, /Casa Croissant/);
+    }
+    assert.equal((await app.inject({ method: 'GET', url: '/api/clients', headers })).json().find(row => row.id === clientId).cnpj, legacy);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/clients', headers })).json().find(row => row.id === other.json().id).cnpj, '11444777000161');
+  } finally { await app.close(); }
+});
+
+test('restoring a spaced legacy CNPJ rejects a live owner and keeps the client in trash', async () => {
+  const { app, db, headers, clientId } = await setup();
+  try {
+    const legacy = ' 11.222.333/0001-81 ';
+    db.prepare('UPDATE clients SET cnpj = ?, deleted_at = ? WHERE id = ?').run(legacy, '2020', clientId);
+    const owner = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Aurora', cnpj: '11222333000181' } });
+    assert.equal(owner.statusCode, 201, owner.body);
+    const result = await app.inject({ method: 'POST', url: `/api/clients/${clientId}/restore`, headers });
+    assert.equal(result.statusCode, 409, result.body);
+    assert.equal(result.json().error, 'cnpj_already_used');
+    assert.match(result.json().message, /Aurora/);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/trash', headers })).json().clients.some(client => client.id === clientId), true);
+    assert.equal(db.prepare('SELECT cnpj FROM clients WHERE id = ?').get(clientId).cnpj, legacy);
+  } finally { await app.close(); }
+});
+
+test('a CNPJ already used by a live client cannot be used again', async () => {
+  const { setup } = await import('./helpers.mjs');
+  const ctx = await setup();
+  try {
+    const headers = { ...ctx.headers };
+    const first = await ctx.app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Aurora', cnpj: '11222333000181' } });
+    assert.equal(first.statusCode, 201, first.body);
+
+    const duplicate = await ctx.app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Outra padaria', cnpj: '11222333000181' } });
+    assert.equal(duplicate.statusCode, 409, 'a second live client with the same CNPJ is refused');
+    assert.equal(duplicate.json().error, 'cnpj_already_used');
+    assert.match(duplicate.json().message, /Aurora/, 'the message names the client that already holds the CNPJ');
+
+    // Editing another client into the same CNPJ is refused too.
+    const other = (await ctx.app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Mercado', cnpj: '11444777000161' } })).json();
+    const clash = await ctx.app.inject({ method: 'PUT', url: `/api/clients/${other.id}`, headers, payload: { name: 'Mercado', cnpj: '11222333000181' } });
+    assert.equal(clash.statusCode, 409);
+    assert.equal(clash.json().error, 'cnpj_already_used');
+
+    // Saving the same client again with its own CNPJ is not a conflict.
+    const same = await ctx.app.inject({ method: 'PUT', url: `/api/clients/${other.id}`, headers, payload: { name: 'Mercado Bom Dia', cnpj: '11444777000161' } });
+    assert.equal(same.statusCode, 200, same.body);
+
+    // Once the holder is in the trash, the CNPJ is free again.
+    const trashed = await ctx.app.inject({ method: 'DELETE', url: `/api/clients/${first.json().id}`, headers });
+    assert.equal(trashed.statusCode, 204);
+    const reused = await ctx.app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Padaria nova', cnpj: '11222333000181' } });
+    assert.equal(reused.statusCode, 201, 'a trashed client does not block the CNPJ');
+    const restore = await ctx.app.inject({ method: 'POST', url: `/api/clients/${first.json().id}/restore`, headers });
+    assert.equal(restore.statusCode, 409);
+    assert.equal(restore.json().error, 'cnpj_already_used');
+    assert.match(restore.json().message, /Padaria nova/);
+    assert.equal((await ctx.app.inject({ method: 'GET', url: '/api/trash', headers })).json().clients.some(c => c.id === first.json().id), true);
+  } finally { await ctx.app.close(); }
 });

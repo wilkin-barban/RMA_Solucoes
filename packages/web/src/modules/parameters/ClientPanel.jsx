@@ -6,6 +6,7 @@ export default function ClientPanel({
   editing,
   saving,
   creating,
+  error,
   newName,
   newCnpj,
   onSelect,
@@ -19,12 +20,25 @@ export default function ClientPanel({
   onNewCnpjChange,
   onCreate
 }) {
+  const groups = new Map();
+  for (const client of clients ?? []) {
+    if (client.cnpj == null) continue;
+    const key = client.cnpj.replace(/[. /-]/g, '');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(client);
+  }
+  const duplicates = [...groups].filter(([, group]) => group.length > 1);
   return (
     <div className="panel p-4">
       <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-[#1E3D4B] pb-2">
         <h2 className="text-sm font-semibold text-[#E6EEF3]">Clientes</h2>
         <span className="text-xs text-[#9FB3BF]">Selecione para gerenciar</span>
       </div>
+      {error && <p role="alert" className="mb-3 text-sm text-red-300">{error}</p>}
+      {duplicates.length > 0 && <div role="alert" className="mb-3 text-sm text-amber-300">
+        <p>CNPJ duplicado: confirme os dados de cada cliente e edite o CNPJ somente após decidir a correção. Nenhum dado foi alterado automaticamente.</p>
+        {duplicates.map(([cnpj, group]) => <p key={cnpj}>{cnpj}: {group.map(client => `${client.name} (${client.id})`).join(', ')}</p>)}
+      </div>}
       <ul className="mb-4 space-y-1.5 text-sm">
         {clients?.map(client => (
           <li
@@ -52,7 +66,7 @@ export default function ClientPanel({
                   CNPJ do cliente
                   <input
                     id="client-edit-cnpj"
-                    className="field mt-1"
+                    className="field cnpj-field mt-1"
                     name="cnpj"
                     inputMode="numeric"
                     maxLength={18}
@@ -134,7 +148,7 @@ export default function ClientPanel({
         </label>
         <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-cnpj">
           CNPJ
-          <input id="client-cnpj" className="field mt-1" required name="cnpj" inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" value={newCnpj} onChange={event => onNewCnpjChange(event.target.value)} />
+          <input id="client-cnpj" className="field cnpj-field mt-1" required name="cnpj" inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" value={newCnpj} onChange={event => onNewCnpjChange(event.target.value)} />
         </label>
         <button className="btn btn-primary" type="submit" disabled={creating}>
           {creating ? 'Salvando…' : 'Adicionar'}

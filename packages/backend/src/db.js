@@ -4,6 +4,23 @@ import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { seedCuritibaHolidays } from './holidays.js';
 
+// Only SQL expressions supplied by our code are passed here, never user input.
+export const cnpjKeySql = expression => `replace(replace(replace(replace(${expression}, '.', ''), '/', ''), '-', ''), ' ', '')`;
+
+// Called under the migration or client-write IMMEDIATE transaction.
+export function ensureClientCnpjProtection(db) {
+  const key = cnpjKeySql('cnpj'), incoming = cnpjKeySql('NEW.cnpj');
+  const duplicate = db.prepare(`SELECT 1 FROM clients WHERE deleted_at IS NULL AND cnpj IS NOT NULL GROUP BY ${key} HAVING count(*) > 1 LIMIT 1`).get();
+  if (!duplicate) {
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS clients_live_cnpj_normalized_unique ON clients (${key}) WHERE deleted_at IS NULL AND cnpj IS NOT NULL`);
+    return;
+  }
+  // During remediation enforce the same invariant for future writes, including non-API writers.
+  const clash = `NEW.deleted_at IS NULL AND NEW.cnpj IS NOT NULL AND EXISTS (SELECT 1 FROM clients WHERE deleted_at IS NULL AND id != NEW.id AND ${key} = ${incoming})`;
+  db.exec(`CREATE TRIGGER IF NOT EXISTS clients_cnpj_guard_insert BEFORE INSERT ON clients WHEN ${clash} BEGIN SELECT RAISE(ABORT, 'cnpj_already_used'); END;
+    CREATE TRIGGER IF NOT EXISTS clients_cnpj_guard_update BEFORE UPDATE OF cnpj, deleted_at ON clients WHEN ${clash} AND (OLD.deleted_at IS NOT NULL OR ${cnpjKeySql('OLD.cnpj')} IS NOT ${incoming}) BEGIN SELECT RAISE(ABORT, 'cnpj_already_used'); END`);
+}
+
 const schema = `
 CREATE TABLE users (
   id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
@@ -451,6 +468,9 @@ export function migrate(db) {
     if (clientColumns.length && !clientColumns.includes('deleted_at')) db.exec('ALTER TABLE clients ADD COLUMN deleted_at TEXT');
     if (clientColumns.length && !clientColumns.includes('deleted_by')) db.exec('ALTER TABLE clients ADD COLUMN deleted_by TEXT');
     if (clientColumns.length && !clientColumns.includes('cnpj')) db.exec('ALTER TABLE clients ADD COLUMN cnpj TEXT');
+    if (clientColumns.length) {
+      ensureClientCnpjProtection(db);
+    }
     const columns = db.pragma('table_info(contracts)').map(column => column.name);
     if (!columns.includes('deleted_at')) db.exec('ALTER TABLE contracts ADD COLUMN deleted_at TEXT');
     if (!columns.includes('deleted_by')) db.exec('ALTER TABLE contracts ADD COLUMN deleted_by TEXT');

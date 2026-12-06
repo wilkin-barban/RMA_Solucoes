@@ -92,9 +92,11 @@ test('purge backs up, deletes in dependency order and lists audit actors', async
     assert.equal((await app.inject({ method: 'GET', url: '/api/audit' })).statusCode, 401);
     for (let i = 0; i < 6; i++) {
       const owner = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: `Purga ${i}`, cnpj: '11222333000181' } });
+      assert.equal(owner.statusCode, 201, owner.body);
       const extra = await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId: owner.json().id, billingMode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: 0, retainerFeeCents: 0 } });
       await app.inject({ method: 'DELETE', url: `/api/contracts/${extra.json().id}`, headers });
       assert.equal((await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'contracts' } })).statusCode, 200);
+      assert.equal((await app.inject({ method: 'DELETE', url: `/api/clients/${owner.json().id}`, headers })).statusCode, 204);
     }
     assert.equal(readdirSync(directory).length, 5);
   } finally { app.config.backupDir = previous; await app.close(); rmSync(directory, { recursive: true, force: true }); }

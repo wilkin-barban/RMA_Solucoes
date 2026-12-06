@@ -7,6 +7,7 @@
     "start": "node src/server.js",
     "seed": "node src/seed.js",
     "import:xlsx": "node scripts/import-xlsx.mjs",
+    "check:cnpj": "node scripts/cnpj-conflicts.mjs",
     "trash:rollback": "node scripts/trash-rollback.mjs"
   },
   "dependencies": {
