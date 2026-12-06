@@ -190,7 +190,10 @@ export default function Parameters({ shared }) {
   const createContract = event => {
     event.preventDefault();
     if (!clientId) { setError('Selecione um cliente antes de criar um contrato.'); return; }
-    return scopeChanged(reload, () => api.createContract({ clientId, ...contractPayload(newContract) }));
+    // The draft ends with the contract: the next one starts clean, so later scope changes may seed
+    // its defaults again instead of inheriting a flag from the contract just created.
+    return scopeChanged(reload, () => api.createContract({ clientId, ...contractPayload(newContract) }))
+      .then(result => { setNewContract(blankContract()); setNewContractTouched(false); return result; });
   };
 
   const saveContract = event => {

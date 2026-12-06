@@ -87,10 +87,71 @@ test('both creation flows send the entered CNPJ',async()=>{
 });
 
 test('switching the selected contract never discards what the operator already typed in a new contract', async () => {
+  const { Window } = await import('happy-dom');
+  const window = new Window({ url: 'http://localhost/' });
+  Object.assign(globalThis, { window, document: window.document, HTMLElement: window.HTMLElement, HTMLInputElement: window.HTMLInputElement, HTMLSelectElement: window.HTMLSelectElement, Event: window.Event, Node: window.Node, getComputedStyle: window.getComputedStyle.bind(window), requestAnimationFrame: fn => setTimeout(fn, 0), IS_REACT_ACT_ENVIRONMENT: true });
+  const { act } = React;
+  const bundle = await build({ stdin: { contents: "export { default as Screen } from './packages/web/src/modules/Parameters.jsx'; export { DialogProvider } from './packages/web/src/components/DialogProvider.jsx'; export { createRoot } from 'react-dom/client';", resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*', 'react-dom', 'react-dom/*'] });
+  const host = { exports: {} };
+  new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, host, host.exports);
+  const { Screen, DialogProvider, createRoot } = host.exports;
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  const settle = async () => { for (let i = 0; i < 5; i++) await act(async () => { await tick(); }); };
+
+  const clients = [{ id: 'c1', name: 'Cliente Um', cnpj: '11222333000181' }, { id: 'c2', name: 'Cliente Dois', cnpj: '11444777000161' }];
+  const contracts = [
+    { id: 't1', clientId: 'c1', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', contractType: 'VARIABLE', includedVisits: 2, retainerFeeCents: 80000, paymentTermDays: 30 },
+    { id: 't2', clientId: 'c2', billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'FIXED_MONTHLY', monthlyFeeCents: 50000, paymentTermDays: 30 }
+  ];
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const list = url.startsWith('/api/clients') ? clients
+      : url.startsWith('/api/contracts') ? contracts
+      : Array.isArray(url) ? [] : [];
+    const result = /holidays|rates|closings|entries|equipments|notifications|trash|history/.test(url) ? [] : list;
+    return new Response(JSON.stringify(result), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const container = document.createElement('div'); document.body.append(container);
+  const root = createRoot(container);
+  function Harness() {
+    const [clientId, setClientId] = React.useState('c1');
+    const [contractId, setContractId] = React.useState('t1');
+    const shared = { clients, contracts, visibleContracts: contracts, clientId, contractId, setClientId, setContractId, month: '2026-12', setMonth() {}, refreshScope() {} };
+    // The contract selector lives in the app shell, so the harness switches it the same way.
+    return React.createElement('div', null,
+      React.createElement('button', { type: 'button', id: 'switch-contract', onClick: () => setContractId('t2') }, 'Trocar contrato'),
+      React.createElement(Screen, { shared }));
+  }
+  try {
+    await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Harness))); });
+    await settle();
+    const deadline = container.querySelector('input[type=number][min="0"][step="1"]');
+    assert.ok(deadline, 'the new-contract payment term field is rendered');
+    // React listens to the native setter's input event; assigning .value alone does not notify it.
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => { setValue.call(deadline, '45'); deadline.dispatchEvent(new window.Event('input', { bubbles: true })); });
+    await settle();
+    const typed = container.querySelector('input[type=number][min="0"][step="1"]').value;
+    assert.equal(typed, '45', 'the operator value is registered before switching');
+
+    // Switching the active contract must not rewrite what the operator already typed.
+    const switcher = container.querySelector('#switch-contract');
+    assert.ok(switcher, 'the harness can switch the active contract');
+    await act(async () => { switcher.click(); });
+    await settle();
+    const afterSwitch = container.querySelector('input[type=number][min="0"][step="1"]').value;
+    assert.equal(afterSwitch, '45', 'the entered payment term survives switching the active contract');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    globalThis.fetch = original;
+  }
+});
+
+test('creating a contract resets the new-contract draft so the next one can be seeded again', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile('packages/web/src/modules/Parameters.jsx', 'utf8');
-  // The seeding effect must not rewrite fields the operator owns; it may only run on a pristine form.
-  assert.match(source, /newContractTouched|newContractDirty|pristine/i, 'the form tracks whether the operator edited it');
-  const seeding = source.slice(source.indexOf('Seeded through blankContract'), source.indexOf('const [editingRate'));
-  assert.doesNotMatch(seeding, /\.\.\.blankContract\(/, 'a fresh blank template never overwrites an edited form');
+  const create = source.slice(source.indexOf('const createContract'), source.indexOf('const saveContract'));
+  assert.match(create, /setNewContractTouched\(false\)/, 'the touched flag is cleared for the next draft');
+  assert.match(create, /setNewContract\(blankContract\(\)\)/, 'the next draft starts from a blank template');
 });
