@@ -104,3 +104,33 @@ test('a CNPJ already used by a live client cannot be used again', async () => {
     assert.equal((await ctx.app.inject({ method: 'GET', url: '/api/trash', headers })).json().clients.some(c => c.id === first.json().id), true);
   } finally { await ctx.app.close(); }
 });
+
+test('a legacy duplicate CNPJ still allows renaming the client while the conflict is being resolved', async () => {
+  const { setup } = await import('./helpers.mjs');
+  const { ensureClientCnpjProtection } = await import('../src/db.js');
+  const ctx = await setup();
+  try {
+    // Two live clients already share a CNPJ, exactly the state the migration preserves for an
+    // explicit remediation. Neither must be editable-blocked in the meantime.
+    const clash = '11222333000181';
+    const a = (await ctx.app.inject({ method: 'POST', url: '/api/clients', headers: ctx.headers, payload: { name: 'Aurora', cnpj: clash } })).json();
+    // Rebuild the exact legacy state: no unique index, no guards, two live rows sharing a CNPJ.
+    ctx.db.exec('DROP INDEX IF EXISTS clients_live_cnpj_normalized_unique; DROP TRIGGER IF EXISTS clients_cnpj_guard_insert; DROP TRIGGER IF EXISTS clients_cnpj_guard_update');
+    ctx.db.prepare('INSERT INTO clients (id, name, cnpj, created_at) VALUES (?, ?, ?, ?)').run('11111111-1111-4111-8111-111111111111', 'Padaria Antiga', clash, new Date().toISOString());
+    ensureClientCnpjProtection(ctx.db);
+    assert.equal(ctx.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'clients_live_cnpj_normalized_unique'").get().n, 0, 'the index stays off while duplicates exist');
+
+    const renamed = await ctx.app.inject({ method: 'PUT', url: `/api/clients/${a.id}`, headers: ctx.headers, payload: { name: 'Aurora Renomeada', cnpj: clash } });
+    assert.equal(renamed.statusCode, 200, `renaming with the unchanged CNPJ must keep working: ${renamed.body}`);
+    assert.equal(renamed.json().name, 'Aurora Renomeada');
+
+    const renamedLegacy = await ctx.app.inject({ method: 'PUT', url: '/api/clients/11111111-1111-4111-8111-111111111111', headers: ctx.headers, payload: { name: 'Padaria Renomeada', cnpj: clash } });
+    assert.equal(renamedLegacy.statusCode, 200, `the legacy duplicate can also be renamed: ${renamedLegacy.body}`);
+
+    // A genuine CNPJ change that collides is still refused.
+    const other = (await ctx.app.inject({ method: 'POST', url: '/api/clients', headers: ctx.headers, payload: { name: 'Mercado', cnpj: '11444777000161' } })).json();
+    const moved = await ctx.app.inject({ method: 'PUT', url: `/api/clients/${other.id}`, headers: ctx.headers, payload: { name: 'Mercado', cnpj: clash } });
+    assert.equal(moved.statusCode, 409, 'changing to a CNPJ another live client owns is still refused');
+    assert.equal(moved.json().error, 'cnpj_already_used');
+  } finally { await ctx.app.close(); }
+});

@@ -112,7 +112,11 @@ export function registerResources(app, { db }) {
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
       const result = db.transaction(() => {
         if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(params.data.id)) return {};
-        const owner = cnpjOwner(parsed.data.cnpj, params.data.id);
+        // An unchanged CNPJ is not a new claim on the value: during a duplicate remediation the
+        // operator must still be able to rename the client without first fixing the CNPJ.
+        const stored = db.prepare(`SELECT ${cnpjKeySql('cnpj')} AS key FROM clients WHERE id = ?`).get(params.data.id)?.key;
+        const submitted = parsed.data.cnpj == null ? stored : db.prepare(`SELECT ${cnpjKeySql('?')} AS key`).get(parsed.data.cnpj).key;
+        const owner = submitted === stored ? undefined : cnpjOwner(parsed.data.cnpj, params.data.id);
         if (owner) return { owner };
         db.prepare('UPDATE clients SET name = ?, cnpj = COALESCE(?, cnpj) WHERE id = ?').run(parsed.data.name, parsed.data.cnpj ?? null, params.data.id);
         ensureClientCnpjProtection(db);
