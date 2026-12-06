@@ -13,8 +13,11 @@ import { contractTypeLabel } from './parameters/contractLabel.js';
 const metrics = [['Normal', 'normalMinutes'], ['Extra', 'extraMinutes'], ['Especial', 'specialMinutes']];
 const bands = [['Normal', 'normalMinutes', 'normalRateCents'], ['Extra', 'extraMinutes', 'extraRateCents'], ['Especial', 'specialMinutes', 'specialRateCents']];
 
-export function VisitCalculation({ visit }) {
-  const status = visit.included ? 'visita incluída no abono' : visit.attendance && visit.attendance !== 'BILLED' ? 'sem cobrança' : 'visita cobrada';
+export function VisitCalculation({ visit, modality }) {
+  // The same inclusion reads differently per modality: a retainer uses a quota of included visits,
+  // while a fixed contract includes the visit in its monthly fee and calls the rest extra.
+  const fixed = modality === 'FIXED_MONTHLY';
+  const status = visit.included ? (fixed ? 'visita incluída na mensalidade' : 'visita incluída no abono') : visit.attendance && visit.attendance !== 'BILLED' ? 'sem cobrança' : fixed ? 'visita extra' : 'visita cobrada';
   // An overnight visit is one visit with one total; this second line only shows how that window is
   // distributed over the calendar days it touches, the same division the API already bills.
   const days = visitDays(visit.date, visit.start, visit.end);
@@ -26,7 +29,7 @@ export function VisitCalculation({ visit }) {
       <p className="visit-bands">{bands.map(([label, minutes, rate], index) => <span key={minutes}>{index > 0 && ' · '}{label}: {visit[minutes] ?? 0} min × {brl(visit.schedule[rate])}/hora</span>)}</p>
       {visit.included && <p className="visit-note">Visita incluída: os minutos são informativos, sem cobrança adicional.</p>}
       <p className="visit-value">Valor da visita: <strong className="tabular">{brl(visit.amountCents)}</strong></p>
-    </> : <p className="visit-note">{visit.included ? 'Sem tarifa adicional: esta visita está incluída no abono.' : 'Nenhuma vigência aplicada a esta visita.'}</p>}
+    </> : <p className="visit-note">{visit.included ? (fixed ? 'Sem tarifa adicional: esta visita está incluída na mensalidade.' : 'Sem tarifa adicional: esta visita está incluída no abono.') : 'Nenhuma vigência aplicada a esta visita.'}</p>}
   </div>;
 }
 
@@ -40,6 +43,16 @@ export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navig
   // printing a total the reader cannot rebuild.
   const lineTotal = labour + partsTotal + feeTotal;
   const reconciles = lineTotal === Number(total ?? 0);
+  // A faixa label means the same word but not the same thing in every modality: a fixed contract
+  // sums every minute and values only the extras, a retainer values the included minutes too, and
+  // an hourly month has no quota at all. The meaning is printed beside the numbers it explains.
+  const bandMeaning = fixed
+    ? 'Minutos de todas as visitas com vigência; o valor considera apenas as visitas extras.'
+    : retainer
+      ? 'Minutos e valor de todas as visitas com vigência, inclusive as que estão incluídas no abono.'
+      : breakdown?.modality === 'HOURLY_FROM_FIRST_VISIT'
+        ? 'Minutos e valor de todas as visitas com vigência; não há cota de abono.'
+        : 'Minutos e valor das visitas com vigência, conforme a modalidade registrada.';
   return <section className={`billing-explainer ${embedded ? 'billing-explainer--embedded' : 'panel my-4'}`} aria-label="Como este total foi calculado">
         {/* Left uncontrolled on purpose: React never writes the open attribute, so the browser
         keeps the panel open across the refreshes this panel receives. */}
@@ -72,15 +85,22 @@ export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navig
                   <strong className="tabular">{band.minutes} min</strong>
                   <small>{band.mixedRates ? 'tarifas misturadas' : band.rateCents === null ? 'sem tarifa aplicada' : `${brl(band.rateCents)}/hora`}</small>
                   <b className="tabular">{brl(band.amountCents)}</b>
+                  <small className="billing-band-meaning">{bandMeaning}</small>
                 </div>;
               })}
             </div>
-            <p className="billing-note">As faixas incluem minutos de visitas incluídas e são informativas; não representam necessariamente a cobrança. O total usa o valor de cada visita.</p>
+            <p className="billing-note">{fixed
+              ? 'No mensal fixo, os minutos de cada faixa somam todas as visitas e o valor considera apenas as visitas extras; as faixas são informativas e o total usa o valor de cada visita.'
+              : retainer
+                ? 'No abono, os minutos e os valores de cada faixa somam todas as visitas, inclusive as incluídas; as faixas são informativas e o total usa o valor de cada visita.'
+                : breakdown.modality === 'HOURLY_FROM_FIRST_VISIT'
+                  ? 'No contrato por hora não há cota de abono: cada faixa soma os minutos e os valores das visitas com vigência, e o total usa o valor de cada visita.'
+                  : 'As faixas incluem minutos de visitas incluídas e são informativas; não representam necessariamente a cobrança. O total usa o valor de cada visita.'}</p>
             <p className="billing-note">Horas registradas (brutas) no mês: {hours(breakdown.workedMinutes ?? 0)}, antes de descontar refeições. As horas de faixas (líquidas) descontam refeições. Sem vigência não há classificação por faixa; a duração fica registrada em cada visita.</p>
           </div>}
           <div className="billing-section">
             <h3>Visitas do mês</h3>
-            {breakdown.visits?.length ? <ul className="billing-visits">{breakdown.visits.map(visit => <li key={visit.id}><VisitCalculation visit={visit} /></li>)}</ul> : <p className="billing-note">Nenhuma visita no mês.</p>}
+            {breakdown.visits?.length ? <ul className="billing-visits">{breakdown.visits.map(visit => <li key={visit.id}><VisitCalculation visit={visit} modality={breakdown.modality} /></li>)}</ul> : <p className="billing-note">Nenhuma visita no mês.</p>}
           </div>
           <div className="billing-section">
             <h3>Fechamento das linhas</h3>

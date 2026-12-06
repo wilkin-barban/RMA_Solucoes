@@ -9,13 +9,27 @@ import { HelpButton } from '../components/HelpDialog.jsx';
 
 const localDate = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const blank = { date: localDate(), start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [], chargeTreatment: '' };
+// An absence has no clock window and no amount to calculate, so its preview is a local zero
+// instead of a request: the operator still sees, before saving, what the record is worth.
+const absencePreview = { normalMinutes: 0, extraMinutes: 0, specialMinutes: 0, totalMinutes: 0, amountCents: 0, schedule: null, included: false, workedMinutes: 0 };
 
-export function PreviewContext({ breakdown, preview, date, attendance, month }) {
+export function PreviewContext({ breakdown, preview, date, attendance, month, editingId }) {
   if (!breakdown) return <p className="mt-2 text-[#9FB3BF]">Contexto mensal indisponível. Tente novamente.</p>;
+  // Each modality measures the month with its own words: a fixed contract has a monthly fee and no
+  // included-visit quota, so it must not borrow the retainer vocabulary or print a "1 de 0" ratio.
+  const fixed = breakdown.modality === 'FIXED_MONTHLY';
+  const retainer = breakdown.modality === 'RETAINER_WITH_INCLUDED_VISITS';
+  const context = fixed
+    ? `Contexto de ${month}, antes desta prévia: mensalidade fixa ${brl(breakdown.fixedFeeCents)}; visitas incluídas na mensalidade: ${breakdown.includedUsed}; visitas extras: ${breakdown.excessVisits}.`
+    : retainer
+      ? `Contexto de ${month}, antes desta prévia: abono mensal ${brl(breakdown.retainerFeeCents)}; visitas incluídas utilizadas: ${breakdown.includedUsed} de ${breakdown.includedVisits}; visitas excedentes: ${breakdown.excessVisits}.`
+      : `Contexto de ${month}, antes desta prévia: sem abono mensal nem cota de visitas; visitas cobradas: ${breakdown.excessVisits}.`;
   return <div className="mt-2 leading-relaxed text-[#CFE0E9]">
-    <p>Contexto de {month}, antes desta prévia: abono mensal {brl(breakdown.retainerFeeCents)}; visitas incluídas utilizadas: {breakdown.includedUsed} de {breakdown.includedVisits}; visitas excedentes: {breakdown.excessVisits}.</p>
+    <p>{context}</p>
     {date.slice(0, 7) !== month ? <p>A data da visita pertence a outro mês. Selecione esse mês para consultar sua posição e contexto.</p> : breakdown.modality === 'RETAINER_WITH_INCLUDED_VISITS' && attendance === 'BILLED' && (() => {
-      const position = (breakdown.visits ?? []).filter(visit => visit.attendance === 'BILLED' && visit.date <= date).length + 1;
+      // The visit being edited is already in the month, so it must not be counted as one more: the
+      // positions this preview describes are the ones the month will have after saving.
+      const position = (breakdown.visits ?? []).filter(visit => visit.attendance === 'BILLED' && visit.date <= date && (!editingId || visit.id !== editingId)).length + 1;
       return <p>{position}ª visita cobrada do mês: {preview.included ? 'incluída no abono' : `${Math.max(1, position - breakdown.includedVisits)}ª visita excedente`}. A posição considera a data e os lançamentos já registrados; inserir uma visita anterior pode alterar as seguintes.</p>;
     })()}
   </div>;
@@ -94,6 +108,9 @@ export default function Entries({ shared }) {
 
   const calendarHoliday = holidayCalendar.date === form.date && holidayCalendar.holidays.find(holiday => holiday.date === form.date && holiday.enabled);
   const fixed = shared.contracts.find(contract => contract.id === contractId)?.contractType === 'FIXED_MONTHLY';
+  // The month's modality names the preview vocabulary; the contract already knows it before the
+  // summary answers, so a fixed contract never falls back to the retainer wording.
+  const modality = fixed ? 'FIXED_MONTHLY' : summary?.breakdown?.modality;
   const payload = useMemo(() => ({
     clientUuid: editing?.clientUuid ?? crypto.randomUUID(), contractId, date: form.date, attendance: form.attendance,
     start: form.attendance === 'ABSENCE' ? undefined : form.start, end: form.attendance === 'ABSENCE' ? undefined : form.end,
@@ -106,7 +123,10 @@ export default function Entries({ shared }) {
   useEffect(() => {
     // A date the guard would refuse is not calculated: the preview never answers for a date the
     // form cannot keep, and it returns as soon as the operator's date is accepted again.
-    if (!contractId || !isAcceptedDate(form.date) || form.attendance === 'ABSENCE' || !form.start || !form.end) { setPreview(null); setPreviewError(''); return; }
+    if (!contractId || !isAcceptedDate(form.date)) { setPreview(null); setPreviewError(''); return; }
+    // An absence is always zero, so its preview needs no round trip and no clock window.
+    if (form.attendance === 'ABSENCE') { setPreview(absencePreview); setPreviewError(''); return; }
+    if (!form.start || !form.end) { setPreview(null); setPreviewError(''); return; }
     let active = true;
     setPreview(null); setPreviewError('');
     const timer = setTimeout(() => { api.createPreview(payload).then(data => { if (active) setPreview(data); }).catch(problem => { if (active) { setPreview(null); setPreviewError(parameterError(problem)); } }); }, 250);
@@ -257,8 +277,10 @@ export default function Entries({ shared }) {
           {preview && (
             <div className="mt-4 rounded-lg border border-[#2B4B59] bg-[#102B37] p-3 text-xs" aria-live="polite">
               <p className="mb-1 font-semibold text-[#CFE0E9]">Como este total foi calculado — prévia da visita</p>
-              <PreviewContext breakdown={summary?.breakdown} preview={preview} date={form.date} attendance={form.attendance} month={month} />
-              <VisitCalculation visit={{ ...preview, date: form.date, start: form.start, end: form.end, attendance: form.attendance, holidays: visitCalendar }} />
+              <PreviewContext breakdown={summary?.breakdown} preview={preview} date={form.date} attendance={form.attendance} month={month} editingId={editing?.id} />
+              {form.attendance === 'ABSENCE'
+                ? <p className="text-[#CFE0E9]">Ausência em {dateBR(form.date)}: sem horários de início e fim, fora das visitas do mês e sem cobrança.</p>
+                : <VisitCalculation modality={modality} visit={{ ...preview, date: form.date, start: form.start, end: form.end, attendance: form.attendance, holidays: visitCalendar }} />}
               <p className="tabular text-[#9FB3BF]">Normal {hours(preview.normalMinutes)} · Extra {hours(preview.extraMinutes)} · Especial {hours(preview.specialMinutes)} · Total {hours(preview.totalMinutes)}</p>
               <p className="tabular mt-1 text-base font-semibold text-[#8ED9B6]">{brl(preview.amountCents)}</p>
             </div>
