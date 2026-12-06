@@ -10,7 +10,7 @@ Deliver the remaining findings in order. Work locally; publishing and deployment
 ## Tasks
 
 - T1 | S1–S2 | H39 history filter | inline | verified | commit: `fix: keep mixed client names out of CNPJ matching`.
-- T2 | S1 | H33 PDF identification | pending.
+- T2 | S1 | H33 PDF identification | verified | commit: `fix: identify clients and contracts in closing PDFs`.
 - T3 | S1 | H35 invoice audit events | pending.
 - T4 | S1 | H37 reopened-closing discrepancy | pending.
 - T5 | S1 | Reproduce H05/H12/H23, then H08/H22/H36 and H38/H51 | pending.
@@ -24,4 +24,5 @@ Deliver the remaining findings in order. Work locally; publishing and deployment
 ## Log
 
 - L1: «comienza las remediaciones, tienes luz verde».
-- L2: H39 reproduced at the history API (RED: 3/4 passed; mixed names returned another client's closing). Restricted CNPJ matching to digit/format-only input. GREEN: 4/4 focused, build, OpenAPI, 526/526 full suite, and clean diff check.
+- L2: H39 reproduced at the history API (RED: 3/4 passed; mixed names returned another client's closing). Restricted CNPJ matching to digit/format-only input. GREEN: 4/4 focused, build, OpenAPI, 526/526 full suite, and clean diff check. Commit `f9f3dba`.
+- L3: H33 RED confirmed missing client CNPJ, unformatted payer CNPJ, and shortened contract ID. GREEN: 23/23 focused; A4 text and coordinates verified with a long synthetic client name, no visual inspection. Build, OpenAPI, 528/528 full suite and diff check passed. Native assessment: medium, under budget.

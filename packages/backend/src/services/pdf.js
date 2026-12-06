@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { validCnpj } from '../routes/resources.js';
 
 const BRL = cents => cents == null ? 'Não disponível' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100);
 const hours = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}h${String(minutes % 60).padStart(2, '0')}`;
@@ -22,9 +23,10 @@ function deriveBand(visits, name) {
     amountCents: unknown ? null : Math.floor((weighted + 30) / 60) };
 }
 
-const shortId = value => {
+const displayCnpj = value => {
   if (!value) return 'Não informado';
-  return value.length <= 12 ? value : `${value.slice(0, 8)}…${value.slice(-4)}`;
+  if (!validCnpj(value)) return 'Inválido';
+  return value.replace(/\D/g, '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
 };
 
 export function invoiceModel(summary, { clientName, closing = {} }) {
@@ -61,7 +63,7 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
   }
   return {
     classified, number: closing.id?.slice(0, 8) ?? 'Não informado',
-    contractId: shortId(summary.contractId ?? closing.contract_id),
+    contractId: summary.contractId ?? closing.contract_id ?? 'Não informado',
     state: closing.state ?? summary.state ?? null,
     invoiceNumber: closing.invoice_number ?? closing.invoiceNumber ?? null,
     invoiceTotalCents: closing.invoice_total_cents ?? closing.invoiceTotalCents ?? null,
@@ -86,7 +88,7 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
   };
 }
 
-export function buildClosingPdf({ clientName, closing, summary }) {
+export function buildClosingPdf({ clientName, clientCnpj, closing, summary }) {
   const model = invoiceModel(summary, { clientName, closing });
   const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Fechamento ${summary.month}`, Author: 'RMA Soluções Industriais' } });
   const chunks = [];
@@ -101,12 +103,16 @@ export function buildClosingPdf({ clientName, closing, summary }) {
   section('FATURA DE SERVIÇOS');
   line(`Número: ${model.number}    Emissão: ${dateBR(model.issueDate)}    Competência: ${model.period.slice(5, 7)}/${model.period.slice(0, 4)}`);
   line(`Cliente: ${model.client}`);
+  line(`CNPJ do cliente: ${displayCnpj(clientCnpj)}`);
   line(`Modalidade: ${model.modality}`);
-  line(`Contrato: ${model.contractId}    Situação: ${model.state ?? 'Não informada'}`);
+  line(`Contrato: ${closing?.contract_id ?? model.contractId}    Situação: ${model.state ?? 'Não informada'}`);
   // The external invoice is the reference Ronaldo reconciles against the bank; the payment line
   // documents the manual PIX settlement. Both are omitted when absent, never invented.
   if (model.invoiceNumber) line(`Fatura externa: ${model.invoiceNumber}${model.invoiceTotalCents == null ? '' : ` · ${BRL(model.invoiceTotalCents)}`}${model.invoiceIssuedAt ? ` · emitida em ${dateBR(model.invoiceIssuedAt)}` : ''}${model.dueDate ? ` · vencimento ${dateBR(model.dueDate)}` : ''}`);
-  if (model.paidAt) line(`Pagamento: ${dateBR(model.paidAt.slice(0, 10))}${model.pixReference ? ` · PIX ${model.pixReference}` : ''}${model.paidAmountCents == null ? '' : ` · ${BRL(model.paidAmountCents)}`}${model.payerCnpj ? ` · pagador ${model.payerCnpj}` : ''}`);
+  if (model.paidAt) {
+    line(`Pagamento: ${dateBR(model.paidAt.slice(0, 10))}${model.pixReference ? ` · PIX ${model.pixReference}` : ''}${model.paidAmountCents == null ? '' : ` · ${BRL(model.paidAmountCents)}`}`);
+    line(`CNPJ do pagador: ${displayCnpj(model.payerCnpj)}`);
+  }
   if (model.draft) { ensure(26); doc.font('Helvetica-Bold').fontSize(10).fillColor('#8A3A2A').text('Documento de conferência — não é fatura definitiva.', left, doc.y, { width }); doc.moveDown(0.5); }
   section('Detalhamento dos serviços');
   ensure(30);
