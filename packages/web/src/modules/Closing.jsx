@@ -192,6 +192,14 @@ export default function Closing({ shared }) {
     void refreshDetail(true);
     dialog?.notify('Fatura externa registrada.', 'Concluído');
   };
+  // A DRAFT summary is live; a summary obtained before a concurrent reopen can instead
+  // be a frozen snapshot. Require both response scope and state before comparing.
+  const liveCents = summary?.totals?.amountCents;
+  const invoiceCents = closing?.invoiceTotalCents;
+  const invoiceDiverges = closing?.state === 'DRAFT' && closing.contractId === contractId && closing.month === month
+    && summary?.contractId === contractId && summary.month === month && summary.state === 'DRAFT'
+    && Boolean(closing.invoiceNumber) && Number.isSafeInteger(invoiceCents) && Number.isSafeInteger(liveCents)
+    && invoiceCents !== liveCents;
   const message = summary ? whatsappSummary({ clientName, month, totals: summary.totals }) : '';
   // Scope setters are neutralized while the payment form owns this closing: changing client,
   // contract or month would unmount it with a pending or uncertain payment.
@@ -224,6 +232,7 @@ export default function Closing({ shared }) {
               <div><dt className="text-xs text-[#9FB3BF]">Total</dt><dd className="tabular font-semibold text-[#8ED9B6]">{brl(summary.totals.amountCents)}</dd></div>
             </dl>
             <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={closing?.state ?? summary.state} onOpenEntries={() => shared.openModule('entries')} navigationLocked={paymentLocked} embedded />
+            {invoiceDiverges && <p className="mt-4 text-sm text-[#E6B78B]" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               {!closing && <button className="btn btn-primary" type="button" onClick={create} disabled={busy || paymentLocked}>Criar rascunho</button>}
               {closing && next[closing.state] && <button className="btn btn-primary" type="button" onClick={advance} disabled={busy || paymentLocked}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}

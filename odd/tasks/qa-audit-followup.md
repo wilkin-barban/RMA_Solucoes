@@ -11,8 +11,8 @@ Deliver the remaining findings in order. Work locally; publishing and deployment
 
 - T1 | S1–S2 | H39 history filter | inline | verified | commit: `fix: keep mixed client names out of CNPJ matching`.
 - T2 | S1 | H33 PDF identification | verified | commit: `fix: identify clients and contracts in closing PDFs`.
-- T3 | S1 | H35 invoice audit events | functionally verified; native review pending | commit: `fix: audit external invoice changes in closing history`.
-- T4 | S1 | H37 reopened-closing discrepancy | pending.
+- T3 | S1 | H35 invoice audit events | verified and reviewed | commit: `2dbd45d`.
+- T4 | S1 | H37 reopened-closing discrepancy | verified | commit: `fix: warn when a reopened draft no longer matches its invoice`.
 - T5 | S1 | Reproduce H05/H12/H23, then H08/H22/H36 and H38/H51 | pending.
 - T6 | S1 | Visit calculation and preview: H10/H11/H25/H28/H29 | pending.
 - T7 | S1 | Forms and rejected actions: H06/H13/H26/H31 | pending.
@@ -27,3 +27,5 @@ Deliver the remaining findings in order. Work locally; publishing and deployment
 - L2: H39 reproduced at the history API (RED: 3/4 passed; mixed names returned another client's closing). Restricted CNPJ matching to digit/format-only input. GREEN: 4/4 focused, build, OpenAPI, 526/526 full suite, and clean diff check. Commit `f9f3dba`.
 - L3: H33 RED confirmed missing client CNPJ, unformatted payer CNPJ, and shortened contract ID. GREEN: 23/23 focused; A4 text and coordinates verified with a long synthetic client name, no visual inspection. Build, OpenAPI, 528/528 full suite and diff check passed. Native assessment: medium, under budget. Commit `4da6326`.
 - L4: H35: invoice changes and their timestamped actor events commit atomically; the closing UI distinguishes registration/correction without a state-transition chip. RED covered missing events, stale chronology and a stale UI state after concurrent payment/reopen. GREEN: 19/19 original backend focus, 39/39 chronology, 21/21 web, 533/533 total plus build and OpenAPI. Independent verifier confirmed migration, rollback, contention and follow-up fixes. Existing actorless events stay unchanged; the displayed actor name is current. Risk: items 1 and 4.
+- L5: Native review `review-e65ba82e892c2d26` approved and acknowledged H35. Non-blocking follow-up R4-001: a concurrent invoice edit with unchanged closing state may leave the local invoice stale after refresh; do not reopen this review to address it.
+- L6: H37: a reopened DRAFT with a retained invoice now shows the live-total difference before resend, and the frozen comparison is hidden in DRAFT to avoid mixing meanings. No calculation, snapshot, transition or request changed. RED: 21/22 (warning absent). GREEN: 29/29 focused, build, OpenAPI, 541/541 full suite and clean diff check. The re-entry test simulates the adjusted total; it does not perform a real part edit.

@@ -424,6 +424,58 @@ test('a paid closing exposes its invoice as immutable', async () => {
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 
+test('a reopened draft warns before resend when the live total differs from its retained invoice', async () => {
+  const original = globalThis.fetch;
+  const draft = { ...baseClosing, state: 'DRAFT' };
+  const server = closingFetch({ closings: [draft], detail: detailFor(draft) });
+  globalThis.fetch = async (url, options) => url.endsWith('/summary')
+    ? reply({ ...summary, contractId: 'ct1', month: '2026-09', state: 'DRAFT', totals: { ...summary.totals, amountCents: 22000 } })
+    : server.fetchStub(url, options);
+  const { container, root } = await renderClosing(sharedScope());
+  try {
+    assert.match(container.textContent, /total atual.*difere.*fatura registrada/i);
+    assert.ok(container.textContent.includes(brl(22000)));
+    assert.ok(container.textContent.includes(brl(20000)));
+    assert.ok(buttonByText(container, 'Enviar para conferência'));
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+for (const [label, row, currentSummary] of [
+  ['matching totals', { ...baseClosing, state: 'DRAFT' }, { ...summary, contractId: 'ct1', month: '2026-09', state: 'DRAFT' }],
+  ['no retained invoice', { ...withoutInvoice, state: 'DRAFT' }, { ...summary, contractId: 'ct1', month: '2026-09', state: 'DRAFT', totals: { ...summary.totals, amountCents: 22000 } }],
+  ['frozen summary', { ...baseClosing, state: 'DRAFT' }, { ...summary, contractId: 'ct1', month: '2026-09', state: 'SENT', totals: { ...summary.totals, amountCents: 22000 } }],
+  ['different scope', { ...baseClosing, state: 'DRAFT' }, { ...summary, contractId: 'ct2', month: '2026-09', state: 'DRAFT', totals: { ...summary.totals, amountCents: 22000 } }],
+  ['missing total', { ...baseClosing, state: 'DRAFT' }, { ...summary, contractId: 'ct1', month: '2026-09', state: 'DRAFT', totals: { ...summary.totals, amountCents: null } }],
+  ['sent closing', { ...baseClosing, state: 'SENT' }, { ...summary, contractId: 'ct1', month: '2026-09', state: 'SENT', totals: { ...summary.totals, amountCents: 22000 } }]
+]) {
+  test(`no live discrepancy warning for ${label}`, async () => {
+    const original = globalThis.fetch;
+    const server = closingFetch({ closings: [row], detail: detailFor(row) });
+    globalThis.fetch = async (url, options) => url.endsWith('/summary') ? reply(currentSummary) : server.fetchStub(url, options);
+    const { container, root } = await renderClosing(sharedScope());
+    try { assert.doesNotMatch(container.textContent, /total atual.*difere.*fatura registrada/i); }
+    finally { globalThis.fetch = original; await unmount(container, root); }
+  });
+}
+
+test('returning to Fechamento refetches the adjusted live total', async () => {
+  const original = globalThis.fetch;
+  const draft = { ...baseClosing, state: 'DRAFT' };
+  const server = closingFetch({ closings: [draft], detail: detailFor(draft) });
+  let amount = 20000;
+  globalThis.fetch = async (url, options) => url.endsWith('/summary')
+    ? reply({ ...summary, contractId: 'ct1', month: '2026-09', state: 'DRAFT', totals: { ...summary.totals, amountCents: amount } })
+    : server.fetchStub(url, options);
+  let view = await renderClosing(sharedScope());
+  try {
+    assert.doesNotMatch(view.container.textContent, /total atual.*difere.*fatura registrada/i);
+    await unmount(view.container, view.root);
+    amount = 22000; // A part or visit was adjusted while outside this module.
+    view = await renderClosing(sharedScope());
+    assert.match(view.container.textContent, /total atual.*difere.*fatura registrada/i);
+  } finally { globalThis.fetch = original; await unmount(view.container, view.root); }
+});
+
 test('a draft closing explains that the invoice needs the frozen total first', async () => {
   const original = globalThis.fetch;
   const draft = { ...withoutInvoice, state: 'DRAFT' };

@@ -73,7 +73,7 @@ export default function InvoiceForm({ closing, onSaved }) {
             {closing.dueDate ? ` · vencimento ${dateBR(closing.dueDate)}` : ''}
           </p>
         : <p className="mt-1 text-xs leading-relaxed text-[#9FB3BF]">Registre o número, o total e a emissão da fatura externa para liberar o pagamento.</p>}
-      {closing?.differenceCents != null && (closing.differenceCents === 0
+      {closing?.state !== 'DRAFT' && closing?.differenceCents != null && (closing.differenceCents === 0
         ? <p className="mt-1 text-xs text-[#8ED9B6]" role="status">Total da fatura confere com o total apurado do mês.</p>
         : <p className="mt-1 text-xs leading-relaxed text-[#E6B78B]" role="status">
             Diferença de {brl(Math.abs(closing.differenceCents))}: fatura externa {brl(closing.invoiceTotalCents)}
