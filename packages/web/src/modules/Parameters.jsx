@@ -17,6 +17,12 @@ import {
   contractDraft, contractPayload, newRatePayload, rateDraft, ratePayload
 } from './parameters/forms.js';
 
+// One wording per invalid client field, shared by the create and edit forms so the same mistake
+// never gets two different answers.
+const CLIENT_NAME_MISSING = 'Informe o nome do cliente antes de salvar o cadastro.';
+const CLIENT_CNPJ_MISSING = 'Informe o CNPJ do cliente no formato 00.000.000/0000-00. Ele é obrigatório para adicionar o cliente.';
+const CLIENT_CNPJ_INVALID = 'Informe um CNPJ válido no formato 00.000.000/0000-00, com 14 dígitos e dígitos verificadores corretos.';
+
 export default function Parameters({ shared }) {
   const { clients, clientId, setClientId, contractId, setContractId, contracts, refreshScope } = shared;
   const { rates, holidays, error, setError, reload, refreshHolidays, lifetime } = useParametersData(contractId);
@@ -150,10 +156,17 @@ export default function Parameters({ shared }) {
   const createClient = event => {
     event.preventDefault();
     if (clientCreationInFlight.current) return;
+    const name = clientName.trim();
+    const cnpj = clientCnpj.trim();
+    // A malformed CNPJ is refused here with the field named: the API answers with a generic
+    // "dados inválidos", which leaves the operator without knowing what to fix.
+    if (!name) { setClientError(CLIENT_NAME_MISSING); return; }
+    if (!cnpj) { setClientError(CLIENT_CNPJ_MISSING); return; }
+    if (!validCnpj(cnpj)) { setClientError(CLIENT_CNPJ_INVALID); return; }
     clientCreationInFlight.current = true;
     setClientError('');
     setCreatingClient(true);
-    return scopeChanged(() => { setClientName(''); setClientCnpj(''); reload(); }, () => api.createClient(clientName.trim(), clientCnpj.trim()), ' Confira o nome e o CNPJ. Se a conexão falhou, verifique a lista antes de tentar novamente.', setClientError)
+    return scopeChanged(() => { setClientName(''); setClientCnpj(''); reload(); }, () => api.createClient(name, cnpj), ' Confira o nome e o CNPJ. Se a conexão falhou, verifique a lista antes de tentar novamente.', setClientError)
       .finally(() => { clientCreationInFlight.current = false; lifetime.current.run(() => setCreatingClient(false)); });
   };
 
@@ -170,7 +183,7 @@ export default function Parameters({ shared }) {
       return;
     }
     if (cnpj && !validCnpj(cnpj)) {
-      setClientError('Informe um CNPJ válido no formato 00.000.000/0000-00, com 14 dígitos e dígitos verificadores corretos.');
+      setClientError(CLIENT_CNPJ_INVALID);
       return;
     }
     setSavingClient(true);

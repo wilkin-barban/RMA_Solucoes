@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, parameterError, parseAmountCents } from '../api.js';
+import { api, closedMonthMessage, parameterError, parseAmountCents } from '../api.js';
 import { VisitCalculation } from './Overview.jsx';
 import { brl, dateBR, dateReading, holidayNames, hours, isAcceptedDate, settleDateInput, timeReading, visitDays, visitDaysReading } from '../format.js';
 import Scope from '../components/Scope.jsx';
@@ -12,6 +12,9 @@ const blank = { date: localDate(), start: '08:00', end: '17:00', attendance: 'BI
 // An absence has no clock window and no amount to calculate, so its preview is a local zero
 // instead of a request: the operator still sees, before saving, what the record is worth.
 const absencePreview = { normalMinutes: 0, extraMinutes: 0, specialMinutes: 0, totalMinutes: 0, amountCents: 0, schedule: null, included: false, workedMinutes: 0 };
+// The same closed-month rule the API answers with, so the panel never reads as a second rule.
+const ENTRIES_CLOSED = closedMonthMessage('alterar lançamentos');
+const PARTS_CLOSED = closedMonthMessage('alterar peças ou fotos');
 
 export function PreviewContext({ breakdown, preview, date, attendance, month, editingId }) {
   if (!breakdown) return <p className="mt-2 text-[#9FB3BF]">Contexto mensal indisponível. Tente novamente.</p>;
@@ -176,7 +179,7 @@ export default function Entries({ shared }) {
       if (scopeRef.current.contractId !== startedContract || scopeRef.current.month !== month) return false;
       const closing = rows.find(row => row.month === entryMonth);
       if (closing && closing.state !== 'DRAFT') {
-        setError('O mês não está em rascunho. Reabra o fechamento para alterar lançamentos.');
+        setError(ENTRIES_CLOSED);
         return false;
       }
       return true;
@@ -327,14 +330,23 @@ function EntryAmount({ id, refreshKey }) {
   const request = useRef(0);
   const load = () => {
     const current = ++request.current;
-    setState({ status: 'loading', amount: null, message: '' });
+    // A recalculation never blanks an amount the operator is reading: the last known value stays
+    // on screen, marked as updating, until the server answers or explains why it could not.
+    setState(previous => ({ status: previous.amount == null ? 'loading' : 'updating', amount: previous.amount, message: '' }));
     api.calculation(id)
       .then(data => { if (current === request.current) setState({ status: 'ready', amount: data.amountCents, message: '' }); })
-      .catch(problem => { if (current === request.current) setState({ status: 'error', amount: null, message: parameterError(problem) }); });
+      .catch(problem => { if (current === request.current) setState(previous => ({ status: 'error', amount: previous.amount, message: parameterError(problem) })); });
   };
   useEffect(() => { load(); return () => { request.current += 1; }; }, [id, refreshKey]);
-  if (state.status === 'error') return <button type="button" className="entry-amount-error" onClick={load} title={state.message} aria-label="Recalcular o valor deste lançamento">Erro · recalcular</button>;
-  return <span className="tabular">{state.status === 'loading' ? '…' : brl(state.amount)}</span>;
+  if (state.status === 'error') return <span className="entry-amount">
+    {state.amount != null && <span className="tabular">{brl(state.amount)}</span>}
+    <button type="button" className="entry-amount-error" onClick={load} title={state.message} aria-label={`Recalcular o valor deste lançamento: ${state.message}`}>Erro · recalcular</button>
+    <span role="alert" className="mt-0.5 block whitespace-normal text-[11px] text-[#FCA5A5]">{state.message}</span>
+  </span>;
+  return <span className="tabular">
+    {state.amount == null ? '…' : brl(state.amount)}
+    {state.status === 'updating' && <span role="status" className="ml-1 text-[11px] text-[#9FB3BF]">atualizando</span>}
+  </span>;
 }
 
 function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEntry }) {
@@ -356,7 +368,7 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
       const closing = rows.find(row => row.month === month);
       const allowed = !closing || closing.state === 'DRAFT';
       setWritable(allowed);
-      setClosingMessage(allowed ? '' : 'O mês não está em rascunho. Reabra o fechamento para alterar peças ou fotos.');
+      setClosingMessage(allowed ? '' : PARTS_CLOSED);
     }).catch(() => { if (active) setClosingMessage('Não foi possível verificar a situação do mês. Atualize a página para tentar novamente.'); });
     return () => { active = false; };
   }, [entry.id, contractId, month]);
@@ -365,7 +377,7 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
     if (!writable || busy) return;
     setBusy(true); setError('');
     try { await action(); await reload(); await onChanged(); }
-    catch (problem) { setError(parameterError(problem)); if ((problem?.payload?.error ?? problem?.message) === 'closing_closed') { setWritable(false); setClosingMessage('O mês não está em rascunho. Reabra o fechamento para alterar peças ou fotos.'); } }
+    catch (problem) { setError(parameterError(problem)); if ((problem?.payload?.error ?? problem?.message) === 'closing_closed') { setWritable(false); setClosingMessage(PARTS_CLOSED); } }
     finally { setBusy(false); }
   }
   async function save(event) {

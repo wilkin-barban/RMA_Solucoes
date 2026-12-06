@@ -263,6 +263,12 @@ export function createScopeRefresh(load, onFailure, onSuccess = () => {}) {
   return refresh;
 }
 
+/**
+ * A closed month is one rule, so it is described one way: the state that blocks the write first,
+ * then the single action that unblocks it. Only the blocked surface changes between the guards.
+ */
+export const closedMonthMessage = what => `O mês não está em rascunho. Reabra o fechamento para ${what}.`;
+
 export function parameterError(problem) {
   const code = problem?.payload?.error ?? problem?.message;
   if (code === 'cnpj_already_used') return typeof problem?.payload?.message === 'string' && problem.payload.message.trim() ? problem.payload.message : 'Este CNPJ já está cadastrado para outro cliente.';
@@ -282,14 +288,15 @@ export function parameterError(problem) {
     equipment_has_entries: 'Este equipamento possui lançamentos vinculados e não pode ser excluído ou movido. O histórico das visitas precisa ser preservado.',
     equipment_client_mismatch: 'O equipamento selecionado não pertence ao cliente deste contrato. Atualize a seleção e tente novamente.',
     photo_limit_reached: 'Limite de 5 fotos nesta coluna atingido. Exclua uma foto antes de adicionar outra.',
-    closing_closed: 'O mês está fechado. Reabra o fechamento para alterar peças ou fotos.',
+    closing_closed: closedMonthMessage('alterar peças ou fotos'),
     unsupported_media_type: 'Foto inválida. Escolha uma imagem JPEG ou PNG válida.',
     file_too_large: 'A foto excede 10 MB. Escolha um arquivo menor.',
     duplicate_equipment: 'O mesmo equipamento foi selecionado mais de uma vez. Remova a duplicidade e tente novamente.',
     client_trashed: 'O contrato não foi restaurado porque seu cliente está na lixeira. Restaure o cliente primeiro e tente novamente.',
     purge_blocked: 'Não é possível esvaziar clientes que ainda possuem contratos. Esvazie os contratos primeiro.',
     duplicate_effective_from: 'A vigência não foi salva porque já existe outra com esta data de início. Escolha outra data ou edite a vigência existente.',
-    closed_month_immutable: 'A alteração não foi realizada porque afeta um mês fechado. Reabra o fechamento antes de tentar novamente.',
+    closed_month_immutable: `${closedMonthMessage('alterar lançamentos ou vigências do mês')} Nenhuma alteração foi realizada: o mês continua fechado.`,
+    invalid_holiday: 'A data informada não está cadastrada como feriado ativo. Desmarque "Feriado" para salvar a visita ou cadastre o feriado em Parâmetros › Feriados e tente novamente.',
     overlapping_rate_schedule: 'A vigência se sobrepõe a outra. Revise a data informada.',
     last_rate_schedule: 'A vigência não foi excluída porque é a única vigência do contrato e pode ser necessária para cobranças. Cadastre outra vigência antes de excluir.',
     coverage_gap: 'A vigência não foi alterada porque deixaria datas sem tarifa para cobrança. Ajuste o período anterior ou a data final antes de continuar.',

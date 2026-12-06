@@ -1,0 +1,199 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { Window } from 'happy-dom';
+import { build } from 'esbuild';
+
+const window = new Window({ url: 'http://localhost/app/' });
+Object.assign(globalThis, {
+  window,
+  document: window.document,
+  HTMLElement: window.HTMLElement,
+  HTMLInputElement: window.HTMLInputElement,
+  Event: window.Event,
+  Node: window.Node,
+  getComputedStyle: window.getComputedStyle.bind(window),
+  requestAnimationFrame: callback => setTimeout(callback, 0),
+  IS_REACT_ACT_ENVIRONMENT: true
+});
+
+const require = createRequire(import.meta.url);
+const React = require('react');
+const { act } = React;
+
+const bundle = await build({
+  stdin: {
+    contents: "import {createRoot} from 'react-dom/client'; import {DialogProvider} from './packages/web/src/components/DialogProvider.jsx'; import Entries from './packages/web/src/modules/Entries.jsx'; export {createRoot,DialogProvider,Entries};",
+    resolveDir: process.cwd(),
+    sourcefile: 'entry-amount-entry.jsx',
+    loader: 'jsx'
+  },
+  bundle: true,
+  write: false,
+  platform: 'node',
+  format: 'cjs',
+  jsx: 'automatic',
+  external: ['react', 'react/*', 'react-dom', 'react-dom/*']
+});
+const module = { exports: {} };
+new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, module, module.exports);
+const { createRoot, DialogProvider, Entries } = module.exports;
+
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+const settle = async () => { for (let index = 0; index < 6; index += 1) await act(async () => { await tick(); }); };
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const click = async element => { assert.ok(element); await act(async () => { element.click(); await tick(); }); };
+const change = async (element, value) => {
+  assert.ok(element);
+  await act(async () => { element.value = value; element.dispatchEvent(new window.Event('change', { bubbles: true })); await tick(); });
+};
+
+function deferred() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+const visit = { id: 'visit', date: '2026-12-08', start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, equipmentIds: ['machine'] };
+const shared = {
+  clients: [{ id: 'client', name: 'Cliente' }],
+  contracts: [{ id: 'contract', clientId: 'client', contractType: 'RETAINER_WITH_INCLUDED_VISITS', billingMode: 'RETAINER_WITH_INCLUDED_VISITS' }],
+  visibleContracts: [{ id: 'contract' }],
+  clientId: 'client',
+  contractId: 'contract',
+  month: '2026-12'
+};
+
+async function mount(handler) {
+  const original = globalThis.fetch;
+  globalThis.fetch = handler;
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Entries, { shared }))); await tick(); });
+  return { host, close: async () => { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; } };
+}
+
+const amountCell = host => host.querySelector('td.num');
+// Intl formats BRL with a non-breaking space; normalize it so the assertions read the amount.
+const amountText = host => amountCell(host).textContent.replace(/\u00a0/g, ' ');
+
+async function openParts(host) {
+  await settle();
+  await click([...host.querySelectorAll('button')].find(button => button.textContent === 'Peças'));
+  await settle();
+  const panel = host.querySelector('.parts-panel');
+  assert.ok(panel, 'the parts panel is open');
+  return panel;
+}
+
+async function addPart(host, name) {
+  const panel = host.querySelector('.parts-panel');
+  const field = (label, tag = 'input') => [...panel.querySelectorAll('label')].find(node => node.textContent.trim().startsWith(label))?.querySelector(tag);
+  const nameInput = field('Nome');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(nameInput, name);
+    nameInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  const cost = field('Custo (R$)');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(cost, '10,00');
+    cost.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  await change(field('Máquina', 'select'), 'machine');
+  await act(async () => { panel.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await tick(); });
+}
+
+test('a recalculation keeps the amount already on screen and marks it as updating', async () => {
+  let calculation = () => json({ amountCents: 80000 });
+  let parts = [];
+  const mounted = await mount(async (url, options = {}) => {
+    const method = options.method ?? 'GET';
+    if (url.startsWith('/api/entries?')) return json([visit]);
+    if (url.startsWith('/api/equipments')) return json([{ id: 'machine', name: 'Forno' }]);
+    if (url.startsWith('/api/closings')) return json([]);
+    if (url === '/api/holidays') return json([]);
+    if (url === '/api/parts?entryId=visit') return json(parts);
+    if (/^\/api\/parts\/[^/]+\/photos$/.test(url) && method === 'GET') return json([]);
+    if (url === '/api/parts' && method === 'POST') { parts = [...parts, { id: `part-${parts.length}` }]; return json(parts.at(-1), 201); }
+    if (url.includes('/summary')) return json({});
+    if (url.endsWith('/calculation')) return calculation();
+    return json({});
+  });
+  try {
+    await settle();
+    assert.match(amountText(mounted.host), /R\$ 800,00/);
+
+    const recalculation = deferred();
+    calculation = () => recalculation.promise.then(body => json(body));
+    await openParts(mounted.host);
+    await addPart(mounted.host, 'Correia');
+    await settle();
+
+    assert.match(amountText(mounted.host), /R\$ 800,00/, 'the amount the operator was reading is still there');
+    assert.match(amountText(mounted.host), /atualizando/i, 'the row states that a new amount is on its way');
+
+    await act(async () => { recalculation.resolve({ amountCents: 95000 }); await tick(); });
+    await settle();
+    assert.match(amountText(mounted.host), /R\$ 950,00/);
+    assert.doesNotMatch(amountText(mounted.host), /atualizando/i, 'the marker ends with the answer');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('a failed recalculation keeps the last amount and shows the reason it could not be recalculated', async () => {
+  let calculation = () => json({ amountCents: 80000 });
+  let parts = [];
+  const mounted = await mount(async (url, options = {}) => {
+    const method = options.method ?? 'GET';
+    if (url.startsWith('/api/entries?')) return json([visit]);
+    if (url.startsWith('/api/equipments')) return json([{ id: 'machine', name: 'Forno' }]);
+    if (url.startsWith('/api/closings')) return json([]);
+    if (url === '/api/holidays') return json([]);
+    if (url === '/api/parts?entryId=visit') return json(parts);
+    if (/^\/api\/parts\/[^/]+\/photos$/.test(url) && method === 'GET') return json([]);
+    if (url === '/api/parts' && method === 'POST') { parts = [...parts, { id: `part-${parts.length}` }]; return json(parts.at(-1), 201); }
+    if (url.includes('/summary')) return json({});
+    if (url.endsWith('/calculation')) return calculation();
+    return json({});
+  });
+  try {
+    await settle();
+    assert.match(amountText(mounted.host), /R\$ 800,00/);
+
+    calculation = () => json({ error: 'missing_rate_schedule', detail: 'Não há vigência de tarifas para 2026-12-08; cadastre uma vigência para essa data.' }, 409);
+    await openParts(mounted.host);
+    await addPart(mounted.host, 'Correia');
+    await settle();
+
+    const cell = amountCell(mounted.host);
+    assert.match(cell.textContent.replace(/\u00a0/g, ' '), /R\$ 800,00/, 'the last known amount is not lost when the recalculation fails');
+    assert.match(cell.textContent, /Não há vigência de tarifas para 2026-12-08/, cell.textContent);
+    assert.ok([...cell.querySelectorAll('button')].some(button => /Recalcular/i.test(button.textContent + button.getAttribute('aria-label'))), 'the operator can retry');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('a first calculation that fails shows the reason instead of an ellipsis', async () => {
+  const mounted = await mount(async (url, options = {}) => {
+    const method = options.method ?? 'GET';
+    if (url.startsWith('/api/entries?')) return json([visit]);
+    if (url.startsWith('/api/equipments')) return json([{ id: 'machine', name: 'Forno' }]);
+    if (url.startsWith('/api/closings')) return json([]);
+    if (url === '/api/holidays') return json([]);
+    if (url.includes('/summary')) return json({});
+    if (url.endsWith('/calculation')) return json({ error: 'missing_rate_schedule', detail: 'Não há vigência de tarifas para 2026-12-08; cadastre uma vigência para essa data.' }, 409);
+    return json({});
+  });
+  try {
+    await settle();
+    const cell = amountCell(mounted.host);
+    assert.doesNotMatch(cell.textContent, /…/, 'the ellipsis is replaced by the reason');
+    assert.match(cell.textContent.replace(/\u00a0/g, ' '), /Não há vigência de tarifas para 2026-12-08/, cell.textContent);
+    assert.ok([...cell.querySelectorAll('button')].some(button => /Recalcular/i.test(button.textContent + button.getAttribute('aria-label'))));
+  } finally {
+    await mounted.close();
+  }
+});
