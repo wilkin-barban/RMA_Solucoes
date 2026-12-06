@@ -37,7 +37,7 @@ test('legacy on-disk contracts migrate idempotently without losing data', () => 
   try {
     const path = join(directory, 'legacy.db');
     const legacy = new Database(path);
-    legacy.exec("CREATE TABLE clients (id TEXT PRIMARY KEY, name TEXT, created_at TEXT); INSERT INTO clients VALUES ('client', 'Legacy', '2020'); CREATE TABLE contracts (id TEXT PRIMARY KEY, client_id TEXT, billing_mode TEXT, included_visits INTEGER, retainer_fee_cents INTEGER, active INTEGER, created_at TEXT); INSERT INTO contracts VALUES ('old', 'client', 'HOURLY_FROM_FIRST_VISIT', 0, 0, 1, '2020'); PRAGMA user_version = 1;");
+    legacy.exec("CREATE TABLE clients (id TEXT PRIMARY KEY, name TEXT, created_at TEXT); INSERT INTO clients VALUES ('client', 'Legacy', '2020'); CREATE TABLE contracts (id TEXT PRIMARY KEY, client_id TEXT, billing_mode TEXT, included_visits INTEGER, retainer_fee_cents INTEGER, active INTEGER, created_at TEXT); INSERT INTO contracts VALUES ('old', 'client', 'HOURLY_FROM_FIRST_VISIT', 0, 0, 1, '2020'); CREATE TABLE closing_events (id TEXT PRIMARY KEY, closing_id TEXT NOT NULL, action TEXT NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT, created_at TEXT NOT NULL); INSERT INTO closing_events VALUES ('event', 'legacy-closing', 'CREATE', NULL, 'DRAFT', NULL, '2020'); PRAGMA user_version = 1;");
     legacy.close();
     for (let i = 0; i < 2; i++) {
       const db = openDatabase(path);
@@ -45,6 +45,8 @@ test('legacy on-disk contracts migrate idempotently without losing data', () => 
         assert.deepEqual(db.prepare('SELECT id, deleted_at, deleted_by FROM contracts').get(), { id: 'old', deleted_at: null, deleted_by: null });
         assert.deepEqual(db.prepare('SELECT id, name, deleted_at, deleted_by FROM clients').get(), { id: 'client', name: 'Legacy', deleted_at: null, deleted_by: null });
         assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audit_events'").get());
+        assert.equal(db.pragma('user_version', { simple: true }), 1);
+        assert.deepEqual(db.prepare('SELECT id, closing_id, action, to_state, actor_id FROM closing_events').get(), { id: 'event', closing_id: 'legacy-closing', action: 'CREATE', to_state: 'DRAFT', actor_id: null });
       } finally { db.close(); }
     }
   } finally { rmSync(directory, { recursive: true, force: true }); }

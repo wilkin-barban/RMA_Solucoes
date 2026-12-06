@@ -38,7 +38,7 @@ for (const fixed of [false, true]) {
       ok(await transition(ctx, id, 'SENT'));
       d = await detail(ctx, id);
       assert.equal(d.state, 'SENT'); assert.ok(d.lockedAt); assert.equal(d.differenceCents, 21000);
-      assert.deepEqual(events(d), [['CREATE', null, 'DRAFT'], ['TRANSITION', 'DRAFT', 'SENT'], ['REOPEN', 'SENT', 'DRAFT'], ['TRANSITION', 'DRAFT', 'SENT']]);
+      assert.deepEqual(events(d), [['CREATE', null, 'DRAFT'], ['TRANSITION', 'DRAFT', 'SENT'], ['INVOICE_REGISTERED', 'SENT', 'SENT'], ['REOPEN', 'SENT', 'DRAFT'], ['TRANSITION', 'DRAFT', 'SENT']]);
     } finally { await ctx.app.close(); }
   });
 }
@@ -72,7 +72,7 @@ test('edit and transition matrix protects frozen months and payment history', as
     const second = ok(await pay({ pixReference: 'PIX-STATE-2', previousPaymentId: first.id })).payment;
     d = await detail(ctx, id);
     assert.equal(d.state, 'PAID'); assert.deepEqual(d.payments.map(p => p.id), [first.id, second.id]);
-    assert.deepEqual(events(d).map(e => e[0]), ['CREATE', 'TRANSITION', 'TRANSITION', 'PAYMENT', 'REOPEN', 'TRANSITION', 'TRANSITION', 'PAYMENT']);
+    assert.deepEqual(events(d).map(e => e[0]), ['CREATE', 'TRANSITION', 'INVOICE_REGISTERED', 'TRANSITION', 'PAYMENT', 'REOPEN', 'TRANSITION', 'TRANSITION', 'PAYMENT']);
   } finally { await ctx.app.close(); }
 });
 

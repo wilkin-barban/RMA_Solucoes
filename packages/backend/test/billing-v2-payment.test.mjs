@@ -175,7 +175,7 @@ if (!isMainThread) {
       assert.equal(row.pix_reference, body.payment.pixReference);
       assert.equal(row.paid_amount_cents, RATE_CENTS);
       assert.equal(row.payment_note, 'PIX recebido');
-      assert.deepEqual(closeEvents(ctx.db, closingId).map(event => event.action), ['CREATE', 'TRANSITION', 'TRANSITION', 'PAYMENT']);
+      assert.deepEqual(closeEvents(ctx.db, closingId).map(event => event.action), ['CREATE', 'TRANSITION', 'TRANSITION', 'INVOICE_REGISTERED', 'PAYMENT']);
       const alreadyPaid = await pay(ctx, paymentPayload(), closingId);
       assert.equal(alreadyPaid.statusCode, 409);
       assert.deepEqual(alreadyPaid.json(), { error: 'invalid_transition', from: 'PAID', to: 'PAID' });
@@ -339,7 +339,7 @@ if (!isMainThread) {
         { snapshot_json: closingRow(ctx.db, ctx.closingId).snapshot_json, locked_at: closingRow(ctx.db, ctx.closingId).locked_at },
         { snapshot_json: null, locked_at: null }
       );
-      assert.deepEqual(closeEvents(ctx.db, ctx.closingId).map(event => event.action), ['CREATE', 'TRANSITION', 'TRANSITION', 'PAYMENT', 'REOPEN']);
+      assert.deepEqual(closeEvents(ctx.db, ctx.closingId).map(event => event.action), ['CREATE', 'TRANSITION', 'TRANSITION', 'INVOICE_REGISTERED', 'PAYMENT', 'REOPEN']);
       assert.equal((await transition(ctx, 'SENT')).statusCode, 200);
       assert.equal((await transition(ctx, 'BILLED')).statusCode, 200);
       const beforeRejections = storedState(ctx.db);

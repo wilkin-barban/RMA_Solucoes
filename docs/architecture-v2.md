@@ -194,6 +194,8 @@ The official invoice is issued by the Receita Federal. The app should store, per
 
 For a frozen closing, `PUT /api/closings/:id/invoice` accepts `{ "number", "totalCents", "issuedAt" }` and returns the due date and difference against the frozen total. `GET /api/closings` and `GET /api/closings/:id` return the stored reference and current reconciliation; while reopened, the difference is unavailable until the month is frozen again. Invalid frozen snapshots are rejected with `invalid_closing_snapshot`.
 
+Each successful invoice registration or correction writes a distinct closing history event with the authenticated actor and timestamp in the same transaction as the invoice update. Rejected writes leave both unchanged. Closing detail exposes the actor ID and current readable name; legacy events remain without an actor and are not backfilled. Invoice events retain the current state for legacy schema compatibility but are not state transitions in the UI.
+
 The app must show a **difference** when `calculated_total_cents != invoice_total_cents`. The difference is a reconciliation warning, not an automatic recalculation. The operator decides what to correct.
 
 ### 7.2 Internal PDF

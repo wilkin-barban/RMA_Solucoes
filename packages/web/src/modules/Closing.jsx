@@ -85,7 +85,7 @@ export default function Closing({ shared }) {
 
   // A refresh is a genuinely new read: the payment form may only end an uncertain outcome with a
   // detail it did not have before. The host keeps the returned object and mirrors its fields.
-  const refreshDetail = useCallback(async () => {
+  const refreshDetail = useCallback(async (historyOnly = false) => {
     const active = closingRef.current;
     const id = active?.id;
     if (!id) return null;
@@ -103,7 +103,13 @@ export default function Closing({ shared }) {
       if (closingRef.current?.id !== id || fresh?.id !== id) return null;
       setDetailError('');
       setDetail(fresh);
-      setClosing(current => (current && current.id === fresh.id ? { ...current, ...closingFields(fresh) } : current));
+      setClosing(current => {
+        if (!current || current.id !== fresh.id || saved !== saveGeneration.current) return current;
+        // A same-state history read may be older than the invoice write echo, but a changed
+        // state must update the controls and payment fields from the authoritative detail.
+        if (historyOnly === true && current.state === fresh.state) return current;
+        return { ...current, ...closingFields(fresh) };
+      });
       return fresh;
     } catch (problem) {
       if (generation === loadToken.current && token === detailToken.current) setDetailError(parameterError(problem));
@@ -183,6 +189,7 @@ export default function Closing({ shared }) {
     saveGeneration.current += 1;
     const target = closingRef.current;
     setClosing(current => (current && target && current.id === target.id ? { ...current, ...saved } : current));
+    void refreshDetail(true);
     dialog?.notify('Fatura externa registrada.', 'Concluído');
   };
   const message = summary ? whatsappSummary({ clientName, month, totals: summary.totals }) : '';
@@ -276,7 +283,7 @@ function History({ detail, error, onRetry }) {
       {detail.events.map((event, index) => (
         <li key={`${event.createdAt}-${index}`} className="history-event">
           <span className="history-dot" aria-hidden="true" />
-          <span className="history-copy"><span className="font-semibold">{event.action === 'CREATE' ? 'Rascunho criado' : event.action === 'REOPEN' ? 'Fechamento reaberto' : event.action === 'PAYMENT' ? 'Pagamento registrado' : 'Mudança de situação'}</span>{event.toState ? <span className="history-transition">{event.fromState ? `${stateLabels[event.fromState] ?? event.fromState} → ` : ''}{stateLabels[event.toState] ?? event.toState}</span> : null}{event.reason ? <span className="block text-[#9FB3BF]">{event.reason}</span> : null}</span>
+          <span className="history-copy"><span className="font-semibold">{event.action === 'CREATE' ? 'Rascunho criado' : event.action === 'REOPEN' ? 'Fechamento reaberto' : event.action === 'PAYMENT' ? 'Pagamento registrado' : event.action === 'INVOICE_REGISTERED' ? 'Fatura registrada' : event.action === 'INVOICE_CORRECTED' ? 'Fatura corrigida' : 'Mudança de situação'}</span>{event.toState && !['INVOICE_REGISTERED', 'INVOICE_CORRECTED'].includes(event.action) ? <span className="history-transition">{event.fromState ? `${stateLabels[event.fromState] ?? event.fromState} → ` : ''}{stateLabels[event.toState] ?? event.toState}</span> : null}{event.actorName ? <span className="block text-[#9FB3BF]">{event.actorName}</span> : null}{event.reason ? <span className="block text-[#9FB3BF]">{event.reason}</span> : null}</span>
           <time className="tabular whitespace-nowrap text-[#9FB3BF]" dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString('pt-BR')}</time>
         </li>
       ))}

@@ -11,7 +11,7 @@ Deliver the remaining findings in order. Work locally; publishing and deployment
 
 - T1 | S1–S2 | H39 history filter | inline | verified | commit: `fix: keep mixed client names out of CNPJ matching`.
 - T2 | S1 | H33 PDF identification | verified | commit: `fix: identify clients and contracts in closing PDFs`.
-- T3 | S1 | H35 invoice audit events | pending.
+- T3 | S1 | H35 invoice audit events | functionally verified; native review pending | commit: `fix: audit external invoice changes in closing history`.
 - T4 | S1 | H37 reopened-closing discrepancy | pending.
 - T5 | S1 | Reproduce H05/H12/H23, then H08/H22/H36 and H38/H51 | pending.
 - T6 | S1 | Visit calculation and preview: H10/H11/H25/H28/H29 | pending.
@@ -25,4 +25,5 @@ Deliver the remaining findings in order. Work locally; publishing and deployment
 
 - L1: «comienza las remediaciones, tienes luz verde».
 - L2: H39 reproduced at the history API (RED: 3/4 passed; mixed names returned another client's closing). Restricted CNPJ matching to digit/format-only input. GREEN: 4/4 focused, build, OpenAPI, 526/526 full suite, and clean diff check. Commit `f9f3dba`.
-- L3: H33 RED confirmed missing client CNPJ, unformatted payer CNPJ, and shortened contract ID. GREEN: 23/23 focused; A4 text and coordinates verified with a long synthetic client name, no visual inspection. Build, OpenAPI, 528/528 full suite and diff check passed. Native assessment: medium, under budget.
+- L3: H33 RED confirmed missing client CNPJ, unformatted payer CNPJ, and shortened contract ID. GREEN: 23/23 focused; A4 text and coordinates verified with a long synthetic client name, no visual inspection. Build, OpenAPI, 528/528 full suite and diff check passed. Native assessment: medium, under budget. Commit `4da6326`.
+- L4: H35: invoice changes and their timestamped actor events commit atomically; the closing UI distinguishes registration/correction without a state-transition chip. RED covered missing events, stale chronology and a stale UI state after concurrent payment/reopen. GREEN: 19/19 original backend focus, 39/39 chronology, 21/21 web, 533/533 total plus build and OpenAPI. Independent verifier confirmed migration, rollback, contention and follow-up fixes. Existing actorless events stay unchanged; the displayed actor name is current. Risk: items 1 and 4.

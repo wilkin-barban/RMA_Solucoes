@@ -514,6 +514,8 @@ export function migrate(db) {
           ORDER BY r.effective_from DESC, r.created_at DESC, r.id DESC LIMIT 1) END WHERE ${field} IS NULL`);
       }
     }
+    const eventColumns = db.pragma('table_info(closing_events)').map(column => column.name);
+    if (eventColumns.length && !eventColumns.includes('actor_id')) db.exec('ALTER TABLE closing_events ADD COLUMN actor_id TEXT');
     const closingColumns = db.pragma('table_xinfo(monthly_closings)').map(column => column.name);
     // Partial legacy closing tables may lack timestamps; add them additively (nullable, so no
     // date is invented) instead of failing inserts, and never require them for history order.

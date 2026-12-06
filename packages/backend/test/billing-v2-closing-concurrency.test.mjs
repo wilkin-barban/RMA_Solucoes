@@ -224,7 +224,9 @@ if (!isMainThread) {
           assert.equal(succeeded.body.matchesTotal, false);
           const row = f.db.prepare('SELECT invoice_number, invoice_total_cents, invoice_issued_at, due_date FROM monthly_closings WHERE id = ?').get(f.id);
           assert.deepEqual(row, { invoice_number: 'INV-2', invoice_total_cents: 21000, invoice_issued_at: '2026-09-30', due_date: '2026-10-30' });
-          assert.equal(f.db.prepare('SELECT count(*) AS n FROM closing_events WHERE closing_id = ?').get(f.id).n, events.length);
+          const after = f.db.prepare('SELECT action, from_state, to_state FROM closing_events WHERE closing_id = ? ORDER BY rowid').all(f.id);
+          assert.equal(after.length, events.length + 1);
+          assert.deepEqual(after.at(-1), { action: 'INVOICE_REGISTERED', from_state: 'SENT', to_state: 'SENT' });
         }
       } finally {
         if (locked) f.db.exec('ROLLBACK');

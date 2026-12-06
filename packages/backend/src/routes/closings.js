@@ -133,7 +133,9 @@ export function registerClosings(app, { db }) {
       return { ...mapClosing(row), payments: history.payments, previousPaymentId: history.payments.at(-1)?.id ?? null,
         paymentHistoryStatus: history.status, pendingPaymentId: history.pendingPaymentId,
         pendingPayment: history.preview ?? null,
-        events: db.prepare('SELECT action, from_state AS fromState, to_state AS toState, reason, created_at AS createdAt FROM closing_events WHERE closing_id = ? ORDER BY created_at, rowid').all(row.id) };
+        events: db.prepare(`SELECT e.action, e.from_state AS fromState, e.to_state AS toState, e.reason, e.created_at AS createdAt,
+          e.actor_id AS actorId, u.name AS actorName FROM closing_events e LEFT JOIN users u ON u.id = e.actor_id
+          WHERE e.closing_id = ? ORDER BY e.created_at, e.rowid`).all(row.id) };
     });
 
     api.post('/closings', async (request, reply) => {
@@ -254,8 +256,11 @@ export function registerClosings(app, { db }) {
         if (total == null) return { error: 'invalid_closing_snapshot', status: 409 };
         const dueDate = db.prepare("SELECT date(?, '+' || ? || ' days') AS value").get(parsed.data.issuedAt, row.payment_term_days).value;
         if (!dueDate) return { error: 'invalid_payment_term', status: 400 };
+        const timestamp = now();
         db.prepare('UPDATE monthly_closings SET invoice_number = ?, invoice_total_cents = ?, invoice_issued_at = ?, due_date = ?, updated_at = ? WHERE id = ?')
-          .run(parsed.data.number, parsed.data.totalCents, parsed.data.issuedAt, dueDate, now(), row.id);
+          .run(parsed.data.number, parsed.data.totalCents, parsed.data.issuedAt, dueDate, timestamp, row.id);
+        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(randomUUID(), row.id, row.invoice_number == null ? 'INVOICE_REGISTERED' : 'INVOICE_CORRECTED', row.state, row.state, request.user.sub, timestamp);
         const differenceCents = parsed.data.totalCents - total;
         return { invoiceNumber: parsed.data.number, invoiceTotalCents: parsed.data.totalCents, invoiceIssuedAt: parsed.data.issuedAt, dueDate, differenceCents, matchesTotal: differenceCents === 0 };
       });

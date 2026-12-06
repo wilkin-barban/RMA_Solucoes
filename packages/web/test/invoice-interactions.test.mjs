@@ -153,6 +153,95 @@ function closingFetch({ closings = [baseClosing], detail = baseDetail, post, put
   };
 }
 
+test('history labels invoice events with actors without state chips', async () => {
+  const originalFetch = globalThis.fetch;
+  const server = closingFetch({ detail: { ...baseDetail, events: [
+    ...baseDetail.events,
+    { action: 'INVOICE_REGISTERED', toState: 'BILLED', actorName: 'operador@example.com', createdAt: '2026-09-02T12:00:00.000Z' },
+    { action: 'INVOICE_CORRECTED', toState: 'BILLED', actorName: 'operador@example.com', createdAt: '2026-09-03T12:00:00.000Z' }
+  ] } });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderClosing(sharedScope());
+  try {
+    const events = [...container.querySelectorAll('.history-event')];
+    assert.match(events[0].textContent, /Rascunho criado/);
+    assert.ok(events[0].querySelector('.history-transition'));
+    assert.match(events[1].textContent, /Fatura registrada/);
+    assert.match(events[2].textContent, /Fatura corrigida/);
+    for (const event of events.slice(1)) { assert.match(event.textContent, /operador@example.com/); assert.equal(event.querySelector('.history-transition'), null); assert.ok(event.querySelector('time')); }
+  } finally { await unmount(container, root); globalThis.fetch = originalFetch; }
+});
+
+for (const state of ['PAID', 'DRAFT']) {
+  test(`post-invoice history refresh reconciles a concurrent ${state} state`, async () => {
+    const originalFetch = globalThis.fetch;
+    const server = closingFetch({
+      closings: [withoutInvoice], detail: detailFor(withoutInvoice),
+      put: ({ url, method, body }) => {
+        if (url !== '/api/closings/closing-1/invoice' || method !== 'PUT') return undefined;
+        const saved = { invoiceNumber: body.number, invoiceTotalCents: body.totalCents, invoiceIssuedAt: body.issuedAt, dueDate: '2026-10-30', differenceCents: 0, matchesTotal: true };
+        server.setDetail(detailFor(state === 'PAID' ? { ...withoutInvoice, ...saved, state, paidAt: '2026-10-01T12:00:00.000Z', paidAmountCents: 20000 } : { ...withoutInvoice, state }));
+        return reply(saved);
+      }
+    });
+    globalThis.fetch = server.fetchStub;
+    const { container, root } = await renderClosing(sharedScope());
+    try {
+      type(container.querySelector('#invoice-number'), 'NF-RACE');
+      type(container.querySelector('#invoice-total'), '200.00');
+      await submit(invoiceForm(container));
+      await settle();
+      assert.equal(server.calls.filter(call => call.url === '/api/closings/closing-1' && call.method === 'GET').length, 2);
+      assert.ok(!invoiceForm(container), 'the fresh state must disable invoice editing');
+      assert.ok(!paymentForm(container), 'the fresh state must not allow another payment');
+      if (state === 'PAID') assert.match(container.textContent, /não pode ser alterada/i);
+      else assert.match(container.textContent, /O fechamento está em rascunho/);
+    } finally { await unmount(container, root); globalThis.fetch = originalFetch; }
+  });
+}
+
+test('a delayed post-invoice refresh cannot overwrite a newer invoice save', async () => {
+  const originalFetch = globalThis.fetch;
+  let releaseOldDetail;
+  const oldDetail = new Promise(resolve => { releaseOldDetail = resolve; });
+  let reads = 0;
+  let latest = withoutInvoice;
+  globalThis.fetch = async (url, options = {}) => {
+    const method = options.method ?? 'GET';
+    if (url === '/api/closings?contractId=ct1') return reply([withoutInvoice]);
+    if (url.endsWith('/summary')) return reply(summary);
+    if (url === '/api/closings/closing-1' && method === 'GET') {
+      reads += 1;
+      if (reads === 2) return oldDetail;
+      return reply(detailFor(latest));
+    }
+    if (url === '/api/closings/closing-1/invoice' && method === 'PUT') {
+      const body = JSON.parse(options.body);
+      const saved = { invoiceNumber: body.number, invoiceTotalCents: body.totalCents, invoiceIssuedAt: body.issuedAt, dueDate: '2026-10-30', differenceCents: body.totalCents - 20000, matchesTotal: body.totalCents === 20000 };
+      latest = { ...withoutInvoice, ...saved };
+      return reply(saved);
+    }
+    return reply({ error: 'not_found' }, 404);
+  };
+  const { container, root } = await renderClosing(sharedScope());
+  try {
+    type(container.querySelector('#invoice-number'), 'NF-OLD');
+    type(container.querySelector('#invoice-total'), '200.00');
+    await submit(invoiceForm(container));
+    await settle();
+    assert.equal(reads, 2);
+    type(container.querySelector('#invoice-number'), 'NF-NEW');
+    await submit(invoiceForm(container));
+    await settle();
+    assert.equal(reads, 3);
+    await act(async () => { releaseOldDetail(reply(detailFor({ ...withoutInvoice, state: 'DRAFT' }))); await tick(); });
+    await settle();
+    assert.match(container.textContent, /Fatura NF-NEW/);
+    assert.equal(container.querySelector('#invoice-number').value, 'NF-NEW');
+    assert.doesNotMatch(container.textContent, /O fechamento está em rascunho/);
+  } finally { await unmount(container, root); globalThis.fetch = originalFetch; }
+});
+
 test('invoice helpers use the PUT contract, strict cents and the local calendar date', async () => {
   const original = globalThis.fetch;
   const calls = [];
