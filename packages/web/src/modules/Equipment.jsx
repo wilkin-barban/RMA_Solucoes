@@ -5,6 +5,7 @@ import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
+import { contractTypeLabel } from './parameters/contractLabel.js';
 
 const categories = [
   { value: 'flow', label: 'Linha / Flow', hint: 'Produção e embalagem', icon: 'flow' },
@@ -151,7 +152,7 @@ export default function Equipment({ shared }) {
     const index = clientContracts.findIndex(contract => contract.id === id);
     if (index < 0) return 'Contrato removido';
     const contract = clientContracts[index];
-    return `Contrato ${index + 1} · ${contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'}`;
+    return `Contrato ${index + 1} · ${contractTypeLabel(contract)}`;
   };
   const extraCategories = [...new Set(fleet.map(item => item.category))].filter(value => !categories.some(categoryItem => categoryItem.value === value)).map(value => ({ value, label: value, hint: 'Categoria existente', icon: 'box' }));
   const filters = [{ value: 'all', label: 'Todas', hint: 'Frota completa' }, ...categories, ...extraCategories];

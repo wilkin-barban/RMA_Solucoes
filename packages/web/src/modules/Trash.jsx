@@ -6,9 +6,11 @@ import { useDialog } from '../components/DialogProvider.jsx';
 const labels = { clients: 'clientes', contracts: 'contratos', all: 'toda a lixeira' };
 const auditLabels = {
   'client.trashed': 'Cliente movido para a lixeira', 'client.restored': 'Cliente restaurado', 'client.purged': 'Cliente excluído definitivamente',
-  'contract.trashed': 'Contrato movido para a lixeira', 'contract.restored': 'Contrato restaurado', 'contract.purged': 'Contrato excluído definitivamente'
+  'contract.trashed': 'Contrato movido para a lixeira', 'contract.restored': 'Contrato restaurado', 'contract.purged': 'Contrato excluído definitivamente',
+  'part.created': 'Peça criada', 'part.updated': 'Peça atualizada', 'part.deleted': 'Peça excluída',
+  'part.photo_added': 'Foto adicionada', 'part.photo_deleted': 'Foto excluída'
 };
-const entityLabels = { client: 'Cliente', contract: 'Contrato' };
+const entityLabels = { client: 'Cliente', contract: 'Contrato', part: 'Peça' };
 const shortId = id => id ? `${id.slice(0, 8)}…` : '—';
 const timestamp = value => value ? `${dateBR(value.slice(0, 10))} ${value.slice(11, 16)} (UTC)` : 'Data indisponível';
 

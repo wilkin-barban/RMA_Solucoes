@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { build } from 'esbuild';
@@ -81,6 +82,40 @@ test('status guide explains every closing state and marks the current one', () =
   assert.match(html, /is-current/);
 });
 
+test('breakdown shows the current human-readable state beside its total in both views', () => {
+  for (const [state, label] of [['DRAFT', 'Rascunho'], ['SENT', 'Enviado'], ['BILLED', 'Faturado'], ['PAID', 'Pago']]) {
+    const html = renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown: { visits: [] }, total: 0, state }));
+    assert.match(html, new RegExp(`billing-summary-total[\\s\\S]*?${label}[\\s\\S]*?</span>`));
+  }
+  for (const file of ['Overview', 'Closing']) {
+    const source = readFileSync(`packages/web/src/modules/${file}.jsx`, 'utf8');
+    assert.match(source, /<BillingBreakdown\b[^>]*\bstate=\{/);
+  }
+});
+
+test('parts navigation is a button wired to the selected-scope entries view', () => {
+  let opened = 0;
+  const tree = module.exports.BillingBreakdown({ breakdown: { visits: [] }, total: 0, onOpenEntries: () => { opened++; } });
+  function findButton(node) {
+    if (!node || typeof node !== 'object') return null;
+    if (node.type === 'button' && node.props.children === 'Lançamentos › Peças') return node;
+    for (const child of React.Children.toArray(node.props?.children)) {
+      const found = findButton(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  const button = findButton(tree);
+  assert.ok(button, 'a native parts navigation button exists');
+  assert.equal(button.props.type, 'button');
+  button.props.onClick();
+  assert.equal(opened, 1);
+  for (const file of ['Overview', 'Closing']) {
+    const source = readFileSync(`packages/web/src/modules/${file}.jsx`, 'utf8');
+    assert.match(source, /<BillingBreakdown\b[^\n]*\bonOpenEntries=\{\(\) => shared\.openModule\('entries'\)\}/);
+  }
+});
+
 test('the breakdown lines add up to the total when the month has parts', () => {
   const breakdown = {
     modality: 'RETAINER_WITH_INCLUDED_VISITS', retainerFeeCents: 80000, includedVisits: 2, includedUsed: 2, excessVisits: 1, partsTotalCents: 12000,
@@ -95,6 +130,24 @@ test('the breakdown lines add up to the total when the month has parts', () => {
   assert.match(html, /120,00/, 'the parts amount is shown');
   assert.match(html, /total das linhas/i, 'a line totals row exists');
   assert.match(html, /1\.640,00/, 'the reconciled total is shown');
+});
+
+test('hourly from the first visit reconciles visits and parts to the monthly total', () => {
+  const breakdown = { modality: 'HOURLY_FROM_FIRST_VISIT', partsTotalCents: 3500, visits: [
+    { id: 'hourly', date: '2026-12-02', amountCents: 12500 }
+  ] };
+  const html = renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown, total: 16000 }));
+  assert.match(html, /Visitas do mês \(1\)<\/span><strong[^>]*>R\$[^<]*125,00/);
+  assert.match(html, /Peças do mês<\/span><strong[^>]*>R\$[^<]*35,00/);
+  assert.match(html, /Total das linhas<\/span><strong[^>]*>R\$[^<]*160,00/);
+  assert.doesNotMatch(html, /billing-note--warn/);
+});
+
+test('reconciliation warning appears only when the lines differ from the total', () => {
+  const breakdown = { modality: 'HOURLY_FROM_FIRST_VISIT', partsTotalCents: 3500, visits: [{ id: 'a', date: '2026-12-02', amountCents: 12500 }] };
+  const render = total => renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown, total }));
+  assert.match(render(17000), /class="billing-note billing-note--warn" role="status"[^>]*>O total das linhas[^<]*160,00[^<]*170,00/);
+  assert.doesNotMatch(render(16000), /billing-note--warn/);
 });
 
 test('a fixed monthly contract shows its monthly fee as a line, not only inside the total', () => {

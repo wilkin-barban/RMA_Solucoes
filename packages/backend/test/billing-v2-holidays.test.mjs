@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, entryPayload } from './helpers.mjs';
 
+test('fresh seeded calendar excludes the manually created example holiday', async () => {
+  const { app, headers } = await setup();
+  try {
+    const response = await app.inject({ method: 'GET', url: '/api/holidays', headers });
+    assert.equal(response.statusCode, 200);
+    const holidays = response.json();
+    assert.ok(holidays.some(holiday => holiday.date === '2026-12-25'));
+    assert.ok(holidays.every(holiday => holiday.date !== '2026-12-08' && holiday.name !== 'Aniversário da cidade (exemplo)'));
+  } finally { await app.close(); }
+});
+
 test('holidays are automatic and administrator can disable and re-enable them', async () => {
   const { app, headers, contractId } = await setup();
   try {

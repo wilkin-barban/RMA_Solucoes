@@ -35,7 +35,7 @@ const submit = async node => { const form = treatment(node).closest('form'); awa
 const entry = { id: 'e', clientUuid: 'u', date: '2026-01-10', start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, equipmentIds: [], chargeTreatment: 'INCLUDED' };
 async function withScreen(entries, run) {
   const original = globalThis.fetch, calls = [];
-  globalThis.fetch = async (url, options = {}) => { const method = options.method ?? 'GET'; calls.push({ url, method, body: options.body && JSON.parse(options.body) }); const result = url.startsWith('/api/entries?') ? entries : url.includes('/equipments') ? [] : url.endsWith('/calculation') ? { amountCents: 0 } : {}; return new Response(JSON.stringify(result), { status: 200, headers: { 'content-type': 'application/json' } }); };
+  globalThis.fetch = async (url, options = {}) => { const method = options.method ?? 'GET'; calls.push({ url, method, body: options.body && JSON.parse(options.body) }); const result = url.startsWith('/api/entries?') ? entries : url.includes('/equipments') || url.startsWith('/api/closings') ? [] : url.endsWith('/calculation') ? { amountCents: 0 } : {}; return new Response(JSON.stringify(result), { status: 200, headers: { 'content-type': 'application/json' } }); };
   const container = document.createElement('div'); document.body.append(container);
   const root = createRoot(container);
   const contracts = [{ id: 't', clientId: 'c', contractType: 'FIXED_MONTHLY' }];

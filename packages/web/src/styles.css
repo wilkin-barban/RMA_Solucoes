@@ -395,6 +395,10 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .55rem; list-style: none; margin: 0; padding: 0; }
 .photo-item { display: grid; gap: .35rem; justify-items: stretch; }
 .photo-item .btn { width: 100%; justify-content: center; white-space: nowrap; }
+.photo-trigger { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.photo-lightbox { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 4rem 1rem 1rem; background: rgba(0, 0, 0, .88); }
+.photo-lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.photo-lightbox-close { position: absolute; top: 1rem; right: 1rem; min-height: 44px; }
 .photo-thumb { width: 100%; height: 6rem; object-fit: cover; border-radius: 8px; border: 1px solid #274755; background: #0B1F2A; display: block; }
 .photo-thumb-placeholder { display: grid; place-items: center; width: 100%; height: 6rem; border-radius: 8px; border: 1px dashed #274755; font-size: .7rem; color: #9FB3BF; }
 .photo-upload { display: grid; gap: .3rem; padding: .5rem .6rem; border: 1px solid #33586A; border-radius: 8px; font-size: .72rem; color: #CFE0E9; cursor: pointer; }
@@ -413,3 +417,7 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .billing-lines li { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; font-size: .8rem; color: #CFE0E9; }
 .billing-lines-total { border-top: 1px solid #274755; padding-top: .4rem; font-weight: 600; }
 .billing-note--warn { color: #E6B78B; }
+/* The masked CNPJ is wider than a bare numeric field; a narrowed input cut the placeholder. */
+.cnpj-field { min-width: 11rem; }
+/* Icon-only controls stay visually small but must stay reachable with a thumb. */
+.icon-btn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }

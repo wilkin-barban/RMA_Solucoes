@@ -5,6 +5,14 @@ const monthBR = iso => {
   return year && month ? `${month}/${year}` : '';
 };
 
+export function contractTypeLabel(contract) {
+  if (!contract) return '';
+  if (contract.contractType === 'FIXED_MONTHLY' || contract.modality === 'FIXED_MONTHLY') return 'Mensal fixo';
+  if ((contract.billingMode ?? contract.modality) === 'RETAINER_WITH_INCLUDED_VISITS') return 'Abono';
+  if ((contract.billingMode ?? contract.modality) === 'HOURLY_FROM_FIRST_VISIT') return 'Por hora';
+  return contract.contractType === 'VARIABLE' ? 'Variável' : contract.contractType ?? '';
+}
+
 /**
  * A short, human label for a contract. Two contracts of the same client and modality must be told
  * apart without reading an opaque identifier, so the earliest vigência (the contract's real start)
@@ -12,11 +20,10 @@ const monthBR = iso => {
  */
 export function contractLabel(contract, rates = []) {
   if (!contract) return '';
-  const base = contract.contractType === 'FIXED_MONTHLY'
-    ? 'Mensal fixo'
-    : contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS'
-      ? `Abono ${contract.includedVisits} ${contract.includedVisits === 1 ? 'visita' : 'visitas'}`
-      : 'Por hora';
+  const type = contractTypeLabel(contract);
+  const base = type === 'Mensal fixo' ? type : type === 'Abono'
+    ? `${type} ${contract.includedVisits} ${contract.includedVisits === 1 ? 'visita' : 'visitas'}`
+    : 'Por hora';
   // Prefer the earliest vigência (when the price really starts); fall back to the creation month so
   // two contracts of the same modality never render the same label.
   const start = [...(rates ?? [])].map(item => item.effectiveFrom).filter(Boolean).sort()[0];

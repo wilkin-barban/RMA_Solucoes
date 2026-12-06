@@ -25,6 +25,7 @@ export default function Entries({ shared }) {
   const { contractId, month, clients } = shared;
   const [entries, setEntries] = useState(null);
   const [equipments, setEquipments] = useState([]);
+  const [holidayCalendar, setHolidayCalendar] = useState({ date: '', holidays: [], error: false });
   const [form, setForm] = useState(blank);
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState('');
@@ -70,6 +71,17 @@ export default function Entries({ shared }) {
     return () => { active = false; };
   }, [contractId, month, entries]);
 
+  useEffect(() => {
+    let active = true;
+    if (contractId && form.date) {
+      setHolidayCalendar({ date: form.date, holidays: [], error: false });
+      api.holidays().then(holidays => { if (!Array.isArray(holidays)) throw new Error('invalid holiday calendar'); if (active) setHolidayCalendar({ date: form.date, holidays, error: false }); })
+        .catch(() => { if (active) setHolidayCalendar({ date: form.date, holidays: [], error: true }); });
+    }
+    return () => { active = false; };
+  }, [contractId, form.date]);
+
+  const calendarHoliday = holidayCalendar.date === form.date && holidayCalendar.holidays.find(holiday => holiday.date === form.date && holiday.enabled);
   const fixed = shared.contracts.find(contract => contract.id === contractId)?.contractType === 'FIXED_MONTHLY';
   const payload = useMemo(() => ({
     clientUuid: editing?.clientUuid ?? crypto.randomUUID(), contractId, date: form.date, attendance: form.attendance,
@@ -105,7 +117,26 @@ export default function Entries({ shared }) {
 
   function update(key, value) { setForm(previous => ({ ...previous, [key]: value })); }
 
-  function startEdit(entry) {
+  async function canChangeEntry(entry) {
+    const startedContract = contractId;
+    const entryMonth = entry.date.slice(0, 7);
+    try {
+      const rows = await api.closings(startedContract);
+      if (scopeRef.current.contractId !== startedContract || scopeRef.current.month !== month) return false;
+      const closing = rows.find(row => row.month === entryMonth);
+      if (closing && closing.state !== 'DRAFT') {
+        setError('O mês não está em rascunho. Reabra o fechamento para alterar lançamentos.');
+        return false;
+      }
+      return true;
+    } catch {
+      if (scopeRef.current.contractId === startedContract && scopeRef.current.month === month) setError('Não foi possível verificar a situação do mês. Atualize a página para tentar novamente.');
+      return false;
+    }
+  }
+
+  async function startEdit(entry) {
+    if (!entry || !await canChangeEntry(entry)) return;
     setEditing(entry);
     setForm({
       date: entry.date,
@@ -128,6 +159,7 @@ export default function Entries({ shared }) {
   }
 
   async function removeEntry(entry) {
+    if (!await canChangeEntry(entry)) return;
     if (!await dialog.confirm(`Excluir o lançamento de ${dateBR(entry.date)}?`, 'Excluir lançamento')) return;
     setError('');
     try {
@@ -154,6 +186,7 @@ export default function Entries({ shared }) {
           <h2 className="mb-3 text-sm font-semibold">{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={form.date} onChange={event => update('date', event.target.value)} />{dateReading(form.date) && <span className="field-reading tabular">{dateReading(form.date)}</span>}</label>
+            <div className="sm:col-span-2 text-sm text-[#E6B78B]" role="status" aria-live="polite">{calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : ''}</div>
             <label className="text-xs text-[#9FB3BF]">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
               <option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option>
             </select></label>
@@ -358,14 +391,24 @@ function PartPhotos({ partId, writable, busy, mutate }) {
   </div>;
 }
 
-function PhotoThumbnail({ partId, photo }) {
+export function PhotoThumbnail({ partId, photo }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState(false);
+  const [open, setOpen] = useState(false);
+  const trigger = useRef(null), closeButton = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    closeButton.current?.focus();
+    const onKey = event => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); trigger.current?.focus(); };
+  }, [open]);
   useEffect(() => {
     let active = true, objectUrl;
     api.partPhoto(partId, photo.id).then(response => response.blob()).then(blob => { if (active) { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); } }).catch(() => { if (active) setError(true); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [partId, photo.id]);
   if (error) return <p role="status">Não foi possível carregar a foto.</p>;
-  return url ? <img src={url} alt={`Foto ${photo.kind === 'BEFORE' ? 'antes' : 'depois'}`} className="photo-thumb" /> : <span className="photo-thumb-placeholder">Carregando foto…</span>;
+  const label = `Foto ${photo.kind === 'BEFORE' ? 'antes' : 'depois'}`;
+  return url ? <><button ref={trigger} type="button" className="photo-trigger" onClick={() => setOpen(true)} aria-label={`Ampliar ${label}`}><img src={url} alt={label} className="photo-thumb" /></button>{open && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label={label} onClick={event => { if (event.target === event.currentTarget) setOpen(false); }}><button ref={closeButton} type="button" className="btn photo-lightbox-close" onClick={() => setOpen(false)}>Fechar</button><img src={url} alt={label} /></div>}</> : <span className="photo-thumb-placeholder">Carregando foto…</span>;
 }

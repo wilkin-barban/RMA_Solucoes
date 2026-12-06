@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { brl, hours, monthLabel } from '../format.js';
 import { HelpButton } from '../components/HelpDialog.jsx';
+import { contractTypeLabel } from './parameters/contractLabel.js';
 
 const blank = { client: '', clientId: '', clientLabel: '', contractId: '', year: '', month: '', contractType: '', paymentStatus: '' };
 const types = { VARIABLE: 'Variável', FIXED_MONTHLY: 'Mensal fixo' };
@@ -53,7 +54,7 @@ export default function History({ shared }) {
       {pdfError && <p role="alert">Não foi possível baixar o PDF. Tente novamente.</p>}
       {!rows.length ? <p className="panel p-4">Nenhum mês fechado para os filtros selecionados.</p> : <div className="space-y-3">{rows.map(row => <article key={row.closingId} className="panel p-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{row.clientName} · {monthLabel(row.month)}</h2><span aria-label={row.paymentStatus === 'paid' ? 'Pagamento pago' : 'Pagamento pendente'} className={row.paymentStatus === 'paid' ? 'text-[#8ED9B6]' : 'text-[#FCA5A5]'}><svg className="mr-1 inline" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="7" stroke="currentColor" /><path d={row.paymentStatus === 'paid' ? 'M4 8l3 3 5-6' : 'M8 4v5M8 12v1'} stroke="currentColor" strokeWidth="1.5" /></svg>{row.paymentStatus === 'paid' ? 'Pago' : 'Pendente'}</span></div>
-        <p className="mt-1 text-xs text-[#9FB3BF]">CNPJ: {row.clientCnpj || '—'} · {types[row.contractType] ?? row.contractType}</p>
+        <p className="mt-1 text-xs text-[#9FB3BF]">CNPJ: {row.clientCnpj || '—'} · {contractTypeLabel(row)}</p>
         <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-5"><div><dt>Total calculado</dt><dd>{money(row.calculatedTotalCents)}</dd></div><div><dt>Fatura externa</dt><dd>{row.invoiceNumber || '—'} · {money(row.invoiceTotalCents)}</dd></div><div><dt>Vencimento</dt><dd>{date(row.dueDate)}</dd></div><div><dt>Pago em</dt><dd>{date(row.paidAt)}</dd></div></dl>
         <div className="mt-4 actions-row actions-row-start"><button type="button" className="btn" onClick={() => shared.openHistoryClosing(row.clientId, row.contractId, row.month)}>Abrir mês</button>{row.internalPdfAvailable && <a className="btn" href={`/api/closings/${encodeURIComponent(row.closingId)}/pdf`} onClick={event => download(event, row)}>Baixar PDF interno</a>}<a className="btn" href={`https://wa.me/?text=${encodeURIComponent(`Fechamento ${monthLabel(row.month)} · ${row.clientName}\nTotal ${row.totalMinutes == null ? '—' : hours(row.totalMinutes)} · ${money(row.calculatedTotalCents)}`)}`} target="_blank" rel="noreferrer">Resumo para WhatsApp</a><button type="button" className="btn" onClick={() => setFilters({ ...blank, clientId: row.clientId, clientLabel: row.clientName })}>Histórico do cliente</button></div>
         <p className="mt-2 text-xs text-[#9FB3BF]">Para registrar pagamento ou reabrir, abra o mês em Fechamento.</p>

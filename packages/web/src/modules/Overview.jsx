@@ -8,6 +8,7 @@ import ClientContractWizard from './wizards/ClientContractWizard.jsx';
 import EntryWizard from './wizards/EntryWizard.jsx';
 import ClosingWizard from './wizards/ClosingWizard.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
+import { contractTypeLabel } from './parameters/contractLabel.js';
 
 const metrics = [['Normal', 'normalMinutes'], ['Extra', 'extraMinutes'], ['Especial', 'specialMinutes']];
 const bands = [['Normal', 'normalMinutes', 'normalRateCents'], ['Extra', 'extraMinutes', 'extraRateCents'], ['Especial', 'specialMinutes', 'specialRateCents']];
@@ -25,7 +26,7 @@ export function VisitCalculation({ visit }) {
   </div>;
 }
 
-export function BillingBreakdown({ breakdown, total, embedded = false }) {
+export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navigationLocked = false, embedded = false }) {
   const retainer = breakdown?.modality === 'RETAINER_WITH_INCLUDED_VISITS';
   const fixed = breakdown?.modality === 'FIXED_MONTHLY';
   const labour = (breakdown?.visits ?? []).reduce((sum, visit) => sum + Number(visit.amountCents ?? 0), 0);
@@ -36,6 +37,8 @@ export function BillingBreakdown({ breakdown, total, embedded = false }) {
   const lineTotal = labour + partsTotal + feeTotal;
   const reconciles = lineTotal === Number(total ?? 0);
   return <section className={`billing-explainer ${embedded ? 'billing-explainer--embedded' : 'panel my-4'}`} aria-label="Como este total foi calculado">
+        {/* Left uncontrolled on purpose: React never writes the open attribute, so the browser
+        keeps the panel open across the refreshes this panel receives. */}
     <details className="billing-details">
       <summary className="billing-summary">
         <span className="billing-summary-copy">
@@ -43,20 +46,20 @@ export function BillingBreakdown({ breakdown, total, embedded = false }) {
           <span className="billing-hint">Abono, faixas e cada visita, sem precisar procurar.</span>
         </span>
         <span className="billing-summary-side">
-          <span className="billing-summary-total"><span>Total do mês</span><strong className="tabular">{brl(total)}</strong></span>
+          <span className="billing-summary-total"><span>Total do mês{state && ` · ${statuses.find(([code]) => code === state)?.[1] ?? state}`}</span><strong className="tabular">{brl(total)}</strong></span>
           <span className="billing-toggle"><span className="billing-when-closed">Ver detalhamento</span><span className="billing-when-open">Ocultar detalhamento</span><svg className="billing-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
         </span>
       </summary>
       <div className="billing-body">
         {!breakdown ? <p className="billing-note">O detalhamento não está disponível. Atualize os dados ou tente novamente mais tarde.</p> : <>
           <div className="billing-facts">
-            <div><span>Modalidade</span><strong>{fixed ? 'Mensal fixo' : retainer ? 'Abono com visitas incluídas' : 'Por hora desde a primeira visita'}</strong></div>
+            <div><span>Modalidade</span><strong>{contractTypeLabel(breakdown)}{retainer ? ' com visitas incluídas' : fixed ? '' : ' desde a primeira visita'}</strong></div>
             {retainer && <div><span>Abono mensal</span><strong className="tabular">{brl(breakdown.retainerFeeCents)}</strong></div>}
             {retainer && <div><span>Visitas incluídas</span><strong className="tabular">{breakdown.includedUsed} de {breakdown.includedVisits}</strong></div>}
-            <div><span>{retainer ? 'Visitas excedentes' : 'Horas registradas'}</span><strong className="tabular">{retainer ? breakdown.excessVisits : hours(breakdown.workedMinutes ?? 0)}</strong></div>
+            <div><span>{retainer ? 'Visitas excedentes' : 'Horas registradas (brutas)'}</span><strong className="tabular">{retainer ? breakdown.excessVisits : hours(breakdown.workedMinutes ?? 0)}</strong></div>
           </div>
           {breakdown.bands && <div className="billing-section">
-            <h3>Faixas do mês</h3>
+            <h3>Horas de faixas (líquidas) do mês</h3>
             <div className="billing-band-grid">
               {[['Normal', 'normal'], ['Extra', 'extra'], ['Especial', 'special']].map(([label, key]) => {
                 const band = breakdown.bands[key];
@@ -69,7 +72,7 @@ export function BillingBreakdown({ breakdown, total, embedded = false }) {
               })}
             </div>
             <p className="billing-note">As faixas incluem minutos de visitas incluídas e são informativas; não representam necessariamente a cobrança. O total usa o valor de cada visita.</p>
-            <p className="billing-note">Horas registradas no mês: {hours(breakdown.workedMinutes ?? 0)}. Sem vigência não há classificação por faixa; a duração fica registrada em cada visita.</p>
+            <p className="billing-note">Horas registradas (brutas) no mês: {hours(breakdown.workedMinutes ?? 0)}, antes de descontar refeições. As horas de faixas (líquidas) descontam refeições. Sem vigência não há classificação por faixa; a duração fica registrada em cada visita.</p>
           </div>}
           <div className="billing-section">
             <h3>Visitas do mês</h3>
@@ -84,7 +87,7 @@ export function BillingBreakdown({ breakdown, total, embedded = false }) {
               <li><span>Peças do mês</span><strong className="tabular">{brl(partsTotal)}</strong></li>
               <li className="billing-lines-total"><span>Total das linhas</span><strong className="tabular">{brl(lineTotal)}</strong></li>
             </ul>
-            <p className="billing-note">O valor de cada visita é arredondado individualmente. As peças entram pelo custo cadastrado em Lançamentos › Peças.</p>
+            <p className="billing-note">O valor de cada visita é arredondado individualmente. As peças entram pelo custo cadastrado em <button type="button" className="underline" onClick={onOpenEntries} disabled={navigationLocked}>Lançamentos › Peças</button>.</p>
             {!reconciles && <p className="billing-note billing-note--warn" role="status">O total das linhas ({brl(lineTotal)}) difere do total do mês ({brl(total)}). Confira as peças e as visitas antes de fechar.</p>}
           </div>
           <p className="billing-total-row"><span>Total do mês</span><strong className="tabular">{brl(total)}</strong></p>
@@ -92,6 +95,15 @@ export function BillingBreakdown({ breakdown, total, embedded = false }) {
       </div>
     </details>
   </section>;
+}
+
+export function VisitCounts({ entries, state }) {
+  return <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+    <div><dt className="text-[#9FB3BF]">Lançamentos</dt><dd className="tabular">{entries.length}</dd></div>
+    <div><dt className="text-[#9FB3BF]">Com cobrança</dt><dd className="tabular">{entries.filter(entry => entry.attendance === 'BILLED').length}</dd></div>
+    <div><dt className="text-[#9FB3BF]">Sem cobrança</dt><dd className="tabular">{entries.filter(entry => entry.attendance !== 'BILLED').length}</dd></div>
+    <div><dt className="text-[#9FB3BF]">Situação</dt><dd><span className={`status status-${state}`}>{state}</span></dd></div>
+  </dl>;
 }
 
 export function CategoryLegend({ totals }) {
@@ -194,10 +206,11 @@ export default function Overview({ shared }) {
             <article className="kpi border-[#3E5B2A] bg-[#162B22]">
               <h2 className="text-xs text-[#9FB3BF]">Total</h2>
               <p className="tabular mt-1 text-xl font-semibold text-[#8ED9B6]">{brl(summary.totals.amountCents)}</p>
-              <p className="tabular text-[11px] text-[#9FB3BF]">{hours(summary.totals.totalMinutes)} · {monthLabel(month)}</p>
+              <p className="tabular text-[11px] text-[#9FB3BF]">Horas de faixas (líquidas): {hours(summary.totals.totalMinutes)} · {monthLabel(month)}</p>
             </article>
           </div>
-          <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} />
+          <p className="mb-4 text-xs text-[#9FB3BF]">Horas de faixas (líquidas) descontam refeições; horas registradas (brutas) são o tempo antes desse desconto. As faixas podem incluir visitas sem cobrança adicional e não incluem visitas sem vigência.</p>
+          <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={summary.state} onOpenEntries={() => shared.openModule('entries')} />
           {summary.totals.totalMinutes === 0 && (summary.breakdown?.workedMinutes ?? 0) > 0 && (
             <p className="mb-4 rounded-lg border border-[#274755] px-4 py-3 text-xs text-[#9FB3BF]">
               Sem vigência aplicada: {hours(summary.breakdown.workedMinutes)} registradas não entram nas faixas porque não há tarifa para classificá-las. Cadastre uma vigência em Parâmetros para ver a divisão normal/extra/especial.
@@ -211,12 +224,7 @@ export default function Overview({ shared }) {
               <span className="bg-[#8ED9B6]" style={{ width: `${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%` }} />
             </div>
             <CategoryLegend totals={summary.totals} />
-            <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-              <div><dt className="text-[#9FB3BF]">Lançamentos</dt><dd className="tabular">{summary.entries.length}</dd></div>
-              <div><dt className="text-[#9FB3BF]">Com cobrança</dt><dd className="tabular">{summary.entries.filter(entry => entry.attendance === 'BILLED' && entry.amountCents > 0).length}</dd></div>
-              <div><dt className="text-[#9FB3BF]">Sem cobrança</dt><dd className="tabular">{summary.entries.filter(entry => !(entry.amountCents > 0)).length}</dd></div>
-              <div><dt className="text-[#9FB3BF]">Situação</dt><dd><span className={`status status-${summary.state}`}>{summary.state}</span></dd></div>
-            </dl>
+            <VisitCounts entries={summary.entries} state={summary.state} />
             <StatusHelp state={summary.state} />
           </div>
         </>

@@ -7,7 +7,12 @@ export const blankRate = () => ({
 
 export const blankHoliday = () => ({ date: '', name: '', scope: 'national' });
 
-export const blankContract = () => ({ mode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: '0', retainer: '0', contractType: 'VARIABLE', monthlyFee: '0', paymentTermDays: '30' });
+// A new contract for a client who already bills a certain way should not start from an unrelated
+// default: the caller passes the terms in use, and anything omitted keeps the neutral default.
+export const blankContract = (defaults = {}) => ({
+  mode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: '0', retainer: '0', contractType: 'VARIABLE', monthlyFee: '0', paymentTermDays: '30',
+  ...defaults
+});
 
 export const contractDraft = contract => ({
   id: contract.id,

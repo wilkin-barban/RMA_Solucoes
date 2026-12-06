@@ -10,6 +10,7 @@ import Account from './modules/Account.jsx';
 import Closing from './modules/Closing.jsx';
 import History from './modules/History.jsx';
 import { currentMonth } from './format.js';
+import { contractTypeLabel } from './modules/parameters/contractLabel.js';
 import { useDialog } from './components/DialogProvider.jsx';
 import NotificationCenter from './components/NotificationCenter.jsx';
 
@@ -235,7 +236,7 @@ export default function App() {
           <div className="mt-auto hidden rounded-lg border border-[#274755] p-3 text-[11px] leading-relaxed text-[#9FB3BF] md:block">
             <p className="font-semibold text-[#CFE0E9]">Contrato ativo</p>
             {contracts.some(contract => contract.id === contractId) ? (
-              <><p className="tabular">{contracts.find(contract => contract.id === contractId)?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono + visitas' : 'Por hora'}</p><p className="tabular">{month}</p></>
+              <><p className="tabular">{contractTypeLabel(contracts.find(contract => contract.id === contractId))}{contracts.find(contract => contract.id === contractId)?.contractType !== 'FIXED_MONTHLY' && contracts.find(contract => contract.id === contractId)?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? ' + visitas' : ''}</p><p className="tabular">{month}</p></>
             ) : <p>Nenhum contrato cadastrado</p>}
           </div>
         </nav>
