@@ -110,11 +110,13 @@ test('an entry without a machine offers a direct way to associate one', async ()
 
 test('the photo limits are stated once and agree everywhere the operator reads them', async () => {
   const { readFile } = await import('node:fs/promises');
-  const [help, entries, api, backend] = await Promise.all([
+  const [help, entries, api, backend, app, nginx] = await Promise.all([
     readFile('packages/web/src/components/HelpDialog.jsx', 'utf8'),
     readFile('packages/web/src/modules/Entries.jsx', 'utf8'),
     readFile('packages/web/src/api.js', 'utf8'),
-    readFile('packages/backend/src/routes/parts.js', 'utf8')
+    readFile('packages/backend/src/routes/parts.js', 'utf8'),
+    readFile('packages/backend/src/app.js', 'utf8'),
+    readFile('docker/nginx.conf', 'utf8')
   ]);
   // Every place that states the limit in MB must state the same number.
   const stated = new Set();
@@ -127,6 +129,13 @@ test('the photo limits are stated once and agree everywhere the operator reads t
   const byteLimits = [...backend.matchAll(/(\d+)\s*\*\s*1024\s*\*\s*1024/g)].map(match => Number(match[1]));
   assert.ok(byteLimits.length > 0, 'the backend states its limit in bytes');
   for (const limit of byteLimits) assert.equal(limit, 10, `backend byte limit is 10 MB, found ${limit}`);
+  const multipartLimit = app.match(/fileSize:\s*(\d+)\s*\*\s*1024\s*\*\s*1024/);
+  const bodyLimit = app.match(/bodyLimit:\s*(\d+)\s*\*\s*1024\s*\*\s*1024/);
+  const nginxLimit = nginx.match(/client_max_body_size\s+(\d+)M\s*;/i);
+  assert.ok(multipartLimit && bodyLimit && nginxLimit, 'global multipart, API body and nginx limits are explicit');
+  assert.equal(Number(multipartLimit[1]), 10, 'global multipart limit is 10 MB');
+  assert.ok(Number(bodyLimit[1]) > 10, 'API body limit accommodates the multipart envelope');
+  assert.ok(Number(nginxLimit[1]) >= Number(bodyLimit[1]), 'nginx allows the full API body limit');
 
   for (const source of [help, entries]) assert.match(source, /até 5|5 fotos|5\/5/, 'the five-per-side rule is stated');
 });

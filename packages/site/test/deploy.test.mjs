@@ -41,6 +41,11 @@ test('web nginx serves static content and isolates cache security headers', asyn
   assert.match(config, /Content-Security-Policy[^\n]*img-src 'self' data: blob:/);
   assert.match(config, /try_files \$uri \$uri\/ \/app\/index\.html/);
   assert.match(config, /proxy_pass http:\/\/api:3000/);
+  const app = await read('packages/backend/src/app.js');
+  const apiLimit = app.match(/bodyLimit:\s*(\d+)\s*\*\s*1024\s*\*\s*1024/);
+  const nginxLimit = config.match(/client_max_body_size\s+(\d+)M\s*;/i);
+  assert.ok(apiLimit && nginxLimit, 'API and nginx body limits are explicit in MB');
+  assert.ok(Number(nginxLimit[1]) >= Number(apiLimit[1]), 'nginx must allow at least the API body limit');
   assert.match(config, /set \$forwarded_proto \$http_x_forwarded_proto/);
   assert.match(config, /if \(\$forwarded_proto = ""\) \{ set \$forwarded_proto \$scheme; \}/);
   assert.match(config, /proxy_set_header X-Forwarded-Proto \$forwarded_proto/);
