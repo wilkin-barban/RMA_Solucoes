@@ -417,17 +417,24 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
 function PartPhotos({ partId, writable, busy, mutate }) {
   const [photos, setPhotos] = useState(null);
   const [error, setError] = useState('');
+  // H22: the counter is server-confirmed only. While a change is in flight the last confirmed
+  // list stays on screen and this flag tells the operator that a new count is on its way.
+  const [pending, setPending] = useState(null);
   const reload = async () => setPhotos(await api.partPhotos(partId));
   useEffect(() => { let active = true; api.partPhotos(partId).then(data => { if (active) setPhotos(data); }).catch(problem => { if (active) setError(parameterError(problem)); }); return () => { active = false; }; }, [partId]);
+  async function change(kind, actionName, action) {
+    setPending({ kind, action: actionName });
+    // A rejected change reports its own reason; failing here must leave the panel usable.
+    try { await mutate(action); }
+    finally { setPending(null); }
+  }
   async function upload(kind, event) {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
     if (!['image/jpeg', 'image/png'].includes(file.type)) { setError('Escolha uma foto JPEG ou PNG.'); return; }
     if (file.size > 10 * 1024 * 1024) { setError('A foto excede 10 MB. Escolha um arquivo menor.'); return; }
     setError('');
-    // A rejected upload reports its own reason; failing here must leave the panel usable.
-    try { await mutate(async () => { await api.uploadPartPhoto(partId, kind, file); await reload(); }); }
-    catch (problem) { setError(parameterError(problem)); }
+    await change(kind, 'upload', async () => { await api.uploadPartPhoto(partId, kind, file); await reload(); });
   }
   return <div className="part-photos">
     {error && <p role="alert" className="text-xs text-[#FCA5A5]">{error}</p>}
@@ -437,17 +444,19 @@ function PartPhotos({ partId, writable, busy, mutate }) {
         const list = photos?.filter(photo => photo.kind === kind) ?? [];
         const label = kind === 'BEFORE' ? 'Antes' : 'Depois';
         const full = list.length >= 5;
-        return <section key={kind} className="photo-column">
+        const columnPending = pending?.kind === kind ? pending.action : null;
+        return <section key={kind} className="photo-column" aria-busy={Boolean(columnPending)}>
           <header className="photo-column-head"><h5>{label} · {list.length}/5</h5><span>{full ? 'Limite atingido' : `${5 - list.length} disponível(is)`}</span></header>
+          {columnPending && <p role="status" className="text-xs">{columnPending === 'upload' ? 'Enviando foto' : 'Excluindo foto'} {label.toLowerCase()}…</p>}
           {list.length > 0 && <ul className="photo-grid">
             {list.map(photo => <li key={photo.id} className="photo-item">
               <PhotoThumbnail partId={partId} photo={photo} />
-              <button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => mutate(async () => { await api.deletePartPhoto(partId, photo.id); await reload(); })}>Excluir {label.toLowerCase()}</button>
+              <button type="button" className="btn text-xs" disabled={!writable || busy || Boolean(pending)} onClick={() => change(kind, 'delete', async () => { await api.deletePartPhoto(partId, photo.id); await reload(); })}>Excluir {label.toLowerCase()}</button>
             </li>)}
           </ul>}
-          <label className={`photo-upload${!writable || busy || !photos || full ? ' is-disabled' : ''}`}>
+          <label className={`photo-upload${!writable || busy || pending || !photos || full ? ' is-disabled' : ''}`}>
             <span>{full ? `Limite de 5 fotos ${label.toLowerCase()} atingido` : `Adicionar foto ${label}`}</span>
-            <input type="file" accept="image/jpeg,image/png" disabled={!writable || busy || !photos || full} onChange={event => upload(kind, event)} />
+            <input type="file" accept="image/jpeg,image/png" disabled={!writable || busy || Boolean(pending) || !photos || full} onChange={event => upload(kind, event)} />
           </label>
         </section>;
       })}
