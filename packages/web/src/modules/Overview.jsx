@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, parameterError } from '../api.js';
-import { brl, dateBR, hours, monthLabel, share } from '../format.js';
+import { brl, dateBR, holidayNames, hours, monthLabel, share, visitDays, visitDaysReading } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
@@ -15,8 +15,12 @@ const bands = [['Normal', 'normalMinutes', 'normalRateCents'], ['Extra', 'extraM
 
 export function VisitCalculation({ visit }) {
   const status = visit.included ? 'visita incluída no abono' : visit.attendance && visit.attendance !== 'BILLED' ? 'sem cobrança' : 'visita cobrada';
+  // An overnight visit is one visit with one total; this second line only shows how that window is
+  // distributed over the calendar days it touches, the same division the API already bills.
+  const days = visitDays(visit.date, visit.start, visit.end);
   return <div className="visit-calculation">
     <p className="visit-head">{dateBR(visit.date)} · {visit.start ?? '—'}–{visit.end ?? '—'}{visit.workedMinutes ? ` · ${hours(visit.workedMinutes)} registradas` : ''} — {status}</p>
+    {days.length > 1 && <p className="visit-days text-[#9FB3BF]">Por dia: {visitDaysReading(days, holidayNames(visit.holidays))}</p>}
     {visit.schedule ? <>
       <p className="visit-schedule">Vigência desde {dateBR(visit.schedule.effectiveFrom)} (pela data de início da visita).</p>
       <p className="visit-bands">{bands.map(([label, minutes, rate], index) => <span key={minutes}>{index > 0 && ' · '}{label}: {visit[minutes] ?? 0} min × {brl(visit.schedule[rate])}/hora</span>)}</p>

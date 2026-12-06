@@ -13,8 +13,8 @@ Deliver the remaining findings in order. Work locally; publishing and deployment
 - T2 | S1 | H33 PDF identification | verified | commit: `fix: identify clients and contracts in closing PDFs`.
 - T3 | S1 | H35 invoice audit events | verified and reviewed | commit: `2dbd45d`.
 - T4 | S1 | H37 reopened-closing discrepancy | verified | commit: `fix: warn when a reopened draft no longer matches its invoice`.
-- T5 | S1 | Reproduce H05/H12/H23, then H08/H22/H36 and H38/H51 | pending.
-- T6 | S1 | Visit calculation and preview: H10/H11/H25/H28/H29 | pending.
+- T5 | S1 | Reproduce H05/H12/H23, then H08/H22/H36 and H38/H51 | H23 and H05 not reproducible in Chromium; H12 reproduced (year-segment misfocus produced 0007-02-02); H08/H22/H36/H38/H51 still pending.
+- T6 | S1 | Visit calculation and preview: H10/H11/H25/H28/H29 | H10 verified; H11/H25/H28/H29 pending | commit: `fix: show overnight visits split by calendar day`.
 - T7 | S1 | Forms and rejected actions: H06/H13/H26/H31 | pending.
 - T8 | S1 | Parts and photos: H18/H19/H20/H21/H47 | pending.
 - T9 | S1 | State and navigation: H07/H41/H43/H46/H50 | pending.
@@ -29,3 +29,5 @@ Deliver the remaining findings in order. Work locally; publishing and deployment
 - L4: H35: invoice changes and their timestamped actor events commit atomically; the closing UI distinguishes registration/correction without a state-transition chip. RED covered missing events, stale chronology and a stale UI state after concurrent payment/reopen. GREEN: 19/19 original backend focus, 39/39 chronology, 21/21 web, 533/533 total plus build and OpenAPI. Independent verifier confirmed migration, rollback, contention and follow-up fixes. Existing actorless events stay unchanged; the displayed actor name is current. Risk: items 1 and 4.
 - L5: Native review `review-e65ba82e892c2d26` approved and acknowledged H35. Non-blocking follow-up R4-001: a concurrent invoice edit with unchanged closing state may leave the local invoice stale after refresh; do not reopen this review to address it.
 - L6: H37: a reopened DRAFT with a retained invoice now shows the live-total difference before resend, and the frozen comparison is hidden in DRAFT to avoid mixing meanings. No calculation, snapshot, transition or request changed. RED: 21/22 (warning absent). GREEN: 29/29 focused, build, OpenAPI, 541/541 full suite and clean diff check. The re-entry test simulates the adjusted total; it does not perform a real part edit.
+- L7: H10: overnight visits now show one per-day reading of the same window, naming a holiday only on the day it falls; total, amount and calculation untouched. RED: 2/6 focused (no split anywhere). GREEN: 11/11 focused, 258/258 web, build, OpenAPI and 552/552 full suite. The boundary case caught a phantom multi-day bug in the first implementation. The split is derived in the web layer, so it mirrors rather than queries the API classification.
+- L8: Browser reproduction of the unconfirmed trio (/tmp/rma-unconfirmed-qa.mjs): H23 and H05 did not reproduce — a rejected 11 MB upload kept creation mode, showed the error and kept the typed date; the rate date accepted direct input with no corrupted year. H12 reproduced: a click ~8 px from the left edge focuses the YEAR segment, so typing over a valid 2026-12-03 produced 0007-02-02.

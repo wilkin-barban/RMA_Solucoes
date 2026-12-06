@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, parameterError, parseAmountCents } from '../api.js';
 import { VisitCalculation } from './Overview.jsx';
-import { brl, dateBR, dateReading, hours, timeReading } from '../format.js';
+import { brl, dateBR, dateReading, holidayNames, hours, timeReading, visitDays, visitDaysReading } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
@@ -26,6 +26,8 @@ export default function Entries({ shared }) {
   const [entries, setEntries] = useState(null);
   const [equipments, setEquipments] = useState([]);
   const [holidayCalendar, setHolidayCalendar] = useState({ date: '', holidays: [], error: false });
+  // The rows of the month read from the same calendar the form warns with: one read, both uses.
+  const [visitCalendar, setVisitCalendar] = useState([]);
   const [form, setForm] = useState(blank);
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState('');
@@ -75,11 +77,13 @@ export default function Entries({ shared }) {
     let active = true;
     if (contractId && form.date) {
       setHolidayCalendar({ date: form.date, holidays: [], error: false });
-      api.holidays().then(holidays => { if (!Array.isArray(holidays)) throw new Error('invalid holiday calendar'); if (active) setHolidayCalendar({ date: form.date, holidays, error: false }); })
+      api.holidays().then(holidays => { if (!Array.isArray(holidays)) throw new Error('invalid holiday calendar'); if (active) { setHolidayCalendar({ date: form.date, holidays, error: false }); setVisitCalendar(holidays); } })
         .catch(() => { if (active) setHolidayCalendar({ date: form.date, holidays: [], error: true }); });
     }
     return () => { active = false; };
   }, [contractId, form.date]);
+
+  const holidaysByDate = holidayNames(visitCalendar);
 
   const calendarHoliday = holidayCalendar.date === form.date && holidayCalendar.holidays.find(holiday => holiday.date === form.date && holiday.enabled);
   const fixed = shared.contracts.find(contract => contract.id === contractId)?.contractType === 'FIXED_MONTHLY';
@@ -223,7 +227,7 @@ export default function Entries({ shared }) {
             <div className="mt-4 rounded-lg border border-[#2B4B59] bg-[#102B37] p-3 text-xs" aria-live="polite">
               <p className="mb-1 font-semibold text-[#CFE0E9]">Como este total foi calculado — prévia da visita</p>
               <PreviewContext breakdown={summary?.breakdown} preview={preview} date={form.date} attendance={form.attendance} month={month} />
-              <VisitCalculation visit={{ ...preview, date: form.date, start: form.start, end: form.end, attendance: form.attendance }} />
+              <VisitCalculation visit={{ ...preview, date: form.date, start: form.start, end: form.end, attendance: form.attendance, holidays: visitCalendar }} />
               <p className="tabular text-[#9FB3BF]">Normal {hours(preview.normalMinutes)} · Extra {hours(preview.extraMinutes)} · Especial {hours(preview.specialMinutes)} · Total {hours(preview.totalMinutes)}</p>
               <p className="tabular mt-1 text-base font-semibold text-[#8ED9B6]">{brl(preview.amountCents)}</p>
             </div>
@@ -242,7 +246,7 @@ export default function Entries({ shared }) {
                     <tr key={`${entry.id}:${entry.date}:${entry.start}:${entry.end}:${entry.attendance}:${entry.lunch}:${entry.dinner}:${entry.holiday}`}>
                       <td><span className="tabular entry-date">{dateBR(entry.date)}</span><span className="entry-equipment-names">{entry.equipmentIds?.length ? entry.equipmentIds.map(id => equipments.find(item => item.id === id)?.name ?? id.slice(0, 8)).join(', ') : 'Sem máquina vinculada'}</span></td>
                       <td>{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
-                      <td className="tabular entry-window">{entry.start && entry.end ? `${entry.start}–${entry.end}` : '—'}</td>
+                      <td className="tabular entry-window">{entry.start && entry.end ? `${entry.start}–${entry.end}` : '—'}{entry.start && entry.end && <EntryDays date={entry.date} start={entry.start} end={entry.end} holidays={holidaysByDate} />}</td>
                       <td className="num"><EntryAmount id={entry.id} refreshKey={revision} /></td>
                       <td className="actions-cell"><div className="actions-row"><button className="btn text-xs" type="button" onClick={() => setSelectedEntry(current => current === entry.id ? null : entry.id)} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button className="btn text-xs" type="button" onClick={() => startEdit(entry)} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
                     </tr>
@@ -256,6 +260,13 @@ export default function Entries({ shared }) {
       </div>
     </section>
   );
+}
+
+function EntryDays({ date, start, end, holidays }) {
+  // One visit, one row: the second line only exposes the calendar-day division of the same window.
+  const days = visitDays(date, start, end);
+  if (days.length < 2) return null;
+  return <span className="entry-days mt-0.5 block whitespace-normal text-[11px] text-[#9FB3BF]">Por dia: {visitDaysReading(days, holidays)}</span>;
 }
 
 function EntryAmount({ id, refreshKey }) {

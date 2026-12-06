@@ -21,5 +21,45 @@ export const timeReading = value => {
   return `${String(hours).padStart(2, '0')}:${minutes}`;
 };
 export const share = (part, total) => (total > 0 ? Math.round((part / total) * 1000) / 10 : 0);
+const clockMinutes = value => {
+  const match = /^(\d{2}):(\d{2})$/.exec(String(value ?? ''));
+  if (!match) return null;
+  const hours = Number(match[1]), minutes = Number(match[2]);
+  return hours > 23 || minutes > 59 ? null : hours * 60 + minutes;
+};
+/** Minutes of one visit window, counted across midnight exactly like the API does. */
+const windowMinutes = (start, end) => {
+  const from = clockMinutes(start), to = clockMinutes(end);
+  if (from === null || to === null) return 0;
+  return to < from ? to + 1440 - from : to - from;
+};
+/** The minutes a visit spends on each calendar day it touches. The API already classifies every
+ * minute by its own calendar day (an overnight visit takes the next day's holiday and weekend into
+ * account); this is the presentation of that division, derived from the same window, so the
+ * operator can read how a night is split. A visit inside one day returns a single segment. */
+export const visitDays = (date, start, end) => {
+  const match = /^(\d{4}-\d{2})-(\d{2})$/.exec(String(date ?? ''));
+  const base = Date.parse(`${date}T00:00:00.000Z`);
+  const duration = windowMinutes(start, end);
+  if (!match || Number.isNaN(base) || duration <= 0) return [];
+  const started = clockMinutes(start);
+  const segments = [];
+  // The first day only holds the clock time left until midnight; the following ones hold a full day.
+  for (let left = duration, offset = 0; left > 0; offset++) {
+    const used = Math.min(left, offset === 0 ? 1440 - started : 1440);
+    segments.push({ date: new Date(base + offset * 86_400_000).toISOString().slice(0, 10), minutes: used });
+    left -= used;
+  }
+  return segments;
+};
+/** Day/month reading used inside a split, where the year is already on the visit line. */
+export const dayMonthBR = iso => dateBR(iso).slice(0, 5);
+/** The one per-day reading of a visit: `08/12 01h00 · 09/12 02h00`. A day that is a holiday in the
+ * supplied calendar names it inline, so the night is readable without opening anything else. */
+export const visitDaysReading = (segments, holidayByDate = new Map()) => segments
+  .map(segment => `${dayMonthBR(segment.date)} ${hours(segment.minutes)}${holidayByDate.has(segment.date) ? ` (feriado: ${holidayByDate.get(segment.date)})` : ''}`)
+  .join(' · ');
+/** Active calendar holidays keyed by date, so a split can name the day that is a holiday. */
+export const holidayNames = holidays => new Map((holidays ?? []).filter(holiday => holiday?.enabled).map(holiday => [holiday.date, holiday.name]));
 export const whatsappSummary = ({ clientName, month, totals }) =>
   `Fechamento ${monthLabel(month)} · ${clientName}\nNormal ${hours(totals.normalMinutes)} · Extra ${hours(totals.extraMinutes)} · Especial ${hours(totals.specialMinutes)}\nTotal ${hours(totals.totalMinutes)} · ${brl(totals.amountCents)}`;
