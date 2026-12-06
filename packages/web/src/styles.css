@@ -417,7 +417,20 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .billing-lines li { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; font-size: .8rem; color: #CFE0E9; }
 .billing-lines-total { border-top: 1px solid #274755; padding-top: .4rem; font-weight: 600; }
 .billing-note--warn { color: #E6B78B; }
-/* The masked CNPJ is wider than a bare numeric field; a narrowed input cut the placeholder. */
+/* The masked CNPJ is wider than a bare numeric field; a narrowed input cut the placeholder.
+   It is a floor, so any client form needs at least this column next to a usable name field. */
 .cnpj-field { min-width: 11rem; }
+
+/* Client forms (H08). The client list is the master column of 18-22rem, so a name field sharing
+   one row with the masked CNPJ and the actions was squeezed to ~106px: unreadable while typing.
+   The panel reports its own width, and the forms stack until the panel itself is wide enough for
+   a readable name beside the CNPJ floor and the buttons; wide panels rebalance into one row. */
+.client-panel { container-type: inline-size; }
+.client-create-form,
+.client-edit-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; align-items: end; }
+@container (min-width: 32rem) {
+  .client-create-form { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .client-edit-form { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+}
 /* Icon-only controls stay visually small but must stay reachable with a thumb. */
 .icon-btn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }

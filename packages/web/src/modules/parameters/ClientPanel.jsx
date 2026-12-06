@@ -29,7 +29,7 @@ export default function ClientPanel({
   }
   const duplicates = [...groups].filter(([, group]) => group.length > 1);
   return (
-    <div className="panel p-4">
+    <div className="panel client-panel p-4">
       <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-[#1E3D4B] pb-2">
         <h2 className="text-sm font-semibold text-[#E6EEF3]">Clientes</h2>
         <span className="text-xs text-[#9FB3BF]">Selecione para gerenciar</span>
@@ -50,8 +50,8 @@ export default function ClientPanel({
             }`}
           >
             {editing?.id === client.id ? (
-              <form onSubmit={onSave} className="flex flex-wrap items-end gap-2">
-                <label className="min-w-0 flex-1 text-xs text-[#9FB3BF]" htmlFor="client-edit-name">
+              <form onSubmit={onSave} className="client-edit-form">
+                <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-edit-name">
                   Nome do cliente
                   <input
                     id="client-edit-name"
@@ -62,7 +62,7 @@ export default function ClientPanel({
                     onChange={event => onChangeName(event.target.value)}
                   />
                 </label>
-                <label className="min-w-0 flex-1 text-xs text-[#9FB3BF]" htmlFor="client-edit-cnpj">
+                <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-edit-cnpj">
                   CNPJ do cliente
                   <input
                     id="client-edit-cnpj"
@@ -134,8 +134,8 @@ export default function ClientPanel({
         )}
       </ul>
 
-      <form onSubmit={onCreate} className="grid items-end gap-2 border-t border-[#1D3A47] pt-3 sm:grid-cols-[1fr_1fr_auto]">
-        <label className="flex-1 text-xs text-[#9FB3BF]" htmlFor="client-name">
+      <form onSubmit={onCreate} className="client-create-form border-t border-[#1D3A47] pt-3">
+        <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-name">
           Nome do cliente
           <input
             id="client-name"
