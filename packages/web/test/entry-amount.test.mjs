@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { Window } from 'happy-dom';
 import { build } from 'esbuild';
+import { mergedCostInput, parseBrlCents, settleCostInput } from '../src/format.js';
 
 const window = new Window({ url: 'http://localhost/app/' });
 Object.assign(globalThis, {
@@ -103,6 +104,61 @@ async function addPart(host, name) {
   await change(field('Máquina', 'select'), 'machine');
   await act(async () => { panel.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await tick(); });
 }
+
+// The cost field is one small reading rule, so it is pinned here as a table: what one keystroke
+// leaves on screen, what the submit settles, and the cents that are actually saved. A malformed
+// amount must never be rewritten into a different amount: `1,2,3` used to lose its last digit and
+// save R$ 1,20, and `1e3` used to lose its `e` and save R$ 13,00. Any such value has to stay as typed
+// and be refused instead.
+test('the cost field keeps ordinary pt-BR typing and refuses malformed amounts instead of rewriting them', () => {
+  const rows = [
+    // typing one keystroke at a time: regrouped, never invented, and a partial amount settles
+    ['1', '1', 100],
+    ['12', '12', 1200],
+    ['1234', '1.234', 123400],
+    ['12345', '12.345', 1234500],
+    ['1,', '1,', 100],
+    ['1,2', '1,2', 120],
+    ['1.234,5', '1.234,5', 123450],
+    [',', '0,', 0],
+    ['0,5', '0,5', 50],
+    // valid pasted amounts keep their pt-BR reading
+    ['150,00', '150,00', 15000],
+    ['1.234,56', '1.234,56', 123456],
+    ['9.876,54', '9.876,54', 987654],
+    ['150.00', '150,00', 15000],
+    // presentation that cannot change the amount is read; nothing else is deleted
+    ['R$ 150,00', '150,00', 15000],
+    ['R$150,00', '150,00', 15000],
+    ['1 234,5', '1.234,5', 123450],
+    // malformed: kept exactly as typed and refused, never turned into another amount
+    ['1e3', '1e3', null],
+    ['1E3', '1E3', null],
+    ['1e', '1e', null],
+    ['12a', '12a', null],
+    ['1_000', '1_000', null],
+    ['1,2,3', '1,2,3', null],
+    ['1,2,', '1,2,', null],
+    ['1,20,30', '1,20,30', null],
+    ['1.2.3', '1.2.3', null],
+    ['12,345', '12,345', null],
+    ['1,,20', '1,,20', null],
+    ['.50', '.50', null],
+    ['1.2.3', '1.2.3', null],
+    ['-1', '-1', null]
+  ];
+  for (const [typed, shown, cents] of rows) {
+    const field = mergedCostInput(typed);
+    assert.equal(field, shown, `${JSON.stringify(typed)} stays readable in the field`);
+    assert.equal(parseBrlCents(field), cents, `${JSON.stringify(typed)} reads as ${JSON.stringify(cents)}`);
+  }
+  // The exact regression: the digits after a second comma are not dropped and no other amount is saved.
+  assert.equal(settleCostInput(mergedCostInput('1,2,3')), '1,2,3', 'a contradictory amount is not regrouped into 1,20');
+  assert.notEqual(parseBrlCents(mergedCostInput('1,2,3')), 120, 'the trailing digit is not read as cents');
+  // The second reported regression: the exponent is not deleted, so 1e3 is not read as 13.
+  assert.equal(settleCostInput(mergedCostInput('1e3')), '1e3', 'the save path does not strip the e and resanitize');
+  assert.notEqual(parseBrlCents(mergedCostInput('1e3')), 1300, '1e3 is not read as thirteen reais');
+});
 
 test('a recalculation keeps the amount already on screen and marks it as updating', async () => {
   let calculation = () => json({ amountCents: 80000 });

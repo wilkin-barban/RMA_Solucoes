@@ -104,31 +104,50 @@ export const brlInput = cents => new Intl.NumberFormat('pt-BR', { minimumFractio
 
 const groupWhole = whole => whole.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
+/** A whole part the field can regroup without guessing: plain digits, a well-formed pt-BR thousands
+ * grouping, or nothing (a leading comma reads as zero reais). A stray dot between groups, like
+ * `1.2.3`, is not one of them. */
+const isReadableWhole = whole => /^\d*$/.test(whole) || /^\d{1,3}(?:\.\d{3})+$/.test(whole);
+
+/** The presentation around an amount, which cannot change its value: the currency marker the card
+ * prints and the spaces a pt-BR format may leave between groups. Only these are ever removed. */
+const costPresentation = raw => raw.replace(/R\$/gi, '').replace(/[\s\u00a0]/g, '');
+
 /** What the cost field shows after one keystroke. Digits the operator typed are regrouped in pt-BR
  * form; a comma starts the decimals, and a single dot with one or two trailing digits reads as the
  * decimal separator too, so a pasted `150.00` lands as `150,00` instead of being read as thousands.
  * Decimals are kept exactly as typed: cutting a third digit here would save an amount the operator
- * never wrote (`12,345` became `12,34`), so an impossible amount stays visible and submit refuses it. */
+ * never wrote (`12,345` became `12,34`), so an impossible amount stays visible and submit refuses it.
+ * The same holds for a contradictory amount: regrouping `1,2,3` would move the decimal break, drop
+ * the digits after the second comma and save R$ 1,20, so such a value is returned exactly as typed
+ * and the submit refuses it instead of storing a number the operator never wrote.
+ * Nothing the operator typed is deleted either: stripping the `e` from `1e3` left `13` and saved
+ * thirteen reais instead of one thousand, so anything that is not a pt-BR amount is also returned
+ * exactly as typed and left for the submit to refuse. */
 export const mergedCostInput = value => {
   const raw = String(value ?? '');
   if (/[-−]/.test(raw)) return raw;
-  const cleaned = raw.replace(/[^\d.,]/g, '');
+  const cleaned = costPresentation(raw);
+  if (!/^[\d.,]*$/.test(cleaned)) return raw;
   const text = !cleaned.includes(',') && /^\d+\.\d{1,2}$/.test(cleaned) ? cleaned.replace('.', ',') : cleaned;
-  const [whole, fraction] = text.split(',');
-  const integer = groupWhole(String(whole ?? '').replace(/[.,]/g, ''));
+  const [whole = '', fraction, ...extra] = text.split(',');
+  if (extra.length || !isReadableWhole(whole) || (fraction !== undefined && !/^\d*$/.test(fraction))) return text;
+  const integer = groupWhole(whole.replace(/\./g, ''));
   if (fraction === undefined) return integer;
-  return `${integer || '0'},${fraction.replace(/[.,]/g, '')}`;
+  return `${integer || '0'},${fraction}`;
 };
 
-/** The amount a submit reads when the operator left one decimal typed: `1.234,5 → 1.234,50`. An
- * amount with a third decimal does not match and is returned untouched, so the caller refuses it
- * with its own message instead of rounding or truncating what is on screen. */
+/** The amount a submit reads when the operator left one decimal typed: `1.234,5 → 1.234,50`. Only a
+ * well-formed pt-BR reading is completed; anything else — a third decimal, a second comma, a stray
+ * dot between groups, a letter — is returned untouched, so the caller refuses it with its own message
+ * instead of rounding, truncating, regrouping or stripping a number the operator never wrote. This is
+ * the save path, so it never sanitizes: a value it cannot read as a pt-BR amount stays unreadable. */
 export const settleCostInput = value => {
   const text = String(value ?? '').trim();
-  const match = /^(\d[\d.]*(?:,\d{0,2})?)$/.exec(text);
+  const match = /^(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{0,2}))?$/.exec(text);
   if (!match) return text;
-  const [whole, fraction] = text.split(',');
-  return `${groupWhole(whole.replace(/\./g, '')) || '0'},${(fraction ?? '').padEnd(2, '0').slice(0, 2)}`;
+  const [, whole, fraction] = match;
+  return `${groupWhole(whole.replace(/\./g, '')) || '0'},${(fraction ?? '').padEnd(2, '0')}`;
 };
 
 /** Integer cents from the pt-BR reading the cost field shows: `1.234,56 → 123456`. Returns null for

@@ -213,3 +213,150 @@ test('an amount the operator cannot mean is refused locally and nothing is sent'
     assert.doesNotMatch(JSON.stringify(puts), /null|NaN/, 'no meaningless amount reaches the API');
   } finally { await session.close(); }
 });
+
+// A malformed amount must not be silently rewritten. `1,2,3` used to be cut down to `1,2`, settled
+// to `1,20` and saved as R$ 1,20: the trailing digit vanished and the rest changed meaning. The
+// field now keeps every character typed and the submit refuses the amount, while ordinary pt-BR
+// typing and a valid pasted amount still reach the API as the same cents.
+test('a malformed amount is refused instead of being reinterpreted and saved', async () => {
+  const puts = [];
+  const session = await mount(base({ costCents: 15000, answer: (url, options, method) => {
+    if (url === '/api/parts/part' && method === 'PUT') { puts.push(JSON.parse(options.body)); return json(part(15000)); }
+    return undefined;
+  } }));
+  const costField = () => session.host.querySelector('form[aria-label="Editar peça"] input[inputmode=decimal]');
+  const type = async value => {
+    const cost = costField();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(cost, value);
+      cost.dispatchEvent(new window.Event('input', { bubbles: true }));
+      await settle();
+    });
+  };
+  const submit = async () => { await act(async () => { costField().closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await settle(); }); };
+  const alertText = () => session.host.querySelector('[role=alert]')?.textContent ?? '';
+  try {
+    await session.click(session.button('Editar peça'));
+    assert.ok(costField(), 'the edit form is the one under test');
+    // One keystroke at a time: 1 → 1, → 1,2 → 1,2, → 1,2,3.
+    for (const step of ['1', '1,', '1,2', '1,2,', '1,2,3']) await type(step);
+    const typed = costField().value;
+    await submit();
+    assert.equal(puts.length, 0, `a malformed amount is never submitted (it saved ${JSON.stringify(puts)})`);
+    assert.equal(typed, '1,2,3', 'the extra separator is kept instead of losing the digits after it');
+    assert.doesNotMatch(JSON.stringify(puts), /120/, 'the trailing digit is not read as cents');
+    assert.match(alertText(), /1,2,3/, 'the refusal names the amount that was refused');
+    assert.match(alertText(), /Informe um custo válido/, 'the refusal still says what is accepted');
+
+    // The same contradiction pasted as one value is refused the same way.
+    await type('1,20,30');
+    const pasted = costField().value;
+    await submit();
+    assert.equal(puts.length, 0, `the pasted malformed amount is refused too (it saved ${JSON.stringify(puts)})`);
+    assert.equal(pasted, '1,20,30', 'a pasted contradiction is kept as pasted');
+    assert.match(alertText(), /1,20,30/, 'the pasted amount is quoted back too');
+
+    // A third decimal is still refused, not rounded (the earlier rule stays intact).
+    await type('12,345');
+    await submit();
+    assert.equal(puts.length, 0, 'a third decimal is never rounded into another amount');
+    assert.equal(costField().value, '12,345', 'the third decimal stays visible');
+
+    // An amount that reads fine but passes the limit is refused for the limit, not for its format.
+    await type('1234567,89');
+    await submit();
+    assert.equal(puts.length, 0, 'an amount above the limit is never submitted');
+    assert.match(alertText(), /passa do limite/, 'the refusal names the real reason');
+
+    // Normal pt-BR typing is untouched: digits regroup, one decimal is kept, and the amount that is
+    // on screen is the amount saved.
+    await session.click(session.button('Editar peça'));
+    await type('1234');
+    assert.equal(costField().value, '1.234', 'whole digits are still regrouped as thousands');
+    await type('1.234,5');
+    assert.equal(costField().value, '1.234,5', 'one decimal is kept while typing');
+    await submit();
+    assert.equal(puts.length, 1, 'the valid amount is submitted');
+    assert.equal(puts[0].costCents, 123450, '1.234,5 still reads as 1234,50');
+
+    // A valid amount pasted with dots and a comma keeps its pt-BR reading.
+    await session.click(session.button('Editar peça'));
+    await type('9.876,54');
+    assert.equal(costField().value, '9.876,54', 'a pasted pt-BR amount is kept');
+    await submit();
+    assert.equal(puts.length, 2, 'the pasted amount is submitted');
+    assert.equal(puts[1].costCents, 987654, '9.876,54 still reads as 9876,54');
+  } finally { await session.close(); }
+});
+
+// The field must not delete the characters it cannot read: `1e3` lost its `e` and became `13`, so
+// one thousand reais was saved as thirteen. Text that is not a pt-BR amount now stays exactly as
+// typed and the submit refuses it, quoting the value back and writing nothing.
+test('an amount written in another notation is refused instead of being stripped into another amount', async () => {
+  const puts = [];
+  const session = await mount(base({ costCents: 15000, answer: (url, options, method) => {
+    if (url === '/api/parts/part' && method === 'PUT') { puts.push(JSON.parse(options.body)); return json(part(15000)); }
+    return undefined;
+  } }));
+  const costField = () => session.host.querySelector('form[aria-label="Editar peça"] input[inputmode=decimal]');
+  const type = async value => {
+    const cost = costField();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(cost, value);
+      cost.dispatchEvent(new window.Event('input', { bubbles: true }));
+      await settle();
+    });
+  };
+  const submit = async () => { await act(async () => { costField().closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await settle(); }); };
+  const alertText = () => session.host.querySelector('[role=alert]')?.textContent ?? '';
+  try {
+    await session.click(session.button('Editar peça'));
+    assert.ok(costField(), 'the edit form is the one under test');
+
+    // The reported case: `1e3` is one thousand, not thirteen.
+    await type('1e3');
+    const shown = costField().value;
+    await submit();
+    assert.equal(puts.length, 0, `text in another notation is never submitted (it saved ${JSON.stringify(puts)})`);
+    assert.equal(shown, '1e3', 'the exponent is kept as typed instead of losing the e and becoming 13');
+    assert.match(alertText(), /1e3/, 'the refusal quotes the value that was not read');
+    assert.match(alertText(), /Informe um custo válido/, 'the refusal still says what is accepted');
+    assert.doesNotMatch(JSON.stringify(puts), /1300|13000/, 'neither 13,00 nor 130,00 is saved');
+
+    // A letter after digits must not be dropped either: it used to leave a plain number behind.
+    await type('12a');
+    const lettered = costField().value;
+    await submit();
+    assert.equal(puts.length, 0, 'a value with a stray letter is refused too');
+    assert.equal(lettered, '12a', 'the stray letter stays visible');
+
+    // Presentation that cannot change the amount still reads as the amount: the currency marker the
+    // card prints and pt-BR space grouping.
+    await type('R$ 150,00');
+    assert.equal(costField().value, '150,00', 'a pasted currency marker is presentation, not an amount');
+    await submit();
+    assert.equal(puts.length, 1, 'the amount behind the marker is submitted');
+    assert.equal(puts[0].costCents, 15000, 'R$ 150,00 reads as 15000 cents');
+
+    await session.click(session.button('Editar peça'));
+    await type('1 234,5');
+    assert.equal(costField().value, '1.234,5', 'a space between digit groups is a thousands separator');
+    await submit();
+    assert.equal(puts.length, 2, 'the space-grouped amount is submitted');
+    assert.equal(puts[1].costCents, 123450, '1 234,5 reads as 1234,50');
+
+    // The save path itself must reject, not resanitize: the refused value is still on screen and
+    // blocking, and the next clean amount is the only one that writes.
+    await session.click(session.button('Editar peça'));
+    await type('1e3');
+    await submit();
+    assert.equal(puts.length, 2, 'the same refused notation still writes nothing on a second submit');
+    assert.equal(costField().value, '1e3', 'the refused text is left on screen for correction');
+    await type('1.000,00');
+    await submit();
+    assert.equal(puts.length, 3, 'only the readable amount is saved');
+    assert.equal(puts[2].costCents, 100000, '1.000,00 reads as 100000 cents');
+  } finally { await session.close(); }
+});

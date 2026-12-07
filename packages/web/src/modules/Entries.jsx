@@ -16,6 +16,19 @@ const absencePreview = { normalMinutes: 0, extraMinutes: 0, specialMinutes: 0, t
 const ENTRIES_CLOSED = closedMonthMessage('alterar lançamentos');
 const PARTS_CLOSED = closedMonthMessage('alterar peças ou fotos');
 
+/** What submit says when the cost field does not read as an amount. The refused text is quoted back
+ * because it stays in the field, so the operator sees which characters are the problem; a blank or
+ * negative field keeps the plain range sentence, which already covers it. An amount that reads fine
+ * but passes the limit says so, instead of pretending its format is wrong. The gate is "not empty and
+ * not a negative", not "looks numeric": `1e3` has to be quoted too, or the refusal would not say
+ * which value was not read. */
+const COST_LIMIT = 'Informe um custo válido entre R$ 0 e R$ 1.000.000,00, com até dois centavos.';
+const costRefusal = value => {
+  const typed = String(value ?? '').trim();
+  return typed && !/^[-−]/.test(typed) ? `O valor ${typed} não foi aceito como custo: informe reais com até duas casas decimais, por exemplo 1.234,56. ${COST_LIMIT}` : COST_LIMIT;
+};
+const costLimitRefusal = value => `O valor ${String(value ?? '').trim()} passa do limite de R$ 1.000.000,00. ${COST_LIMIT}`;
+
 export function PreviewContext({ breakdown, preview, date, attendance, month, editingId }) {
   if (!breakdown) return <p className="mt-2 text-[#9FB3BF]">Contexto mensal indisponível. Tente novamente.</p>;
   // Each modality measures the month with its own words: a fixed contract has a monthly fee and no
@@ -392,10 +405,13 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
   async function save(event) {
     event.preventDefault();
     // A partially typed amount is settled before it is read, so "1.234,5" becomes "1.234,50".
+    // Anything that is not a well-formed pt-BR amount is left exactly as typed and refused below,
+    // so a malformed "1,2,3" is never regrouped into another amount.
     const costText = settleCostInput(form.cost);
     if (costText !== form.cost) setForm(previous => ({ ...previous, cost: costText }));
     const costCents = parseBrlCents(costText);
-    if (costCents === null || costCents > 100000000) { setError('Informe um custo válido entre R$ 0 e R$ 1.000.000,00, com até dois centavos.'); return; }
+    const refusal = costCents === null ? costRefusal(costText) : costCents > 100000000 ? costLimitRefusal(costText) : '';
+    if (refusal) { setError(refusal); return; }
     const body = { equipmentId: form.equipmentId, name: form.name.trim(), costCents, notes: form.notes };
     if (!body.name || !machines.some(item => item.id === body.equipmentId)) { setError('Informe o nome e selecione uma máquina deste lançamento.'); return; }
     await mutate(async () => { if (editing) await api.updatePart(editing, body); else await api.createPart({ ...body, entryId: entry.id }); reset(); });
