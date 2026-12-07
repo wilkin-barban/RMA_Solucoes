@@ -5,6 +5,15 @@ import { Window } from 'happy-dom';
 import { build } from 'esbuild';
 
 const window = new Window({ url: 'http://localhost/' });
+// happy-dom does not implement Web Locks; model one exclusive origin lock.
+let lockQueue = Promise.resolve();
+Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, value: {
+  request(_name, callback) {
+    const acquired = lockQueue.then(callback);
+    lockQueue = acquired.catch(() => {});
+    return acquired;
+  }
+} });
 Object.assign(globalThis, { window, document: window.document, HTMLElement: window.HTMLElement, Event: window.Event, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true });
 const require = createRequire(import.meta.url);
 const React = require('react');
@@ -82,7 +91,7 @@ test('opening a history month selects its client, contract and month in Fechamen
   setSession({ accessToken: 'test', refreshToken: 'test', sessionExpiresAt: new Date(Date.now() + 3600000).toISOString() });
   globalThis.fetch = async url => {
     calls.push(url);
-    if (url === '/api/auth/refresh') return response({ accessToken: 'test', refreshToken: 'test', sessionExpiresAt: new Date(Date.now() + 3600000).toISOString() });
+    if (url === '/api/auth/refresh') return response({ accessToken: 'test-renewed', refreshToken: 'test-rotated', sessionExpiresAt: new Date(Date.now() + 3600000).toISOString() });
     if (url === '/api/auth/me') return response({ name: 'Admin' });
     if (url === '/api/clients') return response([{ id: 'c1', name: 'Cliente Teste' }, { id: 'c2', name: 'Outro' }]);
     if (url === '/api/contracts') return response([{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }, { id: 'ct2', clientId: 'c2', billingMode: 'HOURLY_FROM_FIRST_VISIT' }]);

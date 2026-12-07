@@ -1,16 +1,39 @@
 const base = '/api';
 const SESSION_KEY = 'rma.session.refresh';
 const EXPIRES_KEY = 'rma.session.expires';
-const localStore = () => {
-  try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; }
+const UNCONFIRMED_KEY = 'rma.session.refresh.unconfirmed';
+const RETIRED_PREFIX = 'rma.session.refresh.retired.';
+const LOCK_NAME = 'rma.session.refresh';
+/** Resolving a store is itself fallible: a browser that exposes the property but refuses to hand over the
+ * object (`SecurityError` from the getter, as in a locked-down or partitioned context) is a different fact
+ * from a browser that genuinely has no such store. Only the second one lets a credential be read as absent,
+ * so a refusal is reported as inaccessible and never as absence. */
+const resolveStore = name => {
+  try {
+    if (typeof window === 'undefined') return { store: null, accessible: true };
+    return { store: window[name] ?? null, accessible: true };
+  } catch { return { store: null, accessible: false }; }
 };
-const sessionStore = () => {
-  try { return typeof window !== 'undefined' ? window.sessionStorage : null; } catch { return null; }
-};
+const localStore = () => resolveStore('localStorage').store;
+const sessionStore = () => resolveStore('sessionStorage').store;
 const readStore = (store, key) => {
   try { return store?.getItem(key) ?? null; } catch { return null; }
 };
-const read = key => readStore(localStore(), key) ?? readStore(sessionStore(), key) ?? null;
+/** A read that fails is not the same fact as a read that proves nothing is there: only the second one says
+ * a credential is unknown to the other clients of this origin. A property the browser refused to resolve
+ * is unknown in exactly the same way, so it is never read as absence either. */
+const searchStore = ({ store, accessible }, key) => {
+  if (!accessible) return { readable: false, value: null };
+  if (!store) return { readable: true, value: null };
+  try { return { readable: true, value: store.getItem(key) ?? null }; } catch { return { readable: false, value: null }; }
+};
+/** Both stores, in the order a credential is looked for. `readable: false` means the browser refused the
+ * property or the read, so anything below it could still hold a session this client cannot see. */
+const searchSession = key => {
+  const local = searchStore(resolveStore('localStorage'), key), session = searchStore(resolveStore('sessionStorage'), key);
+  return { readable: local.readable && session.readable, value: local.value ?? session.value ?? null };
+};
+const read = key => (searchSession(key).value ?? null);
 const storedRefresh = () => read(SESSION_KEY);
 const storedExpires = () => read(EXPIRES_KEY);
 const write = (store, key, value) => {
@@ -27,7 +50,77 @@ const clearStoredSession = () => {
 let accessToken = null;
 let refreshToken = storedRefresh();
 let sessionExpiresAt = storedExpires();
+let unconfirmedRefresh = null;
+/** Pinned provenance of the credential this tab holds. `true` means every store refused it, so it was
+ * issued to this tab and to no other client: no stored login may ever be adopted in its place.
+ * `null` is a reload, which has to decide from the stores. */
+let memoryOnlyCredential = null;
+/** Bumped by every login, rotation and sign-out: an answer that arrives afterwards is stale. */
+let authGeneration = 0;
+
+/** Stored tokens can be shared or cloned, so presenting one requires an atomic origin lock. The lock
+ * is taken whenever the browser offers one: whether the credential is shared is decided inside it,
+ * because that is the only value a waiter can still observe. */
+const withRefreshLock = task => {
+  if (!(typeof navigator !== 'undefined' && navigator.locks?.request)) return task();
+  return navigator.locks.request(LOCK_NAME, () => task());
+};
+/** A dispatched token is retired origin-wide: a rotation is single use, so a clone that still holds the
+ * token reauthenticates instead of replaying it. One key per fingerprint, never pruned: a token stays
+ * retired for as long as a tab could still hold it. Only the SHA-256 fingerprint is shared, never a
+ * token that was not already stored in the shared store. A refused write is a failure to guard, and
+ * the caller must not dispatch. */
+const fingerprint = async token => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))].map(byte => byte.toString(16).padStart(2, '0')).join('');
+const retiredKey = hash => `${RETIRED_PREFIX}${hash}`;
+/** A guard holds this between dispatch and answer: the token is retired, its successor unknown yet. */
+const RETIRED_PENDING = '1';
+/** predecessor → successor of every credential this instance rotated: the proof that a stored value is
+ * this session's own replacement, through that rotation or through the succession the rotating tab
+ * recorded origin-wide as fingerprints; a token string alone is never evidence of identity. */
+const lineage = new Map();
+/** How many recorded successions a stored replacement may stand behind this tab's credential. A tab that
+ * was asleep can legitimately miss several rotations, but a chain is not evidence for ever: past this
+ * bound it proves nothing, so the renewal fails closed instead of walking a record that may never end. */
+const MAX_SUCCESSION_HOPS = 8;
+/** A stored replacement is adopted only when it is reachable from the credential this tab holds through
+ * successions it can verify: the rotations of this instance in memory, then the fingerprint each rotating
+ * tab recorded origin-wide. Both walks are bounded and refuse to revisit a link, so a record that loops
+ * back on itself ends the proof instead of proving a cycle, and no token string is ever compared as
+ * evidence — only fingerprints are. */
+async function succeeds(predecessor, candidate) {
+  if (!predecessor || !candidate) return false;
+  for (let token = predecessor, hop = 0; token && hop < MAX_SUCCESSION_HOPS; hop += 1) {
+    token = lineage.get(token);
+    if (token === candidate) return true;
+  }
+  const shared = localStore();
+  if (!shared) return false;
+  try {
+    const seen = new Set();
+    let hash = await fingerprint(predecessor), target = null;
+    for (let hop = 0; hop < MAX_SUCCESSION_HOPS; hop += 1) {
+      if (seen.has(hash)) return false;
+      seen.add(hash);
+      const recorded = shared.getItem(retiredKey(hash));
+      // A guard that still holds the pending marker has no successor yet, and nothing after it is proven.
+      if (!recorded || recorded === RETIRED_PENDING) return false;
+      // The candidate is only fingerprinted once a recorded successor exists to compare it against.
+      if (target === null) target = await fingerprint(candidate);
+      if (recorded === target) return true;
+      hash = recorded;
+    }
+    return false;
+  } catch { return false; }
+}
+
+
+/** The owner marker stays in the store that holds the token, so this tab can free its own attempt. */
+const unconfirmedToken = () => unconfirmedRefresh ?? read(UNCONFIRMED_KEY);
+const markRefreshUnconfirmed = token => { unconfirmedRefresh = token;
+  return [localStore(), sessionStore()].filter(store => readStore(store, SESSION_KEY) === token).every(store => write(store, UNCONFIRMED_KEY, token)); };
+const confirmRefresh = () => { unconfirmedRefresh = null; for (const store of [localStore(), sessionStore()]) write(store, UNCONFIRMED_KEY, null); };
 let onExpired = () => {};
+let onRefreshBlocked = () => {};
 
 // --- Payment navigation escape registry (R4-001) ------------------------------------------
 // The app-level navigation lock protects a pending or unresolved payment, but the operator must
@@ -122,37 +215,68 @@ export function settlePaymentVerification(closingId) {
   write(sessionStore(), escapedPaymentKey(closingId), null);
 }
 
-export function setSession(tokens, { remember } = {}) {
-  accessToken = tokens?.accessToken ?? null;
-  refreshToken = tokens?.refreshToken ?? null;
-  sessionExpiresAt = tokens?.sessionExpiresAt ?? null;
+const sessionValues = tokens => ({ accessToken: tokens?.accessToken ?? null, refreshToken: tokens?.refreshToken ?? null, expires: tokens?.sessionExpiresAt ?? null });
+/** Writes a credential, never clearing first: a store that refuses the replacement keeps the token and
+ * the guard it holds. A refused write is reported as such; nothing is published here. */
+const writeSession = (next, { remember } = {}) => {
   const persistent = remember ?? Boolean(readStore(localStore(), SESSION_KEY) || readStore(localStore(), EXPIRES_KEY));
   const target = persistent ? localStore() : sessionStore();
   const other = persistent ? sessionStore() : localStore();
-  write(other, SESSION_KEY, null);
-  write(other, EXPIRES_KEY, null);
-  write(target, SESSION_KEY, null);
-  write(target, EXPIRES_KEY, null);
+  if (!target && !other) return { persistent: false, stored: false, fallback: false };
   let destination = target;
-  let stored = write(destination, SESSION_KEY, refreshToken);
+  let stored = write(destination, SESSION_KEY, next.refreshToken);
   let fallback = false;
-  if (!stored && persistent) {
-    destination = other;
-    stored = write(destination, SESSION_KEY, refreshToken);
-    fallback = stored;
-  }
-  if (stored) write(destination, EXPIRES_KEY, sessionExpiresAt);
-  return { persistent: Boolean(persistent && stored && !fallback), stored, fallback };
+  if (!stored && persistent) fallback = stored = write((destination = other), SESSION_KEY, next.refreshToken);
+  if (!stored) return { persistent: false, stored: false, fallback: false };
+  if (other !== destination) { write(other, SESSION_KEY, null); write(other, EXPIRES_KEY, null); }
+  write(destination, EXPIRES_KEY, next.expires);
+  return { persistent: Boolean(persistent && !fallback), stored, fallback };
+};
+export function setSession(tokens, { remember } = {}) {
+  const next = sessionValues(tokens);
+  const persistence = writeSession(next, { remember });
+  // A rejected write is never an obstacle to signing in: the credential below is what makes the answer
+  // safe, so a browser with no usable store signs in from this tab's memory. The refused write is what
+  // pins its provenance: a stored login of another client can never be adopted in its place.
+  return publishSession(next, persistence);
+}
+/** Publishes a credential to this tab, together with where it came from: a token this tab holds in
+ * memory alone is never swapped for a stored login that belongs to another client. A session the browser
+ * refused to store is still usable until the tab closes, and the unconfirmed marker is only lifted when
+ * nothing stored can be replayed. */
+function publishSession(next, persistence) {
+  accessToken = next.accessToken; refreshToken = next.refreshToken; sessionExpiresAt = next.expires;
+  // Only a credential every store refused is pinned as this tab's alone. A refused read is never
+  // recorded here: it proves nothing about the stores, so the reload path keeps deciding from them.
+  memoryOnlyCredential = next.refreshToken && !persistence.stored ? true : null;
+  authGeneration += 1;
+  if (persistence.stored || !storedRefresh()) confirmRefresh();
+  return persistence;
+}
+/** A rotation only publishes an answer the browser accepted. A predecessor this tab holds in memory alone
+ * has no stored counterpart to contradict, so its successor needs no write; a stored predecessor whose
+ * successor could not be stored has no safe replacement (a reload would read the retired one), so memory
+ * is left untouched and the caller reports the answer as unconfirmed. */
+function publishRotation(tokens, memoryOnlyBefore) {
+  const next = sessionValues(tokens);
+  const persistence = writeSession(next);
+  if (!persistence.stored && !memoryOnlyBefore) return null;
+  if (refreshToken) lineage.set(refreshToken, next.refreshToken);
+  return publishSession(next, persistence);
 }
 export function clearSession() {
   accessToken = null;
   refreshToken = null;
   sessionExpiresAt = null;
+  memoryOnlyCredential = null;
+  lineage.clear();
   // The escape requirement is session scoped, not token scoped (R3-001): signing out must never
   // erase the verification an escaped payment still owes, otherwise the next sign-in of this tab
   // would reopen the closing immediately submittable.
   lockedPaymentClosings.clear();
   pendingPaymentReferences.clear();
+  authGeneration += 1;
+  confirmRefresh();
   clearStoredSession();
 }
 export function hasSession() {
@@ -165,18 +289,30 @@ export function setExpiredHandler(handler) {
   onExpired = handler;
 }
 
+/** A renewal that failed without a verdict keeps the session; the shell shows a retryable notice. */
+export function setRefreshBlockedHandler(handler) {
+  onRefreshBlocked = handler;
+}
+
+/** A renewal needs some credential to resolve: one this tab holds, or one the stores still hold for it. */
+const recoverable = code => Object.assign(new Error(code), { status: 503, retryable: true, payload: { error: code } });
+const hasCredential = () => Boolean(refreshToken || storedRefresh());
 async function request(path, { method = 'GET', body, retry = true, raw = false } = {}) {
   const headers = {};
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
   if (body !== undefined && !multipart) headers['content-type'] = 'application/json';
   if (accessToken) headers.authorization = `Bearer ${accessToken}`;
   const response = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : multipart ? body : JSON.stringify(body) });
-  if (response.status === 401 && retry && refreshToken) {
-    const refreshed = await refresh();
-    if (refreshed) return request(path, { method, body, retry: false, raw });
-    clearSession();
-    onExpired();
-    throw new Error('unauthorized');
+  if (response.status === 401 && retry) {
+    // A credential the last attempt left unconfirmed is unconfirmed, not unusable: the store may hold the
+    // successor the same rotation confirmed elsewhere, and only the resolution inside the lock can tell
+    // that proven successor from an unrelated login. That resolution never dispatches the unconfirmed
+    // token and fails closed on an unclear replacement; with no credential at all there is nothing to renew.
+    if (!hasCredential() && !refreshPromise) throw Object.assign(new Error('unauthorized'), { status: 401 });
+    const outcome = await renewSession();
+    if (outcome.ok) return request(path, { method, body, retry: false, raw });
+    if (applyRefreshOutcome(outcome) !== 'ended') throw recoverable(outcome.reason === 'superseded' ? 'session_superseded' : outcome.reason === 'ambiguous' ? 'session_unconfirmed' : 'session_unreachable');
+    throw Object.assign(new Error('unauthorized'), { status: 401 });
   }
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
@@ -186,24 +322,135 @@ async function request(path, { method = 'GET', body, retry = true, raw = false }
   return raw ? response : response.json();
 }
 
+const isStored = value => Boolean(value) && (readStore(localStore(), SESSION_KEY) === value || readStore(sessionStore(), SESSION_KEY) === value);
+
+/** The credential this tab presents is memory-only when its provenance is pinned as such, or when the
+ * stores could all be read and none holds a credential. A read the browser refused proves nothing, so
+ * that case is never memory-only: the token may be stored and reachable by another client. */
+const heldInMemoryOnly = () => {
+  if (memoryOnlyCredential === true) return true;
+  const stored = searchSession(SESSION_KEY);
+  return stored.readable && !stored.value;
+};
+
+/** Two tabs share one refresh token, so the newest stored value may be another tab's rotation of it. Only
+ * a *proven* successor is adopted: an unclear replacement would continue the request under another
+ * identity, so it blocks and asks for a new sign-in. The proof awaits, so generation is re-read after. */
+async function currentRefreshToken(generation) {
+  const superseded = () => generation !== authGeneration ? { failure: { ok: false, reason: 'superseded', error: 'auth_changed' } } : null;
+  const stored = heldInMemoryOnly() ? null : searchSession(SESSION_KEY);
+  if (stored?.value && stored.value !== refreshToken && !isStored(refreshToken)) {
+    const proven = await succeeds(refreshToken, stored.value);
+    if (superseded()) return superseded();
+    if (!proven) return { failure: { ok: false, reason: 'ambiguous', status: 0, error: 'refresh_identity_unconfirmed' } };
+    lineage.set(refreshToken, stored.value);
+    refreshToken = stored.value;
+  }
+  if (!refreshToken) return { failure: { ok: false, reason: unconfirmedToken() ? 'ambiguous' : 'invalid', error: 'missing_refresh_token' } };
+  return refreshToken !== unconfirmedToken() ? { token: refreshToken } : { failure: { ok: false, reason: 'ambiguous', error: 'refresh_unconfirmed' } };
+}
+
+/** Inside the lock the token and guard are read again: a waiter adopts the rotation another client
+ * confirmed and never presents a token whose previous answer was lost. */
+async function refreshInsideLock(waited) {
+  if (waited !== authGeneration) return { ok: false, reason: 'superseded', error: 'auth_changed' };
+  const generation = authGeneration, changed = () => generation !== authGeneration ? { ok: false, reason: 'superseded', error: 'auth_changed' } : null;
+  const resolved = await currentRefreshToken(generation);
+  if (changed() || resolved.failure) return changed() ?? resolved.failure;
+  const token = resolved.token;
+  // A credential any other client of this origin can hold is never presented without the origin lock.
+  // Only a credential this tab provably alone holds is exempt, which is exactly `heldInMemoryOnly`:
+  // a store the browser refused to read is not proof of absence, so it fails closed.
+  const stored = !heldInMemoryOnly() || isStored(token);
+  if (stored && !(typeof navigator !== 'undefined' && navigator.locks?.request)) return { ok: false, reason: 'ambiguous', status: 0, error: 'refresh_uncoordinated' };
+  // Prepared inside the lock and before dispatch: a clone that reaches the lock later must find the
+  // token retired. A stored credential whose guard cannot be written is not sent at all, and is kept.
+  const shared = stored ? localStore() : null;
+  let guardKey;
+  if (stored) {
+    try {
+      guardKey = retiredKey(await fingerprint(token));
+      if (changed()) return changed();
+      if (shared.getItem(guardKey) !== null) return { ok: false, reason: 'ambiguous', status: 0, error: 'refresh_guarded_elsewhere' };
+      shared.setItem(guardKey, RETIRED_PENDING);
+    } catch {
+      return changed() ?? { ok: false, reason: 'ambiguous', status: 0, error: 'refresh_uncoordinated' };
+    }
+  }
+  if (!markRefreshUnconfirmed(token) && stored) return { ok: false, reason: 'ambiguous', status: 0, error: 'refresh_uncoordinated' };
+  if (changed()) return changed();
+  let response;
+  try {
+    response = await fetch(`${base}/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: token }) });
+  } catch {
+    return generation === authGeneration ? { ok: false, reason: 'ambiguous', status: 0, error: 'network_error' } : { ok: false, reason: 'superseded', error: 'auth_changed' };
+  }
+  // A login or sign-out that landed while this answer was pending wins: the old session is not revived.
+  if (changed()) return changed();
+  if (response.ok) {
+    let payload;
+    try { payload = await response.json(); } catch { payload = null; }
+    if (changed()) return changed();
+    if (![payload?.accessToken, payload?.refreshToken].every(value => typeof value === 'string' && value) || payload.refreshToken === token) return { ok: false, reason: 'ambiguous', status: response.status, error: 'invalid_response' };
+    // The replacement is only adopted once the browser accepted it. A refused write leaves the retired
+    // predecessor as the only credential a reload could read, so this tab keeps what it can vouch for
+    // Prepared before publishing, which is synchronous and must not be separated from the check below.
+    const successorHash = stored ? await fingerprint(payload.refreshToken).catch(() => null) : null;
+    if (changed()) return changed();
+    if (!publishRotation(payload, !stored)) return { ok: false, reason: 'ambiguous', status: response.status, error: 'refresh_uncoordinated' };
+    // The retired fingerprint now holds the successor's own: that recorded succession is what lets
+    // another tab adopt the answer this one confirmed.
+    if (successorHash) write(shared, guardKey, successorHash);
+    return { ok: true, sessionExpiresAt: payload.sessionExpiresAt ?? null };
+  }
+  const body = await response.json().catch(() => ({}));
+  if (changed()) return changed();
+  const outcome = { ok: false, status: response.status, error: body?.error ?? `HTTP ${response.status}` };
+  if (outcome.status === 401 || outcome.status === 403) outcome.reason = 'invalid';
+  else if (outcome.status >= 500 || (guardKey && !write(shared, guardKey, null))) outcome.reason = 'ambiguous';
+  else { outcome.reason = 'retryable'; confirmRefresh(); }
+  const retryAfter = Number(response.headers.get('retry-after'));
+  if (Number.isFinite(retryAfter) && retryAfter > 0) outcome.retryAfter = retryAfter;
+  return outcome;
+}
+
+function requestRefresh() {
+  const waiting = authGeneration;
+  return withRefreshLock(() => refreshInsideLock(waiting));
+}
+
 let refreshPromise = null;
 
-export function refresh() {
-  if (!refreshPromise) {
-    refreshPromise = (async () => {
-      try {
-        const response = await fetch(`${base}/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken }) });
-        if (!response.ok) return false;
-        setSession(await response.json());
-        return true;
-      } catch {
-        return false;
-      } finally {
-        refreshPromise = null;
-      }
-    })();
-  }
+/** One rotation at a time per tab: concurrent callers wait for the same server answer. */
+export function renewSession() {
+  if (!refreshPromise) refreshPromise = requestRefresh().finally(() => { refreshPromise = null; });
   return refreshPromise;
+}
+
+export async function refresh() {
+  return (await renewSession()).ok;
+}
+
+/** The client session policy, in one place: `ended` only for a definitive refusal (401/403). */
+let lastBlockedOutcome = null;
+export function applyRefreshOutcome(outcome) {
+  if (outcome?.ok) {
+    lastBlockedOutcome = null;
+    return 'active';
+  }
+  if (outcome?.reason === 'superseded') return 'active';
+  if (outcome?.reason !== 'invalid') {
+    // Concurrent requests share one renewal, so the operator is told once, not once per request.
+    if (lastBlockedOutcome !== outcome) {
+      lastBlockedOutcome = outcome;
+      onRefreshBlocked(outcome);
+    }
+    return 'retryable';
+  }
+  lastBlockedOutcome = null;
+  clearSession();
+  onExpired(outcome);
+  return 'ended';
 }
 
 export function createLatestRequest() {
@@ -294,6 +541,9 @@ export function parameterError(problem) {
     duplicate_equipment: 'O mesmo equipamento foi selecionado mais de uma vez. Remova a duplicidade e tente novamente.',
     client_trashed: 'O contrato não foi restaurado porque seu cliente está na lixeira. Restaure o cliente primeiro e tente novamente.',
     purge_blocked: 'Não é possível esvaziar clientes que ainda possuem contratos. Esvazie os contratos primeiro.',
+    session_unreachable: 'O servidor não renovou a sessão agora. Sua sessão continua salva; tente novamente.',
+    session_unconfirmed: 'A renovação da sessão não foi confirmada pelo servidor. Entre novamente para continuar.',
+    session_superseded: 'Sua sessão mudou durante a operação. Repita a ação para continuar com a sessão atual.',
     duplicate_effective_from: 'A vigência não foi salva porque já existe outra com esta data de início. Escolha outra data ou edite a vigência existente.',
     closed_month_immutable: `${closedMonthMessage('alterar lançamentos ou vigências do mês')} Nenhuma alteração foi realizada: o mês continua fechado.`,
     invalid_holiday: 'A data informada não está cadastrada como feriado ativo. Desmarque "Feriado" para salvar a visita ou cadastre o feriado em Parâmetros › Feriados e tente novamente.',
@@ -418,9 +668,9 @@ export function reconcileScope(clients, contracts, clientId, contractId) {
 }
 
 export const api = {
-  login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
+  login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password }, retry: false }),
   logout: () => request('/auth/logout', { method: 'POST', body: { refreshToken } }),
-  me: () => request('/auth/me'),
+  me: options => request('/auth/me', options),
   updateProfile: body => request('/auth/me', { method: 'PUT', body }),
   changePassword: body => request('/auth/me/password', { method: 'PUT', body }),
   loginMfa: body => request('/auth/login/mfa', { method: 'POST', body, retry: false }),

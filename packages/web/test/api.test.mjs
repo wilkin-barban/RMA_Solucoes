@@ -137,3 +137,15 @@ test('tab-only login never falls back to persistent storage when sessionStorage 
     delete globalThis.window;
   }
 });
+
+test('a login whose stores reject every write still signs in from memory', () => {
+  const refuse = () => ({ getItem: () => null, setItem: () => { throw new Error('denied'); }, removeItem: () => { throw new Error('denied'); } });
+  globalThis.window = { localStorage: refuse(), sessionStorage: refuse() };
+  try {
+    const result = setSession({ accessToken: 'access', refreshToken: 'refresh-memory', sessionExpiresAt: '2030-01-01T00:00:00.000Z' }, { remember: false });
+    assert.deepEqual([result.stored, result.fallback, hasSession()], [false, false, true], 'the session is usable even though nothing could be stored');
+  } finally {
+    clearSession();
+    delete globalThis.window;
+  }
+});

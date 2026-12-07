@@ -5,6 +5,15 @@ import { Window } from 'happy-dom';
 import { build } from 'esbuild';
 
 const window = new Window({ url: 'http://localhost/app/' });
+// happy-dom does not implement Web Locks; model one exclusive origin lock.
+let lockQueue = Promise.resolve();
+Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, value: {
+  request(_name, callback) {
+    const acquired = lockQueue.then(callback);
+    lockQueue = acquired.catch(() => {});
+    return acquired;
+  }
+} });
 Object.assign(globalThis, {
   window,
   document: window.document,
@@ -45,8 +54,18 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 // The escape requirement is session scoped on purpose, so it outlives a sign-out in the tab. Each
 // test completes it through the public settlement path and starts from a clean tab session instead
 // of inheriting the requirement of the previous one.
-test.afterEach(() => { settlePaymentVerification(baseClosing.id); window.sessionStorage.clear(); });
+test.afterEach(() => { settlePaymentVerification(baseClosing.id); window.sessionStorage.clear(); window.localStorage.clear(); });
 const settle = async (times = 10) => { for (let index = 0; index < times; index += 1) await act(async () => { await tick(); }); };
+// The shell and every lazy module are loaded through dynamic imports: a shared machine can take longer
+// than a fixed number of ticks to resolve them. Waiting for the semantic element the human would use
+// keeps the test deterministic without weakening anything it asserts.
+const until = async (predicate, attempts = 400) => {
+  for (let index = 0; index < attempts; index += 1) {
+    if (predicate()) return true;
+    await act(async () => { await tick(); });
+  }
+  return predicate();
+};
 const reply = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 const deferred = () => {
   let resolve;
@@ -118,7 +137,7 @@ function appServer() {
     const method = options.method ?? 'GET';
     const body = options.body ? JSON.parse(options.body) : null;
     calls.push({ url, method, body });
-    if (url === '/api/auth/refresh' && method === 'POST') return state.refreshStatus ? reply({ error: 'unauthorized' }, state.refreshStatus) : reply(session);
+    if (url === '/api/auth/refresh' && method === 'POST') return state.refreshStatus ? reply({ error: 'unauthorized' }, state.refreshStatus) : reply({ ...session, refreshToken: 'rotated-refresh-token' });
     if (url === '/api/auth/login' && method === 'POST') return reply({ ...session, user });
     if (url === '/api/auth/me' && method === 'GET') return reply(user);
     if (url === '/api/auth/logout' && method === 'POST') return reply({ success: true });
@@ -168,24 +187,24 @@ async function unmount(container, root) {
 // The closing module reads the month of the app scope: the fixture month is selected before the
 // closing module is opened, so the test never depends on the real calendar month.
 async function openClosing(container) {
+  // The scope control only exists once the authenticated lists are rendered; typing before that
+  // would be typing into nothing.
+  assert.equal(await until(() => Boolean(container.querySelector('#scope-month'))), true, 'the scope month control is rendered');
   type(container.querySelector('#scope-month'), baseClosing.month);
   await settle(2);
   await click(navButton(container, 'Fechamento'));
-  await settle();
+  assert.equal(await until(() => Boolean(container.querySelector('#closing-title'))), true, 'the closing module is open');
   assert.equal(currentModule(container), 'Fechamento', 'the closing module is open');
-  assert.ok(container.querySelector('#closing-title'));
 }
 
 // The operator signs back in with the real login screen of the same tab (never a route the test
 // bypasses): the app restores its own scope and modules after a genuine session.
 async function signIn(container) {
-  const email = container.querySelector('input[type="email"]');
-  assert.ok(email, 'the login screen must be shown before signing back in');
-  type(email, user.email);
+  assert.equal(await until(() => Boolean(container.querySelector('input[type="email"]'))), true, 'the login screen must be shown before signing back in');
+  type(container.querySelector('input[type="email"]'), user.email);
   type(container.querySelector('input[type="password"]'), 'senha-de-teste');
   await submit(container.querySelector('form'));
-  await settle(6);
-  assert.ok(container.querySelector('nav[aria-label="Módulos"]'), 'the signed-in shell is rendered');
+  assert.equal(await until(() => Boolean(container.querySelector('nav[aria-label="Módulos"]'))), true, 'the signed-in shell is rendered');
 }
 
 function fillPayment(container, { amount, payer, pix }) {

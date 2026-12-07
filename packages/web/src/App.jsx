@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, clearSession, createScopeRefresh, escapeLockedPayments, getSessionExpiresAt, hasSession, reconcileScope, refresh, setExpiredHandler, setSession } from './api.js';
+import { api, applyRefreshOutcome, clearSession, createScopeRefresh, escapeLockedPayments, getSessionExpiresAt, hasSession, reconcileScope, renewSession, setExpiredHandler, setRefreshBlockedHandler, setSession } from './api.js';
 import Login from './modules/Login.jsx';
 import Overview from './modules/Overview.jsx';
 import Entries from './modules/Entries.jsx';
@@ -24,6 +24,22 @@ const modules = [
   { id: 'trash', label: 'Lixeira', Icon: IconTrash },
   { id: 'account', label: 'Minha conta', Icon: IconUser }
 ];
+
+// A session ends eight hours after the login, whatever happens in between, and the server enforces
+// that cap on every token. The shell announces it before it happens, because a silent sign-out can
+// lose a half-filled form; the only extension is a new session, started by authenticating again.
+const SESSION_WARNING_MS = 10 * 60_000;
+const CAP_NOTICE = 'Sua sessão de 8 horas terminou. Entre novamente para continuar.';
+const ENDED_NOTICE = 'Sua sessão foi encerrada. Entre novamente para continuar.';
+const clockLabel = value => new Date(value).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const remainingLabel = milliseconds => {
+  const minutes = Math.ceil(Math.max(0, milliseconds) / 60_000);
+  if (minutes > 1) return `faltam ${minutes} min`;
+  return minutes === 1 ? 'falta 1 min' : 'falta menos de 1 min';
+};
+const blockedMessage = blocked => blocked.phase === 'profile' ? 'Sua sessão foi renovada e continua salva neste navegador, mas não foi possível carregar seu perfil. Tente novamente.'
+  : blocked.reason === 'ambiguous' ? 'O servidor pode ter renovado sua sessão, mas a resposta não chegou. Por segurança, o mesmo pedido de renovação não será reenviado. Entre novamente para continuar.'
+    : 'O servidor não renovou sua sessão agora. Ela continua salva neste navegador; tente novamente.';
 
 function IconGrid() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="2" y="2" width="6" height="6" stroke="currentColor" strokeWidth="1.5" /><rect x="10" y="2" width="6" height="6" stroke="currentColor" strokeWidth="1.5" /><rect x="2" y="10" width="6" height="6" stroke="currentColor" strokeWidth="1.5" /><rect x="10" y="10" width="6" height="6" stroke="currentColor" strokeWidth="1.5" /></svg>; }
 function IconClock() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="6.5" stroke="currentColor" strokeWidth="1.5" /><path d="M9 5v4.2l2.6 1.6" stroke="currentColor" strokeWidth="1.5" /></svg>; }
@@ -56,6 +72,11 @@ export default function App() {
   const [scopeLoading, setScopeLoading] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
   const [sessionExpiresAt, setSessionExpiresAt] = useState(getSessionExpiresAt());
+  const [sessionWarning, setSessionWarning] = useState(null);
+  const [refreshBlocked, setRefreshBlocked] = useState(null);
+  const [retryingSession, setRetryingSession] = useState(false);
+  const [extendOpen, setExtendOpen] = useState(false);
+  const [loginNotice, setLoginNotice] = useState('');
   const [restoring, setRestoring] = useState(hasSession());
   const dialog = useDialog();
   const dialogRef = useRef(dialog);
@@ -76,9 +97,12 @@ export default function App() {
 
   const refreshScope = useMemo(() => createScopeRefresh(
     () => Promise.all([api.clients(), api.contracts()]),
-    (_error, initial) => {
-      if (initial === true) { clearSession(); setUser(null); return; }
-      setClients([]); setContracts([]); setClientId(''); setContractId(''); setScopeError(true);
+    (problem, initial) => {
+      // Only a definitive refusal ends the session here: a network or server failure must not, or a
+      // failed list would sign the operator out with a valid session in hand.
+      if (initial === true && problem?.status === 401) { clearSession(); setUser(null); return; }
+      setClients([]); setContracts([]); setClientId(''); setContractId(''); setScopeError(true); setScopeLoading(false);
+      if (initial === true) return;
       dialogRef.current?.notify('Não foi possível atualizar clientes e contratos. A alteração pode ter sido salva; atualize a lista antes de continuar.');
     },
     ([clientList, contractList]) => {
@@ -93,17 +117,69 @@ export default function App() {
     }
   ), [sessionKey]);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async notice => {
     setPaymentLock(false);
     refreshScope.deactivate(); resetScope(); setScopeLoading(true);
     try { await api.logout(); } catch { /* session may already be gone */ }
     clearSession();
+    setRefreshBlocked(null); setSessionWarning(null); setExtendOpen(false);
     setSessionExpiresAt(null);
+    setLoginNotice(notice ?? '');
     setUser(null);
   }, [refreshScope, resetScope]);
+  const signOut = useCallback(() => logout(''), [logout]);
+  const expireAtCap = useCallback(() => logout(CAP_NOTICE), [logout]);
+
+  // One place where a real session starts: the first login and the extension that replaces a
+  // session near its cap. The extension keeps the mounted module and the selected scope, so the
+  // operator continues from the same place after proving the credentials again.
+  const storeSession = useCallback((session, remember) => {
+    const persistence = setSession(session, { remember });
+    setSessionKey(key => key + 1);
+    setSessionExpiresAt(session.sessionExpiresAt ?? null);
+    setRefreshBlocked(null); setSessionWarning(null); setExtendOpen(false); setLoginNotice('');
+    setUser(session.user);
+    setDataRevision(value => value + 1);
+    if ((remember && (persistence.fallback || !persistence.stored)) || (!remember && !persistence.stored)) {
+      dialogRef.current?.notify(remember ? 'Não foi possível lembrar a sessão neste navegador. Ela continuará válida enquanto esta aba permanecer aberta.' : 'A sessão está ativa, mas este navegador não permitiu guardá-la para uma próxima visita.');
+    }
+    return persistence;
+  }, []);
+
+  const retryProfile = useCallback(async () => {
+    try {
+      const profile = await api.me({ retry: false });
+      setSessionKey(key => key + 1); setSessionExpiresAt(getSessionExpiresAt()); setRefreshBlocked(null); setUser(profile);
+    } catch (problem) {
+      if (problem?.status === 401 || problem?.status === 403) { setRefreshBlocked(null); clearSession(); setLoginNotice(ENDED_NOTICE); }
+      else setRefreshBlocked({ phase: 'profile', reason: 'retryable', status: problem?.status ?? 0, error: problem?.payload?.error ?? problem?.message ?? 'restore_failed' });
+    }
+  }, []);
+
+  const retrySession = useCallback(async () => {
+    setRetryingSession(true);
+    try {
+      if (refreshBlocked?.phase === 'profile') { await retryProfile(); return; }
+      const outcome = await renewSession();
+      if (applyRefreshOutcome(outcome) !== 'active') return;
+      setRefreshBlocked(null);
+      setSessionExpiresAt(getSessionExpiresAt());
+      if (user) {
+        refreshScope.activate();
+        refreshScope();
+        setDataRevision(value => value + 1);
+        return;
+      }
+      await retryProfile();
+    } finally { setRetryingSession(false); }
+  }, [user, refreshScope, refreshBlocked, retryProfile]);
+
+  const abandonRestore = useCallback(() => {
+    clearSession(); setRefreshBlocked(null); setSessionExpiresAt(null); setLoginNotice('');
+  }, []);
 
   // Navigation the human starts is refused while a payment is pending or its outcome is unresolved.
-  // The expiry timer and the expired-session handler call `logout` directly, so an automatic
+  // The expiry timer and the expired-session handler end the session directly, so an automatic
   // sign-out is never blocked by this lock. An explicit escape (below) releases this shell lock
   // after recording the closing for a fresh verification.
   const navigate = useCallback(id => {
@@ -112,8 +188,8 @@ export default function App() {
   }, []);
   const logoutFromUi = useCallback(() => {
     if (paymentLockRef.current && !paymentEscapedRef.current) return;
-    logout();
-  }, [logout]);
+    signOut();
+  }, [signOut]);
 
   // R4-001: the operator may always leave. The escape never sends or retries a payment; it only
   // releases the shell lock after an explicit confirmation and warns that the original attempt
@@ -140,17 +216,48 @@ export default function App() {
   }, [logout]);
 
   useEffect(() => {
-    setExpiredHandler(() => { setPaymentLock(false); refreshScope.deactivate(); resetScope(); setUser(null); });
+    setRefreshBlockedHandler(outcome => setRefreshBlocked(outcome));
+    setExpiredHandler(outcome => {
+      setRefreshBlocked(null); setSessionWarning(null); setExtendOpen(false);
+      setPaymentLock(false); refreshScope.deactivate(); resetScope();
+      setSessionExpiresAt(null);
+      setLoginNotice(outcome?.error === 'session_expired' ? CAP_NOTICE : ENDED_NOTICE);
+      setUser(null);
+    });
   }, [refreshScope, resetScope]);
 
   useEffect(() => {
     if (!restoring) return;
+    // A capped session is over even if the browser still holds its refresh token: it is never
+    // presented to the server as renewable and never kept alive by a reload.
+    const deadline = Date.parse(getSessionExpiresAt() ?? '');
+    if (Number.isFinite(deadline) && Date.now() >= deadline) {
+      clearSession(); setSessionExpiresAt(null); setLoginNotice(CAP_NOTICE); setRestoring(false);
+      return;
+    }
     let alive = true;
-    refresh()
-      .then(ok => ok ? api.me() : null)
-      .then(restored => { if (!alive) return; if (restored) { setSessionKey(key => key + 1); setSessionExpiresAt(getSessionExpiresAt()); setUser(restored); } else { clearSession(); } })
-      .catch(() => { if (alive) clearSession(); })
-      .finally(() => { if (alive) setRestoring(false); });
+    (async () => {
+      const outcome = await renewSession();
+      if (!alive) return;
+      if (!outcome.ok) {
+        if (outcome.reason === 'invalid') { clearSession(); setLoginNotice(ENDED_NOTICE); setRestoring(false); return; }
+        if (outcome.error === 'refresh_uncoordinated') { setLoginNotice('Sua sessão salva continua neste navegador, mas renová-la aqui exigiria coordenação entre abas indisponível. Entre novamente para continuar com segurança.'); setRestoring(false); return; }
+        setRefreshBlocked(outcome); setRestoring(false); return;
+      }
+      let restored = null;
+      try { restored = await api.me({ retry: false }); }
+      catch (problem) {
+        if (!alive) return;
+        if (problem?.status === 401 || problem?.status === 403) { clearSession(); setLoginNotice(ENDED_NOTICE); setRestoring(false); return; }
+        setRefreshBlocked({ phase: 'profile', reason: 'retryable', status: problem?.status ?? 0, error: problem?.payload?.error ?? problem?.message ?? 'restore_failed' });
+        setRestoring(false);
+        return;
+      }
+      if (!alive) return;
+      if (restored) { setSessionKey(key => key + 1); setSessionExpiresAt(getSessionExpiresAt()); setUser(restored); }
+      else setRefreshBlocked({ phase: 'profile', reason: 'retryable', status: 0, error: 'empty_profile' });
+      setRestoring(false);
+    })();
     return () => { alive = false; };
   }, [restoring]);
 
@@ -162,21 +269,49 @@ export default function App() {
   }, [user, refreshScope]);
 
   useEffect(() => {
+    if (!user || !sessionExpiresAt) { setSessionWarning(null); return; }
+    const deadline = Date.parse(sessionExpiresAt);
+    if (!Number.isFinite(deadline)) { setSessionWarning(null); return; }
+    const publish = () => setSessionWarning({ endsAt: deadline, remainingMs: deadline - Date.now() });
+    const remaining = deadline - Date.now();
+    if (remaining <= SESSION_WARNING_MS) { publish(); return; }
+    const timer = setTimeout(publish, Math.min(remaining - SESSION_WARNING_MS, 2_147_000_000));
+    return () => clearTimeout(timer);
+  }, [user, sessionExpiresAt]);
+  // The minute count has to stay honest while the warning is on screen.
+  const warnedUntil = sessionWarning?.endsAt ?? null;
+  useEffect(() => {
+    if (!warnedUntil) return;
+    const timer = setInterval(() => setSessionWarning(current => current ? { ...current, remainingMs: current.endsAt - Date.now() } : null), 60_000);
+    return () => clearInterval(timer);
+  }, [warnedUntil]);
+
+  useEffect(() => {
     if (!user || !sessionExpiresAt) return;
     const deadline = new Date(sessionExpiresAt).getTime();
     if (!Number.isFinite(deadline)) return;
-    const check = () => { if (Date.now() >= deadline) logout(); };
+    const check = () => { if (Date.now() >= deadline) expireAtCap(); };
     const delay = deadline - Date.now();
-    if (delay <= 0) { logout(); return; }
+    if (delay <= 0) { expireAtCap(); return; }
     const timer = setTimeout(check, Math.min(delay + 100, 2_147_000_000));
     const onVisible = () => { if (document.visibilityState === 'visible') check(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
-  }, [user, sessionExpiresAt, logout]);
+  }, [user, sessionExpiresAt, expireAtCap]);
 
   if (restoring) return <main className="grid min-h-screen place-items-center p-6"><p role="status" className="text-sm text-[#9FB3BF]">Restaurando sessão…</p></main>;
+  if (!user && refreshBlocked) {
+    return <main className="grid min-h-screen place-items-center p-4">
+      <div className="panel w-full max-w-sm p-6" role="alert">
+        <h1 className="text-base font-semibold">{refreshBlocked.phase === 'profile' ? 'Perfil não carregado' : 'Sessão não confirmada'}</h1>
+        <p className="mt-2 text-xs leading-relaxed text-[#9FB3BF]">{blockedMessage(refreshBlocked)}</p>
+        {refreshBlocked.reason !== 'ambiguous' && <button type="button" className="btn btn-primary mt-4 w-full" disabled={retryingSession} onClick={retrySession}>{retryingSession ? 'Tentando…' : 'Tentar novamente'}</button>}
+        <button type="button" className={refreshBlocked.reason === 'ambiguous' ? 'btn btn-primary mt-4 w-full' : 'mt-3 w-full text-xs text-[#9FB3BF] underline'} onClick={abandonRestore}>Entrar novamente</button>
+      </div>
+    </main>;
+  }
   if (!user) {
-    return <Login onSuccess={(session, remember) => { refreshScope.deactivate(); resetScope(); setScopeLoading(true); setSessionKey(key => key + 1); const persistence = setSession(session, { remember }); setSessionExpiresAt(session.sessionExpiresAt ?? null); setUser(session.user); if ((remember && (persistence.fallback || !persistence.stored)) || (!remember && !persistence.stored)) dialogRef.current?.notify(remember ? 'Não foi possível lembrar a sessão neste navegador. Ela continuará válida enquanto esta aba permanecer aberta.' : 'A sessão está ativa, mas este navegador não permitiu guardá-la para uma próxima visita.'); }} />;
+    return <Login notice={loginNotice} onSuccess={(session, remember) => { refreshScope.deactivate(); resetScope(); setScopeLoading(true); storeSession(session, remember); }} />;
   }
 
   const visibleContracts = contracts.filter(contract => !clientId || contract.clientId === clientId);
@@ -241,6 +376,23 @@ export default function App() {
           </div>
         </nav>
         <main className="min-w-0 flex-1 p-4 sm:p-6">
+          {sessionWarning && (
+            <div className="session-notice session-notice--warning mb-4" role="status" aria-live="polite">
+              <p>Sua sessão termina às {clockLabel(sessionWarning.endsAt)} ({remainingLabel(sessionWarning.remainingMs)}), pelo limite de segurança de 8 horas.</p>
+              <p>Entre novamente para abrir uma nova sessão e continuar neste módulo, com o mesmo cliente e contrato selecionados.</p>
+              <div className="session-notice-actions">
+                <button type="button" className="btn text-xs" onClick={() => setExtendOpen(true)}>Continuar por mais 8 horas</button>
+              </div>
+            </div>
+          )}
+          {refreshBlocked && (
+            <div className="session-notice session-notice--retry mb-4" role="alert">
+              <p>{blockedMessage(refreshBlocked)}{refreshBlocked.retryAfter ? ` Aguarde ${refreshBlocked.retryAfter} segundos.` : ''}</p>
+              <div className="session-notice-actions">
+                {refreshBlocked.reason === 'ambiguous' ? <button type="button" className="btn text-xs" onClick={() => setExtendOpen(true)}>Entrar novamente</button> : <button type="button" className="btn text-xs" disabled={retryingSession} onClick={retrySession}>{retryingSession ? 'Tentando…' : 'Tentar novamente'}</button>}
+              </div>
+            </div>
+          )}
           {paymentLock && (
             <div className="payment-navigation-notice mb-4 rounded-lg border border-[#7A5A2A] bg-[#221A12] px-4 py-3 text-xs leading-relaxed text-[#F5C68B]" role="status">
               <p>Há um pagamento pendente ou não confirmado em um fechamento. Trocar de módulo, abrir a conta e sair ficam bloqueados até concluir, reenviar ou verificar a situação do pagamento.</p>
@@ -270,6 +422,18 @@ export default function App() {
           </>}
         </main>
       </div>
+      {extendOpen && (
+        <div className="session-extend-backdrop" role="dialog" aria-modal="true" aria-label="Estender sessão">
+          <div className="session-extend">
+            <Login
+              compact
+              notice="Confirme seus dados para abrir uma nova sessão de 8 horas e continuar de onde parou."
+              onCancel={() => setExtendOpen(false)}
+              onSuccess={(session, remember) => storeSession(session, remember)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

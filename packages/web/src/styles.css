@@ -434,3 +434,16 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 }
 /* Icon-only controls stay visually small but must stay reachable with a thumb. */
 .icon-btn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Session continuity (H38). The pre-expiry warning, the retryable renewal notice and the inline
+   re-authentication are shell-level messages: they sit above the module and stay readable without
+   competing with the payment lock notice. */
+.session-notice { display: grid; gap: .35rem; padding: .7rem .85rem; border: 1px solid #274755; border-radius: 10px; background: #10262F; font-size: .78rem; line-height: 1.55; color: #CFE0E9; }
+.session-notice p { margin: 0; }
+.session-notice--warning { border-color: #7A5A2A; background: #221A12; color: #F5C68B; }
+.session-notice--retry { border-color: #33586A; background: #122A36; color: #CFE0E9; }
+.session-notice-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .35rem; }
+.session-notice-actions .btn { min-height: 34px; }
+.session-extend-backdrop { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(4, 14, 20, .82); }
+.session-extend { width: min(24rem, 100%); }
+.login-notice { border: 1px solid #274755; border-radius: 8px; background: #0F2430; padding: .55rem .7rem; font-size: .75rem; line-height: 1.55; color: #CFE0E9; }
