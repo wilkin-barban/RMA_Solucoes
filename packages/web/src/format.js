@@ -29,9 +29,14 @@ export const isAcceptedDate = iso => {
 /** What a date field keeps when the operator leaves it: an empty or accepted date stays as typed,
  * and a damaged one is replaced by the last date the field already had, with a message naming both.
  * The previous value may itself predate the accepted window (a stored record is never replaced),
- * so any non-empty value is worth keeping. */
-export const settleDateInput = (value, fallback) => {
-  if (!value || isAcceptedDate(value)) return { value: value ?? '', notice: '' };
+ * so any non-empty value is worth keeping. `retained` is the date the edited record already stores:
+ * keeping that exact date is not a new date, so a valid stored date outside the window may stay,
+ * while every other rejected date is still refused, restored and named. */
+export const settleDateInput = (value, fallback, retained) => {
+  // An unchanged stored date is not a new value: an edit made for another field keeps the record's
+  // own date even when its year predates the window, as long as it is a real calendar date.
+  const unchangedStored = Boolean(value) && value === retained && Boolean(dateReading(value));
+  if (!value || isAcceptedDate(value) || unchangedStored) return { value: value ?? '', notice: '' };
   const kept = Boolean(fallback);
   const reason = dateReading(value)
     ? `o ano ${String(value).slice(0, 4)} está fora do intervalo aceito (${MIN_ACCEPTED_YEAR} a ${MAX_ACCEPTED_YEAR})`

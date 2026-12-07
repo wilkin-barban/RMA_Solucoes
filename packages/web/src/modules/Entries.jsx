@@ -135,7 +135,7 @@ export default function Entries({ shared }) {
 
   async function submit(event) {
     event.preventDefault();
-    const settled = settleDateInput(form.date, lastAcceptedDate.current);
+    const settled = settleDateInput(form.date, lastAcceptedDate.current, editing?.date);
     if (settled.notice) {
       setForm(previous => ({ ...previous, date: settled.value }));
       setDateNotice(settled.notice);
@@ -163,7 +163,7 @@ export default function Entries({ shared }) {
   }
 
   function settleDate() {
-    const settled = settleDateInput(form.date, lastAcceptedDate.current);
+    const settled = settleDateInput(form.date, lastAcceptedDate.current, editing?.date);
     setDateNotice(settled.notice);
     if (settled.notice) setForm(previous => ({ ...previous, date: settled.value }));
   }

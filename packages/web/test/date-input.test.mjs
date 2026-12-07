@@ -172,6 +172,73 @@ test('editing an existing entry keeps its own date when the year segment is dama
   }, [stored]);
 });
 
+const storedEntry = date => ({ id: 'e', clientUuid: 'u', date, start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, equipmentIds: [], chargeTreatment: null });
+const openEdit = async node => {
+  await act(async () => { [...node.querySelectorAll('button')].find(item => item.textContent.trim() === 'Editar').click(); await tick(); });
+  await settle();
+};
+
+test('an unrelated edit keeps a stored date outside the accepted window', async () => {
+  await withScreen(async (node, calls) => {
+    await openEdit(node);
+    const date = dateField(node);
+    assert.equal(date.value, '1999-05-05', 'the record keeps the date it was stored with');
+
+    // The operator changes only the note and passes through the date field on the way.
+    const note = node.querySelector('form textarea');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(note, 'Revisado');
+      note.dispatchEvent(new window.Event('input', { bubbles: true }));
+      await tick();
+    });
+    await blur(date);
+
+    assert.equal(date.value, '1999-05-05', 'the stored date is left untouched');
+    assert.doesNotMatch(messages(node), /não foi aceita/, 'an unchanged stored date is not date damage');
+
+    await submitOf(node);
+    const writes = calls.filter(call => call.method === 'PUT');
+    assert.equal(writes.length, 1, 'the unrelated edit is saved');
+    assert.equal(writes[0].body.date, '1999-05-05', 'the stored date is sent back unchanged');
+    assert.equal(writes[0].body.note, 'Revisado');
+  }, [storedEntry('1999-05-05')]);
+});
+
+test('a changed edit cannot bring in a date outside the accepted window', async () => {
+  await withScreen(async (node, calls) => {
+    await openEdit(node);
+    const date = dateField(node);
+    await typeInto(date, '1998-04-04');
+    await blur(date);
+
+    assert.equal(date.value, '1999-05-05', 'the changed date is refused and the stored one is restored');
+    const text = messages(node);
+    assert.match(text, /1998/, 'the message names the refused year');
+    assert.match(text, /2000 a 2100/, 'the message states the accepted year window');
+    assert.match(text, /05\/05\/1999/, 'the message names the date that was kept');
+
+    await submitOf(node);
+    const writes = calls.filter(call => call.method === 'PUT');
+    assert.equal(writes.at(-1)?.body.date, '1999-05-05', 'no window date silently replaces the stored one');
+  }, [storedEntry('1999-05-05')]);
+});
+
+test('a new record cannot be created with a date outside the accepted window', async () => {
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  await withScreen(async (node, calls) => {
+    const date = dateField(node);
+    await typeInto(date, '1999-05-05');
+    await submitOf(node);
+    const posts = () => calls.filter(call => call.url === '/api/entries' && call.method === 'POST');
+    assert.equal(posts().length, 0, 'no request carries a new out-of-window date');
+    assert.equal(date.value, today, 'the field falls back to the accepted date it already had');
+    assert.match(messages(node), /fora do intervalo/);
+
+    await submitOf(node);
+    assert.equal(posts()[0]?.body.date, today, 'the saved date is the in-window date on screen');
+  });
+});
+
 test('the accepted year window keeps its edges and rejects a date that does not exist', async () => {
   const { isAcceptedDate, settleDateInput } = await import('../src/format.js');
   assert.equal(isAcceptedDate('2000-01-01'), true);
@@ -188,4 +255,9 @@ test('the accepted year window keeps its edges and rejects a date that does not 
   const nothingKept = settleDateInput('0007-02-02', '');
   assert.equal(nothingKept.value, '');
   assert.match(nothingKept.notice, /Informe a data novamente/);
+  const typedLegacy = settleDateInput('1999-05-05', '1999-05-05');
+  assert.match(typedLegacy.notice, /fora do intervalo/, 'a date typed into a new record is still outside the window');
+  assert.equal(settleDateInput('1999-05-05', '1999-05-05', '1999-05-05').notice, '', 'the stored date itself may stay');
+  assert.match(settleDateInput('1998-04-04', '1999-05-05', '1999-05-05').notice, /fora do intervalo/, 'another out-of-window date cannot replace the stored one');
+  assert.equal(settleDateInput('2026-02-30', '2026-12-03', '2026-02-30').value, '2026-12-03', 'an impossible stored date is still refused');
 });
