@@ -659,20 +659,32 @@ test('a retired guard that cannot be written stops the dispatch and keeps the cr
 
 test('a session replaced while the confirmed body is being read never revives the old one', async () => {
   const original = globalThis.fetch;
-  let releaseBody;
+  // The wait ends on the client asking for the confirmed body, not after a fixed number of immediates: how
+  // many turns of the event loop a busy runner needs before reaching the fetch is not a behaviour of the
+  // client, and a budget short enough to expire there leaves this test calling nothing at all.
+  let confirmBodyRead = null, releaseBody = null, readTimer;
+  const bodyRequested = new Promise(done => { confirmBodyRead = done; });
   globalThis.fetch = async url => {
     if (url !== '/api/auth/refresh') return reply({ error: 'unauthorized' }, 401);
-    return { ok: true, status: 200, headers: new Headers(), json: () => new Promise(done => { releaseBody = () => done({ accessToken: 'stale-access', refreshToken: 'stale-refresh', user }); }) };
+    return { ok: true, status: 200, headers: new Headers(), json: () => { confirmBodyRead(); return new Promise(done => { releaseBody = () => done({ accessToken: 'stale-access', refreshToken: 'stale-refresh', user }); }); } };
   };
   setSession({ accessToken: 'a1', refreshToken: 'refresh-1' });
   try {
     const pending = renewSession();
-    await until(() => Boolean(releaseBody));
+    // Waiting for the read itself keeps the window deterministic; the timer only turns a client that never
+    // reads the body into a named failure instead of a hanging test.
+    await Promise.race([bodyRequested, new Promise((_, fail) => { readTimer = setTimeout(() => fail(new Error('the confirmed body was never read while the session was replaced')), 5000); })]);
     setSession({ accessToken: 'login-access', refreshToken: 'login-refresh', user });
     releaseBody();
     assert.equal((await pending).reason, 'superseded', 'the late body is discarded');
     assert.equal(window.sessionStorage.getItem('rma.session.refresh'), 'login-refresh', 'the newer session is intact');
-  } finally { globalThis.fetch = original; }
+  } finally {
+    // Guaranteed release: a failing assertion above must never leave the fake answer, or another client's
+    // fetch, waiting behind this test.
+    clearTimeout(readTimer);
+    releaseBody?.();
+    globalThis.fetch = original;
+  }
 });
 
 // --- The shell: warning, extension and transient failure --------------------------------------
