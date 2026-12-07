@@ -12,12 +12,27 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${RMA_ENV_FILE:-$HOME/.config/rma-solucoes/api.env}"
 COMPOSE_FILES=(-f "$ROOT/docker-compose.yml")
 DRY_RUN="${RMA_DRY_RUN:-0}"
+# Compose derives the project name from the directory name, which would change
+# image names, labels and volume names if this checkout were moved or copied.
+# The project is therefore pinned explicitly, and the tagged repositories are
+# derived from that same pinned value so compose and the tags can never diverge.
+COMPOSE_PROJECT="rma_solucoes"
+SERVICES=("$COMPOSE_PROJECT-api" "$COMPOSE_PROJECT-web")
+PRUNE_SCRIPT="${RMA_PRUNE_SCRIPT:-$ROOT/scripts/prune-disk.sh}"
 
 if [[ "${RMA_EDGE:-0}" == "1" ]]; then
   COMPOSE_FILES+=(-f "$ROOT/docker-compose.edge.yml")
 fi
 
 fail() { printf 'deploy: %s\n' "$*" >&2; exit 1; }
+
+# Fail before any build/up: a conflicting project override would deploy into a
+# different compose project while the tags below still pointed at rma_solucoes.
+for override in RMA_COMPOSE_PROJECT COMPOSE_PROJECT_NAME; do
+  if [[ -n "${!override:-}" && "${!override}" != "$COMPOSE_PROJECT" ]]; then
+    fail "${override}=${!override} conflicts with the fixed compose project ${COMPOSE_PROJECT}; unset it or set it to exactly ${COMPOSE_PROJECT}"
+  fi
+done
 
 [[ -f "$ENV_FILE" ]] || fail "missing environment file: $ENV_FILE (create it with JWT_SECRET=... and chmod 600)"
 [[ -r "$ENV_FILE" ]] || fail "environment file is not readable: $ENV_FILE"
@@ -34,10 +49,17 @@ run() {
 }
 
 cd "$ROOT"
-run docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" build
-run docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d
+run docker compose --project-name "$COMPOSE_PROJECT" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" build
+run docker compose --project-name "$COMPOSE_PROJECT" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d
 
 if [[ "$DRY_RUN" == "1" ]]; then
+  # Same shape as the real run, printed instead of executed: one immutable UTC
+  # tag per service, then the retention report (never --apply from a deploy).
+  deploy_utc="$(date -u +%Y%m%dT%H%M%SZ)"
+  for svc in "${SERVICES[@]}"; do
+    printf '+ docker image tag %s:latest %s:%s\n' "$svc" "$svc" "$deploy_utc"
+  done
+  printf '+ %s --project %s\n' "$PRUNE_SCRIPT" "$COMPOSE_PROJECT"
   printf 'deploy: dry run complete\n'
   exit 0
 fi
@@ -45,14 +67,99 @@ fi
 # The API applies additive migrations on startup, so a healthy API is the first
 # signal that the new schema loaded. The web container is healthy only after it
 # can reach the API through the compose network.
+healthy=0
 for attempt in $(seq 1 60); do
   api_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' rma-solucoes-api 2>/dev/null || echo missing)"
   web_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' rma-solucoes-web 2>/dev/null || echo missing)"
   if [[ "$api_health" == "healthy" && "$web_health" == "healthy" ]]; then
     printf 'deploy: api and web are healthy\n'
-    exit 0
+    healthy=1
+    break
   fi
   sleep 2
 done
 
-fail "services did not become healthy (api=$api_health web=$web_health); previous database backup must be restored before retrying"
+if [[ "$healthy" != "1" ]]; then
+  fail "services did not become healthy (api=$api_health web=$web_health); previous database backup must be restored before retrying"
+fi
+
+# Record what is deployed: <repo>:latest becomes <repo>:<UTC timestamp> (S4).
+# The rolling tag is retargeted together with the image, never moved away.
+#
+# Both tags are attempted, every failure is printed with the service, the target
+# tag and the daemon message, and any failure makes this script exit nonzero:
+# the tag is what a rollback depends on, so losing it is a real failure even
+# though the stack itself is already healthy. There is no automatic rollback
+# here; the operator decides, with the state stated explicitly below.
+DEPLOY_UTC="$(date -u +%Y%m%dT%H%M%SZ)"
+tag_failures=0
+for svc in "${SERVICES[@]}"; do
+  if tag_out="$(docker image tag "$svc:latest" "$svc:$DEPLOY_UTC" 2>&1)"; then
+    printf 'deploy: tagged %s:latest as %s:%s\n' "$svc" "$svc" "$DEPLOY_UTC"
+  else
+    printf 'deploy: could not tag %s:latest as %s:%s: %s\n' \
+      "$svc" "$svc" "$DEPLOY_UTC" "$(tr '\n' ' ' <<<"$tag_out")" >&2
+    tag_failures=$((tag_failures + 1))
+  fi
+done
+
+# Disk maintenance reports before it ever deletes: no automatic prune here (S3).
+# Neither the report nor a failing `docker system df` may fail an otherwise
+# healthy deploy, so its output and exit status are reported, never propagated.
+#
+# The report writes to a private mktemp file instead of a capture pipe. timeout(1)
+# only bounds the process group it started: a descendant of the report that
+# ignores SIGTERM can outlive it (the Docker CLI is free to leave one behind), and
+# then a pipe owned by this script would stay open until that orphan exited,
+# stretching the deploy far past the deadline. Reading a file cannot block. The
+# file is removed on every exit path; if it cannot be created the report is
+# skipped and the deploy continues.
+#
+# Nothing here is serialised. Docker has no atomic inspect-and-delete, so an
+# operator must never run `prune-disk.sh --apply` while this deploy is running
+# (or another apply/manual retag is in flight); see docs/docker-retention.md.
+if [[ -x "$PRUNE_SCRIPT" ]]; then
+  report_timeout="${RMA_REPORT_TIMEOUT-30}"
+  report_log=""
+  cleanup_report_log() {
+    if [[ -n "$report_log" && -e "$report_log" ]]; then
+      rm -f -- "$report_log" 2>/dev/null || true
+    fi
+  }
+  trap cleanup_report_log EXIT
+  if ! command -v timeout >/dev/null 2>&1 || [[ ! "$report_timeout" =~ ^[1-9][0-9]{0,2}$ ]]; then
+    printf 'deploy: missing timeout or invalid RMA_REPORT_TIMEOUT; skipping the retention report\n' >&2
+  elif ! report_log="$(mktemp "${TMPDIR:-/tmp}/rma-deploy-report.XXXXXX" 2>/dev/null)"; then
+    report_log=""
+    printf 'deploy: could not create a private file for the retention report; skipping it (deploy stays healthy)\n' >&2
+  else
+    if timeout --kill-after=2s "${report_timeout}s" "$PRUNE_SCRIPT" --project "$COMPOSE_PROJECT" >"$report_log" 2>&1; then
+      report_status=0
+    else
+      report_status=$?
+    fi
+    if ((report_status == 0)); then
+      # `|| [[ -n $line ]]` keeps a last line that lacks a trailing newline, as the
+      # previous capture did.
+      while IFS= read -r line || [[ -n "$line" ]]; do printf '%s\n' "$line"; done <"$report_log"
+    elif ((report_status == 124 || report_status == 137)); then
+      printf 'deploy: disk maintenance reported an error: retention report timed out (deploy stays healthy)\n' >&2
+    else
+      printf 'deploy: disk maintenance reported an error (deploy stays healthy): %s\n' "$(tr '\n' ' ' <"$report_log")" >&2
+    fi
+    cleanup_report_log
+    report_log=""
+  fi
+else
+  printf 'deploy: %s is not executable; skipping the retention report\n' "$PRUNE_SCRIPT" >&2
+fi
+
+if ((tag_failures > 0)); then
+  printf 'deploy: %s of %s rollback tag(s) for %s failed. The stack is running and healthy, but there is no usable tag for this deploy; no automatic rollback was performed. Re-run the deploy (or tag manually) before relying on a rollback point.\n' \
+    "$tag_failures" "${#SERVICES[@]}" "$DEPLOY_UTC" >&2
+  printf 'deploy: finished with tag failures; disk maintenance above is informational only\n' >&2
+  exit 1
+fi
+
+printf 'deploy: done at %s; dry-run the retention first, then delete with %s --project %s --apply\n' \
+  "$DEPLOY_UTC" "$PRUNE_SCRIPT" "$COMPOSE_PROJECT"
