@@ -158,6 +158,9 @@ test('the cost field keeps ordinary pt-BR typing and refuses malformed amounts i
   // The second reported regression: the exponent is not deleted, so 1e3 is not read as 13.
   assert.equal(settleCostInput(mergedCostInput('1e3')), '1e3', 'the save path does not strip the e and resanitize');
   assert.notEqual(parseBrlCents(mergedCostInput('1e3')), 1300, '1e3 is not read as thirteen reais');
+  // R3-001: a deletion from a grouped whole keeps every digit it still shows; a paste keeps its reading.
+  assert.equal(mergedCostInput('1.23', { inputType: 'deleteContentBackward', previous: '1.234' }), '123', 'the field grouping is not a decimal break');
+  assert.equal(mergedCostInput('1.23', { inputType: 'insertFromPaste', previous: '150,00' }), '1,23', 'a pasted dot-decimal keeps its reading');
 });
 
 test('a recalculation keeps the amount already on screen and marks it as updating', async () => {

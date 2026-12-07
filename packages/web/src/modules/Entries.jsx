@@ -388,8 +388,8 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
   const reset = () => { setEditing(null); setForm({ name: '', cost: '', notes: '', equipmentId: '' }); };
   // H21: the edit field reads in the same pt-BR format the card shows, and what the operator types
   // is regrouped as they type. The submitted value is still integer cents from the same strict
-  // reading, so the API receives exactly the amount that was always sent.
-  const editCost = value => setForm(previous => ({ ...previous, cost: mergedCostInput(value) }));
+  // reading, so the API receives exactly the amount that was always sent; R3-001 forwards the keystroke.
+  const editCost = (value, previous) => setForm(current => ({ ...current, cost: mergedCostInput(value, { inputType: previous?.nativeEvent?.inputType, previous: form.cost }) }));
   async function mutate(action) {
     if (!writable || busy) return;
     setBusy(true); setError('');
@@ -446,7 +446,7 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
         <button type="button" className="btn text-xs" onClick={onEditEntry}>Editar lançamento e associar máquina</button>
       </div>}
       <label>Nome<input className="field" required maxLength={200} value={form.name} disabled={!writable || busy} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
-      <label>Custo (R$)<input className="field" required inputMode="decimal" value={form.cost} disabled={!writable || busy} onChange={event => editCost(event.target.value)} /></label>
+      <label>Custo (R$)<input className="field" required inputMode="decimal" value={form.cost} disabled={!writable || busy} onChange={event => editCost(event.target.value, event)} /></label>
       <label>Máquina<select className="field" required value={form.equipmentId} disabled={!writable || busy} onChange={event => setForm({ ...form, equipmentId: event.target.value })}><option value="">Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Observações<textarea className="field" maxLength={2000} value={form.notes} disabled={!writable || busy} onChange={event => setForm({ ...form, notes: event.target.value })} /></label>
       <div className="flex gap-2"><button className="btn btn-primary" disabled={!writable || busy || !machines.length}>{editing ? 'Salvar peça' : 'Adicionar peça'}</button>{editing && <button type="button" className="btn" onClick={reset}>Cancelar</button>}</div>

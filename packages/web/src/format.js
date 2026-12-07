@@ -113,6 +113,9 @@ const isReadableWhole = whole => /^\d*$/.test(whole) || /^\d{1,3}(?:\.\d{3})+$/.
  * prints and the spaces a pt-BR format may leave between groups. Only these are ever removed. */
 const costPresentation = raw => raw.replace(/R\$/gi, '').replace(/[\s\u00a0]/g, '');
 
+/** A dot is the field's own grouping only when a deletion removed a character from `1.234`; never a paste. */
+const deletedFromGroupedWhole = ({ inputType = '', previous = '' } = {}) => /^delete/i.test(String(inputType)) && /^\d{1,3}(?:\.\d{3})+$/.test(String(previous));
+
 /** What the cost field shows after one keystroke. Digits the operator typed are regrouped in pt-BR
  * form; a comma starts the decimals, and a single dot with one or two trailing digits reads as the
  * decimal separator too, so a pasted `150.00` lands as `150,00` instead of being read as thousands.
@@ -123,13 +126,16 @@ const costPresentation = raw => raw.replace(/R\$/gi, '').replace(/[\s\u00a0]/g, 
  * and the submit refuses it instead of storing a number the operator never wrote.
  * Nothing the operator typed is deleted either: stripping the `e` from `1e3` left `13` and saved
  * thirteen reais instead of one thousand, so anything that is not a pt-BR amount is also returned
- * exactly as typed and left for the submit to refuse. */
-export const mergedCostInput = value => {
+ * exactly as typed and left for the submit to refuse. Editing a grouped whole is not that: deleting
+ * the last digit of `1.234` leaves `1.23`, read as R$ 1,23 instead of R$ 123,00, so only a deletion
+ * from a value the field grouped itself reads its dots as thousands separators. */
+export const mergedCostInput = (value, edit = {}) => {
   const raw = String(value ?? '');
   if (/[-−]/.test(raw)) return raw;
   const cleaned = costPresentation(raw);
   if (!/^[\d.,]*$/.test(cleaned)) return raw;
-  const text = !cleaned.includes(',') && /^\d+\.\d{1,2}$/.test(cleaned) ? cleaned.replace('.', ',') : cleaned;
+  // A deletion from a grouped whole keeps the digits the field still shows as one whole amount.
+  const text = !cleaned.includes(',') && cleaned.includes('.') && deletedFromGroupedWhole(edit) ? cleaned.replace(/\./g, '') : !cleaned.includes(',') && /^\d+\.\d{1,2}$/.test(cleaned) ? cleaned.replace('.', ',') : cleaned;
   const [whole = '', fraction, ...extra] = text.split(',');
   if (extra.length || !isReadableWhole(whole) || (fraction !== undefined && !/^\d*$/.test(fraction))) return text;
   const integer = groupWhole(whole.replace(/\./g, ''));

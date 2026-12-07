@@ -360,3 +360,71 @@ test('an amount written in another notation is refused instead of being stripped
     assert.equal(puts[2].costCents, 100000, '1.000,00 reads as 100000 cents');
   } finally { await session.close(); }
 });
+
+// R3-001: the field groups the whole digits as it is typed, so a Backspace inside that grouping must
+// not turn the grouping dot into a decimal break: deleting the last digit of `1.234` used to leave
+// `1.23`, which the dot-decimal reading saved as R$ 1,23 instead of the intended R$ 123,00. The
+// reading follows the native event — a deletion from a whole the field already showed grouped keeps
+// every digit it still shows, while a paste keeps the dot-decimal reading it always had.
+test('deleting a digit of an automatically grouped cost keeps the amount the operator meant', async () => {
+  const puts = [];
+  const session = await mount(base({ costCents: 15000, answer: (url, options, method) => {
+    if (url === '/api/parts/part' && method === 'PUT') { puts.push(JSON.parse(options.body)); return json(part(15000)); }
+    return undefined;
+  } }));
+  const costField = () => session.host.querySelector('form[aria-label="Editar peça"] input[inputmode=decimal]');
+  // The browser sets the raw value first and the event names the keystroke behind it: that keystroke
+  // is the only evidence this reading uses, so a paste and a deletion stay distinguishable.
+  const key = async (inputType, value) => {
+    const cost = costField();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(cost, value);
+      cost.dispatchEvent(new window.InputEvent('input', { bubbles: true, inputType, data: inputType.startsWith('insert') ? value : null }));
+      await settle();
+    });
+    return costField().value;
+  };
+  const type = digits => key('insertText', `${costField().value}${digits}`);
+  const paste = value => key('insertFromPaste', value);
+  const backspace = () => key('deleteContentBackward', costField().value.slice(0, -1));
+  const clear = () => key('deleteContentBackward', '');
+  const submit = async () => { await act(async () => { costField().closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await settle(); }); };
+  try {
+    await session.click(session.button('Editar peça'));
+    await clear();
+    assert.equal(await type('1234'), '1.234', 'the typed digits are grouped as the operator types');
+    assert.equal(await backspace(), '123', 'deleting the last digit leaves the digits, not a decimal break');
+    await submit();
+    assert.equal(puts[0].costCents, 12300, 'Backspace on 1.234 saves R$ 123,00, never R$ 1,23');
+
+    // A longer amount and a digit removed from the middle keep the same reading, so the fix is not
+    // just "the last character".
+    await session.click(session.button('Editar peça'));
+    await clear();
+    assert.equal(await type('12345'), '12.345');
+    assert.equal(await backspace(), '1.234', 'the remaining digits keep their thousands grouping');
+    await submit();
+    assert.equal(puts[1].costCents, 123400, '12.345 minus its last digit is R$ 1.234,00');
+    await session.click(session.button('Editar peça'));
+    await clear();
+    await type('1234567');
+    assert.equal(costField().value, '1.234.567');
+    await key('deleteContentBackward', '1.234.67');
+    assert.equal(costField().value, '123.467', 'deleting the fourth digit groups the remaining digits');
+    await submit();
+    assert.equal(puts[2].costCents, 12346700, 'a deleted digit never becomes a decimal break');
+
+    // A paste is not a deletion: the dot-decimal amounts that already worked keep their reading.
+    await session.click(session.button('Editar peça'));
+    assert.equal(costField().value, '150,00', 'the field starts from the stored amount');
+    assert.equal(await paste('150.00'), '150,00', 'a pasted dot-decimal amount still reads as 150,00');
+    await submit();
+    assert.equal(puts[3].costCents, 15000, 'the pasted amount is unchanged, in cents and on screen');
+    await session.click(session.button('Editar peça'));
+    assert.equal(await paste('9.876,54'), '9.876,54', 'a pasted pt-BR amount is kept as pasted');
+    await submit();
+    assert.equal(puts.length, 5, 'only the five amounts on screen were submitted');
+    assert.equal(puts[4].costCents, 987654, '9.876,54 still reads as 987654 cents');
+  } finally { await session.close(); }
+});
