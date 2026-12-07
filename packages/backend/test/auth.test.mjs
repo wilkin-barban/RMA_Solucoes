@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { loadConfig } from '../src/config.js';
 import { openDatabase } from '../src/db.js';
 import { hashPassword, verifyPassword } from '../src/auth.js';
@@ -361,5 +361,145 @@ test('sessions expire after eight hours even when the refresh token has not expi
     assert.equal(refreshed.json().error, 'session_expired');
     const expiredAccess = app.jwt.sign({ sub: id, ver: 0, sst: Date.now() - 9 * 3_600_000 }, { expiresIn: '15m' });
     assert.equal((await app.inject({ method: 'GET', url: '/api/auth/me', headers: { authorization: `Bearer ${expiredAccess}` } })).statusCode, 401);
+  } finally { await app.close(); }
+});
+
+test('the eight-hour cap ends every token of the session, so no tab can revive it', async () => {
+  const { app, db, id } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const first = login.json().refreshToken;
+    const rotated = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: first } });
+    assert.equal(rotated.statusCode, 200);
+    const second = rotated.json().refreshToken;
+    // Both tokens belong to the session that started at login; the cap is measured from that start.
+    const old = new Date(Date.now() - 9 * 3_600_000).toISOString();
+    db.prepare('UPDATE refresh_tokens SET session_started_at = ?, created_at = ? WHERE user_id = ?').run(old, old, id);
+    const capped = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: second } });
+    assert.equal(capped.statusCode, 401);
+    assert.equal(capped.json().error, 'session_expired');
+    // The token a second tab still holds in memory is dead as well: the cap revokes the family.
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: first } })).statusCode, 401);
+    // Only signing in again starts a fresh eight-hour session.
+    const fresh = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    assert.equal(fresh.statusCode, 200);
+    assert.ok(Date.parse(fresh.json().sessionExpiresAt) > Date.now() + 7 * 3_600_000, 'the new session carries its own cap');
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: fresh.json().refreshToken } })).statusCode, 200);
+  } finally { await app.close(); }
+});
+
+test('a valid session refused by the refresh limiter answers 429 instead of ending the session', async () => {
+  const { app, db } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    let token = login.json().refreshToken;
+    for (let index = 0; index < 60; index += 1) {
+      const response = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: token } });
+      assert.equal(response.statusCode, 200);
+      token = response.json().refreshToken;
+    }
+    const limited = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: token } });
+    assert.equal(limited.statusCode, 429);
+    assert.equal(limited.json().error, 'too_many_requests');
+    assert.ok(Number(limited.headers['retry-after']) > 0, 'the refusal says when to retry');
+    const stored = db.prepare('SELECT revoked_at FROM refresh_tokens WHERE token_hash = ?').get(createHash('sha256').update(token).digest('hex'));
+    assert.equal(stored.revoked_at, null, 'a temporary refusal revokes nothing');
+    // One minute later the very same session still renews: the refusal was never a verdict.
+    db.prepare("DELETE FROM rate_limits WHERE scope = 'refresh-user'").run();
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: token } })).statusCode, 200);
+  } finally { await app.close(); }
+});
+
+test('an expired session retires its token without authorising a rotation', async () => {
+  const { app, db, id } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const token = login.json().refreshToken;
+    const old = new Date(Date.now() - 9 * 3_600_000).toISOString();
+    db.prepare('UPDATE refresh_tokens SET session_started_at = ?, created_at = ? WHERE user_id = ?').run(old, old, id);
+    db.prepare("DELETE FROM rate_limits").run();
+    const capped = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: token } });
+    assert.equal(capped.statusCode, 401);
+    assert.equal(capped.json().error, 'session_expired');
+    assert.equal(capped.json().refreshToken, undefined, 'a failed retirement never answers with a successor');
+    assert.equal(capped.json().accessToken, undefined, 'a failed retirement never answers with an access token');
+    const row = db.prepare('SELECT revoked_at FROM refresh_tokens WHERE token_hash = ?').get(createHash('sha256').update(token).digest('hex'));
+    assert.ok(row.revoked_at, 'the capped token is retired for every tab');
+    // The retirement stays idempotent: every further presentation is the same definitive refusal.
+    db.prepare("DELETE FROM rate_limits").run();
+    const again = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: token } });
+    assert.equal(again.statusCode, 401);
+    assert.equal(again.json().error, 'invalid_refresh_token');
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: 'f'.repeat(64) } })).statusCode, 401, 'an unknown token keeps its own rejection');
+  } finally { await app.close(); }
+});
+
+test('a rejected rotation leaves no live successor and keeps the existing rejection semantics', async () => {
+  const { app } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const first = login.json().refreshToken;
+    const rotated = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: first } });
+    assert.equal(rotated.statusCode, 200);
+    const second = rotated.json().refreshToken;
+    // The presentation that is refused is the retired one, and the refusal is the same 401 the
+    // legacy endpoint always answered: no successor travels with it.
+    const reuse = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: first } });
+    assert.equal(reuse.statusCode, 401);
+    assert.deepEqual(reuse.json(), { error: 'invalid_refresh_token' });
+    const family = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: second } });
+    assert.equal(family.statusCode, 401);
+    assert.deepEqual(family.json(), { error: 'invalid_refresh_token' });
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: second } })).statusCode, 401, 'a revoked successor never becomes usable');
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: 'short' } })).statusCode, 400, 'a malformed request is still a 400');
+  } finally { await app.close(); }
+});
+
+test('a retirement that fails commits no successor and answers no token', async () => {
+  const { db, id } = setup();
+  // A deterministic stand-in for the database refusing the write: the OPEN statement fails before
+  // the guarded retirement can run, which is the only way a successor could outlive the refusal.
+  const app = buildApp({ db, config });
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const token = login.json().refreshToken;
+    const before = db.prepare('SELECT count(*) AS n FROM refresh_tokens').get().n;
+    db.exec(`CREATE TRIGGER refuse_refresh_insert BEFORE INSERT ON refresh_tokens
+      BEGIN SELECT RAISE(ABORT, 'retirement_unavailable'); END`);
+    db.prepare("DELETE FROM rate_limits").run();
+    const failed = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: token } });
+    assert.equal(failed.statusCode, 500, 'a retirement the database refused is not reported as a rotation');
+    assert.equal(failed.json().refreshToken, undefined, 'no successor travels with a failed retirement');
+    assert.equal(failed.json().accessToken, undefined, 'no access token travels with a failed retirement');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM refresh_tokens').get().n, before, 'no successor row was left behind');
+    const row = db.prepare('SELECT revoked_at, replaced_by FROM refresh_tokens WHERE token_hash = ?').get(createHash('sha256').update(token).digest('hex'));
+    assert.deepEqual([row.revoked_at, row.replaced_by], [null, null], 'the presented token is untouched, so the session is not destroyed by a refusal');
+    db.exec('DROP TRIGGER refuse_refresh_insert');
+    db.prepare("DELETE FROM rate_limits").run();
+    const recovered = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: token } });
+    assert.equal(recovered.statusCode, 200, 'the same session still rotates once the database accepts writes');
+    assert.match(recovered.json().refreshToken, /^[0-9a-f]{64}$/);
+    assert.equal(recovered.json().refreshToken === token, false, 'the successor is a new credential');
+  } finally { await app.close(); }
+});
+
+test('a retirement the storage ignores leaves no successor behind', async () => {
+  const { db, app } = setup();
+  try {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
+    const token = login.json().refreshToken;
+    const before = db.prepare('SELECT count(*) AS n FROM refresh_tokens').get().n;
+    // Deterministic stand-in for a retirement that did not happen: the rotation UPDATE is ignored, so
+    // the presented token stays live. Nothing about the request is malformed; only the write is lost.
+    db.exec(`CREATE TRIGGER ignore_refresh_retirement BEFORE UPDATE ON refresh_tokens
+      WHEN NEW.revoked_at IS NOT NULL AND NEW.replaced_by IS NOT NULL
+      BEGIN SELECT RAISE(IGNORE); END`);
+    db.prepare('DELETE FROM rate_limits').run();
+    const refused = await app.inject({ method: 'POST', url: '/api/auth/refresh', payload: { refreshToken: token } });
+    assert.equal(refused.statusCode, 401, 'a rotation whose retirement did not happen is refused');
+    assert.equal(refused.json().error, 'invalid_refresh_token', 'the answer is the legacy rejection, never a new pair');
+    assert.equal(refused.json().refreshToken, undefined, 'no successor is returned when the retirement failed');
+    assert.equal(refused.json().accessToken, undefined, 'no access token is returned when the retirement failed');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM refresh_tokens').get().n, before, 'no successor row was committed');
   } finally { await app.close(); }
 });

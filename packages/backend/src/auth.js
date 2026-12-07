@@ -90,6 +90,38 @@ export function registerAuth(app, { db, config, audit }) {
   const passwordLimiter = createLimiter(db, 'password', 5, 15 * 60_000);
   const refreshIpLimiter = createLimiter(db, 'refresh-ip', 120, 60_000);
   const refreshUserLimiter = createLimiter(db, 'refresh-user', 60, 60_000);
+  // One rotation is one immediate transaction: the write lock is taken before the row is read, so two
+  // presentations of the same token are serialised instead of both retiring it, and the successor is
+  // only committed when exactly the row this rotation read was retired by it. Every decision the
+  // endpoint makes about a token is taken inside this lock, never from a read made before it.
+  // It is built on the first rotation, not at registration: registering the routes must not depend on
+  // a database handle that can transact, and there is no fallback for one that cannot.
+  let rotateRefreshToken = null;
+  const rotation = () => (rotateRefreshToken ??= db.transaction(tokenHash => {
+    const row = db.prepare('SELECT id, user_id, expires_at, revoked_at, reuse_detected_at, session_started_at, created_at FROM refresh_tokens WHERE token_hash = ?').get(tokenHash);
+    if (!row) return { kind: 'unknown' };
+    if (row.revoked_at) {
+      const marked = db.prepare('UPDATE refresh_tokens SET reuse_detected_at = ? WHERE id = ? AND reuse_detected_at IS NULL').run(now(), row.id).changes === 1;
+      if (marked) revokeFamily(db, row.user_id);
+      return { kind: 'revoked', marked };
+    }
+    if (row.expires_at <= now()) return { kind: 'stale' };
+    const user = db.prepare('SELECT id, name, email, auth_version, mfa_enabled FROM users WHERE id = ?').get(row.user_id);
+    if (!user) return { kind: 'stale' };
+    const sessionStartedAt = row.session_started_at || row.created_at;
+    if (Date.now() - Date.parse(sessionStartedAt) >= config.sessionHours * 3_600_000) {
+      revokeFamily(db, user.id);
+      return { kind: 'capped' };
+    }
+    const userLimit = refreshUserLimiter.hit(`user:${user.id}`);
+    if (!userLimit.allowed) return { kind: 'limited', retryAfter: userLimit.retryAfter };
+    const refreshToken = issueRefresh(db, user.id, config.refreshDays, sessionStartedAt);
+    const retired = db.prepare('UPDATE refresh_tokens SET revoked_at = ?, replaced_by = ? WHERE id = ? AND revoked_at IS NULL').run(now(), hashToken(refreshToken), row.id).changes === 1;
+    // Retiring nothing means this rotation does not own the presented token. The successor is rolled
+    // back with this throw: it is never committed and never answered.
+    if (!retired) throw Object.assign(new Error('refresh token was not retired by this rotation'), { code: 'refresh_not_retired' });
+    return { kind: 'rotated', user, refreshToken, sessionStartedAt };
+  }).immediate);
   const recordAudit = (action, actorId = null) => {
     try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'auth', actorId, action, actorId, now()); }
     catch (problem) { app.log.warn({ err: problem, action }, 'audit event could not be recorded'); }
@@ -163,45 +195,32 @@ export function registerAuth(app, { db, config, audit }) {
     auth.post('/refresh', async (request, reply) => {
       const parsed = refreshSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-      const row = db.prepare('SELECT id, user_id, expires_at, revoked_at, reuse_detected_at, session_started_at, created_at FROM refresh_tokens WHERE token_hash = ?').get(hashToken(parsed.data.refreshToken));
-      if (!row) {
+      const ipRefusal = () => {
         const ipLimit = refreshIpLimiter.hit(request.ip ?? 'unknown');
-        if (!ipLimit.allowed) return tooMany(reply, ipLimit.retryAfter);
+        return ipLimit.allowed ? reply.code(401).send({ error: 'invalid_refresh_token' }) : tooMany(reply, ipLimit.retryAfter);
+      };
+      let outcome;
+      try {
+        outcome = rotation()(hashToken(parsed.data.refreshToken));
+      } catch (problem) {
+        // The successor is rolled back together with the retirement that did not happen: a rotation the
+        // storage refused leaves no live token behind and no pair is ever returned. The presented token
+        // is untouched, so a later attempt can still rotate it.
+        if (problem?.code !== 'refresh_not_retired') throw problem;
+        recordAudit('auth.refresh_not_rotated');
         return reply.code(401).send({ error: 'invalid_refresh_token' });
       }
-      if (row.revoked_at) {
-        const marked = db.transaction(() => {
-          const changed = db.prepare('UPDATE refresh_tokens SET reuse_detected_at = ? WHERE id = ? AND reuse_detected_at IS NULL').run(now(), row.id).changes;
-          if (changed) revokeFamily(db, row.user_id);
-          return Boolean(changed);
-        })();
-        if (marked) return reply.code(401).send({ error: 'invalid_refresh_token' });
-        const ipLimit = refreshIpLimiter.hit(request.ip ?? 'unknown');
-        if (!ipLimit.allowed) return tooMany(reply, ipLimit.retryAfter);
-        return reply.code(401).send({ error: 'invalid_refresh_token' });
+      if (outcome.kind === 'rotated') {
+        const sessionExpiresAt = new Date(Date.parse(outcome.sessionStartedAt) + config.sessionHours * 3_600_000).toISOString();
+        const accessToken = app.jwt.sign({ sub: outcome.user.id, email: outcome.user.email, ver: outcome.user.auth_version ?? 0, sst: Date.parse(outcome.sessionStartedAt) }, { expiresIn: config.accessTokenTtl });
+        return reply.send({ accessToken, refreshToken: outcome.refreshToken, user: publicUser(outcome.user), sessionExpiresAt });
       }
-      if (row.expires_at <= now()) {
-        const ipLimit = refreshIpLimiter.hit(request.ip ?? 'unknown');
-        if (!ipLimit.allowed) return tooMany(reply, ipLimit.retryAfter);
-        return reply.code(401).send({ error: 'invalid_refresh_token' });
-      }
-      const user = db.prepare('SELECT id, name, email, auth_version, mfa_enabled FROM users WHERE id = ?').get(row.user_id);
-      if (!user) return reply.code(401).send({ error: 'invalid_refresh_token' });
-      const sessionStartedAt = row.session_started_at || row.created_at;
-      if (Date.now() - Date.parse(sessionStartedAt) >= config.sessionHours * 3_600_000) {
-        revokeFamily(db, user.id);
-        return reply.code(401).send({ error: 'session_expired' });
-      }
-      const userLimit = refreshUserLimiter.hit(`user:${user.id}`);
-      if (!userLimit.allowed) return tooMany(reply, userLimit.retryAfter);
-      let refreshToken;
-      db.transaction(() => {
-        refreshToken = issueRefresh(db, user.id, config.refreshDays, sessionStartedAt);
-        db.prepare('UPDATE refresh_tokens SET revoked_at = ?, replaced_by = ? WHERE id = ?').run(now(), hashToken(refreshToken), row.id);
-      })();
-      const sessionExpiresAt = new Date(Date.parse(sessionStartedAt) + config.sessionHours * 3_600_000).toISOString();
-      const accessToken = app.jwt.sign({ sub: user.id, email: user.email, ver: user.auth_version ?? 0, sst: Date.parse(sessionStartedAt) }, { expiresIn: config.accessTokenTtl });
-      return reply.send({ accessToken, refreshToken, user: publicUser(user), sessionExpiresAt });
+      if (outcome.kind === 'capped') return reply.code(401).send({ error: 'session_expired' });
+      if (outcome.kind === 'limited') return tooMany(reply, outcome.retryAfter);
+      // Only a presentation that the transaction found already revoked, already detected or already
+      // spent answers the legacy refusal after the IP limiter, exactly as before.
+      if (outcome.kind === 'revoked' && outcome.marked) return reply.code(401).send({ error: 'invalid_refresh_token' });
+      return ipRefusal();
     });
 
     auth.post('/logout', async (request, reply) => {
