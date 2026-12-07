@@ -36,9 +36,16 @@
 # compose build/up, a manual retag or a second apply. Operators must therefore
 # not run an apply while anything else is deploying, tagging or applying.
 #
-# An image that gained a tag between planning and deletion is skipped as
-# legitimate drift; a revalidation that cannot run (daemon error, image vanished
-# before the inspect) is counted as a failure and makes the exit status nonzero.
+# An image that gained a tag between planning and deletion is riskier than the
+# plan assumed, so revalidation classifies the references it gained exactly like
+# the planning pass does: a plain dated tag of a tracked repository does not
+# matter (only the candidate's own exact tag is removed, so its siblings are
+# untouched), while every reference the plan calls ineligible (a tracked `latest`,
+# a hand-made tag of a tracked repository, a tag outside the tracked
+# repositories) does block the candidate. A dangling candidate gained every tag,
+# so any tag at all blocks it. A revalidation that cannot run (daemon error,
+# image vanished before the inspect) is counted as a failure and makes the exit
+# status nonzero.
 #
 # Exit status: 0 when nothing failed (an empty plan and drift skips are
 # successes), 1 when enumeration, revalidation execution or deletion failed for
@@ -80,9 +87,10 @@ Options:
 
 Scope and retention are fixed by the approved decision and are not tunable:
 the compose project is `rma_solucoes` and retention is `latest` plus the 3
-newest `YYYYMMDDTHHMMSSZ` tags per repository. Other tags, dangling images
-without the project+service attribution and every other compose project stay
-untouched.
+newest `YYYYMMDDTHHMMSSZ` tags per repository. An image holding several tracked
+UTC tags is pruned per tag: only the stale exact tag is removed, so its other
+tags survive. Other tags, dangling images without the project+service attribution
+and every other compose project stay untouched.
 EOF
 }
 
@@ -483,13 +491,33 @@ for position in "${!CANDIDATE_NAMES[@]}"; do
   current_tags_raw="${current_tags_raw// /,}"
   current_count=0
   still_expected=0
+  protected_ref=""
+  current_list=()
   if [[ -n "$(trim "$current_tags_raw")" ]]; then
     IFS=',' read -r -a current_list <<<"$current_tags_raw"
     for current_tag in "${current_list[@]}"; do
       current_tag="$(trim "$current_tag")"
       [[ -n "$current_tag" && "$current_tag" != "<none>" ]] || continue
       current_count=$((current_count + 1))
-      if [[ "$current_tag" == "$name" ]]; then still_expected=1; fi
+      if [[ "$current_tag" == "$name" ]]; then
+        still_expected=1
+        continue
+      fi
+      # Another reference on the same image, classified exactly like the planning
+      # pass. Removing this candidate by name deletes only its own tag, so a plain
+      # dated tag of a tracked repository elsewhere on the image does not block it;
+      # every reference the planning pass calls ineligible does.
+      current_repo="${current_tag%:*}"
+      current_tag_name="${current_tag##*:}"
+      if is_tracked_repo "$current_repo"; then
+        if [[ "$current_tag_name" == "latest" ]]; then
+          protected_ref="${current_tag} now points at it"
+          break
+        fi
+        [[ "$current_tag_name" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] && continue
+      fi
+      protected_ref="image also carries ${current_tag}"
+      break
     done
   fi
 
@@ -505,8 +533,8 @@ for position in "${!CANDIDATE_NAMES[@]}"; do
       skipped=$((skipped + 1))
       continue
     fi
-    if ((current_count > 1)); then
-      warn "skip ${name} ${id}: no longer matches (image has other tags: ${current_tags_raw})"
+    if [[ -n "$protected_ref" ]]; then
+      warn "skip ${name} ${id}: no longer matches (${protected_ref})"
       skipped=$((skipped + 1))
       continue
     fi

@@ -197,6 +197,13 @@ case "${1:-}" in
               tags="${tags%] } $extra]"
             fi
           fi
+          # From the second inspection of this image on, its whole tag list can be
+          # replaced: an image can also LOSE a tag, or be shared by several tags
+          # (e.g. a dated tag plus a hand-made foreign one), which append-only
+          # mutation cannot express.
+          if ((seen >= 2)) && [[ -f "$state/tags/$raw" ]]; then
+            tags="$(cat "$state/tags/$raw")"
+          fi
           printf 'sha256:%s\t%s\t%s\t%s\n' "$hex" "$created" "$tags" "$labels"
         done
         exit 0
@@ -414,6 +421,15 @@ expect_no_id_rm_for_tag() {
   id="$(id_of_tag "$tag")"
   if [[ -n "$id" ]] && grep -qE "^image rm (sha256:)?${id}$" "$FAKE_LOG"; then
     bad "docker image rm must not be called with the image id for tagged candidate $tag"
+  else
+    ok
+  fi
+}
+
+# A reference (tag or id) must never appear as an `image rm` argument.
+expect_not_in_rm_log() {
+  if grep -qxF "image rm $1" "$FAKE_LOG"; then
+    bad "docker image rm must not be called with $1 (rm calls: $(grep '^image rm' "$FAKE_LOG" | tr '\n' ' '))"
   else
     ok
   fi
@@ -855,6 +871,112 @@ expect_status 0
 expect_not_removed_id "$target"
 expect_err "no longer matches"
 expect_err "tag disappeared"
+
+# ---------------------------------------------------------------------------
+# Multi-tag images: a stale dated tag is retired by its exact tag while every
+# other tag on the image survives. Revalidation must not require the image to
+# hold that single tag, or the stale exact tag could never be pruned.
+case_start "a stale dated tag whose image gained a foreign tag is skipped, and that tag survives"
+seed_repo rma_solucoes-api 5
+stale_id="$(id_of_tag 'rma_solucoes-api:20260101T000000Z')"
+mkdir -p "$FAKE_STATE/tags"
+printf '[rma_solucoes-api:20260101T000000Z otro-api:manual]\n' >"$FAKE_STATE/tags/rma_solucoes-api:20260101T000000Z"
+run_prune --repo rma_solucoes-api --apply
+expect_status 0
+# The documented image-level protection is not narrowed by this fix: a foreign
+# tag still makes the image ineligible, so the candidate is skipped as drift and
+# neither reference is removed.
+expect_not_removed_id "$stale_id"
+expect_not_in_rm_log 'otro-api:manual'
+expect_err "image also carries otro-api:manual"
+expect_deleted_tag 'rma_solucoes-api:20260102T000000Z'
+
+# ---------------------------------------------------------------------------
+case_start "another tracked dated tag on the same image does not block removal"
+seed_repo rma_solucoes-api 5
+mkdir -p "$FAKE_STATE/tags"
+printf '[rma_solucoes-api:20260101T000000Z rma_solucoes-api:20250101T000000Z]\n' >"$FAKE_STATE/tags/rma_solucoes-api:20260101T000000Z"
+run_prune --repo rma_solucoes-api --apply
+expect_status 0
+expect_deleted_tag 'rma_solucoes-api:20260101T000000Z'
+expect_not_in_rm_log 'rma_solucoes-api:20250101T000000Z'
+
+# ---------------------------------------------------------------------------
+# Image-level protections stay as documented: they are not narrowed by the fix.
+case_start "a multi-tag image holding a retained dated tag is never deleted"
+img "2026-01-01T00:00:00.000000000Z" "$(proj)" rma_solucoes-api:20260101T000000Z
+img "2026-01-02T00:00:00.000000000Z" "$(proj)" rma_solucoes-api:20260102T000000Z
+img "2026-01-03T00:00:00.000000000Z" "$(proj)" rma_solucoes-api:20260103T000000Z
+img "2026-01-04T00:00:00.000000000Z" "$(proj)" 'rma_solucoes-api:20260104T000000Z,otro-api:manual'
+img "2026-01-05T00:00:00.000000000Z" "$(proj)" rma_solucoes-api:20260105T000000Z rma_solucoes-api:latest
+multi_id="$(id_of_tag 'rma_solucoes-api:20260104T000000Z')"
+run_prune --repo rma_solucoes-api --apply
+expect_status 0
+# The multi-tag image stays ineligible (documented image-level protection): it
+# is reported untouched and no reference of it is ever removed.
+expect_out "untouched sha256:${multi_id}"
+expect_not_removed_id "$multi_id"
+expect_not_in_rm_log 'rma_solucoes-api:20260104T000000Z'
+expect_not_in_rm_log 'otro-api:manual'
+expect_deleted_tag 'rma_solucoes-api:20260101T000000Z'
+if [[ "$(removed | wc -l)" == "1" ]]; then ok; else bad "expected only the single stale dated tag deleted, got $(removed | tr '\n' ' ')"; fi
+
+# ---------------------------------------------------------------------------
+case_start "a stale dated tag whose image just gained latest is skipped"
+seed_repo rma_solucoes-api 5
+mkdir -p "$FAKE_STATE/tags"
+pinned_id="$(id_of_tag 'rma_solucoes-api:20260101T000000Z')"
+printf '[rma_solucoes-api:20260101T000000Z rma_solucoes-api:latest]\n' >"$FAKE_STATE/tags/rma_solucoes-api:20260101T000000Z"
+run_prune --repo rma_solucoes-api --apply
+expect_status 0
+expect_not_removed_id "$pinned_id"
+expect_err "now points at it"
+expect_deleted_tag 'rma_solucoes-api:20260102T000000Z'
+
+# ---------------------------------------------------------------------------
+case_start "a stale dated tag whose image gained an unknown tag of its own repository is skipped"
+seed_repo rma_solucoes-api 5
+mkdir -p "$FAKE_STATE/tags"
+manual_id="$(id_of_tag 'rma_solucoes-api:20260101T000000Z')"
+printf '[rma_solucoes-api:20260101T000000Z rma_solucoes-api:manual]\n' >"$FAKE_STATE/tags/rma_solucoes-api:20260101T000000Z"
+run_prune --repo rma_solucoes-api --apply
+expect_status 0
+expect_not_removed_id "$manual_id"
+expect_no_id_rm_for_tag 'rma_solucoes-api:20260101T000000Z'
+expect_err "also carries rma_solucoes-api:manual"
+
+# ---------------------------------------------------------------------------
+# Triangulation: only the protected references block a tagged candidate. A dated
+# tag of a tracked repository appearing mid-run is NOT one of them, because the
+# removal is addressed by the candidate's own exact tag.
+case_start "a stale dated tag is still removed when a dated sibling appears mid-run"
+seed_repo rma_solucoes-api 5
+stale_id="$(id_of_tag 'rma_solucoes-api:20260101T000000Z')"
+mkdir -p "$FAKE_STATE/tags"
+printf '[rma_solucoes-api:20260101T000000Z rma_solucoes-api:20260109T000000Z]\n' >"$FAKE_STATE/tags/rma_solucoes-api:20260101T000000Z"
+run_prune --repo rma_solucoes-api --apply
+expect_status 0
+expect_deleted_tag 'rma_solucoes-api:20260101T000000Z'
+expect_not_in_rm_log 'rma_solucoes-api:20260109T000000Z'
+expect_not_in_rm_log "sha256:${stale_id}"
+expect_out "deleted rma_solucoes-api:20260101T000000Z sha256:${stale_id}"
+expect_out "deleted=2 skipped=0 failed=0"
+expect_no_force
+if grep -qE '^(system|builder|image|container|volume) prune' "$FAKE_LOG"; then bad "multi-tag removal must not widen the prune surface"; else ok; fi
+
+# ---------------------------------------------------------------------------
+# A foreign tag outside the tracked repositories survives on an image whose in-scope
+# dated tag is still kept by the window: nothing else on that image may be removed.
+case_start "a kept multi-tag image loses no tag at all"
+seed_repo rma_solucoes-api 5
+mkdir -p "$FAKE_STATE/tags"
+kept_id="$(id_of_tag 'rma_solucoes-api:20260105T000000Z')"
+printf '[rma_solucoes-api:20260105T000000Z otro-api:manual]\n' >"$FAKE_STATE/tags/rma_solucoes-api:20260105T000000Z"
+run_prune --repo rma_solucoes-api --apply
+expect_status 0
+expect_not_in_rm_log 'otro-api:manual'
+expect_not_in_rm_log "sha256:${kept_id}"
+if [[ "$(removed | wc -l)" == "2" ]]; then ok; else bad "expected only the 2 stale dated tags deleted, got $(removed | tr '\n' ' ')"; fi
 
 make_env_file() {
   local file="$1"

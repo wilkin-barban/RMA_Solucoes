@@ -115,7 +115,17 @@ Rules, all enforced in the script and covered by `scripts/test-prune-disk.sh`:
   deployed image and is refreshed by the next deploy.
 - **Tags outside the scheme keep the image.** A hand-made tag, a tag from another
   repository or a tag that is not `YYYYMMDDTHHMMSSZ` on a tracked repository makes
-  the image ineligible and it is printed as untouched.
+  the image ineligible and it is printed as untouched. That is an image-level
+  protection: while the image holds such a tag, **none** of its tags is a
+  deletion candidate, including a stale dated tag that would otherwise fall
+  outside the window. The same applies to an image a tracked `latest` points at.
+  Widening retention by retagging is therefore always safe.
+- **One image may hold several tracked dated tags.** When an image carries only
+  dated tags of a tracked repository (two deploys can reuse the same build, e.g.
+  a retag plus `up -d`), it stays in scope: each stale dated tag is removed by its
+  own exact tag while the retained sibling dated tags survive untouched. Before
+  this rule, revalidation refused every such candidate and the plan could never
+  be applied.
 - **Dangling images need explicit attribution.** An image with no tag at all is
   eligible only when it carries `com.docker.compose.project=rma_solucoes` *and*
   `com.docker.compose.service=api|web`. A dangling image without that service label
@@ -138,8 +148,14 @@ Rules, all enforced in the script and covered by `scripts/test-prune-disk.sh`:
 - **Revalidation mirrors the deletion reference.** A tagged candidate is
   re-inspected through its exact tag immediately before deletion: if the tag now
   resolves to another image it is reported as `tag re-pointed to …` and skipped,
-  and if the tag is gone it is reported as `tag disappeared before deletion`. A
-  dangling candidate is re-inspected by id and skipped if it gained a tag or lost
+  and if the tag is gone it is reported as `tag disappeared before deletion`.
+  Because only that exact tag is removed, another tracked dated tag appearing on
+  the same image between plan and delete does not block it (its own tag is
+  unaffected), but every reference the plan calls ineligible still does: a
+  tracked `latest` that now points at the image is reported as `<repo>:latest now
+  points at it`, and a hand-made or foreign tag as `image also carries <tag>` —
+  both skipped. A dangling candidate is re-inspected by id and skipped if it
+  gained **any** tag (the id-addressed removal would take all of them) or lost
   the project/`service` attribution. Legitimate drift is a skip (exit `0`).
   If the revalidation itself cannot be executed (daemon error, timeout), the
   candidate is **counted as failed** and the exit status becomes `1` — an
@@ -196,10 +212,11 @@ for no real guarantee. Instead the rule is explicit and absolute:
 > touching the RMA images.
 
 The script still fails safe under drift: a candidate whose exact tag moved to
-another image, whose tag disappeared, or that gained a tag at revalidation is
-skipped and reported, and only the exact tag (never the image id) is removed for
-dated candidates. That narrows the damage of an accidental concurrent retag; it
-does not make concurrency safe.
+another image, whose tag disappeared, whose image gained a protected reference (a
+`latest` pointer or a hand-made/foreign tag), or that is a dangling candidate that
+gained any tag at revalidation is skipped and reported, and only the exact tag
+(never the image id) is removed for dated candidates. That narrows the damage of
+an accidental concurrent retag; it does not make concurrency safe.
 
 ## Verification before enabling deletion
 

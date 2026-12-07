@@ -9,8 +9,11 @@ Keep this separate from the QA changes. Verify on a fake Docker CLI before runni
 
 ## Tasks
 - T1 | S1–S4 | Implement deploy tags and scoped disk maintenance with tests/docs | separate commit pending.
+- T2 | S1–S3 | Remediate the two informational findings about stale UTC aliases on multi-tag images | commit pending.
 
 ## Log
+
+- Follow-up request: «Vamos a remediar los Hallazgos no bloqueantes del proveedor» (review `review-58b1c93257270c4b`, informational R3-002 and R4-001; refuted findings are excluded).
 - L1: «confirmo».
 - L2: Both live `latest` images carry `com.docker.compose.project=rma_solucoes`; the label query listed only those two images. Host-wide `docker system df`: images 30.34 GB (25.93 GB reclaimable), build cache 18.78 GB (16.41 GB reclaimable). These are not estimates of RMA reclamation. No deletion executed.
 - L3: Final `bash -n` checks and fake Docker suite passed (181 checks). `scripts/prune-disk.sh` without `--apply` exited 0 on the actual host; both `latest` images were retained, neither repository had dated tags, and no image qualified for removal. No rollback or real deployment was exercised.
