@@ -33,7 +33,7 @@ export function VisitCalculation({ visit, modality }) {
   </div>;
 }
 
-export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navigationLocked = false, embedded = false }) {
+export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navigationLocked = false, embedded = false, open, onOpenChange }) {
   const retainer = breakdown?.modality === 'RETAINER_WITH_INCLUDED_VISITS';
   const fixed = breakdown?.modality === 'FIXED_MONTHLY';
   const labour = (breakdown?.visits ?? []).reduce((sum, visit) => sum + Number(visit.amountCents ?? 0), 0);
@@ -54,9 +54,10 @@ export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navig
         ? 'Minutos e valor de todas as visitas com vigência; não há cota de abono.'
         : 'Minutos e valor das visitas com vigência, conforme a modalidade registrada.';
   return <section className={`billing-explainer ${embedded ? 'billing-explainer--embedded' : 'panel my-4'}`} aria-label="Como este total foi calculado">
-        {/* Left uncontrolled on purpose: React never writes the open attribute, so the browser
-        keeps the panel open across the refreshes this panel receives. */}
-    <details className="billing-details">
+    {/* Optional ownership: Closing sends no open/onOpenChange, so the element stays unmanaged and the
+    browser keeps the reader's choice across the data refreshes Closing sends. A module that owns the
+    choice (Overview) passes both, so its disclosure survives the module being unmounted. */}
+    <details className="billing-details" {...(open === undefined ? {} : { open, onToggle: event => onOpenChange?.(event.currentTarget.open) })}>
       <summary className="billing-summary">
         <span className="billing-summary-copy">
           <h2 className="billing-title">Como este total foi calculado</h2>
@@ -169,7 +170,7 @@ export function StatusHelp({ state }) {
 }
 
 export default function Overview({ shared }) {
-  const { contractId, month, contracts, dataRevision } = shared;
+  const { contractId, month, contracts, dataRevision, overviewBreakdownOpen, setOverviewBreakdownOpen } = shared;
   const [wizard, setWizard] = useState('');
   const dialog = useDialog();
   const success = message => { setWizard(''); dialog?.notify(message, 'Concluído'); };
@@ -234,7 +235,7 @@ export default function Overview({ shared }) {
             </article>
           </div>
           <p className="mb-4 text-xs text-[#9FB3BF]">Horas de faixas (líquidas) descontam refeições; horas registradas (brutas) são o tempo antes desse desconto. As faixas podem incluir visitas sem cobrança adicional e não incluem visitas sem vigência.</p>
-          <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={summary.state} onOpenEntries={() => shared.openModule('entries')} />
+          <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={summary.state} onOpenEntries={() => shared.openModule('entries')} open={overviewBreakdownOpen} onOpenChange={setOverviewBreakdownOpen} />
           {summary.totals.totalMinutes === 0 && (summary.breakdown?.workedMinutes ?? 0) > 0 && (
             <p className="mb-4 rounded-lg border border-[#274755] px-4 py-3 text-xs text-[#9FB3BF]">
               Sem vigência aplicada: {hours(summary.breakdown.workedMinutes)} registradas não entram nas faixas porque não há tarifa para classificá-las. Cadastre uma vigência em Parâmetros para ver a divisão normal/extra/especial.

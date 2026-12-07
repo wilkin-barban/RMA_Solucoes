@@ -12,17 +12,20 @@ new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require
 
 const breakdown = { modality: 'RETAINER_WITH_INCLUDED_VISITS', retainerFeeCents: 80000, includedVisits: 2, includedUsed: 2, excessVisits: 0, partsTotalCents: 0, visits: [] };
 
-test('the breakdown is uncontrolled so the browser keeps it open across refreshes', async () => {
+test('the breakdown stays uncontrolled for shared consumers and follows an owner that passes open', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile('packages/web/src/modules/Overview.jsx', 'utf8');
-  // A controlled `open` prop would rewrite the attribute on every data refresh and collapse the
-  // panel under the reader. Leaving it unmanaged is what preserves the operator's choice.
-  assert.doesNotMatch(source, /<details[^>]*\sopen=\{/, 'the details element does not bind a controlled open attribute');
-  assert.match(source, /<details className="billing-details">/);
+  // The open state is optional: Closing never passes it, so React never rewrites the attribute on
+  // the data refreshes Closing sends, and the browser keeps the reader's choice. Overview passes
+  // it, so the disclosure survives the module unmounting on navigation.
+  assert.match(source, /open === undefined/, 'the owning module opts in instead of every consumer being controlled');
 
-  const html = renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown, total: 80000 }));
-  assert.match(html, /<details class="billing-details"/);
-  assert.doesNotMatch(html, /<details[^>]*open/, 'it renders collapsed on first paint');
+  const closed = renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown, total: 80000 }));
+  assert.match(closed, /<details class="billing-details"/);
+  assert.doesNotMatch(closed, /<details[^>]*open/, 'it renders collapsed on first paint without an owner');
+
+  const opened = renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown, total: 80000, open: true }));
+  assert.match(opened, /<details[^>]*open/, 'an owning module can restore an open panel');
 });
 
 test('the CNPJ field offers room for the full masked placeholder', async () => {

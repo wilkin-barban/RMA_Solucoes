@@ -58,6 +58,8 @@ const click = async element => {
   await act(async () => { element.click(); await tick(); });
 };
 const buttonByText = (container, text) => [...container.querySelectorAll('button')].find(button => button.textContent.trim() === text);
+// The module rail is a set of buttons, so navigation is driven the way an operator drives it.
+const railButton = (container, label) => [...container.querySelectorAll('nav[aria-label="Módulos"] button')].find(button => button.textContent.trim() === label);
 
 const user = { name: 'Ronaldo QA', email: 'qa@example.com' };
 const client = { id: 'c1', name: 'Padaria Central', cnpj: '11222333000181' };
@@ -1204,4 +1206,249 @@ test('a login whose store property is refused still signs in and keeps working f
     assert.equal((await renewSession()).ok, true, 'the credential renews under its own guard');
     assert.deepEqual([sent, await api.clients()], [['refresh-1'], [client]], 'valid session behavior is preserved');
   } finally { restoreLocal(); restoreTab(); globalThis.fetch = original; }
+});
+
+// --- The shell: an unanswered scope list is not an empty account (H41) -------------------------
+
+test('restoring the shell does not announce an empty account before the scope lists arrive', async () => {
+  const original = globalThis.fetch;
+  const server = sessionServer({ sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+  const base = server.fetchStub;
+  let releaseScope;
+  const scopeGate = new Promise(resolve => { releaseScope = resolve; });
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === '/api/clients' || url === '/api/contracts') await scopeGate;
+    return base(url, options);
+  };
+  setShellSession({ accessToken: 'access-1', refreshToken: 'refresh-1', sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+  const { container, root } = await renderShell();
+  try {
+    assert.equal(shellIsOpen(container), true, 'the session is restored while the lists are still pending');
+    assert.match(container.textContent, /Carregando clientes e contratos/, 'the module area says it is loading');
+    assert.match(container.textContent, /Carregando contrato/, 'the sidebar says it is loading instead of claiming emptiness');
+    assert.doesNotMatch(container.textContent, /Nenhum cliente cadastrado/, 'no false empty scope while the lists are pending');
+    assert.doesNotMatch(container.textContent, /Nenhum contrato cadastrado/, 'no false empty account while the lists are pending');
+    assert.equal(container.querySelector('#scope-client'), null, 'the module waits for the scope instead of rendering an empty selector');
+
+    releaseScope();
+    await settle(10);
+    assert.match(container.textContent, /Contrato selecionado/, 'the sidebar names the selected contract');
+    assert.match(container.textContent, /Por hora/, 'the sidebar shows the resolved contract');
+    assert.doesNotMatch(container.textContent, /Carregando clientes e contratos|Carregando contrato/, 'the loading notice leaves once the lists arrive');
+    assert.doesNotMatch(container.textContent, /Nenhum contrato cadastrado/, 'a loaded account with contracts is never reported as empty');
+    assert.equal(container.querySelector('#scope-client')?.value, 'c1', 'the resolved client is offered to the operator');
+  } finally { releaseScope(); globalThis.fetch = original; await unmountShell(container, root); }
+});
+
+test('a genuinely empty account still shows the empty state after the scope resolves', async () => {
+  const original = globalThis.fetch;
+  const server = sessionServer({ sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+  const base = server.fetchStub;
+  globalThis.fetch = async (url, options = {}) => (url === '/api/clients' || url === '/api/contracts') ? reply([]) : base(url, options);
+  setShellSession({ accessToken: 'access-1', refreshToken: 'refresh-1', sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+  const { container, root } = await renderShell();
+  try {
+    await settle(4);
+    assert.match(container.textContent, /Nenhum contrato cadastrado/, 'a real empty account is still reported');
+    assert.match(container.textContent, /Nenhum cliente cadastrado/, 'the scope explains there is no client yet');
+    assert.doesNotMatch(container.textContent, /Carregando clientes e contratos|Carregando contrato/, 'the search is over, not still pending');
+    assert.equal(shellIsOpen(container), true);
+  } finally { globalThis.fetch = original; await unmountShell(container, root); }
+});
+
+// --- The shell: a later scope failure is not a scope reset (H41 follow-up) --------------------
+
+// The operator is editing a client and creates another one from the same panel. The creation
+// succeeds, but the list read that follows fails. This is the public trigger for a scope refresh
+// after the first answer, and the mounted Parameters form is what must not be discarded.
+async function openParametersWithEditForm(container) {
+  await click(railButton(container, 'Parâmetros'));
+  await settle(4);
+  await click(container.querySelector('button[aria-label="Editar Padaria Central"]'));
+  await settle(2);
+  assert.ok(container.querySelector('#client-edit-name'), 'the client edit form is mounted');
+  type(container.querySelector('#client-edit-name'), 'Padaria Central Editada');
+  type(container.querySelector('#client-name'), 'Cliente Novo');
+  type(container.querySelector('#client-cnpj'), '11444777000161');
+}
+
+test('a transient scope refresh failure keeps the selected scope and the mounted form', async () => {
+  const original = globalThis.fetch;
+  const server = sessionServer({ sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+  const base = server.fetchStub;
+  let clientsMode = 'ok';
+  let created = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const method = options.method ?? 'GET';
+    if (url === '/api/clients' && method === 'POST') { created = { id: 'c2', name: 'Cliente Novo', cnpj: '11444777000161' }; return reply(created, 201); }
+    if (url === '/api/clients') {
+      if (clientsMode === 'fail') return reply({ error: 'internal_error' }, 503);
+      return reply(created ? [client, created] : [client]);
+    }
+    if (url.endsWith('/rates')) return reply([]);
+    return base(url, options);
+  };
+  setShellSession({ accessToken: 'access-1', refreshToken: 'refresh-1', sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+  const { container, root } = await renderShell();
+  try {
+    await openParametersWithEditForm(container);
+
+    clientsMode = 'fail';
+    await submit(container.querySelector('.client-create-form'));
+    await settle(8);
+
+    const notice = buttonByText(container, 'Entendido');
+    if (notice) await click(notice);
+    assert.equal(container.querySelector('#client-edit-name')?.value, 'Padaria Central Editada', 'the unsaved edit form survives the failed refresh');
+    assert.match(container.textContent, /Por hora/, 'the sidebar still names the selected contract');
+    assert.match(container.textContent, /Padaria Central/, 'the known client list is kept');
+    assert.doesNotMatch(container.textContent, /Nenhum cliente\./, 'the failed refresh is not reported as an empty list');
+    assert.ok(buttonByText(container, 'Tentar atualizar clientes e contratos novamente'), 'the failure stays retryable');
+
+    clientsMode = 'ok';
+    await click(buttonByText(container, 'Tentar atualizar clientes e contratos novamente'));
+    await settle(10);
+    assert.equal(buttonByText(container, 'Tentar atualizar clientes e contratos novamente'), undefined, 'a successful retry clears the failure');
+    assert.equal(container.querySelector('#client-edit-name')?.value, 'Padaria Central Editada', 'the form state also survives the recovery');
+    assert.match(container.textContent, /Por hora/, 'the selected contract is still the same');
+    assert.match(container.textContent, /Cliente Novo/, 'the retry brings the list up to date');
+  } finally { globalThis.fetch = original; await unmountShell(container, root); }
+});
+
+test('a definitive denial on a later scope refresh ends the session instead of keeping the scope', async () => {
+  const original = globalThis.fetch;
+  const server = sessionServer({ sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+  const base = server.fetchStub;
+  let deny = false;
+  globalThis.fetch = async (url, options = {}) => {
+    const method = options.method ?? 'GET';
+    if (url === '/api/clients' && method === 'POST') return reply({ id: 'c2', name: 'Cliente Novo', cnpj: '11444777000161' }, 201);
+    if (url === '/api/clients' && deny) return reply({ error: 'unauthorized' }, 401);
+    if (url.endsWith('/rates')) return reply([]);
+    return base(url, options);
+  };
+  setShellSession({ accessToken: 'access-1', refreshToken: 'refresh-1', sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+  const { container, root } = await renderShell();
+  try {
+    await openParametersWithEditForm(container);
+    deny = true;
+    await submit(container.querySelector('.client-create-form'));
+    await settle(10);
+
+    assert.equal(loginIsOpen(container), true, 'a definitive denial returns to the login screen');
+    assert.equal(shellIsOpen(container), false, 'the shell and its scope are not kept');
+    assert.equal(server.storedRefresh(), null, 'no credential survives the denial');
+    assert.doesNotMatch(container.textContent, /Padaria Central|Por hora/, 'nothing of the previous scope is retained');
+  } finally { globalThis.fetch = original; await unmountShell(container, root); }
+});
+
+test('a different account in the extension does not inherit the previous scope', async () => {
+  const original = globalThis.fetch;
+  const deadline = new Date(Date.now() + 9 * 60_000).toISOString();
+  const server = sessionServer({ sessionExpiresAt: deadline, loginExpiresAt: new Date(Date.now() + 8 * 3_600_000).toISOString() });
+  const base = server.fetchStub;
+  const otherUser = { id: 'u2', name: 'Outro Operador', email: 'outro@example.com' };
+  const otherClient = { id: 'c9', name: 'Outro Cliente', cnpj: '11444777000161' };
+  const otherContract = { id: 'ct9', clientId: 'c9', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 2 };
+  let afterLogin = false;
+  let releaseLists;
+  const listsGate = new Promise(resolve => { releaseLists = resolve; });
+  const otherSummary = {
+    contractId: 'ct9',
+    totals: { normalMinutes: 30, extraMinutes: 0, specialMinutes: 0, totalMinutes: 30, amountCents: 5000 },
+    breakdown: { modality: 'RETAINER_WITH_INCLUDED_VISITS', visits: [] },
+    entries: [], state: 'DRAFT', clientName: otherClient.name
+  };
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === '/api/auth/login') {
+      afterLogin = true;
+      const response = await base(url, options);
+      return reply({ ...(await response.json()), user: otherUser });
+    }
+    if (afterLogin && (url === '/api/clients' || url === '/api/contracts')) {
+      await listsGate;
+      return reply(url === '/api/clients' ? [otherClient] : [otherContract]);
+    }
+    if (afterLogin && url.endsWith('/summary')) return reply(otherSummary);
+    return base(url, options);
+  };
+  setShellSession({ accessToken: 'access-1', refreshToken: 'refresh-1', sessionExpiresAt: deadline });
+  const { container, root } = await renderShell();
+  try {
+    assert.match(container.textContent, /Por hora/, 'the first account owns the selected contract');
+    await click(buttonByText(container, 'Continuar por mais 8 horas'));
+    type(container.querySelector('.session-extend input[type="email"]'), otherUser.email);
+    type(container.querySelector('.session-extend input[type="password"]'), 'senha-de-teste');
+    await submit(container.querySelector('.session-extend form'));
+    await settle(6);
+
+    assert.match(container.textContent, /Outro Operador/, 'the new account is identified');
+    assert.doesNotMatch(container.textContent, /Padaria Central|Por hora/, 'the previous account scope is not kept while the new lists load');
+    assert.match(container.textContent, /Carregando contrato/, 'the sidebar is loading the new account, not reusing the old one');
+
+    releaseLists();
+    await settle(10);
+    assert.equal(container.querySelector('#scope-client')?.value, 'c9', 'the new account scope is selected from its own lists');
+    assert.match(container.textContent, /Outro Cliente/, 'the new client is shown');
+    assert.doesNotMatch(container.textContent, /Padaria Central/, 'the previous client is gone');
+    assert.match(container.textContent, /Abono/, 'the new contract is the one shown');
+  } finally { releaseLists(); globalThis.fetch = original; await unmountShell(container, root); }
+});
+
+test('a malformed identity in the extension does not inherit the previous scope', async () => {
+  const original = globalThis.fetch;
+  const deadline = new Date(Date.now() + 9 * 60_000).toISOString();
+  const server = sessionServer({ sessionExpiresAt: deadline, loginExpiresAt: new Date(Date.now() + 8 * 3_600_000).toISOString() });
+  const base = server.fetchStub;
+  // Neither account carries an id or an e-mail: an unusable identity can never prove that the
+  // operator is the same one, so it must not inherit the previous scope.
+  const currentUser = { name: 'Ronaldo QA' };
+  const nextUser = { name: 'Outro Operador' };
+  const otherClient = { id: 'c9', name: 'Outro Cliente', cnpj: '11444777000161' };
+  const otherContract = { id: 'ct9', clientId: 'c9', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 2 };
+  const otherSummary = {
+    contractId: 'ct9',
+    totals: { normalMinutes: 30, extraMinutes: 0, specialMinutes: 0, totalMinutes: 30, amountCents: 5000 },
+    breakdown: { modality: 'RETAINER_WITH_INCLUDED_VISITS', visits: [] },
+    entries: [], state: 'DRAFT', clientName: otherClient.name
+  };
+  let afterLogin = false;
+  let releaseLists;
+  const listsGate = new Promise(resolve => { releaseLists = resolve; });
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === '/api/auth/me') return reply(currentUser);
+    if (url === '/api/auth/login') {
+      afterLogin = true;
+      const response = await base(url, options);
+      return reply({ ...(await response.json()), user: nextUser });
+    }
+    if (afterLogin && (url === '/api/clients' || url === '/api/contracts')) {
+      await listsGate;
+      return reply(url === '/api/clients' ? [otherClient] : [otherContract]);
+    }
+    if (afterLogin && url.endsWith('/summary')) return reply(otherSummary);
+    return base(url, options);
+  };
+  setShellSession({ accessToken: 'access-1', refreshToken: 'refresh-1', sessionExpiresAt: deadline });
+  const { container, root } = await renderShell();
+  try {
+    assert.match(container.textContent, /Ronaldo QA/, 'the malformed first account still opens the shell');
+    assert.match(container.textContent, /Por hora/, 'the first account owns the selected contract');
+    await click(buttonByText(container, 'Continuar por mais 8 horas'));
+    type(container.querySelector('.session-extend input[type="email"]'), 'outro@example.com');
+    type(container.querySelector('.session-extend input[type="password"]'), 'senha-de-teste');
+    await submit(container.querySelector('.session-extend form'));
+    await settle(6);
+
+    assert.match(container.textContent, /Outro Operador/, 'the new account is identified by name');
+    assert.doesNotMatch(container.textContent, /Padaria Central|Por hora/, 'an unusable identity never keeps the previous scope');
+    assert.match(container.textContent, /Carregando contrato/, 'the sidebar loads the new account instead of reusing the old one');
+
+    releaseLists();
+    await settle(10);
+    assert.equal(container.querySelector('#scope-client')?.value, 'c9', 'the new account scope is selected from its own lists');
+    assert.match(container.textContent, /Outro Cliente/, 'the new client is shown');
+    assert.doesNotMatch(container.textContent, /Padaria Central/, 'the previous client is gone');
+    assert.match(container.textContent, /Abono/, 'the new contract is the one shown');
+  } finally { releaseLists(); globalThis.fetch = original; await unmountShell(container, root); }
 });

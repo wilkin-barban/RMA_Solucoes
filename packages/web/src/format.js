@@ -92,8 +92,27 @@ export const visitDaysReading = (segments, holidayByDate = new Map()) => segment
   .join(' · ');
 /** Active calendar holidays keyed by date, so a split can name the day that is a holiday. */
 export const holidayNames = holidays => new Map((holidays ?? []).filter(holiday => holiday?.enabled).map(holiday => [holiday.date, holiday.name]));
-export const whatsappSummary = ({ clientName, month, totals }) =>
-  `Fechamento ${monthLabel(month)} · ${clientName}\nNormal ${hours(totals.normalMinutes)} · Extra ${hours(totals.extraMinutes)} · Especial ${hours(totals.specialMinutes)}\nTotal ${hours(totals.totalMinutes)} · ${brl(totals.amountCents)}`;
+/** The text an operator reviews before sending the month by WhatsApp (H34). Everything it states comes
+ * from the data the caller was given: `stateLabel` is the same localized state the panel shows,
+ * `invoiceNumber` is the invoice actually registered on the closing, and `partsTotalCents` is the parts
+ * total of the month. A missing invoice or an unreported parts total is left out of the text instead of
+ * being guessed, and a reported zero is stated, because `R$ 0,00` is a fact and `absent` is not. The
+ * parts line says they are already inside the month total, the same relation the PDF states, because
+ * the summary is read by the client without the panel's breakdown beside it.
+ * The hours and the month total are the ones already printed in the panel: the summary repeats them,
+ * it never recomputes or adds parts to them. Reviewing and sending stay with the operator. */
+export const whatsappSummary = ({ clientName, month, totals, stateLabel, invoiceNumber, partsTotalCents }) => {
+  const number = String(invoiceNumber ?? '').trim();
+  const parts = Number.isSafeInteger(partsTotalCents) ? partsTotalCents : null;
+  const situation = stateLabel || number ? [stateLabel ? `Situação ${stateLabel}` : '', number ? `Fatura ${number}` : ''].filter(Boolean).join(' · ') : '';
+  return [
+    `Fechamento ${monthLabel(month)} · ${clientName}`,
+    situation,
+    `Normal ${hours(totals.normalMinutes)} · Extra ${hours(totals.extraMinutes)} · Especial ${hours(totals.specialMinutes)}`,
+    `Total ${hours(totals.totalMinutes)} · ${brl(totals.amountCents)}`,
+    parts === null ? '' : `Peças (incluídas no total) ${brl(parts)}`
+  ].filter(Boolean).join('\n');
+};
 
 /* H21: the part cost is a plain number the API stores in cents, but the operator reads and edits
    it in the same pt-BR form the card shows. These helpers keep the field and the card in one

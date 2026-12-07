@@ -184,13 +184,17 @@ export default function Equipment({ shared }) {
     });
   const selected = fleet.find(item => item.id === selectedId) ?? null;
   const clientName = clients.find(client => client.id === clientId)?.name;
+  // H46: the header counted the whole fleet while the grid showed the filtered result, so a
+  // filter with zero matches still claimed "1 máquina". The header now counts exactly what the
+  // grid shows — zero included — and the total comes back when the filters are cleared.
+  const shownCount = filtered.length;
 
   return (
     <section aria-labelledby="equipment-title">
       <div className="module-head">
         <h1 id="equipment-title">Equipamentos</h1>
         <div className="flex items-center gap-3">
-          <span>{items ? `${items.length} ${items.length === 1 ? 'máquina' : 'máquinas'}` : 'Carregando'} · {clientName ?? 'sem cliente'}</span>
+          <span>{items ? `${shownCount} ${shownCount === 1 ? 'máquina' : 'máquinas'}` : 'Carregando'} · {clientName ?? 'sem cliente'}</span>
           <HelpButton moduleId="equipment" />
         </div>
       </div>

@@ -4,6 +4,10 @@ import { brl, dateBR, dateReading } from '../format.js';
 
 export default function InvoiceForm({ closing, onSaved }) {
   const hasInvoice = Boolean(closing?.invoiceNumber) && closing?.invoiceTotalCents != null;
+  // A paid closing is closed evidence, not a checklist: it is never told to register an invoice,
+  // even when it never had one (legacy PAID rows imported by the migration carry no invoice).
+  // The immutable notice below stays as the readonly explanation in both cases.
+  const paid = closing?.state === 'PAID';
   // The API returns the difference against the frozen snapshot total, so the snapshot
   // total is recovered from the invoice instead of recalculating the month here.
   const frozenCents = hasInvoice && closing.differenceCents != null ? closing.invoiceTotalCents - closing.differenceCents : null;
@@ -72,14 +76,18 @@ export default function InvoiceForm({ closing, onSaved }) {
             {closing.invoiceIssuedAt ? ` · emitida em ${dateBR(closing.invoiceIssuedAt)}` : ''}
             {closing.dueDate ? ` · vencimento ${dateBR(closing.dueDate)}` : ''}
           </p>
-        : <p className="mt-1 text-xs leading-relaxed text-[#9FB3BF]">Registre o número, o total e a emissão da fatura externa para liberar o pagamento.</p>}
+        : paid
+          // H43: the missing evidence is stated, never turned into an instruction the paid
+          // closing would refuse.
+          ? <p className="mt-1 text-xs leading-relaxed text-[#9FB3BF]">Este fechamento está pago e não tem fatura externa registrada.</p>
+          : <p className="mt-1 text-xs leading-relaxed text-[#9FB3BF]">Registre o número, o total e a emissão da fatura externa para liberar o pagamento.</p>}
       {closing?.state !== 'DRAFT' && closing?.differenceCents != null && (closing.differenceCents === 0
         ? <p className="mt-1 text-xs text-[#8ED9B6]" role="status">Total da fatura confere com o total apurado do mês.</p>
         : <p className="mt-1 text-xs leading-relaxed text-[#E6B78B]" role="status">
             Diferença de {brl(Math.abs(closing.differenceCents))}: fatura externa {brl(closing.invoiceTotalCents)}
             {frozenCents != null ? ` · total apurado ${brl(frozenCents)}` : ''}.
           </p>)}
-      {closing?.state === 'PAID'
+      {paid
         ? <p className="mt-2 text-xs leading-relaxed text-[#9FB3BF]">A fatura de um fechamento pago não pode ser alterada. Reabra o fechamento para corrigir a fatura.</p>
         : closing?.state === 'DRAFT'
           ? <p className="mt-2 text-xs leading-relaxed text-[#9FB3BF]">O fechamento está em rascunho. Envie para conferência para registrar a fatura externa.</p>

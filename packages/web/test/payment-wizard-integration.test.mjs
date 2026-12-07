@@ -21,9 +21,11 @@ const React = require('react');
 const { act } = React;
 // The assisted wizard is exercised through its public render tree: the real dialog shell, the
 // approved invoice/payment components and the API client. No internal helper is imported.
+// `Closing` is bundled beside it because it is the other consumer of the invoice form: whatever
+// the form says about a paid month must hold in both places.
 const bundle = await build({
   stdin: {
-    contents: "import { createRoot } from 'react-dom/client'; import ClosingWizard from './packages/web/src/modules/wizards/ClosingWizard.jsx'; export { createRoot, ClosingWizard };",
+    contents: "import { createRoot } from 'react-dom/client'; import { DialogProvider } from './packages/web/src/components/DialogProvider.jsx'; import ClosingWizard from './packages/web/src/modules/wizards/ClosingWizard.jsx'; import Closing from './packages/web/src/modules/Closing.jsx'; export { createRoot, DialogProvider, ClosingWizard, Closing };",
     resolveDir: process.cwd(),
     sourcefile: 'payment-wizard-integration-entry.jsx',
     loader: 'jsx'
@@ -37,7 +39,7 @@ const bundle = await build({
 });
 const module = { exports: {} };
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, module, module.exports);
-const { createRoot, ClosingWizard } = module.exports;
+const { createRoot, DialogProvider, ClosingWizard, Closing } = module.exports;
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 const settle = async (times = 8) => { for (let index = 0; index < times; index += 1) await act(async () => { await tick(); }); };
@@ -97,6 +99,19 @@ const paidDetail = {
   events: [...baseDetail.events, { action: 'PAYMENT', fromState: 'BILLED', toState: 'PAID', reason: null, createdAt: '2026-09-30T12:00:00.000Z' }]
 };
 const client = { id: 'c1', name: 'Padaria Central', cnpj: '11222333000181' };
+// A PAID closing that never had an external invoice registered. Repository evidence shows this row
+// is reachable: the legacy migration seeds PAID closings with every paid_* column null and imports
+// them as LEGACY_PAID evidence, and `mapClosing` exposes `state: 'PAID'` with `invoiceNumber: null`.
+// Such a month is still a finished month, so it must never be told to register an invoice.
+const paidWithoutInvoice = {
+  ...baseClosing, state: 'PAID', invoiceNumber: null, invoiceTotalCents: null, invoiceIssuedAt: null, dueDate: null,
+  differenceCents: null, matchesTotal: null, paidAt: '2026-09-30T12:00:00.000Z', paidAmountCents: null, payerCnpj: null, pixReference: null
+};
+const paidWithoutInvoiceDetail = {
+  ...baseDetail, ...paidWithoutInvoice,
+  payments: [{ id: 'pay-legacy', source: 'LEGACY_PAID', amountCents: 12345, payerCnpj: null, pixReference: 'LEGACY-PIX-1', paidAt: '2026-09-30T12:00:00.000Z', paidBy: 'legacy-user', note: 'Pagamento legado', invoiceNumber: null, invoiceTotalCents: null }],
+  previousPaymentId: 'pay-legacy'
+};
 
 function scope(overrides = {}) {
   return {
@@ -588,6 +603,108 @@ test('a detail read completing during an in-flight invoice save never discards t
     assert.doesNotMatch(container.textContent, /NF-1/, 'the superseded invoice is never shown as the saved one');
     assert.equal(container.querySelector('#invoice-number').value, 'NF-2', 'the saved invoice fills the form');
   } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+// H43: a month that is already paid is a finished month, not a pending "register the external
+// invoice and then the manual payment" chore. The billed-step instruction must give way to an
+// honest statement of the state, while the recorded invoice and payment stay readable and the
+// wizard still offers no next action.
+test('a paid month states that there is no next action instead of the generic registration steps', async () => {
+  const original = globalThis.fetch;
+  const server = wizardServer({ closings: [paidClosing], detail: paidDetail });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderWizard(scope());
+  try {
+    await reachClosingStep(container);
+    assert.match(container.textContent, /Este mês já está pago\. Não há próxima ação\./, 'the paid month says the work is done');
+    assert.doesNotMatch(container.textContent, /Registre a fatura externa e depois o pagamento manual recebido/, 'a paid month never asks for the registration steps again');
+    // The durable records of the paid month stay visible and readonly.
+    assert.match(container.textContent, /Fatura NF-1 · R\$\s200,00/, 'the recorded invoice is still readable');
+    assert.match(container.textContent, /Pagamento registrado/, 'the recorded payment is still readable');
+    assert.match(container.textContent, /PIX-9/);
+    assertAbsent(container.querySelector('#invoice-number'), 'a paid invoice is never editable');
+    assertAbsent(container.querySelector('#payment-amount'), 'a paid closing never offers another payment');
+    assertAbsent(container.querySelector('.wizard-actions .btn-primary'), 'a paid month offers no next action');
+    assertAbsent(buttonByText(container, 'Marcar como pago'), 'the retired transition never comes back for a paid month');
+    assert.equal(server.writes().length, 0, 'reading a paid month never writes');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+// A paid month that never had an external invoice registered still owes the operator no action. The
+// legacy migration produces exactly this row, so the wizard must not fall back to the invoice
+// registration instruction and its invoice panel must stay closed and read-only.
+test('a paid month without a registered invoice still offers no action and no invoice form', async () => {
+  const original = globalThis.fetch;
+  const server = wizardServer({ closings: [paidWithoutInvoice], detail: paidWithoutInvoiceDetail });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderWizard(scope());
+  try {
+    await reachClosingStep(container);
+    assert.match(container.textContent, /Este mês já está pago\. Não há próxima ação\./, 'a paid month without an invoice still says the work is done');
+    assert.doesNotMatch(container.textContent, /Registre a fatura externa e depois o pagamento manual recebido/, 'the paid month never falls back to the registration steps');
+    assert.doesNotMatch(container.textContent, /Registre o número, o total e a emissão da fatura externa/, 'the invoicing panel never asks for a registration that a paid closing refuses');
+    assertAbsent(container.querySelector('#invoice-number'), 'a paid closing never offers editable invoice fields');
+    assertAbsent(container.querySelector('#invoice-total'), 'a paid closing never offers an invoice total field');
+    assertAbsent(buttonByText(container, 'Salvar fatura'), 'a paid closing never offers to save an invoice');
+    assertAbsent(container.querySelector('.wizard-actions .btn-primary'), 'a paid month offers no next action');
+    // The absent invoice is stated as missing evidence, not hidden: the readonly notice and the
+    // recorded legacy payment stay readable.
+    assert.match(container.textContent, /não pode ser alterada/, 'the immutable-invoice notice is kept');
+    assert.match(container.textContent, /LEGACY-PIX-1/, 'the recorded legacy payment stays readable');
+    assert.equal(server.writes().length, 0, 'reading a paid month never writes');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+// The invoice form has a second consumer: the closing module. Whatever the paid month says about
+// the missing invoice must hold there too, or the two screens would disagree on the same closing.
+test('the closing module keeps a paid month without an invoice closed and without registration instructions', async () => {
+  const original = globalThis.fetch;
+  const server = wizardServer({ closings: [paidWithoutInvoice], detail: paidWithoutInvoiceDetail });
+  globalThis.fetch = server.fetchStub;
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Closing, { shared: scope() }))); });
+  await settle();
+  try {
+    assert.match(container.textContent, /Pago/, 'the closing module shows the durable paid state');
+    assert.doesNotMatch(container.textContent, /Registre o número, o total e a emissão da fatura externa/, 'the closing module never asks a paid month for an invoice');
+    assertAbsent(container.querySelector('#invoice-number'), 'the closing module never offers editable invoice fields for a paid closing');
+    assertAbsent(buttonByText(container, 'Salvar fatura'), 'the closing module never offers to save an invoice for a paid closing');
+    assert.match(container.textContent, /não pode ser alterada/, 'the immutable-invoice notice is kept');
+    assert.doesNotMatch(container.textContent, /Registrar pagamento/, 'a paid closing never offers another payment');
+    assert.equal(server.writes().length, 0, 'rendering a paid month never writes');
+  } finally { await unmount(container, root); globalThis.fetch = original; }
+});
+
+// The paid statement belongs to the durable state, not to the list row the step happened to load:
+// a stale BILLED row whose detail read says PAID must still state that there is no next action,
+// and a genuinely billed month must keep the generic instruction it needs.
+test('the paid month statement follows the durable detail and never replaces the billed instruction', async () => {
+  const original = globalThis.fetch;
+  try {
+    // Same closing, stale list row: only the durable detail knows it is paid.
+    const staleServer = wizardServer({ closings: [baseClosing], detail: paidDetail });
+    globalThis.fetch = staleServer.fetchStub;
+    const stale = await renderWizard(scope());
+    try {
+      await reachClosingStep(stale.container);
+      assert.match(stale.container.textContent, /Este mês já está pago\. Não há próxima ação\./, 'the durable PAID state replaces the stale row instruction');
+      assert.doesNotMatch(stale.container.textContent, /Registre a fatura externa e depois o pagamento manual recebido/, 'the stale row never keeps the pending instruction alive');
+      assertAbsent(stale.container.querySelector('.wizard-actions .btn-primary'), 'a paid closing offers no next action');
+    } finally { await unmount(stale.container, stale.root); }
+
+    // A billed month still owes the work: the generic instruction must stay exactly as it was.
+    const billedServer = wizardServer({ closings: [baseClosing], detail: baseDetail });
+    globalThis.fetch = billedServer.fetchStub;
+    const billed = await renderWizard(scope());
+    try {
+      await reachClosingStep(billed.container);
+      assert.match(billed.container.textContent, /Registre a fatura externa e depois o pagamento manual recebido/, 'a billed month keeps its registration instruction');
+      assert.doesNotMatch(billed.container.textContent, /já está pago/, 'a billed month never claims the month is paid');
+      assert.ok(billed.container.querySelector('#invoice-number'), 'the billed month still offers the invoice form');
+    } finally { await unmount(billed.container, billed.root); }
+  } finally { globalThis.fetch = original; }
 });
 
 // The wizard identity is the closing of the selected contract and month, never the object

@@ -41,6 +41,22 @@ const blockedMessage = blocked => blocked.phase === 'profile' ? 'Sua sessão foi
   : blocked.reason === 'ambiguous' ? 'O servidor pode ter renovado sua sessão, mas a resposta não chegou. Por segurança, o mesmo pedido de renovação não será reenviado. Entre novamente para continuar.'
     : 'O servidor não renovou sua sessão agora. Ela continua salva neste navegador; tente novamente.';
 
+// Keeping the previous account's scope is a privilege, so the identity has to be proven first: a
+// missing or malformed account never counts as the same operator. Two usable ids are authoritative;
+// without them, both sides need a nonempty e-mail. Anything else fails closed.
+const accountIdentity = account => {
+  const rawId = account?.id;
+  const id = typeof rawId === 'number' && Number.isFinite(rawId) ? String(rawId) : typeof rawId === 'string' ? rawId.trim() : '';
+  const email = typeof account?.email === 'string' ? account.email.trim().toLowerCase() : '';
+  return { id, email };
+};
+const sameAccountIdentity = (current, next) => {
+  if (!current || !next) return false;
+  const before = accountIdentity(current), after = accountIdentity(next);
+  if (before.id && after.id) return before.id === after.id;
+  return Boolean(before.email) && before.email === after.email;
+};
+
 function IconGrid() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="2" y="2" width="6" height="6" stroke="currentColor" strokeWidth="1.5" /><rect x="10" y="2" width="6" height="6" stroke="currentColor" strokeWidth="1.5" /><rect x="2" y="10" width="6" height="6" stroke="currentColor" strokeWidth="1.5" /><rect x="10" y="10" width="6" height="6" stroke="currentColor" strokeWidth="1.5" /></svg>; }
 function IconClock() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="6.5" stroke="currentColor" strokeWidth="1.5" /><path d="M9 5v4.2l2.6 1.6" stroke="currentColor" strokeWidth="1.5" /></svg>; }
 function IconGear() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="3" stroke="currentColor" strokeWidth="1.5" /><path d="M9 1.8v2.1M9 14.1v2.1M1.8 9h2.1M14.1 9h2.1M3.9 3.9l1.5 1.5M12.6 12.6l1.5 1.5M14.1 3.9l-1.5 1.5M5.4 12.6l-1.5 1.5" stroke="currentColor" strokeWidth="1.5" /></svg>; }
@@ -68,8 +84,19 @@ export default function App() {
   const paymentEscapedRef = useRef(false);
   const [clients, setClients] = useState([]);
   const [contracts, setContracts] = useState([]);
-  const [scopeError, setScopeError] = useState(false);
-  const [scopeLoading, setScopeLoading] = useState(false);
+  // One answer instead of two flags: until the first scope read lands, the lists are unknown, not
+  // empty. Claiming "nothing registered" before that answer is the transient empty state H41.
+  const [scopeStatus, setScopeStatus] = useState('loading');
+  // Whether a successful answer has ever been rendered. A first failure leaves the shell without
+  // data, so the modules must not render their empty states; a later failure keeps them mounted so
+  // a half-filled form is never discarded by a failed background refresh.
+  const [scopeResolved, setScopeResolved] = useState(false);
+  // The failure callback is created once per sessionKey, so it cannot read the state above: this ref
+  // is the honest "a first answer already landed" signal for deciding what a later failure keeps.
+  const scopeResolvedRef = useRef(false);
+  // The module unmounts on every navigation, so a disclosure the operator opened would collapse on
+  // return. The choice lives in the shell and only Overview reads it; Closing keeps its own panel.
+  const [overviewBreakdownOpen, setOverviewBreakdownOpen] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
   const [sessionExpiresAt, setSessionExpiresAt] = useState(getSessionExpiresAt());
   const [sessionWarning, setSessionWarning] = useState(null);
@@ -92,18 +119,27 @@ export default function App() {
   const resetScope = useCallback(() => {
     scopeRef.current = { clientId: '', contractId: '' };
     clearContractOnRefresh.current = false;
-    setClients([]); setContracts([]); setClientId(''); setContractId(''); setScopeError(false);
+    setClients([]); setContracts([]); setClientId(''); setContractId('');
+    setScopeStatus('loading'); setScopeResolved(false); scopeResolvedRef.current = false; setOverviewBreakdownOpen(false);
   }, []);
 
   const refreshScope = useMemo(() => createScopeRefresh(
     () => Promise.all([api.clients(), api.contracts()]),
-    (problem, initial) => {
-      // Only a definitive refusal ends the session here: a network or server failure must not, or a
-      // failed list would sign the operator out with a valid session in hand.
-      if (initial === true && problem?.status === 401) { clearSession(); setUser(null); return; }
-      setClients([]); setContracts([]); setClientId(''); setContractId(''); setScopeError(true); setScopeLoading(false);
-      if (initial === true) return;
-      dialogRef.current?.notify('Não foi possível atualizar clientes e contratos. A alteração pode ter sido salva; atualize a lista antes de continuar.');
+    (problem) => {
+      // A definitive denial is not a transient list failure: the session ends and no previous scope
+      // survives it. Only the transient failures below may keep the operator's work.
+      if (problem?.status === 401 || problem?.status === 403) { clearSession(); resetScope(); setUser(null); return; }
+      // A later transient failure keeps the lists, the selection and the mounted module: clearing
+      // them would discard a half-filled form and show an empty account that is not real. The
+      // operator is told the data may be stale and can retry.
+      if (scopeResolvedRef.current) {
+        setScopeStatus('error');
+        dialogRef.current?.notify('Não foi possível atualizar clientes e contratos. A alteração pode ter sido salva; atualize a lista antes de continuar.');
+        return;
+      }
+      // A first answer that never arrived: nothing is known, so nothing is claimed as empty.
+      setClients([]); setContracts([]); setClientId(''); setContractId('');
+      setScopeStatus('error');
     },
     ([clientList, contractList]) => {
       setClients(clientList);
@@ -112,14 +148,13 @@ export default function App() {
       setClientId(selection.clientId);
       setContractId(clearContractOnRefresh.current && !scopeRef.current.contractId ? '' : selection.contractId);
       clearContractOnRefresh.current = false;
-      setScopeError(false);
-      setScopeLoading(false);
+      scopeResolvedRef.current = true; setScopeResolved(true); setScopeStatus('ready');
     }
-  ), [sessionKey]);
+  ), [sessionKey, resetScope]);
 
   const logout = useCallback(async notice => {
     setPaymentLock(false);
-    refreshScope.deactivate(); resetScope(); setScopeLoading(true);
+    refreshScope.deactivate(); resetScope();
     try { await api.logout(); } catch { /* session may already be gone */ }
     clearSession();
     setRefreshBlocked(null); setSessionWarning(null); setExtendOpen(false);
@@ -134,6 +169,11 @@ export default function App() {
   // session near its cap. The extension keeps the mounted module and the selected scope, so the
   // operator continues from the same place after proving the credentials again.
   const storeSession = useCallback((session, remember) => {
+    // The extension keeps the mounted module and the selected scope only when the new session
+    // proves the same operator. A different, missing or malformed account must never inherit the
+    // previous account's lists, selection or open form: the scope is dropped before the session is
+    // applied.
+    if (!sameAccountIdentity(user, session?.user)) { refreshScope.deactivate(); resetScope(); }
     const persistence = setSession(session, { remember });
     setSessionKey(key => key + 1);
     setSessionExpiresAt(session.sessionExpiresAt ?? null);
@@ -144,7 +184,7 @@ export default function App() {
       dialogRef.current?.notify(remember ? 'Não foi possível lembrar a sessão neste navegador. Ela continuará válida enquanto esta aba permanecer aberta.' : 'A sessão está ativa, mas este navegador não permitiu guardá-la para uma próxima visita.');
     }
     return persistence;
-  }, []);
+  }, [user, refreshScope, resetScope]);
 
   const retryProfile = useCallback(async () => {
     try {
@@ -311,8 +351,12 @@ export default function App() {
     </main>;
   }
   if (!user) {
-    return <Login notice={loginNotice} onSuccess={(session, remember) => { refreshScope.deactivate(); resetScope(); setScopeLoading(true); storeSession(session, remember); }} />;
+    return <Login notice={loginNotice} onSuccess={(session, remember) => { refreshScope.deactivate(); resetScope(); storeSession(session, remember); }} />;
   }
+
+  // The two flags stay named for the render: one pending first answer, one failed first answer.
+  const scopeLoading = scopeStatus === 'loading';
+  const scopeError = scopeStatus === 'error';
 
   const visibleContracts = contracts.filter(contract => !clientId || contract.clientId === clientId);
   const clearDeletedContract = id => {
@@ -340,7 +384,7 @@ export default function App() {
     if (item.month) setMonth(item.month);
     navigate(item.closingId ? 'closing' : 'parameters');
   };
-  const shared = { openHistoryClosing, clients, contracts, clientId, setClientId, contractId, setContractId, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, openModule: navigate, onPaymentLock: setPaymentLock };
+  const shared = { openHistoryClosing, clients, contracts, clientId, setClientId, contractId, setContractId, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
   const paymentBlocked = paymentLock && !paymentEscaped;
 
   return (
@@ -369,10 +413,14 @@ export default function App() {
             </button>
           ))}
           <div className="mt-auto hidden rounded-lg border border-[#274755] p-3 text-[11px] leading-relaxed text-[#9FB3BF] md:block">
-            <p className="font-semibold text-[#CFE0E9]">Contrato ativo</p>
+            <p className="font-semibold text-[#CFE0E9]">Contrato selecionado</p>
             {contracts.some(contract => contract.id === contractId) ? (
               <><p className="tabular">{contractTypeLabel(contracts.find(contract => contract.id === contractId))}{contracts.find(contract => contract.id === contractId)?.contractType !== 'FIXED_MONTHLY' && contracts.find(contract => contract.id === contractId)?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? ' + visitas' : ''}</p><p className="tabular">{month}</p></>
-            ) : <p>Nenhum contrato cadastrado</p>}
+            ) : scopeLoading
+              ? <p>Carregando contrato…</p>
+              : scopeError
+                ? <p>Não foi possível carregar os contratos.</p>
+                : <p>Nenhum contrato cadastrado</p>}
           </div>
         </nav>
         <main className="min-w-0 flex-1 p-4 sm:p-6">
@@ -410,7 +458,7 @@ export default function App() {
             </div>
           )}
           {scopeError && <button className="btn mb-4" type="button" onClick={() => refreshScope()}>Tentar atualizar clientes e contratos novamente</button>}
-          {scopeLoading ? <p role="status">Carregando clientes e contratos…</p> : <>
+          {scopeLoading ? <p role="status">Carregando clientes e contratos…</p> : scopeResolved ? <>
           {active === 'overview' && <Overview shared={shared} />}
           {active === 'entries' && <Entries shared={shared} />}
           {active === 'equipment' && <Equipment shared={shared} />}
@@ -419,7 +467,7 @@ export default function App() {
           {active === 'history' && <History shared={shared} />}
           {active === 'trash' && <Trash shared={shared} />}
           {active === 'account' && <Account shared={shared} />}
-          </>}
+          </> : null}
         </main>
       </div>
       {extendOpen && (

@@ -348,6 +348,12 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .parameters-detail-head h2 { margin-top: .1rem; }
 /* The native date/time control renders in the browser locale; this is the pt-BR reading. */
 .field-reading { display: block; margin-top: .2rem; font-size: .7rem; color: #8ED9B6; }
+/* H04: in the vigência and visit forms the reading is an annotation, not a second editable
+   value. It gets its own pt-BR label and a muted treatment; holidays and the invoice keep the
+   original reading. */
+.field-reading-secondary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem; color: #9FB3BF; }
+.field-reading-secondary .field-reading-label { color: #9FB3BF; font-size: .6rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.field-reading-secondary .field-reading-value { color: #CFE0E9; }
 
 /* Action rows: one line per row, aligned to a shared rhythm, never crushing a label.
    Used by tables, part cards and the photo manager. */

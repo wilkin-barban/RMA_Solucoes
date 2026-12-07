@@ -189,7 +189,10 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
     {step === 3 && <><p>{closing ? `Situação atual: ${labels[closing.state] ?? closing.state}.` : 'Ainda não existe fechamento para este mês.'}</p>
       {billed
         ? <>
-            <p>Registre a fatura externa e depois o pagamento manual recebido. Cada etapa só é liberada depois da anterior.</p>
+            {/* H43: a paid month has no pending step. The generic registration instruction only
+                describes the billed work that is still missing, so it gives way to the state.
+                The recorded invoice and payment stay below, readonly. */}
+            <p>{closing.state === 'PAID' ? 'Este mês já está pago. Não há próxima ação.' : 'Registre a fatura externa e depois o pagamento manual recebido. Cada etapa só é liberada depois da anterior.'}</p>
             <div className="mt-3 rounded-lg border border-[#1D3A47] bg-[#0F2632] p-3"><InvoiceForm key={invoiceKey(closing)} closing={closing} onSaved={invoiceSaved} /></div>
             <div className="mt-3 rounded-lg border border-[#1D3A47] bg-[#0F2632] p-3">
               {detailReady

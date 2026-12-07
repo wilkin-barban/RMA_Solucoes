@@ -71,6 +71,77 @@ test('the equipment history shows labelled, readable thumbnails with the part co
   } finally { await session.close(); }
 });
 
+// H46: the fleet header counted the whole fleet while the grid showed the filtered result, so a
+// filter with zero results still claimed "1 máquina". The header must count what the filter shows,
+// including zero, and go back to the total once the filters are cleared.
+async function mountFleet(fleet) {
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    if (url === '/api/equipments' || url.startsWith('/api/equipments?')) return json(fleet);
+    return json([]);
+  };
+  const shared = { clientId: 'client', contracts: [], clients: [{ id: 'client', name: 'Cliente' }], refreshScope() {}, openModule() {} };
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Equipment, { shared }))); await settle(); });
+  const head = () => host.querySelector('.module-head').textContent;
+  const filterButton = label => [...host.querySelectorAll('.equipment-filter')].find(button => button.textContent.includes(label));
+  return { host, head, filterButton, async close() { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; } };
+}
+
+test('the fleet header counts the filtered machines, including zero, and restores the total', async () => {
+  const session = await mountFleet([
+    { id: 'chamber', name: 'Câmara Fria 1', category: 'fria', usage: { visits: 2, lastVisit: '2026-02-03', contractIds: ['contract'] } },
+    { id: 'oven', name: 'Forno Ramalhos', category: 'flow', usage: { visits: 0, lastVisit: null, contractIds: [] } }
+  ]);
+  try {
+    assert.match(session.head(), /2 máquinas/, 'the unfiltered fleet counts every machine');
+    assert.match(session.head(), /Cliente/, 'the client name is untouched by the count');
+
+    // The reported case: a category with zero machines must not keep claiming the fleet total.
+    await act(async () => { session.filterButton('Refrigeração').click(); await settle(); });
+    assert.match(session.head(), /1 máquina(?![s])/, 'a category with one machine says one machine');
+
+    await act(async () => { session.filterButton('Outros').click(); await settle(); });
+    assert.match(session.host.querySelector('.equipment-filters').textContent, /Outros/, 'the empty category is a real filter');
+    assert.match(session.head(), /0 máquinas/, 'a filter with zero results counts zero instead of the fleet');
+    assert.match(session.host.textContent, /Nenhum equipamento corresponde a estes filtros/, 'the empty result is still explained');
+
+    await act(async () => { session.filterButton('Todas').click(); await settle(); });
+    assert.match(session.head(), /2 máquinas/, 'clearing the category restores the fleet total');
+
+    // The search box is part of the same filtered result shown by the grid.
+    const search = session.host.querySelector('.equipment-search input');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(search, 'forno');
+      search.dispatchEvent(new window.Event('input', { bubbles: true }));
+      await settle();
+    });
+    assert.match(session.head(), /1 máquina(?![s])/, 'the search narrows the header count too');
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(search, 'zzz');
+      search.dispatchEvent(new window.Event('input', { bubbles: true }));
+      await settle();
+    });
+    assert.match(session.head(), /0 máquinas/, 'a search with no match counts zero');
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(search, '');
+      search.dispatchEvent(new window.Event('input', { bubbles: true }));
+      await settle();
+    });
+    assert.match(session.head(), /2 máquinas/, 'clearing the search restores the fleet total');
+  } finally { await session.close(); }
+});
+
+test('an empty fleet still says zero instead of claiming a machine', async () => {
+  const session = await mountFleet([]);
+  try {
+    assert.match(session.head(), /0 máquinas/, 'an empty fleet counts zero, never one machine');
+    assert.match(session.host.textContent, /Nenhum equipamento na frota/, 'the empty fleet keeps its own explanation');
+  } finally { await session.close(); }
+});
+
 test('the history thumbnails are large enough to read and the small action controls reach 44px', async () => {
   const css = (await readFile('packages/web/src/styles.css', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
   const rule = selector => {

@@ -15,7 +15,7 @@ export const helpTopics = {
     sections: [
       {
         label: 'Seleção de Cliente e Contrato',
-        explanation: 'Filtra os totalizadores e gráficos para o cliente e contrato ativos. Caso o cliente tenha mais de um contrato, selecione o contrato desejado para conferir seus números.'
+        explanation: 'Filtra os totalizadores e gráficos para o cliente e contrato selecionados. Caso o cliente tenha mais de um contrato, selecione o contrato desejado para conferir seus números.'
       },
       {
         label: 'Mês de Apuração',
@@ -157,7 +157,7 @@ export const helpTopics = {
       },
       {
         label: 'Resumo e Edição de Contratos',
-        explanation: 'Permite consultar os dados do contrato ativo e editar modalidade, visitas incluídas e abono mensal. Contratos com meses já fechados não podem ser alterados sem reabertura prévia.'
+        explanation: 'Permite consultar os dados do contrato selecionado e editar modalidade, visitas incluídas e abono mensal. Contratos com meses já fechados não podem ser alterados sem reabertura prévia.'
       },
       {
         label: 'Histórico de Tarifas por Vigência',
@@ -222,7 +222,7 @@ export const helpTopics = {
       },
       {
         label: 'Resumo para WhatsApp',
-        explanation: 'Copia um texto pré-formatado com os totalizadores de horas (normal, extra, especial) e valor total para comunicação rápida e desburocratizada com o gestor do cliente.'
+        explanation: 'Monta um texto com o cliente e o mês, a situação atual do fechamento (como Rascunho, Enviado, Faturado ou Pago), o número da fatura externa quando ela já foi registrada, as horas normal, extra e especial, o total do mês e o total de peças. As peças aparecem com o valor somado do mês, inclusive R$ 0,00 quando o mês não tem peças; se um dado ainda não existe, como a fatura de um mês sem registro, ele não é inventado e a linha não aparece. O resumo apenas abre o WhatsApp com o texto pronto: nada é enviado pelo sistema. Revise o conteúdo antes de enviar, porque o texto reflete o estado e a fatura do momento em que foi gerado, e a única ação de envio é a sua no WhatsApp.'
       }
     ]
   }

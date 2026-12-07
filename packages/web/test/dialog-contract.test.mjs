@@ -31,6 +31,15 @@ test('contract panel offers deletion for each contract', async () => {
   assert.match(html, /Mover para a lixeira/);
 });
 
+test('contract panel labels the current scope as selected, not active', async () => {
+  const { default: ContractPanel } = await load('packages/web/src/modules/parameters/ContractPanel.jsx');
+  const clientContracts = ['contract-1', 'contract-2'].map(id => ({ id, billingMode: 'HOURLY_FROM_FIRST_VISIT' }));
+  const html = renderToStaticMarkup(React.createElement(ContractPanel, { clientContracts, newContract: {}, contractId: 'contract-2' }));
+  assert.match(html, />selecionado</i);
+  assert.match(html, />selecionar</i);
+  assert.doesNotMatch(html, />ativo<|tornar ativo/i);
+});
+
 test('identical failures notify twice after the first notification closes', async () => {
   const { createErrorReporter } = await load('packages/web/src/components/DialogProvider.jsx');
   const shown = [];

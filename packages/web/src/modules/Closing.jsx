@@ -195,12 +195,23 @@ export default function Closing({ shared }) {
   // A DRAFT summary is live; a summary obtained before a concurrent reopen can instead
   // be a frozen snapshot. Require both response scope and state before comparing.
   const liveCents = summary?.totals?.amountCents;
+  // The summary repeats the state the panel already shows; a PAID closing read from the list keeps
+  // its durable invoice fields, and the parts total comes from the same month summary the panel
+  // prints. Nothing here is derived from the payment form or from the invoice form's typed values.
+  const shownState = closing?.state ?? summary?.state;
+  const message = summary ? whatsappSummary({
+    clientName,
+    month,
+    totals: summary.totals,
+    stateLabel: stateLabels[shownState] ?? shownState ?? '',
+    invoiceNumber: closing?.invoiceNumber,
+    partsTotalCents: summary.partsTotalCents
+  }) : '';
   const invoiceCents = closing?.invoiceTotalCents;
   const invoiceDiverges = closing?.state === 'DRAFT' && closing.contractId === contractId && closing.month === month
     && summary?.contractId === contractId && summary.month === month && summary.state === 'DRAFT'
     && Boolean(closing.invoiceNumber) && Number.isSafeInteger(invoiceCents) && Number.isSafeInteger(liveCents)
     && invoiceCents !== liveCents;
-  const message = summary ? whatsappSummary({ clientName, month, totals: summary.totals }) : '';
   // Scope setters are neutralized while the payment form owns this closing: changing client,
   // contract or month would unmount it with a pending or uncertain payment.
   const scopeShared = paymentLocked
@@ -237,7 +248,7 @@ export default function Closing({ shared }) {
               {!closing && <button className="btn btn-primary" type="button" onClick={create} disabled={busy || paymentLocked}>Criar rascunho</button>}
               {closing && next[closing.state] && <button className="btn btn-primary" type="button" onClick={advance} disabled={busy || paymentLocked}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
               {closing && <button className="btn" type="button" onClick={openPdf}>Abrir PDF A4</button>}
-              {message && <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">Resumo para WhatsApp</a>}
+              {message && <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" title="Abre o WhatsApp com o resumo do mês para você revisar antes de enviar">Resumo para WhatsApp</a>}
             </div>
             {closing && closing.state !== 'DRAFT' && (
               <form onSubmit={reopen} className="mt-4 flex flex-wrap items-end gap-2 border-t border-[#274755] pt-3">

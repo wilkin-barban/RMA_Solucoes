@@ -29,6 +29,13 @@ const costRefusal = value => {
 };
 const costLimitRefusal = value => `O valor ${String(value ?? '').trim()} passa do limite de R$ 1.000.000,00. ${COST_LIMIT}`;
 
+/** The pt-BR reading of a control sits in its own labelled, secondary line: it mirrors the value the
+ * field already holds, so it must never look like a second editable control. */
+function FieldReading({ value }) {
+  if (!value) return null;
+  return <span className="field-reading field-reading-secondary"><span className="field-reading-label">Leitura pt-BR</span><span className="field-reading-value tabular">{value}</span></span>;
+}
+
 export function PreviewContext({ breakdown, preview, date, attendance, month, editingId }) {
   if (!breakdown) return <p className="mt-2 text-[#9FB3BF]">Contexto mensal indisponível. Tente novamente.</p>;
   // Each modality measures the month with its own words: a fixed contract has a monthly fee and no
@@ -256,15 +263,15 @@ export default function Entries({ shared }) {
         <div className="panel p-4">
           <h2 className="mb-3 text-sm font-semibold">{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-            <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={form.date} onChange={event => updateDate(event.target.value)} onBlur={settleDate} />{dateReading(form.date) && <span className="field-reading tabular">{dateReading(form.date)}</span>}</label>
+            <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={form.date} onChange={event => updateDate(event.target.value)} onBlur={settleDate} /><FieldReading value={dateReading(form.date)} /></label>
             <div className="sm:col-span-2 text-sm text-[#E6B78B]" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
             <label className="text-xs text-[#9FB3BF]">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
               <option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option>
             </select></label>
             {fixed && <label className="text-xs text-[#9FB3BF]">Tratamento da cobrança<select className="field mt-1" required value={form.chargeTreatment} onChange={event => update('chargeTreatment', event.target.value)}><option value="">Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
             {form.attendance !== 'ABSENCE' && <>
-              <label className="text-xs text-[#9FB3BF]">Início<input className="field mt-1" type="time" required value={form.start} onChange={event => update('start', event.target.value)} />{timeReading(form.start) && <span className="field-reading tabular">{timeReading(form.start)}</span>}</label>
-              <label className="text-xs text-[#9FB3BF]">Fim<input className="field mt-1" type="time" required value={form.end} onChange={event => update('end', event.target.value)} />{timeReading(form.end) && <span className="field-reading tabular">{timeReading(form.end)}</span>}</label>
+              <label className="text-xs text-[#9FB3BF]">Início<input className="field mt-1" type="time" required value={form.start} onChange={event => update('start', event.target.value)} /><FieldReading value={timeReading(form.start)} /></label>
+              <label className="text-xs text-[#9FB3BF]">Fim<input className="field mt-1" type="time" required value={form.end} onChange={event => update('end', event.target.value)} /><FieldReading value={timeReading(form.end)} /></label>
             </>}
             <fieldset className="sm:col-span-2">
               <legend className="mb-1 text-xs text-[#9FB3BF]">Pausas e feriado</legend>

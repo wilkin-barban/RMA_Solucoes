@@ -35,14 +35,14 @@ export default function ContractPanel({
 
       <ul className="mb-4 space-y-2 text-sm">
         {clientContracts.map(contract => {
-          const isActive = contract.id === contractId;
+          const isSelected = contract.id === contractId;
           const isEditing = editing?.id === contract.id;
 
           return (
             <li
               key={contract.id}
               className={`rounded-lg border p-3 ${
-                isActive ? 'border-[#3C8A6A] bg-[#122A26]' : 'border-[#1D3A47] bg-[#0F2430]'
+                isSelected ? 'border-[#3C8A6A] bg-[#122A26]' : 'border-[#1D3A47] bg-[#0F2430]'
               }`}
             >
               {isEditing ? (
@@ -65,9 +65,9 @@ export default function ContractPanel({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-[#E6EEF3]">{contractLabel(contract)}</span>
-                      {isActive ? (
+                      {isSelected ? (
                         <span className="rounded bg-[#1B4332] px-1.5 py-0.5 text-[10px] font-semibold text-[#8ED9B6]">
-                          ativo
+                          selecionado
                         </span>
                       ) : (
                         <button
@@ -75,7 +75,7 @@ export default function ContractPanel({
                           className="text-[11px] text-[#4C8FB0] underline hover:text-[#8ED9B6]"
                           onClick={() => onActivate(contract.id)}
                         >
-                          tornar ativo
+                          selecionar
                         </button>
                       )}
                     </div>

@@ -111,17 +111,17 @@ test('Parameters explains that holidays are global and mark hours as special', (
   assert.match(html, /especia/i);
 });
 
-test('date and time fields show a pt-BR reading next to the native control', () => {
+test('date and time fields show a labelled pt-BR reading next to the native control', () => {
   const clients = [{ id: 'c1', name: 'Padaria Central' }];
   const contracts = [{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }];
   const html = render({ clients, contracts, clientId: 'c1', contractId: 'ct1' });
-  // The native control follows the browser locale; the reading beside it must not.
-  assert.match(html, /<input class="field mt-1" type="date" required="" value="(?<iso>\d{4}-\d{2}-\d{2})"\/><span class="field-reading tabular">(?<br>\d{2}\/\d{2}\/\d{4})<\/span>/);
-  const date = /type="date" required="" value="(?<iso>\d{4}-\d{2}-\d{2})"\/><span class="field-reading tabular">(?<br>[^<]+)</.exec(html);
+  // The native control follows the browser locale; the labelled reading beside it must not.
+  assert.match(html, /<input class="field mt-1" type="date" required="" value="(?<iso>\d{4}-\d{2}-\d{2})"\/><span class="field-reading field-reading-secondary"><span class="field-reading-label">Leitura pt-BR<\/span><span class="field-reading-value tabular">(?<br>\d{2}\/\d{2}\/\d{4})<\/span><\/span>/);
+  const date = /type="date" required="" value="(?<iso>\d{4}-\d{2}-\d{2})"\/><span class="field-reading field-reading-secondary"><span class="field-reading-label">Leitura pt-BR<\/span><span class="field-reading-value tabular">(?<br>[^<]+)</.exec(html);
   assert.equal(date.groups.br, date.groups.iso.split('-').reverse().join('/'), 'the reading is the pt-BR form of the stored value');
-  assert.match(html, /<span class="field-reading tabular">08:00<\/span>/);
-  assert.match(html, /<span class="field-reading tabular">18:00<\/span>/);
-  assert.match(html, /<span class="field-reading tabular">22:00<\/span>/);
+  assert.match(html, /<span class="field-reading-value tabular">08:00<\/span>/);
+  assert.match(html, /<span class="field-reading-value tabular">18:00<\/span>/);
+  assert.match(html, /<span class="field-reading-value tabular">22:00<\/span>/);
 });
 
 test('the pt-BR reading is the stored ISO value, never the browser locale', async () => {
@@ -144,7 +144,7 @@ test('a blank optional date shows no reading instead of a placeholder date', () 
   const clients = [{ id: 'c1', name: 'Padaria Central' }];
   const contracts = [{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }];
   const html = render({ clients, contracts, clientId: 'c1', contractId: 'ct1' });
-  assert.doesNotMatch(html, /<span class="field-reading tabular">Invalid/);
+  assert.doesNotMatch(html, /<span class="field-reading-value tabular">Invalid/);
 });
 
 test('holidays are marked global and kept outside the contract detail', () => {
