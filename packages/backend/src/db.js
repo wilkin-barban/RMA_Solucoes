@@ -571,9 +571,16 @@ export function migrate(db) {
       id TEXT PRIMARY KEY, part_id TEXT NOT NULL REFERENCES parts(id) ON DELETE CASCADE,
       kind TEXT NOT NULL CHECK (kind IN ('BEFORE','AFTER')), filename TEXT NOT NULL,
       content_type TEXT NOT NULL, stored_path TEXT NOT NULL,
-      size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 10485760), created_at TEXT NOT NULL
+      size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 10485760), created_at TEXT NOT NULL,
+      content_hash TEXT
     );
     CREATE INDEX IF NOT EXISTS part_photos_part ON part_photos(part_id)`);
+    const photoColumns = db.pragma('table_info(part_photos)').map(column => column.name);
+    // H18: the duplicate rule compares the image itself, so the digest travels with the photo. The
+    // column is additive and nullable: photos stored before it exist with no digest, and the upload
+    // check reads those stored bytes back instead of treating them as a different image.
+    if (photoColumns.length && !photoColumns.includes('content_hash')) db.exec('ALTER TABLE part_photos ADD COLUMN content_hash TEXT');
+    db.exec('CREATE INDEX IF NOT EXISTS part_photos_content ON part_photos(part_id, kind, content_hash)');
     const partColumns = db.pragma('table_info(parts)').map(column => column.name);
     if (partColumns.length && !partColumns.includes('version')) db.exec('ALTER TABLE parts ADD COLUMN version INTEGER NOT NULL DEFAULT 0');
     const notificationColumns = db.pragma('table_info(notifications)').map(column => column.name);

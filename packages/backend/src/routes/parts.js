@@ -1,6 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
+import { mkdir, open, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 
 const now = () => new Date().toISOString();
@@ -56,6 +57,88 @@ const imageTypes = { 'image/jpeg': { extension: '.jpg', magic: [0xff, 0xd8, 0xff
 const MAX_PHOTOS_PER_KIND = 5;
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const PHOTO_TOO_LARGE = { error: 'file_too_large', message: 'A foto excede 10 MB. Escolha um arquivo menor e tente novamente.' };
+// H18: two uploads of the same image in one column are one evidence, not two. The comparison is
+// the bytes (a phone renames every export), and the digest is stored with the photo so later uploads
+// are compared without reading the file back.
+const photoDigest = buffer => createHash('sha256').update(buffer).digest('hex');
+const duplicatePhoto = kind => ({
+  error: 'photo_duplicate',
+  kind,
+  message: `Esta foto já está na coluna ${kind === 'BEFORE' ? 'Antes' : 'Depois'}. Exclua a foto repetida ou escolha outra imagem.`
+});
+// R3-003: photos stored before `content_hash` existed keep a null digest, so the column-only check
+// cannot see them. Their bytes are evidence only under the storage contract this API writes: one
+// flat directory per part, photosDir/parts/<partId>/<uuid>.<ext>, with a real (not symlinked)
+// `parts` root and part directory. Both are canonicalized before a legacy file is opened; the file
+// must be a direct child of that directory and is opened without following symlinks. Reads are
+// bounded to the upload size plus an EOF probe, and the handle is always closed. The transaction
+// below rechecks that the matched rows are unchanged and reapplies the canonical digest check, so a
+// concurrent upload cannot slip between the file read and the insert. Canonicalization, the
+// direct-child check and the open are separate steps: this is a check at read time, not a claim of
+// resistance to a concurrent filesystem rewrite by another process. Photos are app-owned and
+// immutable by contract.
+const NO_FOLLOW = constants.O_NOFOLLOW ?? 0;
+const NON_BLOCKING = constants.O_NONBLOCK ?? 0;
+const canonicalPartDirectory = async (photosDir, partId, request) => {
+  try {
+    const directory = join(photosDir, 'parts', partId);
+    const canonicalPhotos = await realpath(photosDir);
+    const canonicalRoot = await realpath(join(photosDir, 'parts'));
+    if (canonicalRoot !== join(canonicalPhotos, 'parts')) return null;
+    const canonicalPart = await realpath(directory);
+    if (canonicalPart !== join(canonicalRoot, partId)) return null;
+    const info = await stat(canonicalPart);
+    return info.isDirectory() ? resolve(directory) : null;
+  } catch (error) {
+    // A directory that does not exist yet cannot hold legacy evidence; any other failure is logged.
+    if (error?.code !== 'ENOENT') request.log.warn({ err: error, partId }, 'part photo legacy digest check skipped an unresolvable storage directory');
+    return null;
+  }
+};
+const readExactly = async (handle, size) => {
+  const bytes = Buffer.allocUnsafe(size);
+  let offset = 0;
+  while (offset < size) {
+    const { bytesRead } = await handle.read(bytes, offset, size - offset, offset);
+    if (bytesRead === 0) return null;
+    offset += bytesRead;
+  }
+  // One byte past the expected size proves EOF: a file that grew after stat is not digested.
+  const { bytesRead: extra } = await handle.read(Buffer.allocUnsafe(1), 0, 1, size);
+  return extra === 0 ? bytes : null;
+};
+const legacyDigestMatches = async (db, request, photosDir, partId, kind, buffer, digest) => {
+  const rows = db.prepare(
+    `SELECT id, stored_path FROM part_photos
+     WHERE part_id = ? AND kind = ? AND content_hash IS NULL
+     ORDER BY rowid LIMIT ?`
+  ).all(partId, kind, MAX_PHOTOS_PER_KIND);
+  if (!rows.length) return [];
+  const directory = await canonicalPartDirectory(photosDir, partId, request);
+  if (!directory) return [];
+  const matches = [];
+  for (const row of rows) {
+    // Direct files only: an immediate child of the validated part directory is the sole evidence.
+    if (dirname(resolve(row.stored_path)) !== directory) continue;
+    let handle;
+    try {
+      handle = await open(row.stored_path, constants.O_RDONLY | NO_FOLLOW | NON_BLOCKING);
+      const info = await handle.stat();
+      if (!info.isFile() || info.size !== buffer.length) continue;
+      const bytes = await readExactly(handle, buffer.length);
+      if (bytes && photoDigest(bytes) === digest) matches.push({ id: row.id, storedPath: row.stored_path });
+    } catch (error) {
+      // A legacy file that is gone must not block an otherwise valid upload. Any other storage
+      // failure is a real problem, so it is logged instead of being hidden behind the same skip.
+      if (error?.code !== 'ENOENT') request.log.warn({ err: error, photoId: row.id }, 'part photo legacy digest check skipped an unreadable file');
+    } finally {
+      if (handle) {
+        try { await handle.close(); } catch { /* the comparison already happened; close cannot change it */ }
+      }
+    }
+  }
+  return matches;
+};
 const isImage = (mimetype, buffer) => {
   const type = imageTypes[mimetype];
   return Boolean(type) && buffer.length > 0 && type.magic.every((byte, index) => buffer[index] === byte);
@@ -184,7 +267,9 @@ export function registerParts(app, { db, config }) {
       if (buffer.length === 0) return reply.code(400).send({ error: 'file_required' });
       if (buffer.length > MAX_PHOTO_BYTES) return reply.code(413).send(PHOTO_TOO_LARGE);
       if (!isImage(file.mimetype, buffer)) return reply.code(415).send({ error: 'unsupported_media_type' });
+      const digest = photoDigest(buffer);
       const directory = join(config.photosDir, 'parts', params.data.id);
+      const legacyRepeats = await legacyDigestMatches(db, request, config.photosDir, params.data.id, kind.data, buffer, digest);
       const photoId = randomUUID();
       const storedPath = join(directory, `${photoId}${imageTypes[file.mimetype].extension}`);
       // The file is stored before the row commits: an interruption can leave a file without a
@@ -201,9 +286,22 @@ export function registerParts(app, { db, config }) {
         if (monthClosed(db, part.contract_id, part.date)) return { status: 409, body: { error: 'closing_closed' } };
         const count = db.prepare('SELECT count(*) n FROM part_photos WHERE part_id = ? AND kind = ?').get(params.data.id, kind.data).n;
         if (count >= MAX_PHOTOS_PER_KIND) return { status: 409, body: { error: 'photo_limit_reached', kind: kind.data, limit: MAX_PHOTOS_PER_KIND } };
+        // Content-based, and only inside this column: the same image evidences both sides, but the
+        // same image twice on one side is the duplication the operator has to resolve.
+        const repeated = db.prepare('SELECT 1 FROM part_photos WHERE part_id = ? AND kind = ? AND content_hash = ?').get(params.data.id, kind.data, digest);
+        if (repeated) return { status: 409, body: duplicatePhoto(kind.data) };
+        // The legacy files were read before this transaction: only a row that is still the same
+        // legacy photo can reject the upload. A row whose digest was backfilled meanwhile is already
+        // covered by the canonical check above.
+        if (legacyRepeats.length) {
+          const unchanged = db.prepare('SELECT 1 FROM part_photos WHERE id = ? AND part_id = ? AND kind = ? AND content_hash IS NULL AND stored_path = ?');
+          if (legacyRepeats.some(row => unchanged.get(row.id, params.data.id, kind.data, row.storedPath))) {
+            return { status: 409, body: duplicatePhoto(kind.data) };
+          }
+        }
         const timestamp = now();
-        db.prepare('INSERT INTO part_photos (id, part_id, kind, filename, content_type, stored_path, size_bytes, created_at) VALUES (?,?,?,?,?,?,?,?)')
-          .run(photoId, params.data.id, kind.data, `${photoId}${imageTypes[file.mimetype].extension}`, file.mimetype, storedPath, buffer.length, timestamp);
+        db.prepare('INSERT INTO part_photos (id, part_id, kind, filename, content_type, stored_path, size_bytes, content_hash, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
+          .run(photoId, params.data.id, kind.data, `${photoId}${imageTypes[file.mimetype].extension}`, file.mimetype, storedPath, buffer.length, digest, timestamp);
         audit(db, request, 'part.photo_added', params.data.id);
         return { status: 201, body: { id: photoId, kind: kind.data, contentType: file.mimetype, sizeBytes: buffer.length, createdAt: timestamp } };
       }).immediate();

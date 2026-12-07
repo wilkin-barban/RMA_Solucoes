@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, closedMonthMessage, parameterError, parseAmountCents } from '../api.js';
+import { api, closedMonthMessage, parameterError } from '../api.js';
 import { VisitCalculation } from './Overview.jsx';
-import { brl, dateBR, dateReading, holidayNames, hours, isAcceptedDate, settleDateInput, timeReading, visitDays, visitDaysReading } from '../format.js';
+import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, mergedCostInput, parseBrlCents, settleCostInput, settleDateInput, timeReading, visitDays, visitDaysReading } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
@@ -373,16 +373,28 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
     return () => { active = false; };
   }, [entry.id, contractId, month]);
   const reset = () => { setEditing(null); setForm({ name: '', cost: '', notes: '', equipmentId: '' }); };
+  // H21: the edit field reads in the same pt-BR format the card shows, and what the operator types
+  // is regrouped as they type. The submitted value is still integer cents from the same strict
+  // reading, so the API receives exactly the amount that was always sent.
+  const editCost = value => setForm(previous => ({ ...previous, cost: mergedCostInput(value) }));
   async function mutate(action) {
     if (!writable || busy) return;
     setBusy(true); setError('');
     try { await action(); await reload(); await onChanged(); }
-    catch (problem) { setError(parameterError(problem)); if ((problem?.payload?.error ?? problem?.message) === 'closing_closed') { setWritable(false); setClosingMessage(PARTS_CLOSED); } }
+    // H18: the API already answers a duplicate with the exact sentence the operator needs, so the
+    // panel repeats it verbatim instead of replacing it with a generic refusal.
+    catch (problem) {
+      setError(problem?.payload?.message ?? parameterError(problem));
+      if ((problem?.payload?.error ?? problem?.message) === 'closing_closed') { setWritable(false); setClosingMessage(PARTS_CLOSED); }
+    }
     finally { setBusy(false); }
   }
   async function save(event) {
     event.preventDefault();
-    const costCents = parseAmountCents(form.cost);
+    // A partially typed amount is settled before it is read, so "1.234,5" becomes "1.234,50".
+    const costText = settleCostInput(form.cost);
+    if (costText !== form.cost) setForm(previous => ({ ...previous, cost: costText }));
+    const costCents = parseBrlCents(costText);
     if (costCents === null || costCents > 100000000) { setError('Informe um custo válido entre R$ 0 e R$ 1.000.000,00, com até dois centavos.'); return; }
     const body = { equipmentId: form.equipmentId, name: form.name.trim(), costCents, notes: form.notes };
     if (!body.name || !machines.some(item => item.id === body.equipmentId)) { setError('Informe o nome e selecione uma máquina deste lançamento.'); return; }
@@ -405,11 +417,11 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
           {part.notes && <p className="part-card-note">{part.notes}</p>}
         </div>
         <div className="actions-row">
-          <button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => { setEditing(part.id); setForm({ name: part.name, cost: (part.costCents / 100).toFixed(2), notes: part.notes ?? '', equipmentId: part.equipmentId }); }}>Editar peça</button>
+          <button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => { setEditing(part.id); setForm({ name: part.name, cost: brlInput(part.costCents), notes: part.notes ?? '', equipmentId: part.equipmentId }); }}>Editar peça</button>
           <button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => remove(part)}>Excluir peça</button>
         </div>
       </div>
-      <PartPhotos partId={part.id} writable={writable} busy={busy} mutate={mutate} />
+      <PartPhotos partId={part.id} partName={part.name} writable={writable} busy={busy} mutate={mutate} />
     </article>)}
     <form onSubmit={save} className="mt-3 grid gap-2" aria-label={editing ? 'Editar peça' : 'Adicionar peça'}>
       <h4>{editing ? 'Editar peça' : 'Adicionar peça'}</h4>
@@ -418,7 +430,7 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
         <button type="button" className="btn text-xs" onClick={onEditEntry}>Editar lançamento e associar máquina</button>
       </div>}
       <label>Nome<input className="field" required maxLength={200} value={form.name} disabled={!writable || busy} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
-      <label>Custo (R$)<input className="field" required inputMode="decimal" value={form.cost} disabled={!writable || busy} onChange={event => setForm({ ...form, cost: event.target.value })} /></label>
+      <label>Custo (R$)<input className="field" required inputMode="decimal" value={form.cost} disabled={!writable || busy} onChange={event => editCost(event.target.value)} /></label>
       <label>Máquina<select className="field" required value={form.equipmentId} disabled={!writable || busy} onChange={event => setForm({ ...form, equipmentId: event.target.value })}><option value="">Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Observações<textarea className="field" maxLength={2000} value={form.notes} disabled={!writable || busy} onChange={event => setForm({ ...form, notes: event.target.value })} /></label>
       <div className="flex gap-2"><button className="btn btn-primary" disabled={!writable || busy || !machines.length}>{editing ? 'Salvar peça' : 'Adicionar peça'}</button>{editing && <button type="button" className="btn" onClick={reset}>Cancelar</button>}</div>
@@ -426,12 +438,16 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
   </section>;
 }
 
-function PartPhotos({ partId, writable, busy, mutate }) {
+function PartPhotos({ partId, partName, writable, busy, mutate }) {
   const [photos, setPhotos] = useState(null);
   const [error, setError] = useState('');
   // H22: the counter is server-confirmed only. While a change is in flight the last confirmed
   // list stays on screen and this flag tells the operator that a new count is on its way.
   const [pending, setPending] = useState(null);
+  // H19: deleting a photo is destructive and used to happen on a single click. It now asks the
+  // same way deleting a whole part already did, naming the part and the side so the operator can
+  // tell which photo is about to disappear.
+  const dialog = useDialog();
   const reload = async () => setPhotos(await api.partPhotos(partId));
   useEffect(() => { let active = true; api.partPhotos(partId).then(data => { if (active) setPhotos(data); }).catch(problem => { if (active) setError(parameterError(problem)); }); return () => { active = false; }; }, [partId]);
   async function change(kind, actionName, action) {
@@ -448,6 +464,12 @@ function PartPhotos({ partId, writable, busy, mutate }) {
     setError('');
     await change(kind, 'upload', async () => { await api.uploadPartPhoto(partId, kind, file); await reload(); });
   }
+  async function remove(kind, photo) {
+    const label = kind === 'BEFORE' ? 'antes' : 'depois';
+    if (!await dialog.confirm(`Excluir a foto ${label} de ${partName}? A foto será removida da evidência e não pode ser recuperada.`, 'Excluir foto')) return;
+    setError('');
+    await change(kind, 'delete', async () => { await api.deletePartPhoto(partId, photo.id); await reload(); });
+  }
   return <div className="part-photos">
     {error && <p role="alert" className="text-xs text-[#FCA5A5]">{error}</p>}
     {!photos && !error && <p className="text-xs">Carregando fotos…</p>}
@@ -463,7 +485,7 @@ function PartPhotos({ partId, writable, busy, mutate }) {
           {list.length > 0 && <ul className="photo-grid">
             {list.map(photo => <li key={photo.id} className="photo-item">
               <PhotoThumbnail partId={partId} photo={photo} />
-              <button type="button" className="btn text-xs" disabled={!writable || busy || Boolean(pending)} onClick={() => change(kind, 'delete', async () => { await api.deletePartPhoto(partId, photo.id); await reload(); })}>Excluir {label.toLowerCase()}</button>
+              <button type="button" className="btn text-xs" disabled={!writable || busy || Boolean(pending)} onClick={() => remove(kind, photo)}>Excluir {label.toLowerCase()}</button>
             </li>)}
           </ul>}
           <label className={`photo-upload${!writable || busy || pending || !photos || full ? ' is-disabled' : ''}`}>
@@ -479,6 +501,19 @@ function PartPhotos({ partId, writable, busy, mutate }) {
 export function PhotoThumbnail({ partId, photo }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState(false);
+  useEffect(() => {
+    let active = true, objectUrl;
+    api.partPhoto(partId, photo.id).then(response => response.blob()).then(blob => { if (active) { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); } }).catch(() => { if (active) setError(true); });
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [partId, photo.id]);
+  if (error) return <p role="status">Não foi possível carregar a foto.</p>;
+  const label = `Foto ${photo.kind === 'BEFORE' ? 'antes' : 'depois'}`;
+  return <PhotoViewer label={label} url={url} thumbnailClassName="photo-thumb" triggerClassName="photo-trigger" placeholderClassName="photo-thumb-placeholder" />;
+}
+
+/** The one enlarged-photo viewer. The parts panel and the equipment history open the same dialog,
+ * so the evidence is read the same way wherever it is found. */
+export function PhotoViewer({ label, url, thumbnailClassName, triggerClassName, placeholderClassName, note }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null), closeButton = useRef(null);
   useEffect(() => {
@@ -488,12 +523,16 @@ export function PhotoThumbnail({ partId, photo }) {
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); trigger.current?.focus(); };
   }, [open]);
-  useEffect(() => {
-    let active = true, objectUrl;
-    api.partPhoto(partId, photo.id).then(response => response.blob()).then(blob => { if (active) { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); } }).catch(() => { if (active) setError(true); });
-    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [partId, photo.id]);
-  if (error) return <p role="status">Não foi possível carregar a foto.</p>;
-  const label = `Foto ${photo.kind === 'BEFORE' ? 'antes' : 'depois'}`;
-  return url ? <><button ref={trigger} type="button" className="photo-trigger" onClick={() => setOpen(true)} aria-label={`Ampliar ${label}`}><img src={url} alt={label} className="photo-thumb" /></button>{open && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label={label} onClick={event => { if (event.target === event.currentTarget) setOpen(false); }}><button ref={closeButton} type="button" className="btn photo-lightbox-close" onClick={() => setOpen(false)}>Fechar</button><img src={url} alt={label} /></div>}</> : <span className="photo-thumb-placeholder">Carregando foto…</span>;
+  if (!url) return <span className={placeholderClassName}>Carregando foto…</span>;
+  return <>
+    <button ref={trigger} type="button" className={triggerClassName} onClick={() => setOpen(true)} aria-label={`Ampliar ${label}`} title={`Ampliar ${label}`}>
+      <img src={url} alt={label} className={thumbnailClassName} />
+      {note && <span className="photo-trigger-label">{note}</span>}
+    </button>
+    {open && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label={label} onClick={event => { if (event.target === event.currentTarget) setOpen(false); }}>
+      <button ref={closeButton} type="button" className="btn photo-lightbox-close" onClick={() => setOpen(false)}>Fechar</button>
+      <img src={url} alt={label} />
+      {note && <p className="photo-lightbox-label">{note}</p>}
+    </div>}
+  </>;
 }

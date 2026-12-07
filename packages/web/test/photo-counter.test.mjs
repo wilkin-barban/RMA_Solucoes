@@ -151,6 +151,12 @@ test('deleting a photo reconciles the counter with the server list', async () =>
     assert.ok(remove, 'the photo can be removed');
     gates.list = deferred();
     await act(async () => { remove.click(); await settle(); });
+    const dialog = session.host.querySelector('[role=dialog]');
+    assert.ok(dialog, 'deleting the photo requires confirmation');
+    assert.match(dialog.textContent, /Excluir foto/);
+    const confirm = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Confirmar');
+    assert.ok(confirm, 'the operator can confirm the removal');
+    await act(async () => { confirm.click(); await settle(); });
     assert.match(session.host.textContent, /Antes · 1\/5/, 'the count stays confirmed while the list is pending');
     assert.match(statuses(session.host), /Excluindo foto antes/, 'the removal is announced while it runs');
     await act(async () => { gates.list.resolve(); await settle(); });

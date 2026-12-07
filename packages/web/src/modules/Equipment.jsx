@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../api.js';
-import { dateBR, hours } from '../format.js';
+import { brl, dateBR, hours } from '../format.js';
+import { PhotoViewer } from './Entries.jsx';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
@@ -36,7 +37,11 @@ function UsageSummary({ usage }) {
   </div>;
 }
 
-function PartPhotoThumb({ partId, photo }) {
+// H20: the history used to show ~28 px unlabelled thumbnails, so the photographic evidence of an
+// equipment could not be reviewed from there. Each photo is now a readable, labelled trigger that
+// opens the same enlarged viewer the parts panel uses, and the part cost the history already
+// carries travels with it.
+function PartPhotoThumb({ partId, photo, partName, costCents }) {
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -44,8 +49,18 @@ function PartPhotoThumb({ partId, photo }) {
     api.partPhoto(partId, photo.id).then(response => response.blob()).then(blob => { if (active) { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); } }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [partId, photo.id]);
+  const side = photo.kind === 'BEFORE' ? 'Antes' : 'Depois';
+  const cost = Number.isFinite(costCents) ? brl(costCents) : null;
+  const detail = [partName, cost].filter(Boolean).join(' · ');
   if (failed) return <span className="equipment-part-photo-fallback" title="Foto indisponível">—</span>;
-  return url ? <img className="equipment-part-photo" src={url} alt={`Foto ${photo.kind === 'BEFORE' ? 'antes' : 'depois'} de ${partId}`} /> : <span className="equipment-part-photo-fallback">…</span>;
+  return <PhotoViewer
+    label={`Foto ${side.toLowerCase()} de ${detail}`}
+    note={`${side}${cost ? ` · ${cost}` : ''}`}
+    url={url}
+    thumbnailClassName="equipment-part-photo"
+    triggerClassName="equipment-part-photo-trigger"
+    placeholderClassName="equipment-part-photo-fallback"
+  />;
 }
 
 export default function Equipment({ shared }) {
@@ -259,9 +274,9 @@ export default function Equipment({ shared }) {
           {!partHistory && !partHistoryError && <Loading label="Carregando peças…" />}
           {partHistory?.length === 0 && <p>Nenhuma peça registrada para este equipamento.</p>}
           {partHistory?.length > 0 && <ul className="equipment-visits">{partHistory.map(part => <li key={part.id}>
-            <span>{part.name} · {dateBR(part.entryDate)}</span>
+            <span>{part.name} · {dateBR(part.entryDate)} · <strong className="tabular">{brl(part.costCents)}</strong></span>
             <span className="flex items-center gap-2">
-              {part.photos?.length > 0 && <span className="equipment-part-photos">{part.photos.map(photo => <PartPhotoThumb key={photo.id} partId={part.id} photo={photo} />)}</span>}
+              {part.photos?.length > 0 && <span className="equipment-part-photos">{part.photos.map(photo => <PartPhotoThumb key={photo.id} partId={part.id} photo={photo} partName={part.name} costCents={part.costCents} />)}</span>}
               {contractLabel(part.contractId)}
             </span>
           </li>)}</ul>}

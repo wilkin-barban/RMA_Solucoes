@@ -150,9 +150,12 @@ body {
 .equipment-category--other { color: #e8b94a; }
 .equipment-card-copy { min-width: 0; }
 .equipment-card-copy h2 { overflow-wrap: anywhere; }
-.equipment-remove { display: inline-flex !important; align-items: center; justify-content: center; gap: .3rem; flex: none; width: 34px; height: 34px; border: 1px solid #5a2a2a !important; border-radius: 8px; background: #2a1b20 !important; color: #ff9b8a !important; }
+/* H47: the remaining small action controls are thumb targets. The box grows to 44px while the card
+   keeps its density: the actions row only gains the space the buttons need, and the icon inside
+   keeps the same visual weight on desktop. */
+.equipment-remove { display: inline-flex !important; align-items: center; justify-content: center; gap: .3rem; flex: none; width: 44px; height: 44px; border: 1px solid #5a2a2a !important; border-radius: 8px; background: #2a1b20 !important; color: #ff9b8a !important; }
 .equipment-remove:hover { border-color: #8f3f3f !important; background: #3a2028 !important; color: #ffc2b8 !important; }
-.equipment-remove svg { width: 14px; height: 14px; flex: none; }
+.equipment-remove svg { width: 16px; height: 16px; flex: none; }
 
 @media (max-width: 767px) {
   .billing-summary { align-items: flex-start; flex-direction: column; }
@@ -233,9 +236,9 @@ body {
 .equipment-history-empty { color: #9fb3bf; font-size: .72rem; }
 .equipment-history-action { justify-self: start; margin-top: .3rem; }
 .equipment-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: .4rem; padding-top: .65rem; border-top: 1px solid #1e3d4b; }
-.equipment-action { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid #33586a; border-radius: 8px; background: #122e3a; color: #cfe0e9; }
+.equipment-action { display: grid; place-items: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 1px solid #33586a; border-radius: 8px; background: #122e3a; color: #cfe0e9; }
 .equipment-action:hover { border-color: var(--color-accent); background: #17394a; color: var(--color-accent); }
-.equipment-action svg { width: 16px; height: 16px; }
+.equipment-action svg { width: 18px; height: 18px; }
 .equipment-action--danger { border-color: #5a2a2a; background: #2a1b20; color: #ff9b8a; }
 .equipment-action--danger:hover { border-color: #8f3f3f; background: #3a2028; color: #ffc2b8; }
 .equipment-detail { padding: 1rem; }
@@ -357,7 +360,7 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
    action is an icon with an accessible name so dense tables keep one uniform line. */
 .table td.actions-cell { vertical-align: middle; }
 .table td.actions-cell .actions-row { flex-wrap: nowrap; justify-content: flex-end; }
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 8px; border: 1px solid #5A3038; background: #2A1519; color: #FCA5A5; font-size: .8rem; font-weight: 700; line-height: 1; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 8px; border: 1px solid #5A3038; background: #2A1519; color: #FCA5A5; font-size: .8rem; font-weight: 700; line-height: 1; }
 .icon-btn:hover { background: #3A1B21; border-color: #7F4048; }
 .icon-btn:disabled { opacity: .55; cursor: not-allowed; }
 .table th.actions-head { text-align: right; }
@@ -408,10 +411,17 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 /* The history filter row ends with one action that keeps its own height, never stretched by the grid. */
 .history-clear { align-self: end; justify-self: start; white-space: nowrap; }
 
-/* Part photo thumbnails inside the equipment history. */
-.equipment-part-photos { display: inline-flex; gap: .25rem; }
-.equipment-part-photo { width: 28px; height: 28px; object-fit: cover; border-radius: 6px; border: 1px solid #274755; display: block; }
-.equipment-part-photo-fallback { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; border: 1px dashed #274755; font-size: .7rem; color: #9FB3BF; }
+/* Part photo thumbnails inside the equipment history (H20). 28px with no label could not be
+   reviewed: the evidence is now a readable, labelled target that opens the enlarged viewer, and
+   the label is text, not only an accessible name. */
+.equipment-part-photos { display: inline-flex; flex-wrap: wrap; gap: .4rem; }
+.equipment-part-photo-trigger { display: grid; gap: .15rem; justify-items: center; min-height: 44px; padding: .2rem; border: 1px solid #274755; border-radius: 8px; background: #0f2632; color: #cfe0e9; cursor: pointer; }
+.equipment-part-photo-trigger:hover { border-color: var(--color-accent); }
+.equipment-part-photo-trigger:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.equipment-part-photo { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; border: 1px solid #274755; display: block; background: #0b1f2a; }
+.photo-trigger-label { font-size: .68rem; line-height: 1.2; color: #cfe0e9; white-space: nowrap; }
+.photo-lightbox-label { position: absolute; left: 1rem; bottom: 1rem; margin: 0; padding: .3rem .6rem; border-radius: 8px; background: rgba(12, 24, 33, .85); color: #cfe0e9; font-size: .8rem; }
+.equipment-part-photo-fallback { display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 6px; border: 1px dashed #274755; font-size: .7rem; color: #9FB3BF; }
 .parts-need-machine { display: grid; gap: .4rem; justify-items: start; padding: .6rem .7rem; border: 1px solid #6B4B22; border-radius: 8px; background: #241A10; font-size: .75rem; color: #E6B78B; }
 .billing-lines { display: grid; gap: .3rem; margin: .4rem 0 .6rem; padding: 0; list-style: none; }
 .billing-lines li { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; font-size: .8rem; color: #CFE0E9; }
@@ -432,7 +442,8 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
   .client-create-form { grid-template-columns: minmax(0, 1fr) auto auto; }
   .client-edit-form { grid-template-columns: minmax(0, 1fr) auto auto auto; }
 }
-/* Icon-only controls stay visually small but must stay reachable with a thumb. */
+/* Icon-only controls stay reachable with a thumb on every screen; the box grew once here and the
+   rules above already carry it, so there is no second, disagreeing size. */
 .icon-btn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
 
 /* Session continuity (H38). The pre-expiry warning, the retryable renewal notice and the inline

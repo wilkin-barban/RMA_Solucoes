@@ -94,3 +94,49 @@ export const visitDaysReading = (segments, holidayByDate = new Map()) => segment
 export const holidayNames = holidays => new Map((holidays ?? []).filter(holiday => holiday?.enabled).map(holiday => [holiday.date, holiday.name]));
 export const whatsappSummary = ({ clientName, month, totals }) =>
   `Fechamento ${monthLabel(month)} · ${clientName}\nNormal ${hours(totals.normalMinutes)} · Extra ${hours(totals.extraMinutes)} · Especial ${hours(totals.specialMinutes)}\nTotal ${hours(totals.totalMinutes)} · ${brl(totals.amountCents)}`;
+
+/* H21: the part cost is a plain number the API stores in cents, but the operator reads and edits
+   it in the same pt-BR form the card shows. These helpers keep the field and the card in one
+   language without changing what is submitted: the request still carries integer cents. */
+
+/** Integer cents as the amount an operator types: `15000 → "150,00"`, `123456 → "1.234,56"`. */
+export const brlInput = cents => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: true }).format((cents ?? 0) / 100);
+
+const groupWhole = whole => whole.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+/** What the cost field shows after one keystroke. Digits the operator typed are regrouped in pt-BR
+ * form; a comma starts the decimals, and a single dot with one or two trailing digits reads as the
+ * decimal separator too, so a pasted `150.00` lands as `150,00` instead of being read as thousands.
+ * Decimals are kept exactly as typed: cutting a third digit here would save an amount the operator
+ * never wrote (`12,345` became `12,34`), so an impossible amount stays visible and submit refuses it. */
+export const mergedCostInput = value => {
+  const raw = String(value ?? '');
+  if (/[-−]/.test(raw)) return raw;
+  const cleaned = raw.replace(/[^\d.,]/g, '');
+  const text = !cleaned.includes(',') && /^\d+\.\d{1,2}$/.test(cleaned) ? cleaned.replace('.', ',') : cleaned;
+  const [whole, fraction] = text.split(',');
+  const integer = groupWhole(String(whole ?? '').replace(/[.,]/g, ''));
+  if (fraction === undefined) return integer;
+  return `${integer || '0'},${fraction.replace(/[.,]/g, '')}`;
+};
+
+/** The amount a submit reads when the operator left one decimal typed: `1.234,5 → 1.234,50`. An
+ * amount with a third decimal does not match and is returned untouched, so the caller refuses it
+ * with its own message instead of rounding or truncating what is on screen. */
+export const settleCostInput = value => {
+  const text = String(value ?? '').trim();
+  const match = /^(\d[\d.]*(?:,\d{0,2})?)$/.exec(text);
+  if (!match) return text;
+  const [whole, fraction] = text.split(',');
+  return `${groupWhole(whole.replace(/\./g, '')) || '0'},${(fraction ?? '').padEnd(2, '0').slice(0, 2)}`;
+};
+
+/** Integer cents from the pt-BR reading the cost field shows: `1.234,56 → 123456`. Returns null for
+ * anything that is not a plain non-negative amount, so the caller keeps its own limit message. */
+export const parseBrlCents = value => {
+  const text = settleCostInput(value);
+  const match = /^(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{1,2}))?$/.exec(text);
+  if (!match) return null;
+  const cents = Number(match[1].replace(/\./g, '')) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  return Number.isSafeInteger(cents) && cents >= 0 ? cents : null;
+};
