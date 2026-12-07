@@ -197,6 +197,41 @@ for (const [label, answer, expected, memoryOnly] of [
   });
 }
 
+test('a 408 answer on the renewal is ambiguous and never presents the credential again', async () => {
+  const original = globalThis.fetch, sent = [], blocked = [];
+  setRefreshBlockedHandler(outcome => blocked.push(outcome));
+  globalThis.fetch = async (url, options = {}) => {
+    if (url !== '/api/auth/refresh') return reply({ error: 'unauthorized' }, 401);
+    sent.push(JSON.parse(options.body).refreshToken);
+    return reply({ error: 'request_timeout' }, 408);
+  };
+  setSession({ accessToken: 'stale', refreshToken: 'refresh-1' });
+  try {
+    // A timeout can be produced after the server already rotated, so it proves nothing about the credential.
+    await assert.rejects(api.clients(), problem => problem?.retryable === true && problem?.status === 503, 'the caller gets a recoverable problem, never a verdict');
+    assert.deepEqual([sent, window.localStorage.getItem(`rma.session.refresh.retired.${await digest('refresh-1')}`), window.sessionStorage.getItem('rma.session.refresh')], [['refresh-1'], '1', 'refresh-1'], 'the presented token stays guarded and no credential is deleted');
+    assert.equal((await renewSession()).reason, 'ambiguous', 'the guarded token is never presented again');
+    assert.deepEqual([sent, hasSession(), blocked.map(entry => entry.reason)], [['refresh-1'], true, ['ambiguous']], 'no second dispatch, nothing deleted, and a new sign-in is asked for once');
+  } finally { globalThis.fetch = original; }
+});
+
+for (const status of [425, 429]) {
+  test(`a ${status} answer on the renewal stays retryable and keeps the credential`, async () => {
+    const original = globalThis.fetch, sent = [];
+    globalThis.fetch = async (url, options = {}) => {
+      if (url !== '/api/auth/refresh') return reply({ error: 'unauthorized' }, 401);
+      sent.push(JSON.parse(options.body).refreshToken);
+      return reply({ error: 'too_many_requests' }, status);
+    };
+    setSession({ accessToken: 'stale', refreshToken: 'refresh-1' });
+    try {
+      assert.deepEqual([(await renewSession()).reason, sent, window.localStorage.getItem(`rma.session.refresh.retired.${await digest('refresh-1')}`), window.sessionStorage.getItem('rma.session.refresh')], ['retryable', ['refresh-1'], null, 'refresh-1'], 'a clean refusal released the guard and kept the credential');
+      assert.equal((await renewSession()).reason, 'retryable', 'the same credential may still be retried');
+      assert.deepEqual([sent, hasSession()], [['refresh-1', 'refresh-1'], true], 'the retry behaviour of these statuses is unchanged');
+    } finally { globalThis.fetch = original; }
+  });
+}
+
 test('a retry after a transient refresh failure recovers without signing in again', async () => {
   const original = globalThis.fetch;
   let fail = true;

@@ -407,7 +407,9 @@ async function refreshInsideLock(waited) {
   if (changed()) return changed();
   const outcome = { ok: false, status: response.status, error: body?.error ?? `HTTP ${response.status}` };
   if (outcome.status === 401 || outcome.status === 403) outcome.reason = 'invalid';
-  else if (outcome.status >= 500 || (guardKey && !write(shared, guardKey, null))) outcome.reason = 'ambiguous';
+  // A timeout proves nothing about the credential: an intermediary can answer 408 after the request
+  // reached the server and the rotation completed, so the guard stays and the token is never resent.
+  else if (outcome.status >= 500 || outcome.status === 408 || (guardKey && !write(shared, guardKey, null))) outcome.reason = 'ambiguous';
   else { outcome.reason = 'retryable'; confirmRefresh(); }
   const retryAfter = Number(response.headers.get('retry-after'));
   if (Number.isFinite(retryAfter) && retryAfter > 0) outcome.retryAfter = retryAfter;
