@@ -1,10 +1,112 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../api.js';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
+const twoDigits = value => String(value).padStart(2, '0');
+/** Session timestamps arrive as instants, so they are read in the operator's own clock. */
+const stamp = (value, seconds = false) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const time = `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}${seconds ? `:${twoDigits(date.getSeconds())}` : ''}`;
+  return `${twoDigits(date.getDate())}/${twoDigits(date.getMonth() + 1)}/${date.getFullYear()} às ${time}`;
+};
+/** A missing date is stated as unknown: it is never rendered as an empty row or a guess. */
+const UNKNOWN_STAMP = 'não informado pelo servidor';
+const sessionDate = (prefix, value, seconds = false) => `${prefix} ${stamp(value, seconds) || UNKNOWN_STAMP}`;
+/** A session is named by when it started: its opaque id is never shown nor announced. */
+const sessionLabel = (session, seconds = false) => {
+  const started = stamp(session?.startedAt, seconds);
+  return started ? `a sessão iniciada em ${started}` : '';
+};
+const newLabelStore = () => ({ labels: new Map(), objects: new WeakMap(), undated: 0, anonymous: 0 });
+/** A stable identity per row for the component lifetime; a raw id is only ever a map key. */
+const sessionKey = (store, session) => {
+  const id = typeof session?.id === 'string' && session.id ? session.id : '';
+  if (id) return `id:${id}`;
+  let key = store.objects.get(session);
+  if (!key) { store.anonymous += 1; key = `row:${store.anonymous}`; store.objects.set(session, key); }
+  return key;
+};
+/**
+ * A name is allocated once per session and kept for the component lifetime, so a refresh, a
+ * reorder or a revocation never renames a surviving row. A new name that would repeat an
+ * allocated one gains the exact second and then a free ordinal. Undated sessions get a
+ * monotonic number instead of a list position. Raw ids are used only as keys, never rendered.
+ */
+const allocateSessionLabels = (sessions, store) => {
+  const used = new Set([...store.labels.values()].map(label => label.name));
+  return sessions.map(session => {
+    const key = sessionKey(store, session);
+    const stored = store.labels.get(key);
+    if (stored) return stored;
+    const minute = sessionLabel(session);
+    let label;
+    if (!minute) {
+      store.undated += 1;
+      label = { name: `a sessão ${store.undated}`, seconds: false };
+    } else if (!used.has(minute)) {
+      label = { name: minute, seconds: false };
+    } else {
+      const precise = sessionLabel(session, true);
+      if (!used.has(precise)) {
+        label = { name: precise, seconds: true };
+      } else {
+        let ordinal = 2;
+        while (used.has(`${precise} (${ordinal})`)) ordinal += 1;
+        label = { name: `${precise} (${ordinal})`, seconds: true };
+      }
+    }
+    store.labels.set(key, label);
+    used.add(label.name);
+    return label;
+  });
+};
+/**
+ * The whole list is one authoritative answer: a single malformed row makes every absence in it
+ * untrustworthy, so it is refused instead of being filtered into a false "empty". The shape
+ * mirrors SessionSummary: non-empty unique ids, the three instants as non-empty strings (the
+ * display layer still labels an unparseable instant as unknown) and a boolean current.
+ */
+const isSessionRow = session => session !== null && typeof session === 'object' && !Array.isArray(session)
+  && typeof session.id === 'string' && session.id.trim().length > 0
+  && typeof session.startedAt === 'string' && session.startedAt.length > 0
+  && typeof session.lastRefreshedAt === 'string' && session.lastRefreshedAt.length > 0
+  && typeof session.expiresAt === 'string' && session.expiresAt.length > 0
+  && typeof session.current === 'boolean';
+const validSessionList = value => {
+  if (!Array.isArray(value) || !value.every(isSessionRow)) return null;
+  const ids = value.map(session => session.id);
+  return new Set(ids).size === ids.length ? value : null;
+};
+/**
+ * `SessionRevocationPartial` is an identity claim, not a hint: it states the revocation was applied
+ * and, as a boolean, whether the caller revoked its own session. A body that carries the error code
+ * without those exact fields proves neither outcome, so its `current` is never coerced into one and a
+ * missing one is never replaced by the local row mark. Such an answer is unconfirmed and only the
+ * validated session list can settle it.
+ */
+const appliedPartialRevocation = payload => payload !== null && typeof payload === 'object'
+  && payload.error === 'session_revocation_partial'
+  && payload.revocationApplied === true
+  && payload.partial === true
+  && typeof payload.current === 'boolean';
+const createdReading = (status, value) => {
+  if (value) return `Conta criada em ${stamp(value)}.`;
+  if (status === 'loading') return 'Conta criada: carregando a data do servidor…';
+  if (status === 'error') return 'Conta criada: não foi possível carregar a data do servidor.';
+  return 'Conta criada: a data não foi informada pelo servidor.';
+};
+
 export default function Account({ shared }) {
   const { user, onUserChange, onLogout } = shared;
+  // The login answer may already carry the creation date; when it does not, this module reads
+  // `/me` once so the date is visible immediately after signing in.
+  const needsCreatedAt = !user?.createdAt;
+  // A revoked session is already over server-side, so the shell drops its local state instead of
+  // announcing a second sign-out with the token the server just refused.
+  const endLocalSession = shared.onSessionRevoked ?? onLogout;
   const [profile, setProfile] = useState({ name: user?.name ?? '', email: user?.email ?? '', currentPassword: '' });
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [busy, setBusy] = useState('');
@@ -17,8 +119,162 @@ export default function Account({ shared }) {
   const [recoveryCodes, setRecoveryCodes] = useState(null);
   const [confirmationUncertain, setConfirmationUncertain] = useState(false);
   const [copied, setCopied] = useState('');
+  const [createdAt, setCreatedAt] = useState(user?.createdAt ?? '');
+  const [createdAtStatus, setCreatedAtStatus] = useState(user?.createdAt ? 'ready' : 'loading');
+  const [sessions, setSessions] = useState([]);
+  const [sessionsStatus, setSessionsStatus] = useState('loading');
+  const [sessionsError, setSessionsError] = useState('');
+  const [revoking, setRevoking] = useState(-1);
+  const [labelStore] = useState(newLabelStore);
+  const alive = useRef(true);
+  const loadToken = useRef(0);
   const [error, report] = useErrorState();
   const dialog = useDialog();
+
+  useEffect(() => {
+    // StrictMode mounts, cleans up and mounts again; reactivating the flag keeps the simulated
+    // remount from discarding every answer. Bumping the token invalidates requests started by
+    // the previous mount, so a stale list answer cannot overwrite the current one.
+    alive.current = true;
+    return () => { alive.current = false; loadToken.current += 1; };
+  }, []);
+
+  useEffect(() => {
+    if (!needsCreatedAt) return undefined;
+    let active = true;
+    api.me()
+      .then(me => {
+        if (!active) return;
+        const value = typeof me?.createdAt === 'string' ? me.createdAt : '';
+        setCreatedAt(value);
+        setCreatedAtStatus(value ? 'ready' : 'missing');
+      })
+      .catch(() => { if (active) setCreatedAtStatus('error'); });
+    return () => { active = false; };
+  }, [needsCreatedAt]);
+
+  // Until an answer lands, the list is unknown, not empty: a failure states the reason instead of
+  // claiming that this access has no sessions.
+  const loadSessions = useCallback(async () => {
+    const token = loadToken.current + 1;
+    loadToken.current = token;
+    const stillCurrent = () => alive.current && token === loadToken.current;
+    setSessionsStatus('loading'); setSessionsError('');
+    try {
+      const result = await api.sessions();
+      if (!stillCurrent()) return { ok: false, stale: true, sessions: [] };
+      const list = validSessionList(result?.sessions);
+      if (!list) {
+        setSessionsStatus('error');
+        setSessionsError('Não foi possível carregar suas sessões: a resposta não trouxe uma lista válida. Ela não está vazia; tente novamente.');
+        return { ok: false, sessions: [] };
+      }
+      setSessions(list);
+      setSessionsStatus('ready');
+      return { ok: true, sessions: list };
+    } catch (problem) {
+      if (!stillCurrent()) return { ok: false, stale: true, sessions: [] };
+      setSessionsStatus('error');
+      setSessionsError(problem?.status === 401 || problem?.status === 403
+        ? 'A sessão atual não tem acesso à lista de sessões. Entre novamente para consultá-la.'
+        : 'Não foi possível carregar suas sessões agora. A lista não é vazia: ela ainda não foi lida. Verifique a conexão e tente novamente.');
+      return { ok: false, sessions: [] };
+    }
+  }, []);
+
+  useEffect(() => { loadSessions(); }, [loadSessions]);
+
+  async function reconcileRevocation(session, signOutWhenGone) {
+    // A missing, malformed or contradictory answer proves nothing: only a fresh authoritative
+    // read can say whether this session is gone, so the operator never sees a guess as a fact.
+    const listed = await loadSessions();
+    if (!alive.current) return;
+    if (!listed.ok) {
+      report('Não foi possível confirmar se a sessão foi encerrada, e a lista de sessões não pôde ser relida agora. Verifique a conexão e tente novamente.');
+      return;
+    }
+    if (!listed.sessions.some(item => item.id === session.id)) {
+      if (signOutWhenGone) { endLocalSession(); return; }
+      await dialog.notify('Sessão encerrada. A lista de sessões foi relida e este acesso não aparece mais.');
+      return;
+    }
+    report('Não foi possível confirmar o encerramento: o servidor não respondeu com uma confirmação. A lista de sessões foi relida e ainda mostra este acesso.');
+  }
+
+  async function endSession(session, index, name) {
+    const current = Boolean(session?.current);
+    report('');
+    const confirmed = await dialog.confirm(
+      current
+        ? 'Esta é a sessão que você está usando agora. Encerrar desconecta este acesso imediatamente e pede um novo login.'
+        : `Encerrar ${name}? Esse acesso será desconectado imediatamente e vai precisar de um novo login para voltar.`,
+      current ? 'Encerrar esta sessão e sair' : 'Encerrar sessão'
+    );
+    if (!confirmed) return;
+    setBusy('session'); setRevoking(index);
+    try {
+      const result = await api.revokeSession(session.id);
+      if (!alive.current) return;
+      // A success is only conclusive when it states, as a boolean, whether this access was the
+      // session revoked. Anything else is reconciled with the authoritative list.
+      const conclusive = result && typeof result === 'object' && result.success === true && typeof result.current === 'boolean';
+      if (!conclusive) {
+        await reconcileRevocation(session, current);
+        return;
+      }
+      if (result.current !== current) {
+        if (result.current) { endLocalSession(); return; }
+        // The server denies that the revoked row was this access: the local mark was stale.
+        await reconcileRevocation(session, false);
+        return;
+      }
+      // Nothing local is worth waiting for once the session in use is gone from the server.
+      if (result.current) { endLocalSession(); return; }
+      setSessions(list => list.filter(item => item.id !== session.id));
+      await dialog.notify('Sessão encerrada. O acesso encerrado precisará de um novo login.');
+    } catch (problem) {
+      if (!alive.current) return;
+      const status = Number(problem?.status);
+      if (status === 404) {
+        // The session is already gone server-side; a row marked as this access must not survive it.
+        if (current) { endLocalSession(); return; }
+        const listed = await loadSessions();
+        if (!alive.current) return;
+        await dialog.notify(listed.ok
+          ? 'Esta sessão já não existe. A lista de sessões foi atualizada.'
+          : 'Esta sessão já não existe, mas não foi possível atualizar a lista de sessões agora.');
+        return;
+      }
+      if (status === 409 && problem.payload?.error === 'session_revocation_partial') {
+        // The server did apply the revocation; it only refuses to claim a cutoff it cannot prove,
+        // because a sessionless token minted before session ids existed expires on its own. The
+        // server owns `current`, so the local session ends only when it says so as the contract
+        // requires a boolean — never from a truthy value or a missing field.
+        if (!appliedPartialRevocation(problem.payload)) {
+          await reconcileRevocation(session, current);
+          return;
+        }
+        if (problem.payload.current) { endLocalSession(); return; }
+        const until = stamp(problem.payload.noSidAccessPossibleUntil);
+        await dialog.notify(until
+          ? `Sessão encerrada. Ela não pode mais ser renovada nem usar o acesso com identificação de sessão. Um acesso antigo emitido sem identificação de sessão ainda pode funcionar até ${until}; ele expira sozinho nesse prazo.`
+          : 'Sessão encerrada. Ela não pode mais ser renovada nem usar o acesso com identificação de sessão. Um acesso antigo emitido sem identificação de sessão pode continuar funcionando até expirar por conta própria.');
+        loadSessions();
+        return;
+      }
+      if (status === 401 || status === 403) {
+        report('A sessão atual não permitiu encerrar esse acesso. Entre novamente e tente outra vez.');
+        return;
+      }
+      if (Number.isInteger(status) && status >= 400 && status < 500) {
+        report('O servidor recusou encerrar esta sessão agora. Nada foi encerrado; tente novamente.');
+        return;
+      }
+      // A lost, network or 5xx answer says nothing about the session: never claim it is still open.
+      // The authoritative list is read again so the operator sees what the server really holds.
+      await reconcileRevocation(session, current);
+    } finally { setBusy(''); setRevoking(-1); }
+  }
 
   const emailChanged = profile.email.trim().toLowerCase() !== (user?.email ?? '').toLowerCase();
 
@@ -120,6 +376,8 @@ export default function Account({ shared }) {
     </section>
   );
 
+  const sessionLabels = allocateSessionLabels(sessions, labelStore);
+
   return (
     <section aria-labelledby="account-title">
       <div className="module-head">
@@ -136,6 +394,7 @@ export default function Account({ shared }) {
             <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M5 20c.6-3.6 3-5.5 7-5.5s6.4 1.9 7 5.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></span>
             <div><h2 className="text-sm font-semibold">Dados de acesso</h2><p className="mt-1 text-xs text-[#9FB3BF]">O nome aparece no painel; o e-mail é o seu login.</p></div>
           </div>
+          <p className="account-field-note" role="status">{createdReading(createdAtStatus, createdAt)}</p>
           <div className="account-fields">
             <label className="text-xs text-[#9FB3BF]">Nome completo<input className="field mt-1" required maxLength="120" autoComplete="name" value={profile.name} onChange={event => setProfile({ ...profile, name: event.target.value })} /></label>
             <label className="text-xs text-[#9FB3BF]">E-mail de acesso<input className="field mt-1" required type="email" maxLength="200" autoComplete="email" value={profile.email} onChange={event => setProfile({ ...profile, email: event.target.value })} /></label>
@@ -159,10 +418,37 @@ export default function Account({ shared }) {
         </form>
       </div>
 
+      <section className="panel account-panel mt-4" aria-labelledby="account-sessions-title">
+        <div className="account-panel-head">
+          <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M12 8v4l3 2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></span>
+          <div><h2 id="account-sessions-title" className="text-sm font-semibold">Sessões abertas</h2><p className="mt-1 text-xs text-[#9FB3BF]">Apenas as sessões do seu acesso. Encerrar uma sessão a desconecta imediatamente.</p></div>
+        </div>
+        {sessionsStatus === 'loading' && sessions.length === 0 ? <p className="text-xs" role="status">Carregando sessões…</p> : null}
+        {sessionsError ? <p className="account-error" role="alert">{sessionsError}</p> : null}
+        {sessions.length > 0 ? <ul className="account-fields">
+          {sessions.map((session, index) => {
+            const label = sessionLabels[index];
+            const name = session.current ? 'esta sessão' : label.name;
+            return (
+              <li key={session.id ?? index} className="account-panel">
+                <p className="text-xs font-semibold">{session.current ? 'Esta sessão' : 'Outra sessão'}</p>
+                <p className="account-field-note">{sessionDate('Iniciada em', session.startedAt, label.seconds)}</p>
+                <p className="account-field-note">{sessionDate('Renovada por último em', session.lastRefreshedAt)}</p>
+                <p className="account-field-note">{sessionDate('Expira em', session.expiresAt)}</p>
+                <div className="account-actions"><button className="btn" type="button" aria-label={`Encerrar ${name}`} disabled={busy === 'session'} onClick={() => endSession(session, index, name)}>{revoking === index ? 'Encerrando…' : session.current ? 'Encerrar e sair' : 'Encerrar'}</button></div>
+              </li>
+            );
+          })}
+        </ul> : null}
+        {sessionsStatus === 'ready' && sessions.length === 0 ? <p className="text-xs">O servidor não informou nenhuma sessão ativa, então esta lista não foi confirmada.</p> : null}
+        {sessionsStatus === 'error' || (sessionsStatus === 'ready' && sessions.length === 0) ? <div className="account-actions"><button className="btn" type="button" onClick={loadSessions} disabled={busy === 'session'}>Tentar novamente</button></div> : null}
+        {sessionsStatus === 'ready' && sessions.length > 0 && !sessions.some(session => !session.current) ? <p className="text-xs">Nenhuma outra sessão está aberta neste acesso.</p> : null}
+      </section>
+
       <section className="panel account-panel account-mfa mt-4" aria-labelledby="account-mfa-title">
         <div className="account-panel-head">
           <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.5-8 9-4.8-1.5-8-4.5-8-9V6z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
-          <div><h2 id="account-mfa-title" className="text-sm font-semibold">Verificação em duas etapas</h2><p className="mt-1 text-xs text-[#9FB3BF]">Opcional. Adiciona um código de 6 dígitos do aplicativo autenticador ao login.</p></div>
+          <div><h2 id="account-mfa-title" className="text-sm font-semibold">Verificação em duas etapas</h2><p className="mt-1 text-xs text-[#9FB3BF]">Opcional. Adiciona um código de 6 dígitos do aplicativo autenticador ao login.</p><p className="mt-1 text-xs text-[#9FB3BF]">Os códigos de recuperação são exibidos uma única vez, quando você os gera. Esta tela nunca mostra códigos antigos: se você perdeu o conjunto atual, gere um novo.</p></div>
           <span className={`status ${mfaEnabled ? 'status-BILLED' : 'status-DRAFT'} ml-auto`}>{mfaEnabled ? 'Ativa' : 'Desativada'}</span>
         </div>
         {!mfaEnabled && !mfaSetup && <div className="account-actions"><button className="btn btn-primary" type="button" onClick={startMfa} disabled={busy === 'mfa'}>{busy === 'mfa' ? 'Preparando…' : 'Ativar verificação em duas etapas'}</button></div>}

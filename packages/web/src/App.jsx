@@ -152,16 +152,21 @@ export default function App() {
     }
   ), [sessionKey, resetScope]);
 
-  const logout = useCallback(async notice => {
+  // The local half of a sign-out, in one place: it is also the whole sign-out when the server has
+  // already revoked the session in use (account › sessions), so no dead token is sent again.
+  const endLocalSession = useCallback(() => {
     setPaymentLock(false);
     refreshScope.deactivate(); resetScope();
-    try { await api.logout(); } catch { /* session may already be gone */ }
     clearSession();
     setRefreshBlocked(null); setSessionWarning(null); setExtendOpen(false);
     setSessionExpiresAt(null);
-    setLoginNotice(notice ?? '');
     setUser(null);
   }, [refreshScope, resetScope]);
+  const logout = useCallback(async notice => {
+    try { await api.logout(); } catch { /* session may already be gone */ }
+    endLocalSession();
+    setLoginNotice(notice ?? '');
+  }, [endLocalSession]);
   const signOut = useCallback(() => logout(''), [logout]);
   const expireAtCap = useCallback(() => logout(CAP_NOTICE), [logout]);
 
@@ -384,7 +389,7 @@ export default function App() {
     if (item.month) setMonth(item.month);
     navigate(item.closingId ? 'closing' : 'parameters');
   };
-  const shared = { openHistoryClosing, clients, contracts, clientId, setClientId, contractId, setContractId, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
+  const shared = { openHistoryClosing, clients, contracts, clientId, setClientId, contractId, setContractId, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
   const paymentBlocked = paymentLock && !paymentEscaped;
 
   return (
