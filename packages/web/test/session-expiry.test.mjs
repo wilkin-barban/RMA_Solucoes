@@ -128,7 +128,51 @@ let lockRegistry = installLocks();
 const crashTab = () => { lockRegistry = installLocks(); };
 const withoutLocks = async run => { delete globalThis.navigator.locks; try { return await run(); } finally { lockRegistry = installLocks(); } };
 
-const until = async (predicate, ticks = 200) => { for (let index = 0; index < ticks; index += 1) { if (predicate()) return true; await new Promise(done => setImmediate(done)); } return predicate(); };
+/** Every asynchronous step this file waits for is an event, never a guess about how many turns of the
+ * event loop a busy machine needs to reach it. The registering code resolves the step the moment it is
+ * actually performed (a request reaching the network, a credential proof being entered, a body being
+ * read), so the wait ends on that event and cannot expire before it happens. The bound only turns a step
+ * the client never performs into a named failure instead of a hanging suite. */
+const RACE_BOUND_MS = 5000;
+const pendingBarriers = new Set();
+/** Closes every barrier of a test in `finally`: a failing assertion never leaves a wait behind for the next
+ * test, and never turns one real failure into a timeout of the whole file. */
+const closeBarriers = (...barriers) => { for (const barrier of barriers) { barrier?.settle(); pendingBarriers.delete(barrier); } };
+/** The barrier is built before it is armed, so the registering code can never read `state` before the
+ * declaration it closes over exists. */
+const eventBarrier = (register, name, bound = RACE_BOUND_MS) => {
+  const state = { name, reached: false, cancelled: false, timer: null, promise: null, release: null };
+  // Armed below: `register` runs once `state` is initialized, so an immediate signal is safe too.
+  state.promise = new Promise((resolve, fail) => {
+    state.timer = setTimeout(() => fail(new Error(`${name} was never reached within ${bound} ms`)), bound);
+    const emit = () => {
+      if (state.reached) return;
+      state.reached = true;
+      if (state.timer) clearTimeout(state.timer);
+      resolve();
+    };
+    state.release = emit;
+    register(emit);
+  });
+  // A barrier whose step never happened is released explicitly; its rejection is owned here, not by node.
+  state.promise.catch(() => {});
+  state.settle = () => { if (state.reached || state.cancelled) return; state.cancelled = true; if (state.timer) clearTimeout(state.timer); state.release?.(); };
+  pendingBarriers.add(state);
+  return state;
+};
+
+/** A credential proof (a `crypto.subtle.digest`) is entered synchronously before it is asked to resolve.
+ * Holding its answer open leaves the client in exactly the window these tests need to act in, and the
+ * barrier below ends the wait when the client enters it — not after some number of event-loop turns. */
+const holdProofs = () => {
+  const real = globalThis.crypto.subtle, state = { held: [], restore: null, enter: null, release: () => {} };
+  Object.defineProperty(globalThis.crypto, 'subtle', { configurable: true, value: { digest: (...args) => new Promise((done, reject) => { state.held.push(() => real.digest(...args).then(done, reject)); state.enter(); }) } });
+  state.entered = eventBarrier(release => { state.enter = release; }, 'the credential proof');
+  state.restore = () => { delete globalThis.crypto.subtle; closeBarriers(state.entered); };
+  state.release = () => state.held.splice(0).forEach(open => open());
+  return state;
+};
+const proofEntered = proof => proof.entered.promise;
 
 async function renderShell() {
   const container = document.createElement('div');
@@ -275,23 +319,34 @@ test('a definitive 401 ends the session once and clears every stored credential'
 
 test('a reload while the renewal is in flight cannot present the token again', async () => {
   const original = globalThis.fetch, sent = [];
-  let release;
+  let release, answerSent, rejected, released = false;
+  // The fake answer is held open, and the wait below ends when the client actually presents the token.
+  const reached = eventBarrier(done => { answerSent = done; }, 'the first refresh presentation');
   globalThis.fetch = (url, options = {}) => {
     if (url !== '/api/auth/refresh') return Promise.resolve(reply({ error: 'unauthorized' }, 401));
     sent.push(JSON.parse(options.body).refreshToken);
-    return sent.length === 1 ? new Promise(done => { release = () => done(Promise.reject(new TypeError('Failed to fetch'))); }) : Promise.resolve(reply({ error: 'unexpected_resend' }, 400));
+    // The held answer is delivered as a resolved value and rejected by the caller's own `catch`: the
+    // failure belongs to the promise the test awaits, never to an unhandled rejection.
+    return sent.length === 1 ? new Promise(done => { release = () => { released = true; done(Promise.reject(new TypeError('Failed to fetch'))); }; answerSent(); }) : Promise.resolve(reply({ error: 'unexpected_resend' }, 400));
   };
   setSession({ accessToken: 'stale', refreshToken: 'refresh-1' });
   try {
-    const pending = api.clients().catch(problem => problem);
-    assert.equal(await until(() => sent.length === 1), true, 'the first client reaches the network');
+    const pending = api.clients().catch(problem => { rejected = problem; return problem; });
+    await reached.promise;
     const reloaded = await import('../src/api.js?reload=pending');
     const waiting = reloaded.renewSession();
     release();
     assert.equal((await waiting).reason, 'ambiguous', 'the reload waits for the lock and then refuses the unconfirmed token');
     assert.equal((await pending).status, 503, 'the original caller gets a recoverable problem');
     assert.deepEqual(sent, ['refresh-1'], 'the in-flight token is presented exactly once');
-  } finally { globalThis.fetch = original; }
+  } finally {
+    if (!released) release?.();
+    closeBarriers(reached);
+    // The reloaded client's own attempt is awaited here, so nothing of this test answers after it ends.
+    await rejected;
+    await (await import('../src/api.js?reload=pending')).renewSession().catch(() => {});
+    globalThis.fetch = original;
+  }
 });
 
 test('an expired eight-hour cap is never resurrected from a stored token', async () => {
@@ -394,40 +449,45 @@ test('a login landing while the replacement is being proven supersedes the attem
   };
   // The proof reads the retired guard through `crypto.subtle`: holding that read open lets a login land in
   // the middle of it, the window a snapshot taken after the proof would miss.
-  const realSubtle = globalThis.crypto.subtle, held = [];
-  Object.defineProperty(globalThis.crypto, 'subtle', { configurable: true, value: { digest: (...args) => new Promise(done => { held.push(() => realSubtle.digest(...args).then(done, () => done(null))); }) } });
+  const proof = holdProofs();
   try {
     setSession({ accessToken: 'a1', refreshToken: 'refresh-1' });
     window.sessionStorage.setItem('rma.session.refresh', 'refresh-2');
     const pending = renewSession();
-    assert.equal(await until(() => held.length > 0), true, 'the renewal reaches the provenance proof');
+    await proofEntered(proof);
     setSession({ accessToken: 'login-access', refreshToken: 'login-refresh', user });
-    held.splice(0).forEach(release => release());
+    proof.release();
     const outcome = await pending;
     assert.deepEqual([outcome.ok, outcome.reason], [false, 'superseded'], 'the attempt that awaited the proof is discarded, not reported as a verdict');
     assert.deepEqual([window.sessionStorage.getItem('rma.session.refresh'), sent], ['login-refresh', []], 'the newer session is intact and nothing is dispatched for the superseded one');
-  } finally { delete globalThis.crypto.subtle; globalThis.fetch = original; }
+  } finally { proof.release(); proof.restore(); globalThis.fetch = original; }
 });
 
 test('a waiting client never presents a shared token whose previous answer was lost', async () => {
   const original = globalThis.fetch, sent = [];
-  let release;
+  let release, answerSent, rejected;
+  const reached = eventBarrier(done => { answerSent = done; }, 'the shared token presentation');
   globalThis.fetch = (url, options = {}) => {
     if (url !== '/api/auth/refresh') return Promise.resolve(reply({ error: 'unauthorized' }, 401));
     sent.push(JSON.parse(options.body).refreshToken);
-    return sent.length === 1 ? new Promise(done => { release = () => done(reply({ error: 'bad_gateway' }, 502)); }) : Promise.resolve(reply({ error: 'unexpected_resend' }, 400));
+    return sent.length === 1 ? new Promise(done => { release = () => done(reply({ error: 'bad_gateway' }, 502)); answerSent(); }) : Promise.resolve(reply({ error: 'unexpected_resend' }, 400));
   };
   setSession({ accessToken: 'a1', refreshToken: 'refresh-1' });
   try {
-    const first = api.clients().catch(problem => problem);
-    await until(() => sent.length === 1);
+    const first = api.clients().catch(problem => { rejected = problem; return problem; });
+    await reached.promise;
     const other = await import('../src/api.js?reload=waiter');
     const waiting = other.renewSession();
     release();
     assert.equal((await waiting).reason, 'ambiguous', 'the waiter refuses the token the lost answer left unconfirmed');
     assert.equal((await first).status, 503, 'the first caller gets a recoverable problem');
     assert.deepEqual(sent, ['refresh-1'], 'the shared token is presented exactly once');
-  } finally { globalThis.fetch = original; }
+  } finally {
+    release?.();
+    closeBarriers(reached);
+    await rejected;
+    globalThis.fetch = original;
+  }
 });
 
 test('a refused request reaches the confirmed successor of an unconfirmed credential', async () => {
@@ -457,24 +517,30 @@ test('a refused request reaches the confirmed successor of an unconfirmed creden
 
 test('a waiting client adopts the confirmed rotation instead of the token it waited with', async () => {
   const original = globalThis.fetch, sent = [];
-  let release;
+  let release, answerSent, rejected;
+  const reached = eventBarrier(done => { answerSent = done; }, 'the rotatable token presentation');
   globalThis.fetch = (url, options = {}) => {
     if (url !== '/api/auth/refresh') return Promise.resolve(reply({ error: 'unauthorized' }, 401));
     const token = JSON.parse(options.body).refreshToken;
     sent.push(token);
-    return token === 'refresh-1' ? new Promise(done => { release = () => done(reply({ accessToken: 'a2', refreshToken: 'refresh-2', user })); }) : Promise.resolve(reply({ accessToken: 'a3', refreshToken: 'refresh-3', user }));
+    return token === 'refresh-1' ? new Promise(done => { release = () => done(reply({ accessToken: 'a2', refreshToken: 'refresh-2', user })); answerSent(); }) : Promise.resolve(reply({ accessToken: 'a3', refreshToken: 'refresh-3', user }));
   };
   setSession({ accessToken: 'a1', refreshToken: 'refresh-1' });
   try {
-    const first = api.clients().catch(problem => problem);
-    await until(() => sent.length === 1);
+    const first = api.clients().catch(problem => { rejected = problem; return problem; });
+    await reached.promise;
     const other = await import('../src/api.js?reload=adopter');
     const waiting = other.renewSession();
     release();
     assert.equal((await waiting).ok, true, 'the waiter renews from the confirmed token');
     await first;
     assert.deepEqual(sent, ['refresh-1', 'refresh-2'], 'the waiter presents the newer token, never the superseded one');
-  } finally { release?.(); globalThis.fetch = original; }
+  } finally {
+    release?.();
+    closeBarriers(reached);
+    await rejected;
+    globalThis.fetch = original;
+  }
 });
 
 test('a shared token without an atomic lock is never dispatched and keeps its credential', async () => {
@@ -534,17 +600,23 @@ test('a replacement that cannot be persisted leaves the replaced token guarded',
 
 test('a refresh that lands after a new login never revives the old session', async () => {
   const original = globalThis.fetch;
-  let release;
-  globalThis.fetch = url => url === '/api/auth/refresh' ? new Promise(done => { release = () => done(reply({ accessToken: 'stale-access', refreshToken: 'stale-refresh', user })); }) : Promise.resolve(reply({ error: 'unauthorized' }, 401));
+  let release, answerSent, rejected;
+  const reached = eventBarrier(done => { answerSent = done; }, 'the superseded refresh presentation');
+  globalThis.fetch = url => url === '/api/auth/refresh' ? new Promise(done => { release = () => done(reply({ accessToken: 'stale-access', refreshToken: 'stale-refresh', user })); answerSent(); }) : Promise.resolve(reply({ error: 'unauthorized' }, 401));
   setSession({ accessToken: 'a1', refreshToken: 'refresh-1' });
   try {
-    const pending = api.clients().catch(problem => problem);
-    await until(() => Boolean(release));
+    const pending = api.clients().catch(problem => { rejected = problem; return problem; });
+    await reached.promise;
     setSession({ accessToken: 'login-access', refreshToken: 'login-refresh', user });
     release();
     assert.equal((await pending).retryable, true, 'the stale attempt reports a recoverable problem');
     assert.deepEqual([window.sessionStorage.getItem('rma.session.refresh'), hasSession()], ['login-refresh', true], 'the newer session is left intact');
-  } finally { globalThis.fetch = original; }
+  } finally {
+    release?.();
+    closeBarriers(reached);
+    await rejected;
+    globalThis.fetch = original;
+  }
 });
 
 // A `window.open` clone copies the tab's sessionStorage once. Both clients hold the same raw token
@@ -586,20 +658,21 @@ test('a cloned tab never replays a token whose rotation already left a shared gu
 
 test('a cloned tab refuses a token whose answer was still pending when its owner disappeared', async () => {
   const original = globalThis.fetch, sent = [];
-  let settle;
+  let settle, answerSent;
+  const reached = eventBarrier(done => { answerSent = done; }, 'the abandoned owner presentation');
   globalThis.fetch = (url, options = {}) => {
     if (url !== '/api/auth/refresh') return Promise.resolve(reply({ error: 'unauthorized' }, 401));
     const token = JSON.parse(options.body).refreshToken;
     sent.push(token);
     if (token !== 'refresh-1') return Promise.resolve(reply({ error: 'unexpected_replay' }, 400));
-    return new Promise(done => { settle = done; });
+    return new Promise(done => { settle = done; answerSent(); });
   };
   const { first, clone, shared, copied, firstTab, asTab, restore } = await clonedClients();
   const previous = Object.defineProperty(window, 'sessionStorage', { value: tabStore(firstTab), configurable: true });
   let abandoned;
   try {
     abandoned = first.renewSession().catch(() => 'abandoned');
-    await until(() => sent.length === 1);
+    await reached.promise;
     assert.ok([...shared.keys()].some(key => key.startsWith('rma.session.refresh.retired.')), 'a per-token fingerprint guard is shared before the answer arrives');
     // The owner never answers and its tab is gone: only the durable guard is left behind.
     crashTab();
@@ -608,6 +681,7 @@ test('a cloned tab refuses a token whose answer was still pending when its owner
     assert.equal(shared.get('rma.session.refresh.unconfirmed') ?? null, null, 'no raw token was shared while it was pending');
   } finally {
     // Release the fake owner so nothing stays pending, then restore the harness.
+    closeBarriers(reached);
     settle?.(reply({ accessToken: 'late', refreshToken: 'late-2', user }));
     await abandoned;
     Object.defineProperty(window, 'sessionStorage', { value: previous, configurable: true });
@@ -1099,24 +1173,30 @@ test('a stored credential whose reads fail also fails closed while the origin lo
 
 test('a rotation of a shared credential adopts the confirmed answer of a waiter', async () => {
   const original = globalThis.fetch, sent = [];
-  let release;
+  let release, answerSent, rejected;
+  const reached = eventBarrier(done => { answerSent = done; }, 'the shared rotation presentation');
   globalThis.fetch = (url, options = {}) => {
     if (url !== '/api/auth/refresh') return Promise.resolve(reply({ error: 'unauthorized' }, 401));
     const token = JSON.parse(options.body).refreshToken;
     sent.push(token);
-    return token === 'refresh-1' ? new Promise(done => { release = () => done(reply({ accessToken: 'a2', refreshToken: 'refresh-2', user })); }) : Promise.resolve(reply({ accessToken: 'a3', refreshToken: 'refresh-3', user }));
+    return token === 'refresh-1' ? new Promise(done => { release = () => done(reply({ accessToken: 'a2', refreshToken: 'refresh-2', user })); answerSent(); }) : Promise.resolve(reply({ accessToken: 'a3', refreshToken: 'refresh-3', user }));
   };
   setSession({ accessToken: 'a1', refreshToken: 'refresh-1' });
   try {
-    const first = api.clients().catch(problem => problem);
-    await until(() => sent.length === 1);
+    const first = api.clients().catch(problem => { rejected = problem; return problem; });
+    await reached.promise;
     const other = await import('../src/api.js?reload=provenance');
     const waiting = other.renewSession();
     release();
     assert.equal((await waiting).ok, true, 'the waiter adopts the rotation the first tab confirmed');
     await first;
     assert.deepEqual(sent, ['refresh-1', 'refresh-2'], 'the stored successor is presented, never the retired predecessor');
-  } finally { release?.(); globalThis.fetch = original; }
+  } finally {
+    release?.();
+    closeBarriers(reached);
+    await rejected;
+    globalThis.fetch = original;
+  }
 });
 
 // --- Store resolution: a refused property is not an absent store -------------------------------
@@ -1273,10 +1353,17 @@ test('a genuinely empty account still shows the empty state after the scope reso
 // The operator is editing a client and creates another one from the same panel. The creation
 // succeeds, but the list read that follows fails. This is the public trigger for a scope refresh
 // after the first answer, and the mounted Parameters form is what must not be discarded.
+async function waitForShellElement(find, label) {
+  const deadline = performance.now() + RACE_BOUND_MS;
+  while (!find() && performance.now() < deadline) await settle(1);
+  const element = find();
+  assert.ok(element, `${label} must render`);
+  return element;
+}
+
 async function openParametersWithEditForm(container) {
-  await click(railButton(container, 'Parâmetros'));
-  await settle(4);
-  await click(container.querySelector('button[aria-label="Editar Padaria Central"]'));
+  await click(await waitForShellElement(() => railButton(container, 'Parâmetros'), 'Parameters navigation'));
+  await click(await waitForShellElement(() => container.querySelector('button[aria-label="Editar Padaria Central"]'), 'Client edit action'));
   await settle(2);
   assert.ok(container.querySelector('#client-edit-name'), 'the client edit form is mounted');
   type(container.querySelector('#client-edit-name'), 'Padaria Central Editada');
