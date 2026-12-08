@@ -26,7 +26,7 @@ holiday date field the owner asked for, and the two live checks that its round c
 - T7 | S7 | Closed month blocks the side "Novo atendimento" form too | inline | verified | commit: `da13788`.
 - T8 | S8 | A4 download path proven or explained | inline | explained: the button opens a viewer (its label) and the download lives in Histórico; object URL now released | commit: `e533ce8`.
 - T9 | S9 | H26 and H36 re-verified against a non-paid closing | inline | H26 re-verified by its focused test; H36 not reproducible from the source | no commit.
-- T10 | Full build, OpenAPI and suite | inline | in progress.
+- T10 | Full build, OpenAPI and suite | inline | verified — 790/790, `check:openapi` exit 0.
 
 ## Slice boundary
 
@@ -48,3 +48,5 @@ here is pushed.
 - L8: T6 in `70777f5`: `dueDate` optional on the invoice (empty keeps the contract term) and `paidAt` optional on the payment (empty keeps the moment of registration). The payment contract in `packages/contracts` publishes `paidAt`; the OpenAPI was regenerated, not hand-edited. RED: the invoice case and the payment case failed. GREEN: 2/2 invoice, 36/36 payment, 50/50 with the PDF flow, 24/24 contracts, `check:openapi` exit 0. Two payload pins were updated because an invoice correction now keeps its registered due date and a payment carries the received day.
 - L9: T3 measured instead of assumed: six `POST /api/clients` against the test database took 8.7, 3.2, 2.7, 2.6, 3.4 and 1.8 ms. The panel already disables the button, keeps an in-flight guard and the backend looks up a functional unique index without O(n) work or a backup copy. The ~10 s the audit saw is not reproducible here; it belongs to the deployed environment, not the handler.
 - L10: T9: H26 re-verified by `entry-amount.test.mjs` (4/4: a recalculation keeps the amount on screen marked as updating, a failure keeps it with the reason, a first failure never shows an ellipsis). H36 is not reproducible from the source: the sentence is complete in the paragraph and nothing clamps it; only a real browser pass can close it.
+
+- L11: T10: `@rma/contracts` and `@rma/web` build, `check:openapi` and `npm test` give 790/790 with exit 0. One earlier run failed `session-expiry.test.mjs:809` (the shell was not mounted yet after the helper's eight fixed ticks) while the same file passes alone 60/60 and the whole suite passes on rerun; that is a load-dependent wait in the test, not a regression from this slice. `npm run build` as a whole still fails before this work because `packages/site` needs Node >= 22.23.4 and the box runs v22.23.2.
