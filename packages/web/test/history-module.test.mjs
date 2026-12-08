@@ -120,3 +120,34 @@ test('API errors expose retry', async () => {
   try { assert.match(view.container.textContent, /não foi possível carregar/i); assert.ok([...view.container.querySelectorAll('button')].some(b => /tentar novamente/i.test(b.textContent))); }
   finally { await view.close(); globalThis.fetch = original; }
 });
+
+// V2-H08: the closing paid most recently must be the first one the owner reads. The API orders by
+// month, so a month paid today sat below months paid weeks ago.
+const headings = container => [...container.querySelectorAll('article h2')].map(node => node.textContent);
+
+test('the list is ordered by most recent payment, with pending closings after the paid ones', async () => {
+  const original = globalThis.fetch;
+  const rows = [
+    { ...row, closingId: 'old', month: '2026-09', paymentStatus: 'paid', paidAt: '2026-12-04T10:00:00.000Z' },
+    { ...row, closingId: 'late', month: '2026-08', paymentStatus: 'paid', paidAt: '2026-12-08T15:00:00.000Z' },
+    { ...row, closingId: 'pending', month: '2026-12', paymentStatus: 'pending', paidAt: null },
+    { ...row, closingId: 'middle', month: '2026-10', paymentStatus: 'paid', paidAt: '2026-12-05T09:00:00.000Z' }
+  ];
+  const view = await render(async () => response(rows));
+  try {
+    assert.deepEqual(headings(view.container), ['Cliente Teste · 08/2026', 'Cliente Teste · 10/2026', 'Cliente Teste · 09/2026', 'Cliente Teste · 12/2026']);
+  } finally { globalThis.fetch = original; await view.close(); }
+});
+
+test('two payments on the same day keep the order the API returned instead of swapping places', async () => {
+  const original = globalThis.fetch;
+  const rows = [
+    { ...row, closingId: 'first', month: '2026-10', paymentStatus: 'paid', paidAt: '2026-12-08T09:00:00.000Z' },
+    { ...row, closingId: 'second', month: '2026-09', paymentStatus: 'paid', paidAt: '2026-12-08T09:00:00.000Z' },
+    { ...row, closingId: 'third', month: '2026-11', paymentStatus: 'paid', paidAt: '2026-12-08T18:00:00.000Z' }
+  ];
+  const view = await render(async () => response(rows));
+  try {
+    assert.deepEqual(headings(view.container), ['Cliente Teste · 11/2026', 'Cliente Teste · 10/2026', 'Cliente Teste · 09/2026']);
+  } finally { globalThis.fetch = original; await view.close(); }
+});
