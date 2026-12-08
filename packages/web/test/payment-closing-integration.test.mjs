@@ -405,7 +405,7 @@ test('a delayed initial detail read never restores the invoice fields of a newer
   try {
     assert.equal(server.detailReads().length, 1, 'the initial detail read is still in flight');
     type(container.querySelector('#invoice-number'), 'NF-2');
-    type(container.querySelector('#invoice-total'), '250.00');
+    type(container.querySelector('#invoice-total'), '250,00');
     await submit(container.querySelector('#invoice-number').closest('form'));
     await settle();
     assert.match(container.textContent, /NF-2/, 'the newer invoice is saved');
@@ -418,7 +418,7 @@ test('a delayed initial detail read never restores the invoice fields of a newer
     // The invoice authority is the closing value rendered by the form, not the document text: the
     // frozen snapshot total legitimately renders as R$ 200,00 in the difference line of a 250,00
     // invoice, so a document-wide "no 200,00" check would reject a correct screen.
-    assert.equal(container.querySelector('#invoice-total').value, '250.00', 'the invoice form keeps the saved total');
+    assert.equal(container.querySelector('#invoice-total').value, '250,00', 'the invoice form keeps the saved total');
     assert.equal(container.querySelector('#invoice-number').value, 'NF-2', 'the invoice form keeps the saved number');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
@@ -445,7 +445,7 @@ test('a detail read completing during an in-flight invoice save never discards t
   try {
     assert.equal(server.detailReads().length, 1, 'the initial detail read is still in flight');
     type(container.querySelector('#invoice-number'), 'NF-2');
-    type(container.querySelector('#invoice-total'), '250.00');
+    type(container.querySelector('#invoice-total'), '250,00');
     await submit(container.querySelector('#invoice-number').closest('form'));
     await settle(2);
     assert.equal(server.writes().filter(call => call.url.endsWith('/invoice')).length, 1, 'the invoice save is pending');
@@ -461,7 +461,7 @@ test('a detail read completing during an in-flight invoice save never discards t
     assert.match(container.textContent, /Fatura NF-2 · R\$\s250,00/, 'the successful save is applied even though a read replaced the closing row');
     assert.doesNotMatch(container.textContent, /NF-1/, 'the superseded invoice is never shown as the saved one');
     assert.equal(container.querySelector('#invoice-number').value, 'NF-2', 'the saved invoice fills the form');
-    assert.equal(container.querySelector('#invoice-total').value, '250.00', 'the saved total fills the form');
+    assert.equal(container.querySelector('#invoice-total').value, '250,00', 'the saved total fills the form');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 
@@ -480,7 +480,7 @@ test('an invoice save response is discarded after a real scope change', async ()
   const { container, root } = await renderClosing(shared);
   try {
     type(container.querySelector('#invoice-number'), 'NF-2');
-    type(container.querySelector('#invoice-total'), '250.00');
+    type(container.querySelector('#invoice-total'), '250,00');
     await submit(container.querySelector('#invoice-number').closest('form'));
     await settle(2);
     assert.equal(server.writes().length, 1, 'the invoice save is pending');

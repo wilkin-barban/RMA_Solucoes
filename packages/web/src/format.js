@@ -199,6 +199,20 @@ export const settleCostInput = value => {
   return `${groupWhole(whole.replace(/\./g, '')) || '0'},${(fraction ?? '').padEnd(2, '0')}`;
 };
 
+/** The amount a computed money value rounds to: `5.526,169921875` → `5.526,17`. Only a pt-BR
+ * reading that already carries reais is rounded to cents; a value the field cannot read is returned
+ * untouched, so the caller still refuses it instead of guessing. This is for values that come from
+ * arithmetic (a month total reaching the invoice form), where a fraction of a cent is an artifact
+ * rather than something the operator typed (H32). */
+export const roundCostInput = value => {
+  const text = String(value ?? '').trim();
+  if (parseBrlCents(text) !== null) return settleCostInput(text);
+  const match = /^(\d{1,3}(?:\.\d{3})*|\d+),(\d{3,})$/.exec(text);
+  if (!match) return text;
+  const cents = Math.round(Number(`${match[1].replace(/\./g, '')}.${match[2]}`) * 100);
+  return Number.isSafeInteger(cents) ? brlInput(cents) : text;
+};
+
 /** Integer cents from the pt-BR reading the cost field shows: `1.234,56 → 123456`. Returns null for
  * anything that is not a plain non-negative amount, so the caller keeps its own limit message. */
 export const parseBrlCents = value => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, localIsoDate, parameterError, parseAmountCents } from '../api.js';
-import { brl, dateBR, dateReading } from '../format.js';
+import { api, localIsoDate, parameterError } from '../api.js';
+import { brl, brlInput, dateBR, dateReading, mergedCostInput, parseBrlCents, roundCostInput, settleCostInput } from '../format.js';
 
 export default function InvoiceForm({ closing, onSaved }) {
   const hasInvoice = Boolean(closing?.invoiceNumber) && closing?.invoiceTotalCents != null;
@@ -12,7 +12,10 @@ export default function InvoiceForm({ closing, onSaved }) {
   // total is recovered from the invoice instead of recalculating the month here.
   const frozenCents = hasInvoice && closing.differenceCents != null ? closing.invoiceTotalCents - closing.differenceCents : null;
   const [number, setNumber] = useState(closing?.invoiceNumber ?? '');
-  const [total, setTotal] = useState(hasInvoice ? (closing.invoiceTotalCents / 100).toFixed(2) : '');
+  // H32: the total is a pt-BR amount, not a number control. A registered total may carry a fraction
+  // of a cent from the month arithmetic, so it is shown rounded; typing keeps the comma and groups
+  // the thousands the same way the part cost does.
+  const [total, setTotal] = useState(hasInvoice ? brlInput(Math.round(closing.invoiceTotalCents)) : '');
   const [issuedAt, setIssuedAt] = useState(closing?.invoiceIssuedAt ?? localIsoDate());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -35,8 +38,8 @@ export default function InvoiceForm({ closing, onSaved }) {
     event.preventDefault();
     if (inFlight.current) return;
     if (!number.trim()) { setError('Informe o número da fatura externa.'); return; }
-    const totalCents = parseAmountCents(total);
-    if (totalCents === null) {
+    const totalCents = parseBrlCents(total);
+    if (totalCents === null || !Number.isInteger(totalCents)) {
       setError('Informe o total da fatura em reais, com até duas casas decimais.');
       return;
     }
@@ -96,7 +99,7 @@ export default function InvoiceForm({ closing, onSaved }) {
                 <input id="invoice-number" className="field mt-1" required maxLength={200} value={number} onChange={event => setNumber(event.target.value)} />
               </label>
               <label className="min-w-0 text-xs text-[#9FB3BF]">Total da fatura (R$)
-                <input id="invoice-total" className="field mt-1 tabular" type="number" min="0" step="0.01" required value={total} onChange={event => setTotal(event.target.value)} />
+                <input id="invoice-total" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={total} onChange={event => setTotal(mergedCostInput(event.target.value, event.nativeEvent))} onBlur={() => setTotal(roundCostInput(total))} />
               </label>
               <label className="min-w-0 text-xs text-[#9FB3BF]">Emissão da fatura
                 <input id="invoice-issued-at" className="field mt-1" type="date" required value={issuedAt} onChange={event => setIssuedAt(event.target.value)} />

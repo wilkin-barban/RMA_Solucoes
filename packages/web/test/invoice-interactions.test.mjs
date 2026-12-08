@@ -188,7 +188,7 @@ for (const state of ['PAID', 'DRAFT']) {
     const { container, root } = await renderClosing(sharedScope());
     try {
       type(container.querySelector('#invoice-number'), 'NF-RACE');
-      type(container.querySelector('#invoice-total'), '200.00');
+      type(container.querySelector('#invoice-total'), '200,00');
       await submit(invoiceForm(container));
       await settle();
       assert.equal(server.calls.filter(call => call.url === '/api/closings/closing-1' && call.method === 'GET').length, 2);
@@ -226,7 +226,7 @@ test('a delayed post-invoice refresh cannot overwrite a newer invoice save', asy
   const { container, root } = await renderClosing(sharedScope());
   try {
     type(container.querySelector('#invoice-number'), 'NF-OLD');
-    type(container.querySelector('#invoice-total'), '200.00');
+    type(container.querySelector('#invoice-total'), '200,00');
     await submit(invoiceForm(container));
     await settle();
     assert.equal(reads, 2);
@@ -304,7 +304,7 @@ test('closing registers the external invoice with number, exact total and local 
     assert.equal(container.querySelector('#payment-amount'), null, 'this slice must not offer the payment form');
 
     type(container.querySelector('#invoice-number'), ' NF-7 ');
-    type(container.querySelector('#invoice-total'), '200.00');
+    type(container.querySelector('#invoice-total'), '200,00');
     type(container.querySelector('#invoice-issued-at'), '2026-09-30');
     await submit(invoiceForm(container));
     await settle();
@@ -318,7 +318,7 @@ test('closing registers the external invoice with number, exact total and local 
     assert.match(container.textContent, /vencimento 30\/10\/2026/);
     assert.match(container.textContent, /Total da fatura confere com o total apurado do mês\./);
     assert.equal(container.querySelector('#invoice-number').value, 'NF-7', 'the form stays prefilled for corrections');
-    assert.equal(container.querySelector('#invoice-total').value, '200.00');
+    assert.equal(container.querySelector('#invoice-total').value, '200,00');
     assert.ok(paymentForm(container), 'a billed closing with a registered invoice and client CNPJ offers the manual payment form');
     assert.equal(container.querySelector('#payment-amount').value, '', 'the received amount is never prefilled');
     assert.equal(container.querySelector('#payment-payer-cnpj').value, '', 'the payer CNPJ is never prefilled');
@@ -341,7 +341,7 @@ test('invoice registration rejects incomplete or fractionary entries locally', a
     await submit(invoiceForm(container));
     assert.match(container.textContent, /Informe o total da fatura em reais, com até duas casas decimais\./);
 
-    type(container.querySelector('#invoice-total'), '200.999');
+    type(container.querySelector('#invoice-total'), '200,999');
     await submit(invoiceForm(container));
     assert.match(container.textContent, /até duas casas decimais/i);
 
@@ -349,7 +349,7 @@ test('invoice registration rejects incomplete or fractionary entries locally', a
     await submit(invoiceForm(container));
     assert.match(container.textContent, /até duas casas decimais/i);
 
-    type(container.querySelector('#invoice-total'), '200.00');
+    type(container.querySelector('#invoice-total'), '200,00');
     type(container.querySelector('#invoice-issued-at'), '');
     await submit(invoiceForm(container));
     assert.match(container.textContent, /Informe a data de emissão da fatura\./);
@@ -372,7 +372,7 @@ test('closing shows the difference between the external invoice and the frozen t
     assert.ok(container.textContent.includes(brl(20000)), 'the frozen total must be shown for comparison');
     assert.doesNotMatch(container.textContent, /confere com o total apurado/i);
     assert.equal(container.querySelector('#invoice-number').value, 'NF-1', 'the registered invoice stays editable before payment');
-    assert.equal(container.querySelector('#invoice-total').value, '185.00');
+    assert.equal(container.querySelector('#invoice-total').value, '185,00');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 
@@ -391,7 +391,7 @@ test('a registered invoice can be corrected before payment and the difference is
   globalThis.fetch = server.fetchStub;
   const { container, root } = await renderClosing(sharedScope());
   try {
-    type(container.querySelector('#invoice-total'), '200.00');
+    type(container.querySelector('#invoice-total'), '200,00');
     await submit(invoiceForm(container));
     await settle();
     const invoiceCalls = server.calls.filter(call => call.url === '/api/closings/closing-1/invoice');
@@ -503,12 +503,12 @@ test('invoice registration keeps the typed values and explains a busy closing', 
   const { container, root } = await renderClosing(sharedScope());
   try {
     type(container.querySelector('#invoice-number'), 'NF-9');
-    type(container.querySelector('#invoice-total'), '200.00');
+    type(container.querySelector('#invoice-total'), '200,00');
     await submit(invoiceForm(container));
     await settle();
     assert.match(container.querySelector('[role="alert"]').textContent, /sendo atualizado por outra operação/i);
     assert.equal(container.querySelector('#invoice-number').value, 'NF-9', 'the typed number must be preserved');
-    assert.equal(container.querySelector('#invoice-total').value, '200.00');
+    assert.equal(container.querySelector('#invoice-total').value, '200,00');
     assert.ok(buttonByText(container, 'Salvar fatura'), 'the form must stay available for a retry');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
@@ -526,7 +526,7 @@ test('an invoice refused because the closing returned to draft stays actionable'
   const { container, root } = await renderClosing(sharedScope());
   try {
     type(container.querySelector('#invoice-number'), 'NF-9');
-    type(container.querySelector('#invoice-total'), '200.00');
+    type(container.querySelector('#invoice-total'), '200,00');
     await submit(invoiceForm(container));
     await settle();
     assert.match(container.querySelector('[role="alert"]').textContent, /enviado para conferência/i);
@@ -547,7 +547,7 @@ test('an invalid contract payment term explains why the invoice was refused', as
   const { container, root } = await renderClosing(sharedScope());
   try {
     type(container.querySelector('#invoice-number'), 'NF-9');
-    type(container.querySelector('#invoice-total'), '200.00');
+    type(container.querySelector('#invoice-total'), '200,00');
     await submit(invoiceForm(container));
     await settle();
     assert.match(container.querySelector('[role="alert"]').textContent, /O prazo de pagamento do contrato é inválido\. Corrija o contrato antes de registrar a fatura\./);
@@ -572,7 +572,7 @@ test('invoice submit ignores a duplicate activation while the request is in flig
   const { container, root } = await renderClosing(sharedScope());
   try {
     type(container.querySelector('#invoice-number'), 'NF-5');
-    type(container.querySelector('#invoice-total'), '200.00');
+    type(container.querySelector('#invoice-total'), '200,00');
     await submit(invoiceForm(container));
     await submit(invoiceForm(container));
     await settle(3);
@@ -637,7 +637,7 @@ test('a delayed invoice response cannot be applied to another closing after swit
   const { container, root } = await renderClosing(sharedScope());
   try {
     type(container.querySelector('#invoice-number'), 'NF-A');
-    type(container.querySelector('#invoice-total'), '200.00');
+    type(container.querySelector('#invoice-total'), '200,00');
     await submit(invoiceForm(container));
     assert.equal(calls.filter(call => call.url === '/api/closings/closing-1/invoice').length, 1, 'the invoice request must be in flight');
 
@@ -685,7 +685,7 @@ test('a delayed invoice response cannot revive a reopened closing', async () => 
   const { container, root } = await renderClosing(sharedScope());
   try {
     type(container.querySelector('#invoice-number'), 'NF-R');
-    type(container.querySelector('#invoice-total'), '200.00');
+    type(container.querySelector('#invoice-total'), '200,00');
     await submit(invoiceForm(container));
     assert.equal(calls.filter(call => call.url === '/api/closings/closing-1/invoice').length, 1, 'the invoice request must be in flight');
 
@@ -734,7 +734,7 @@ test('the current closing still registers its own invoice after a stale response
   const { container, root } = await renderClosing(sharedScope());
   try {
     type(container.querySelector('#invoice-number'), 'NF-A');
-    type(container.querySelector('#invoice-total'), '200.00');
+    type(container.querySelector('#invoice-total'), '200,00');
     await submit(invoiceForm(container));
 
     const twoContracts = [
@@ -779,7 +779,7 @@ test('invoice registration survives the StrictMode effect remount used by the ap
   const { container, root } = await renderClosingStrict(sharedScope());
   try {
     type(container.querySelector('#invoice-number'), 'NF-S');
-    type(container.querySelector('#invoice-total'), '200.00');
+    type(container.querySelector('#invoice-total'), '200,00');
     await submit(invoiceForm(container));
     await settle();
     assert.equal(server.calls.filter(call => call.url === '/api/closings/closing-1/invoice').length, 1);
@@ -799,4 +799,53 @@ test('help explains invoice registration and the immutability of a paid invoice'
   assert.match(invoice.explanation, /vencimento/i);
   assert.match(invoice.explanation, /diferen/i);
   assert.match(invoice.explanation, /fechamento pago não pode ser alterada/i);
+});
+
+// H32: the invoice total is a Brazilian amount. The field used to be a number control holding
+// 5526.169921875 internally and turning 5526,17 into 552617. It now reads and writes cents.
+test('the invoice total shows a Brazilian amount and stores exact cents', async () => {
+  const original = globalThis.fetch;
+  const server = closingFetch({
+    closings: [{ ...baseClosing, invoiceTotalCents: 552617, differenceCents: 0 }],
+    detail: { ...baseDetail, invoiceTotalCents: 552617, differenceCents: 0 },
+    put: ({ url, method, body }) => (url === '/api/closings/closing-1/invoice' && method === 'PUT'
+      ? reply({ ...baseDetail, invoiceNumber: body.number, invoiceTotalCents: body.totalCents, invoiceIssuedAt: body.issuedAt, differenceCents: 0 })
+      : undefined)
+  });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderClosing(sharedScope());
+  try {
+    const field = container.querySelector('#invoice-total');
+    assert.equal(field.type, 'text', 'a number control cannot hold the comma the operator types');
+    assert.equal(field.value, '5.526,17', 'the registered total is shown as a Brazilian amount');
+    type(field, '5526,17');
+    assert.equal(field.value, '5.526,17', 'typed digits regroup and keep the comma');
+    await submit(invoiceForm(container));
+    const saved = server.calls.filter(call => call.method === 'PUT').at(-1);
+    assert.equal(saved.body.totalCents, 552617, 'the payload carries integer cents');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+test('a total carrying more precision than cents rounds to cents before saving', async () => {
+  const original = globalThis.fetch;
+  const server = closingFetch({
+    closings: [{ ...baseClosing, invoiceTotalCents: 552616.9921875, differenceCents: 0 }],
+    detail: { ...baseDetail, invoiceTotalCents: 552616.9921875, differenceCents: 0 },
+    put: ({ url, method, body }) => (url === '/api/closings/closing-1/invoice' && method === 'PUT'
+      ? reply({ ...baseDetail, invoiceNumber: body.number, invoiceTotalCents: body.totalCents, invoiceIssuedAt: body.issuedAt, differenceCents: 0 })
+      : undefined)
+  });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderClosing(sharedScope());
+  try {
+    const field = container.querySelector('#invoice-total');
+    assert.equal(field.value, '5.526,17', 'the stored artifact is shown rounded, never as 5526.169921875');
+    type(field, '5526,169921875');
+    await act(async () => { field.dispatchEvent(new window.Event('focusout', { bubbles: true })); await tick(); });
+    assert.equal(field.value, '5.526,17', 'extra precision is rounded to cents on the way out');
+    await submit(invoiceForm(container));
+    const saved = server.calls.filter(call => call.method === 'PUT').at(-1);
+    assert.equal(saved.body.totalCents, 552617);
+    assert.ok(Number.isInteger(saved.body.totalCents), 'no floating cents reach the API');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
 });
