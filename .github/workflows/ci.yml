@@ -26,6 +26,8 @@ jobs:
       - run: npm run build
       - run: npm run check:openapi
       - run: npm test
+      - name: Test paired retention report
+        run: python3 -B scripts/test-retention-pairs.py
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Validate Compose files

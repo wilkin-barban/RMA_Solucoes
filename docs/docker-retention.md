@@ -321,3 +321,36 @@ Both scripts fail closed; nothing below ever reaches `docker`:
   whatever the printed deletion list contains.
 - The scope and the retention window are part of the approved decision: they are
   enforced as constants in `scripts/prune-disk.sh`, not as configurable options.
+
+## Paired inventory pilot (report only)
+
+Run the read-only paired report on the VPS as the normal deployment user:
+
+    python3 -B scripts/report-retention-pairs.py
+
+The report reads the running containers' image IDs, verifies both services are
+healthy and belong to the expected project, and checks that they agree on the
+Compose files. It prints the running pair separately from historical tags.
+Dated API/web tags count as one observed pair only when both sides exist and the
+pair of image IDs is distinct. At most three previous distinct pairs are marked
+for retention; anything older is listed for review only. Incomplete pairs and
+unrecognized tags are not deletion candidates. Historical tags alone do not
+prove a successful recovery or even a deployment. Missing data, health, or
+changes during the inventory prevent a complete report from being published.
+
+On the **next authorized normal deployment**, setting
+`RMA_PAIRED_REPORT=1` enables reports before and after the deployment and an
+exclusive lock for the full invocation. The reports are JSON in the deployment
+log. It does not automatically add new baseline tags or delete anything. By
+default the lock lives at
+`~/.local/state/rma-solucoes-retention/deploy.lock`, outside the checkout; all
+pilot deployments must use the same operator account and lock. Other scripts
+not using this lock, including legacy manual apply, are not serialized. Do not
+run manual apply during this pilot. Report failure remains nonfatal to a healthy
+deployment. `RMA_DRY_RUN=1` prints the proposed hooks without accessing Docker.
+
+Before enabling deletion as a separate change: rehearse restoring the exact
+API/web pair under an isolated Compose project with the effective production
+overlays and a coordinated SQLite/photos copy. Validate a historical visit,
+its linked photo, and a closed monthly PDF total. Never restore an older
+production database automatically as part of image rollback.
