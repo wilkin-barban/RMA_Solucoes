@@ -13,6 +13,30 @@ export const dateReading = iso => {
   if (month < 1 || month > 12 || day < 1 || day > daysInMonth) return '';
   return `${match[3]}/${match[2]}/${match[1]}`;
 };
+/** A date the operator reads and types in the Brazilian order, whatever locale the browser runs
+ * under. A native date control reads `01/12/2026` as 12 January under an American locale, so the
+ * vigência field keeps its own day/month/year text and never delegates that reading (H05). */
+export const dateInputBR = iso => dateReading(iso);
+
+/** What one keystroke leaves in a day/month/year field: digits are kept in typing order and the
+ * separators are restored, so `01122026` reads `01/12/2026` and `0112` reads `01/12`. */
+export const maskDateBR = value => {
+  const digits = String(value ?? '').replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+};
+
+/** The stored date of a pt-BR reading: `01/12/2026` → `2026-12-01`. Only a complete real calendar
+ * date has one, so an impossible day or a two-digit year is refused instead of being guessed. */
+export const parseDateBR = value => {
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(value ?? '').trim());
+  if (!match) return '';
+  const day = match[1].padStart(2, '0'), month = match[2].padStart(2, '0');
+  const iso = `${match[3]}-${month}-${day}`;
+  return dateReading(iso) === `${day}/${month}/${match[3]}` ? iso : '';
+};
+
 /** The year window a date field accepts. It is wide on purpose: it covers every date the app
  * works with and still rejects the year a misfocused `<input type="date">` segment leaves behind.
  * The native control shares one field between the day, month and year segments, so a click near

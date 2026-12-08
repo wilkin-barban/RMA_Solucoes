@@ -57,9 +57,8 @@ test('rate vigência readings are labelled and visually separated from the edita
   const clients = [{ id: 'c1', name: 'Padaria Central' }];
   const contracts = [{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }];
   const html = renderToStaticMarkup(React.createElement(Parameters, { shared: { clients, contracts, clientId: 'c1', contractId: 'ct1', refreshScope() {} } }));
-  const date = /<input class="field mt-1" type="date" required="" value="(?<iso>\d{4}-\d{2}-\d{2})"\/><span class="field-reading field-reading-secondary"><span class="field-reading-label">Leitura pt-BR<\/span><span class="field-reading-value tabular">(?<br>\d{2}\/\d{2}\/\d{4})<\/span><\/span>/.exec(html);
-  assert.ok(date, 'the vigência date reading carries its own label and secondary treatment');
-  assert.equal(date.groups.br, date.groups.iso.split('-').reverse().join('/'), 'the labelled reading still mirrors the stored ISO date');
+  const date = /<input class="field mt-1 tabular" type="text" inputMode="numeric" autoComplete="off" placeholder="DD\/MM\/AAAA" required="" value="(?<br>\d{2}\/\d{2}\/\d{4})"\/>/.exec(html);
+  assert.ok(date, 'the vigência date field carries the pt-BR reading of its stored date (H05)');
   for (const time of ['08:00', '18:00', '22:00']) {
     assert.match(html, new RegExp(`<span class="field-reading field-reading-secondary"><span class="field-reading-label">Leitura pt-BR</span><span class="field-reading-value tabular">${time}</span></span>`), `${time} keeps its labelled reading`);
   }
