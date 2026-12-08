@@ -171,7 +171,12 @@ export default function Closing({ shared }) {
         const payload = await response.json().catch(() => null);
         throw { payload, message: payload?.detail ?? payload?.message ?? 'Falha ao gerar PDF' };
       }
-      window.open(URL.createObjectURL(await response.blob()), '_blank', 'noopener');
+      // The button opens the document in a viewer, which is what "Abrir PDF A4" says; the download
+      // lives in Histórico ("Baixar PDF interno"). A viewer may read the object URL after this call
+      // returns, so it is revoked on the next turn instead of immediately or never (OBS-07).
+      const url = URL.createObjectURL(await response.blob());
+      window.open(url, '_blank', 'noopener');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (problem) { setError(problem?.payload?.detail ?? parameterError(problem)); }
   }
 

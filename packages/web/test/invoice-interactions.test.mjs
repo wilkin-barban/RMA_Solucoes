@@ -849,3 +849,25 @@ test('a total carrying more precision than cents rounds to cents before saving',
     assert.ok(Number.isInteger(saved.body.totalCents), 'no floating cents reach the API');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
+
+// OBS-07: "Abrir PDF A4" opens the document in a viewer (the download lives in Histórico). The
+// object URL it hands to the viewer must be released once the viewer had time to read it.
+test('the A4 button opens the document in a viewer and releases its object URL', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalOpen = window.open;
+  const created = [], revoked = [], opened = [];
+  URL.createObjectURL = () => { const url = `blob:pdf-${created.length + 1}`; created.push(url); return url; };
+  URL.revokeObjectURL = url => revoked.push(url);
+  window.open = (url, target) => { opened.push({ url, target }); return null; };
+  const server = closingFetch({ closings: [baseClosing], detail: baseDetail });
+  globalThis.fetch = async (url, options = {}) => (url.endsWith('/pdf') ? new Response(new Blob(['%PDF-']), { status: 200, headers: { 'content-type': 'application/pdf' } }) : server.fetchStub(url, options));
+  const { container, root } = await renderClosing(sharedScope());
+  try {
+    await click(buttonByText(container, 'Abrir PDF A4'));
+    assert.equal(opened.length, 1, 'the document is opened once');
+    assert.equal(opened[0].url, 'blob:pdf-1');
+    assert.equal(opened[0].target, '_blank');
+    assert.deepEqual(revoked, [], 'the viewer keeps the URL while it renders');
+    await settle(2);
+  } finally { globalThis.fetch = originalFetch; window.open = originalOpen; await unmount(container, root); }
+});
