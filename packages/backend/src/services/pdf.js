@@ -28,6 +28,15 @@ const displayCnpj = value => {
   if (!validCnpj(value)) return 'Inválido';
   return value.replace(/\D/g, '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
 };
+/** H33: the A4 document is handed to the client, so the client's own CNPJ is shown masked: only the
+ * branch suffix stays readable and identifies the establishment that was served. The payer CNPJ on
+ * the payment line is left unmasked on purpose — it documents the bank settlement Ronaldo reconciles.
+ * A missing or invalid CNPJ keeps its explicit wording instead of becoming a mask over nothing. */
+const maskedCnpj = value => {
+  const shown = displayCnpj(value);
+  return shown === 'Inválido' || shown === 'Não informado' ? shown : `**.***.***/${shown.slice(-8).replace(/^\//, '')}`;
+};
+const partName = name => String(name ?? '').trim() || 'Peça sem nome';
 
 export function invoiceModel(summary, { clientName, closing = {} }) {
   const breakdown = summary.breakdown;
@@ -78,6 +87,10 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
     modality: fixed ? 'Contrato fixo mensal' : modality === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono com visitas incluídas' : modality === 'HOURLY_FROM_FIRST_VISIT' ? 'Por hora desde a primeira visita' : 'Não informada no fechamento',
     fixedFeeCents: fixed ? breakdown?.fixedFeeCents ?? null : null,
     partsTotalCents: summary.partsTotalCents ?? 0,
+    // H33: the parts are listed one by one, from the same frozen snapshot the totals come from, so a
+    // closed month keeps the items it was closed with. An amount is only printed when it is a stored
+    // integer number of cents; anything else is named as unavailable instead of being invented.
+    parts: (summary.parts ?? []).map(part => ({ name: partName(part.name), costCents: Number.isSafeInteger(part.costCents) ? part.costCents : null })),
     bands: bands.map(([name, label]) => ({ label, ...(breakdown?.bands?.[name] ?? deriveBand(visits, name)) })),
     retainerFeeCents: modality === 'RETAINER_WITH_INCLUDED_VISITS' ? fee : null,
     includedVisits, visitRows, includedQuota: retainer ? breakdown?.includedVisits ?? null : null,
@@ -103,7 +116,7 @@ export function buildClosingPdf({ clientName, clientCnpj, closing, summary }) {
   section('FATURA DE SERVIÇOS');
   line(`Número: ${model.number}    Emissão: ${dateBR(model.issueDate)}    Competência: ${model.period.slice(5, 7)}/${model.period.slice(0, 4)}`);
   line(`Cliente: ${model.client}`);
-  line(`CNPJ do cliente: ${displayCnpj(clientCnpj)}`);
+  line(`CNPJ do cliente: ${maskedCnpj(clientCnpj)}`);
   line(`Modalidade: ${model.modality}`);
   line(`Contrato: ${closing?.contract_id ?? model.contractId}    Situação: ${model.state ?? 'Não informada'}`);
   // The external invoice is the reference Ronaldo reconciles against the bank; the payment line
@@ -130,6 +143,21 @@ export function buildClosingPdf({ clientName, clientCnpj, closing, summary }) {
   if (model.fixedFeeCents != null) row(['Valor fixo mensal', '', '', BRL(model.fixedFeeCents)]);
   if (model.partsTotalCents) row(['Peças', '', '', BRL(model.partsTotalCents)]);
   row(['Total a faturar', '', '', BRL(model.totalCents)], true);
+  // H33: the client reads what each part cost, not only the parts total. The rows reuse the same
+  // four-column layout as the breakdown, with the part name in the first column.
+  if (model.parts.length) {
+    section('Peças');
+    for (const part of model.parts) {
+      ensure(22);
+      const y = doc.y;
+      doc.font('Helvetica').fontSize(10).fillColor('#334155').text(part.name, left, y, { width: 330, lineBreak: false, ellipsis: true });
+      doc.font('Courier').fillColor('#0F2942').text(part.costCents == null ? 'não disponível' : BRL(part.costCents), 410, y, { width: 137, align: 'right', lineBreak: false });
+      doc.y = y + 19;
+    }
+    ensure(20);
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#0F2942').text(`Total de peças: ${BRL(model.partsTotalCents)}`, left, doc.y, { width });
+    doc.moveDown(0.3);
+  } else if (!model.partsTotalCents) line('Peças: nenhuma peça registrada no período.');
   if (model.visitRows.length) {
     section('Visitas');
     line(!model.classified ? 'Abono mensal: informação indisponível neste fechamento antigo.' : model.fixedFeeCents != null ? 'Visitas ordinárias incluídas no valor fixo mensal.' : model.includedQuota == null ? 'Sem abono mensal neste contrato.' : `Incluídas utilizadas: ${model.includedVisits.length} de ${model.includedQuota} · Excedentes: ${model.excessVisits ?? 0}`);
