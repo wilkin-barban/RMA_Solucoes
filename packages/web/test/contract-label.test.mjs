@@ -39,6 +39,8 @@ for (const example of examples) {
     const rail = find(appTree, node => node.type === 'div' && node.props.className?.includes('mt-auto hidden'));
     assert.ok(rail, 'active contract rail');
     assert.ok(render(rail).includes(example.label), render(rail));
+    // OBS-01: the rail reads "Abono + visitas", with the space Parâmetros also uses.
+    assert.ok(render(rail).includes(example.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono + visitas' : example.label), render(rail));
     const row = { contractId: contract.id, clientId: 'client1', clientName: 'Cliente', contractType: contract.contractType, billingMode: contract.billingMode, closingId: 'closing', month: '2026-01', paymentStatus: 'pending' };
     const historyTree = tree(history.default, { shared }, [, [row]]);
     const article = find(historyTree, node => node.type === 'article');
