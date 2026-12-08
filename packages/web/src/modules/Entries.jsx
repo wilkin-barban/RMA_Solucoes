@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, closedMonthMessage, parameterError } from '../api.js';
 import { VisitCalculation } from './Overview.jsx';
-import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, mergedCostInput, parseBrlCents, settleCostInput, settleDateInput, timeReading, visitDays, visitDaysReading } from '../format.js';
+import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, mergedCostInput, monthLabel, parseBrlCents, settleCostInput, settleDateInput, timeReading, visitDays, visitDaysReading } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
@@ -42,11 +42,17 @@ export function PreviewContext({ breakdown, preview, date, attendance, month, ed
   // included-visit quota, so it must not borrow the retainer vocabulary or print a "1 de 0" ratio.
   const fixed = breakdown.modality === 'FIXED_MONTHLY';
   const retainer = breakdown.modality === 'RETAINER_WITH_INCLUDED_VISITS';
+  // OBS-04: the context describes the month without the visit being saved. The API cannot know which
+  // row is being edited, so the visit already stored is taken out here, using the same definitions
+  // the API applies (included = counted as included, charged = billed and not included).
+  const edited = editingId ? (breakdown.visits ?? []).find(visit => visit.id === editingId) : null;
+  const includedUsed = Math.max(0, breakdown.includedUsed - (edited?.included ? 1 : 0));
+  const charged = Math.max(0, breakdown.excessVisits - (edited && edited.attendance === 'BILLED' && !edited.included ? 1 : 0));
   const context = fixed
-    ? `Contexto de ${month}, antes desta prévia: mensalidade fixa ${brl(breakdown.fixedFeeCents)}; visitas incluídas na mensalidade: ${breakdown.includedUsed}; visitas extras: ${breakdown.excessVisits}.`
+    ? `Contexto de ${month}, antes desta prévia: mensalidade fixa ${brl(breakdown.fixedFeeCents)}; visitas incluídas na mensalidade: ${includedUsed}; visitas extras: ${charged}.`
     : retainer
-      ? `Contexto de ${month}, antes desta prévia: abono mensal ${brl(breakdown.retainerFeeCents)}; visitas incluídas utilizadas: ${breakdown.includedUsed} de ${breakdown.includedVisits}; visitas excedentes: ${breakdown.excessVisits}.`
-      : `Contexto de ${month}, antes desta prévia: sem abono mensal nem cota de visitas; visitas cobradas: ${breakdown.excessVisits}.`;
+      ? `Contexto de ${month}, antes desta prévia: abono mensal ${brl(breakdown.retainerFeeCents)}; visitas incluídas utilizadas: ${includedUsed} de ${breakdown.includedVisits}; visitas excedentes: ${charged}.`
+      : `Contexto de ${month}, antes desta prévia: sem abono mensal nem cota de visitas; visitas cobradas: ${charged}.`;
   return <div className="mt-2 leading-relaxed text-[#CFE0E9]">
     <p>{context}</p>
     {date.slice(0, 7) !== month ? <p>A data da visita pertence a outro mês. Selecione esse mês para consultar sua posição e contexto.</p> : breakdown.modality === 'RETAINER_WITH_INCLUDED_VISITS' && attendance === 'BILLED' && (() => {
@@ -296,7 +302,10 @@ export default function Entries({ shared }) {
             <label className="text-xs text-[#9FB3BF] sm:col-span-2">Observação<textarea className="field mt-1" rows={2} maxLength={2000} value={form.note} onChange={event => update('note', event.target.value)} /></label>
             <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
           </form>
-          {previewError && <p className="mt-4 text-sm text-[#E6B78B]" role="status">{previewError}</p>}
+          {previewError && <p className="mt-4 text-sm text-[#E6B78B]" role="status">{previewError}
+            {/* OBS-03: a refused preview for another month must also say the date is not in this month. */}
+            {form.date.slice(0, 7) !== month && /^\d{4}-\d{2}-\d{2}$/.test(form.date) && <> A data {dateBR(form.date)} pertence a outro mês ({monthLabel(form.date.slice(0, 7))}). Selecione esse mês para calcular a prévia.</>}
+          </p>}
           {preview && (
             <div className="mt-4 rounded-lg border border-[#2B4B59] bg-[#102B37] p-3 text-xs" aria-live="polite">
               <p className="mb-1 font-semibold text-[#CFE0E9]">Como este total foi calculado — prévia da visita</p>
