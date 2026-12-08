@@ -80,6 +80,9 @@ export default function Entries({ shared }) {
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState('');
   const [summary, setSummary] = useState(null);
+  // OBS-06: the side form must refuse to fill a month that is no longer a draft, exactly like the
+  // Editar and Excluir buttons do, instead of letting the operator write everything and fail at save.
+  const [monthState, setMonthState] = useState(null);
   const [error, setError] = useErrorState();
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -118,6 +121,10 @@ export default function Entries({ shared }) {
     let active = true;
     setSummary(null);
     if (contractId && month) api.summary(contractId, month).then(data => { if (active) setSummary(data); }).catch(problem => { if (active) setError(parameterError(problem)); });
+    setMonthState(null);
+    if (contractId && month) api.closings(contractId)
+      .then(rows => { if (active) setMonthState(rows.find(row => row.month === month)?.state ?? 'DRAFT'); })
+      .catch(() => { if (active) setMonthState(null); });
     return () => { active = false; };
   }, [contractId, month, entries]);
 
@@ -140,6 +147,7 @@ export default function Entries({ shared }) {
   // The month's modality names the preview vocabulary; the contract already knows it before the
   // summary answers, so a fixed contract never falls back to the retainer wording.
   const modality = fixed ? 'FIXED_MONTHLY' : summary?.breakdown?.modality;
+  const monthClosed = Boolean(monthState) && monthState !== 'DRAFT';
   const payload = useMemo(() => ({
     clientUuid: editing?.clientUuid ?? crypto.randomUUID(), contractId, date: form.date, attendance: form.attendance,
     start: form.attendance === 'ABSENCE' ? undefined : form.start, end: form.attendance === 'ABSENCE' ? undefined : form.end,
@@ -268,7 +276,9 @@ export default function Entries({ shared }) {
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
         <div className="panel p-4">
           <h2 className="mb-3 text-sm font-semibold">{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
+          {monthClosed && <p className="mb-3 text-sm text-[#E6B78B]" role="status">{ENTRIES_CLOSED}</p>}
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+            <fieldset className="contents" disabled={monthClosed}>
             <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={form.date} onChange={event => updateDate(event.target.value)} onBlur={settleDate} /><FieldReading value={dateReading(form.date)} /></label>
             <div className="sm:col-span-2 text-sm text-[#E6B78B]" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
             <label className="text-xs text-[#9FB3BF]">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
@@ -300,7 +310,8 @@ export default function Entries({ shared }) {
               </div>
             </fieldset>
             <label className="text-xs text-[#9FB3BF] sm:col-span-2">Observação<textarea className="field mt-1" rows={2} maxLength={2000} value={form.note} onChange={event => update('note', event.target.value)} /></label>
-            <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
+            <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" type="submit" disabled={busy || monthClosed}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
+            </fieldset>
           </form>
           {previewError && <p className="mt-4 text-sm text-[#E6B78B]" role="status">{previewError}
             {/* OBS-03: a refused preview for another month must also say the date is not in this month. */}
