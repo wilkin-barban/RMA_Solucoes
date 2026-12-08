@@ -17,18 +17,27 @@ holiday date field the owner asked for, and the two live checks that its round c
 
 ## Tasks
 
-- T1 | S1 | Holiday date reads DD/MM/YYYY, from a shared field also used by the invoice and payment dates | inline | pending.
-- T2 | S2 | "Abono + visitas" with its space in Visão geral | inline | pending.
-- T3 | S3 | Client save: cause of the ~10 s wait, progress and no duplicate submit | inline | pending.
-- T4 | S4 | Preview notice names the other month | inline | pending.
-- T5 | S5 | Edit preview does not count the edited visit | inline | pending.
-- T6 | S6 | Due date on the invoice form and date on the payment form | inline | pending.
-- T7 | S7 | Closed month blocks the side "Novo atendimento" form too | inline | pending.
-- T8 | S8 | A4 download path proven or explained | inline | pending.
-- T9 | S9 | H26 and H36 re-verified against a non-paid closing | inline | pending.
-- T10 | Full build, OpenAPI and suite | inline | pending.
+- T1 | S1 | Holiday date reads DD/MM/YYYY, from a shared field | inline | verified | commit: `893df92`.
+- T2 | S2 | "Abono + visitas" with its space in Visão geral | inline | verified — the tree already rendered the space; pinned | commit: `e541126`.
+- T3 | S3 | Client save: cause of the ~10 s wait, progress and no duplicate submit | inline | not a defect — button disabled, in-flight guard, index lookup; no O(n), no backup | no commit.
+- T4 | S4 | Preview notice names the other month | inline | verified | commit: `b10ce97`.
+- T5 | S5 | Edit preview does not count the edited visit | inline | verified | commit: `b10ce97`.
+- T6 | S6 | Due date on the invoice form and date on the payment form | inline | verified | commit: `70777f5`.
+- T7 | S7 | Closed month blocks the side "Novo atendimento" form too | inline | verified | commit: `da13788`.
+- T8 | S8 | A4 download path proven or explained | inline | explained: the button opens a viewer (its label) and the download lives in Histórico; object URL now released | commit: `e533ce8`.
+- T9 | S9 | H26 and H36 re-verified against a non-paid closing | inline | H26 re-verified by its focused test; H36 not reproducible from the source | no commit.
+- T10 | Full build, OpenAPI and suite | inline | in progress.
 
 ## Log
 
 - L1: The request above, verbatim.
 - L2: R2 §3 read in full: the table still lists H05, H32, H33, H02 and V2-H08 (delivered in `fix/qa-r2-remaining`), the seven V2-OBS rows, and H26/H36 as not verifiable live that round. §6 prioritises OBS-06, OBS-05, OBS-03, OBS-04, OBS-01, OBS-02, OBS-07 and H26/H36 in that order.
+
+- L3: T1 in `893df92`: the holiday date shares `components/BrDateField.jsx` with the vigência form. RED: the new holiday test failed against `type="date"`. GREEN: 21/21 `holidays-interactions`, 23/23 with the vigência and render pins. The shared field is the one the invoice and payment dates use in T6.
+- L4: T2 in `e541126`: `App.jsx:428` already renders `Abono + visitas`; no other concatenation exists in the tree, so the audited build was behind. The pin now fails if the space disappears.
+- L5: T4/T5 in `b10ce97`: the preview context takes the edited row out using the API's own definitions, and a refused preview for another month names the month. RED: 2 new cases failed; one existing fixed-contract case caught a first attempt that derived counts from the visits list instead of subtracting the edited one. GREEN: 12/12 `visit-preview`, 32/32 with the adjacent entries suites.
+- L6: T7 in `da13788`: the side form reads the selected month's closing once and disables its fields with the sentence the Editar button uses. RED: the new case failed with the field enabled. GREEN: 5/5 `entries-closed-month`. Limit: the guard is a client read of the closing; the API refusal stays as the last line.
+- L7: T8 in `e533ce8`: the A4 button opens a blob in a viewer (its label), the download lives in Histórico; the object URL was never released and is now revoked after a viewer could read it. The new test pins the viewer path; the delayed revocation is not timed in a test.
+- L8: T6 in `70777f5`: `dueDate` optional on the invoice (empty keeps the contract term) and `paidAt` optional on the payment (empty keeps the moment of registration). The payment contract in `packages/contracts` publishes `paidAt`; the OpenAPI was regenerated, not hand-edited. RED: the invoice case and the payment case failed. GREEN: 2/2 invoice, 36/36 payment, 50/50 with the PDF flow, 24/24 contracts, `check:openapi` exit 0. Two payload pins were updated because an invoice correction now keeps its registered due date and a payment carries the received day.
+- L9: T3 measured instead of assumed: six `POST /api/clients` against the test database took 8.7, 3.2, 2.7, 2.6, 3.4 and 1.8 ms. The panel already disables the button, keeps an in-flight guard and the backend looks up a functional unique index without O(n) work or a backup copy. The ~10 s the audit saw is not reproducible here; it belongs to the deployed environment, not the handler.
+- L10: T9: H26 re-verified by `entry-amount.test.mjs` (4/4: a recalculation keeps the amount on screen marked as updating, a failure keeps it with the reason, a first failure never shows an ellipsis). H36 is not reproducible from the source: the sentence is complete in the paragraph and nothing clamps it; only a real browser pass can close it.
