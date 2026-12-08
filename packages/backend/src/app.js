@@ -51,6 +51,14 @@ export function buildApp({ config = loadConfig(), db, audit } = {}) {
     if (!user || Number(request.user.ver ?? 0) !== Number(user.auth_version ?? 0)) {
       return reply.code(401).send({ error: 'unauthorized' });
     }
+    // H52: an access token belongs to one revocable session. When that session is revoked the
+    // token stops working immediately instead of waiting for its own expiry. A token issued
+    // before session ids existed carries no sid and keeps its current bounded lifetime.
+    if (request.user.sid) {
+      const alive = database.prepare('SELECT 1 AS alive FROM refresh_tokens WHERE session_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? LIMIT 1')
+        .get(String(request.user.sid), request.user.sub, new Date().toISOString());
+      if (!alive) return reply.code(401).send({ error: 'unauthorized' });
+    }
   });
   // These routes live in separate plugins; protect both the current and destination
   // parents before their handlers can mutate or calculate against archived data.

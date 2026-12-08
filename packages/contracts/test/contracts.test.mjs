@@ -5,6 +5,7 @@ import { copyFile, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
 import { attendanceTypeSchema, billingModeSchema, healthResponseSchema, clientSchema, contractSchema, equipmentSchema, holidaySchema, monthlyClosingSchema, serviceEntrySchema, effectiveRateScheduleSchema, materialSchema, attachmentSchema } from '../dist/index.js';
 
 const root = new URL('../', import.meta.url);
@@ -70,6 +71,108 @@ test('health DTO and generated OpenAPI describe the same status contract', async
   const entryBranches = document.components.schemas.ServiceEntry.oneOf ?? document.components.schemas.ServiceEntry.anyOf;
   for (const attendance of ['BILLED', 'UNBILLED_SERVICE']) assert.ok(entryBranches.some(branch => branch.properties.attendance.const === attendance && branch.required.includes('start') && branch.required.includes('end')));
   assert.doesNotThrow(() => execFileSync(process.execPath, ['scripts/openapi.mjs', '--check'], { cwd: root, stdio: 'pipe' }));
+});
+
+test('AuthTokens branches enforce property types, patterns and the referenced AuthUser', async () => {
+  const document = JSON.parse(await readFile(new URL('../openapi.json', import.meta.url), 'utf8'));
+  const schema = document.components.schemas.AuthTokens;
+  const branches = schema.oneOf;
+  assert.equal(schema.anyOf, undefined, 'AuthTokens must not use a non-exclusive union');
+  assert.ok(Array.isArray(branches), 'AuthTokens must describe exclusive branches');
+  assert.equal(branches.length, 2);
+
+  const resolve = value => {
+    let resolved = value;
+    while (resolved?.$ref) resolved = resolved.$ref.replace(/^#\//, '').split('/').reduce((node, key) => node?.[key], document);
+    return resolved;
+  };
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const dateTime = z.string().datetime({ offset: true });
+  const matches = (rawSchema, value) => {
+    const branch = resolve(rawSchema);
+    if (!branch) return false;
+    if ('const' in branch && value !== branch.const) return false;
+    if (branch.type === 'string') {
+      if (typeof value !== 'string') return false;
+      if (branch.pattern && !new RegExp(branch.pattern).test(value)) return false;
+      if (branch.format === 'email' && !email.test(value)) return false;
+      if (branch.format === 'date-time' && !dateTime.safeParse(value).success) return false;
+      if (branch.minLength !== undefined && value.length < branch.minLength) return false;
+      if (branch.maxLength !== undefined && value.length > branch.maxLength) return false;
+      return true;
+    }
+    if (branch.type === 'boolean') return typeof value === 'boolean';
+    if (branch.type === 'integer') return Number.isInteger(value);
+    if (branch.type === 'number') return typeof value === 'number' && Number.isFinite(value);
+    if (branch.type === 'object' || branch.properties) {
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+      if ((branch.required ?? []).some(key => !(key in value))) return false;
+      const properties = branch.properties ?? {};
+      if (branch.additionalProperties === false && Object.keys(value).some(key => !(key in properties))) return false;
+      return Object.entries(properties).every(([key, property]) => !(key in value) || matches(property, value[key]));
+    }
+    return true;
+  };
+  const branchCount = value => branches.filter(branch => matches(branch, value)).length;
+
+  const sessionBranch = branches.find(branch => (branch.required ?? []).includes('accessToken'));
+  const challengeBranch = branches.find(branch => (branch.required ?? []).includes('mfaToken'));
+  assert.ok(sessionBranch, 'the session branch is identified by accessToken');
+  assert.ok(challengeBranch, 'the challenge branch is identified by mfaToken');
+  assert.equal(sessionBranch.type, 'object');
+  assert.equal(sessionBranch.additionalProperties, false, 'a session answer carries no challenge fields');
+  assert.deepEqual([...sessionBranch.required].sort(), ['accessToken', 'refreshToken', 'sessionExpiresAt', 'user']);
+  assert.equal(sessionBranch.properties.accessToken.type, 'string');
+  assert.equal(sessionBranch.properties.refreshToken.type, 'string');
+  assert.equal(sessionBranch.properties.refreshToken.pattern, '^[0-9a-f]{64}$');
+  assert.equal(sessionBranch.properties.sessionExpiresAt.type, 'string');
+  assert.equal(sessionBranch.properties.sessionExpiresAt.format, 'date-time');
+  assert.equal(sessionBranch.properties.user.$ref, '#/components/schemas/AuthUser');
+  assert.equal(sessionBranch.properties.mfaRequired, undefined);
+  assert.equal(sessionBranch.properties.mfaToken, undefined);
+  assert.equal(challengeBranch.type, 'object');
+  assert.equal(challengeBranch.additionalProperties, false);
+  assert.deepEqual([...challengeBranch.required].sort(), ['mfaRequired', 'mfaToken']);
+  assert.equal(challengeBranch.properties.mfaRequired.const, true);
+  assert.equal(challengeBranch.properties.mfaToken.type, 'string');
+  assert.equal(challengeBranch.properties.accessToken, undefined);
+  assert.equal(challengeBranch.properties.refreshToken, undefined);
+
+  const authUser = document.components.schemas.AuthUser;
+  assert.deepEqual([...(authUser.required ?? [])].sort(), ['email', 'id', 'mfaEnabled', 'name']);
+  for (const key of ['id', 'name', 'email']) assert.equal(authUser.properties[key].type, 'string');
+  assert.equal(authUser.properties.email.format, 'email');
+  assert.equal(authUser.properties.mfaEnabled.type, 'boolean');
+
+  const session = {
+    accessToken: 'bearer-token',
+    refreshToken: 'a'.repeat(64),
+    user: { id: 'user-1', name: 'Operator', email: 'operator@example.com', mfaEnabled: false },
+    sessionExpiresAt: '2026-11-14T20:00:00.000Z'
+  };
+  const challenge = { mfaRequired: true, mfaToken: 'short-lived-challenge' };
+  assert.equal(branchCount(session), 1, 'a token pair matches exactly one branch');
+  assert.equal(branchCount(challenge), 1, 'an MFA challenge matches exactly one branch');
+  assert.equal(branchCount({ ...session, ...challenge }), 0, 'a response is never both');
+  for (const key of ['accessToken', 'refreshToken', 'user', 'sessionExpiresAt']) {
+    const { [key]: removed, ...partial } = session;
+    assert.equal(branchCount(partial), 0, `the session branch requires ${key}`);
+  }
+  assert.equal(branchCount({ ...session, accessToken: 42 }), 0, 'accessToken must be a string');
+  assert.equal(branchCount({ ...session, refreshToken: 'A'.repeat(64) }), 0, 'the refresh token must match the lowercase hex pattern');
+  assert.equal(branchCount({ ...session, refreshToken: 'a'.repeat(63) }), 0, 'the refresh token must be 64 characters');
+  assert.equal(branchCount({ ...session, sessionExpiresAt: '2026-11-14' }), 0, 'the session cap must be a date-time');
+  assert.equal(branchCount({ ...session, sessionExpiresAt: '2026-02-30T20:00:00Z' }), 0, 'the session cap cannot use an impossible calendar date');
+  for (const user of [
+    { ...session.user, email: 'operator' },
+    { ...session.user, mfaEnabled: undefined },
+    { ...session.user, id: 42 }
+  ]) assert.equal(branchCount({ ...session, user }), 0, 'the referenced AuthUser constraints apply');
+  assert.equal(branchCount({ ...challenge, mfaRequired: false }), 0, 'a challenge always requires mfaRequired true');
+  assert.equal(branchCount({ ...challenge, mfaToken: 42 }), 0, 'the challenge token must be a string');
+  const { mfaToken: omitted, ...challengeWithoutToken } = challenge;
+  assert.equal(branchCount(challengeWithoutToken), 0, 'the challenge branch requires the mfaToken');
+  assert.equal(branchCount({ ...challenge, accessToken: 'bearer-token' }), 0, 'a challenge never carries a token pair');
 });
 
 test('workspace OpenAPI generation rebuilds changed source', async () => {

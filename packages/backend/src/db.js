@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { seedCuritibaHolidays } from './holidays.js';
 
@@ -37,7 +37,9 @@ CREATE INDEX mfa_recovery_codes_user ON mfa_recovery_codes(user_id);
 CREATE TABLE refresh_tokens (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, revoked_at TEXT,
-  replaced_by TEXT, reuse_detected_at TEXT, session_started_at TEXT, created_at TEXT NOT NULL
+  replaced_by TEXT, reuse_detected_at TEXT, session_started_at TEXT, created_at TEXT NOT NULL,
+  session_id TEXT, revoked_reason TEXT, legacy_adopted_at TEXT, legacy_grace_until TEXT,
+  legacy_origin TEXT, legacy_origin_at TEXT
 );
 CREATE TABLE clients (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL
@@ -107,6 +109,7 @@ CREATE TABLE closing_events (
 CREATE INDEX entry_contract_date ON service_entries(contract_id, date);
 CREATE INDEX rates_contract_from ON rate_schedules(contract_id, effective_from);
 CREATE INDEX tokens_user ON refresh_tokens(user_id);
+CREATE INDEX tokens_session ON refresh_tokens(session_id);
 `;
 
 const closingPaymentsTable = `CREATE TABLE closing_payments (
@@ -436,12 +439,53 @@ export function openDatabase(path) {
   return db;
 }
 
+/**
+ * H52 compatibility: refresh tokens written before session ids existed carry session_id = NULL.
+ * They are adopted once into a session id derived from the rotation chain itself (a child is
+ * named by its parent's replaced_by), never from a timestamp, so a legacy rotated chain keeps
+ * working as one session and two tokens that merely share an instant are never merged. A row
+ * without a chain becomes its own session. Only rows still missing an id are written, so the
+ * pass is idempotent and never rewrites a session the running build already assigned.
+ */
+function adoptLegacySessions(db) {
+  const columns = db.pragma('table_info(refresh_tokens)').map(column => column.name);
+  if (!['id', 'token_hash', 'replaced_by', 'session_id'].every(name => columns.includes(name))) return;
+  if (!db.prepare('SELECT count(*) AS n FROM refresh_tokens WHERE session_id IS NULL').get().n) return;
+  const rows = db.prepare('SELECT id, token_hash, replaced_by, session_id FROM refresh_tokens').all();
+  const byHash = new Map(rows.map(row => [row.token_hash, row]));
+  const parentOf = new Map();
+  for (const row of rows) if (row.replaced_by && byHash.has(row.replaced_by)) parentOf.set(row.replaced_by, row.token_hash);
+  const adoptedAt = new Date().toISOString();
+  // The id is still never derived from a timestamp, and provenance is recorded here because these
+  // rows are owned by this open: they were live refresh tokens before session ids existed.
+  const update = db.prepare("UPDATE refresh_tokens SET session_id = ?, legacy_adopted_at = ?, legacy_origin = 'legacy', legacy_origin_at = ? WHERE id = ?");
+  const visited = new Set();
+  for (const row of rows) {
+    if (row.session_id || visited.has(row.id)) continue;
+    const chain = [], seen = new Set();
+    for (let hash = row.token_hash; hash && byHash.has(hash) && !seen.has(hash); hash = parentOf.get(hash)) { seen.add(hash); chain.push(byHash.get(hash)); }
+    for (let hash = row.replaced_by; hash && byHash.has(hash) && !seen.has(hash); hash = byHash.get(hash).replaced_by) { seen.add(hash); chain.push(byHash.get(hash)); }
+    const sessionId = chain.find(member => member.session_id)?.session_id ?? randomUUID();
+    for (const member of chain) {
+      if (member.session_id) continue;
+      update.run(sessionId, adoptedAt, adoptedAt, member.id);
+      visited.add(member.id);
+    }
+  }
+}
+
 export function migrate(db) {
   // IMMEDIATE takes the write lock before the first read, and the schema version is read
   // inside that lock: a deferred transaction cannot be upgraded after a concurrent opener
   // commits in WAL mode (SQLite returns SQLITE_BUSY immediately) and a version read taken
   // outside the lock could be stale for a database another connection just initialised.
   db.transaction(() => {
+    // Whether this open is already creating the provenance columns. The structure above can only
+    // happen on a database an earlier build migrated: everything written under the new columns'
+    // watch is classified from now on, so the unknown-provenance sweep below runs exactly once
+    // (on that open) and a restart never re-widens a window it already closed.
+    const classifiedNow = db.pragma('table_info(refresh_tokens)').length > 0
+      && !db.pragma('table_info(refresh_tokens)').some(column => column.name === 'legacy_origin');
     const version = db.pragma('user_version', { simple: true });
     if (version < 1) {
       db.exec(schema);
@@ -455,6 +499,35 @@ export function migrate(db) {
     if (tokenColumns.length && !tokenColumns.includes('reuse_detected_at')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN reuse_detected_at TEXT');
     if (tokenColumns.length && !tokenColumns.includes('session_started_at')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN session_started_at TEXT');
     if (tokenColumns.length) db.exec('UPDATE refresh_tokens SET session_started_at = created_at WHERE session_started_at IS NULL');
+    // H52: a session has its own random identity. It is never derived from a timestamp, so two
+    // logins that start in the same instant remain two sessions that can be listed and revoked
+    // independently. revoked_reason separates a deliberate revocation (logout, revoked by the
+    // owner) from rotation and reuse, so retrying a deliberately revoked token is refused
+    // without nuking the account's other sessions.
+    if (tokenColumns.length && !tokenColumns.includes('session_id')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN session_id TEXT');
+    if (tokenColumns.length && !tokenColumns.includes('revoked_reason')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN revoked_reason TEXT');
+    // R1-001: the anchor and the conservative deadline of an adopted session are persisted so the
+    // window survives restarts and rotations; a session created by this build has neither.
+    if (tokenColumns.length && !tokenColumns.includes('legacy_adopted_at')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN legacy_adopted_at TEXT');
+    if (tokenColumns.length && !tokenColumns.includes('legacy_grace_until')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN legacy_grace_until TEXT');
+    // Where a session came from: `modern` sessions were created by this build, `legacy` chains
+    // were adopted from token rows written before session ids existed, and `unprovenanced` chains
+    // predate these two columns entirely. `legacy_origin_at` is the instant that was decided and
+    // is never retaken.
+    if (tokenColumns.length && !tokenColumns.includes('legacy_origin')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN legacy_origin TEXT');
+    if (tokenColumns.length && !tokenColumns.includes('legacy_origin_at')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN legacy_origin_at TEXT');
+    if (tokenColumns.length) {
+      db.exec('CREATE INDEX IF NOT EXISTS tokens_session ON refresh_tokens(session_id)');
+      adoptLegacySessions(db);
+      // R1-001/R3-001: an earlier build adopted chains with their own column instead, so those
+      // rows carry a session id but no provenance. Once, on this open, everything that predates
+      // the columns is written down as `unprovenanced` — possibly old, never proven modern — with
+      // the exact instant it was classified. Rows created afterwards state their origin on
+      // insert, so restarting cannot silently widen the window.
+      if (classifiedNow) {
+        db.prepare("UPDATE refresh_tokens SET legacy_origin = COALESCE(legacy_origin, 'unprovenanced'), legacy_origin_at = COALESCE(legacy_origin_at, ?) WHERE legacy_origin IS NULL").run(new Date().toISOString());
+      }
+    }
     db.exec(`CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       code_hash TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL

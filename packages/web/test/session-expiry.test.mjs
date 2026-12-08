@@ -1315,6 +1315,7 @@ test('restoring the shell does not announce an empty account before the scope li
   setShellSession({ accessToken: 'access-1', refreshToken: 'refresh-1', sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
   const { container, root } = await renderShell();
   try {
+    await waitForShellElement(() => shellIsOpen(container) && /Carregando clientes e contratos/.test(container.textContent), 'Pending scope state');
     assert.equal(shellIsOpen(container), true, 'the session is restored while the lists are still pending');
     assert.match(container.textContent, /Carregando clientes e contratos/, 'the module area says it is loading');
     assert.match(container.textContent, /Carregando contrato/, 'the sidebar says it is loading instead of claiming emptiness');
@@ -1323,7 +1324,7 @@ test('restoring the shell does not announce an empty account before the scope li
     assert.equal(container.querySelector('#scope-client'), null, 'the module waits for the scope instead of rendering an empty selector');
 
     releaseScope();
-    await settle(10);
+    await waitForShellElement(() => container.querySelector('#scope-client'), 'Resolved client selector');
     assert.match(container.textContent, /Contrato selecionado/, 'the sidebar names the selected contract');
     assert.match(container.textContent, /Por hora/, 'the sidebar shows the resolved contract');
     assert.doesNotMatch(container.textContent, /Carregando clientes e contratos|Carregando contrato/, 'the loading notice leaves once the lists arrive');
@@ -1340,7 +1341,7 @@ test('a genuinely empty account still shows the empty state after the scope reso
   setShellSession({ accessToken: 'access-1', refreshToken: 'refresh-1', sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
   const { container, root } = await renderShell();
   try {
-    await settle(4);
+    await waitForShellElement(() => /Nenhum contrato cadastrado/.test(container.textContent), 'Empty contract state');
     assert.match(container.textContent, /Nenhum contrato cadastrado/, 'a real empty account is still reported');
     assert.match(container.textContent, /Nenhum cliente cadastrado/, 'the scope explains there is no client yet');
     assert.doesNotMatch(container.textContent, /Carregando clientes e contratos|Carregando contrato/, 'the search is over, not still pending');

@@ -338,12 +338,28 @@ test('expired revoked refresh token still triggers family reuse detection', asyn
     const token = login.json().refreshToken;
     const row = db.prepare('SELECT id FROM refresh_tokens').get();
     db.prepare('UPDATE refresh_tokens SET expires_at = ?, revoked_at = ? WHERE id = ?').run('2000-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z', row.id);
+    // The fixture states both conditions at once: retired and past its own expiry, without a
+    // deliberate reason. Expiry must not pre-empt the classification of a retired presentation, so
+    // this row is the only evidence the reuse policy can act on.
+    const retired = db.prepare('SELECT revoked_at, revoked_reason, reuse_detected_at FROM refresh_tokens WHERE id = ?').get(row.id);
+    assert.ok(retired.revoked_at, 'the fixture presents a retired token');
+    assert.equal(retired.revoked_reason, null, 'a rotated-retired row is not a deliberate revocation');
+    assert.equal(retired.reuse_detected_at, null, 'the fixture starts without reuse evidence');
     const expiredReuse = await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.10', payload: { refreshToken: token } });
     assert.equal(expiredReuse.statusCode, 401);
+    assert.equal(expiredReuse.json().error, 'invalid_refresh_token');
+    assert.equal(expiredReuse.json().refreshToken, undefined, 'a refused presentation never answers with a successor');
+    // The expired presentation reached the existing reuse policy instead of being answered as an
+    // unknown token: the refusal is classified, so the theft evidence is recorded on the row.
+    const evidence = db.prepare('SELECT reuse_detected_at FROM refresh_tokens WHERE id = ?').get(row.id).reuse_detected_at;
+    assert.ok(evidence, 'a retired token is still classified as reuse when it is also expired');
     const freshLogin = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'operator@example.com', password } });
     const freshRefresh = await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.11', payload: { refreshToken: freshLogin.json().refreshToken } });
     assert.equal(freshRefresh.statusCode, 200);
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.12', payload: { refreshToken: token } })).statusCode, 401);
+    // The family revocation is bounded to the instant it was detected: the evidence is not rewritten,
+    // so the session created afterwards survives the repeat presentation.
+    assert.equal(db.prepare('SELECT reuse_detected_at FROM refresh_tokens WHERE id = ?').get(row.id).reuse_detected_at, evidence, 'a repeat presentation keeps the same evidence');
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/refresh', remoteAddress: '192.0.2.13', payload: { refreshToken: freshRefresh.json().refreshToken } })).statusCode, 200);
   } finally { await app.close(); }
 });

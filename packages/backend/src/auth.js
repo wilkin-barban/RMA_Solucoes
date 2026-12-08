@@ -45,17 +45,60 @@ export function verifyPassword(password, stored) {
   return target.length === actual.length && timingSafeEqual(target, actual);
 }
 
-function issueRefresh(db, userId, days, sessionStartedAt = now()) {
+function issueRefresh(db, userId, days, sessionStartedAt, sessionId, origin = null) {
   const token = randomBytes(32).toString('hex');
   const expires = new Date(Date.now() + days * 86_400_000).toISOString();
-  db.prepare('INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, session_started_at, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(randomUUID(), userId, hashToken(token), expires, sessionStartedAt, now());
+  const stamped = origin ? null : now();
+  db.prepare('INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, session_started_at, created_at, session_id, legacy_adopted_at, legacy_grace_until, legacy_origin, legacy_origin_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(randomUUID(), userId, hashToken(token), expires, sessionStartedAt, now(), sessionId,
+      origin?.adoptedAt ?? null, origin?.graceUntil ?? null, origin?.legacy ?? 'modern', origin ? null : stamped);
   return token;
 }
 
 function revokeFamily(db, userId) {
   const timestamp = now();
   db.prepare('UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, ?), reuse_detected_at = COALESCE(reuse_detected_at, ?) WHERE user_id = ?').run(timestamp, timestamp, userId);
+}
+
+// A deliberate revocation is decided by the owner, not by rotation. Marking every token of the
+// session (including the ones rotation already retired) keeps a later retry from being read as
+// token theft, which would revoke every other session of the account.
+function revokeSession(db, userId, sessionId, reason) {
+  return db.prepare('UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, ?), revoked_reason = ? WHERE user_id = ? AND session_id = ?')
+    .run(now(), reason, userId, sessionId).changes;
+}
+
+const deliberateRevocation = row => row.revoked_reason === 'session_revoked' || row.revoked_reason === 'logout';
+
+// R1-001: an adopted session may still back an access token without sid, which no revocation can
+// reach. Its persisted window is the adoption instant plus the configured access-token lifetime,
+// frozen across restarts and rotations and never shortened.
+function legacyGraceDeadline(adoptedAt, lifetimeMs, current = null) {
+  const deadline = new Date(Date.parse(adoptedAt) + lifetimeMs).toISOString();
+  return current && Date.parse(current) >= Date.parse(deadline) ? current : deadline;
+}
+
+// Provenance of a session: `legacy` chains were adopted by this build from rows written before
+// session ids existed (their own instant is the anchor); `unprovenanced` chains predate the
+// columns, so they are classified once by the migration and possibly backed a sessionless token
+// then; `modern` sessions were created here and are immediately revocable.
+const ADOPTED_ORIGINS = new Set(['legacy', 'unprovenanced']);
+const adoptedOrigin = row => ADOPTED_ORIGINS.has(row.legacy_origin);
+// The most conservative bound of the session: the latest instant at which a sessionless access
+// token of that session could still be alive. The whole session history is read, because the row
+// that started the adoption is retired by rotation while its instant still bounds the residual.
+// Overstating here is safe (it delays no revocation, it only names a residual); understating would
+// let the answer claim a cutoff it cannot prove. Only adopted chains ever have a residual.
+function residualUntil(rows, lifetimeMs) {
+  let until = null;
+  for (const row of rows) {
+    if (!adoptedOrigin(row)) continue;
+    const anchor = row.legacy_origin === 'legacy' ? row.legacy_adopted_at : row.legacy_origin_at;
+    const deadline = anchor ? legacyGraceDeadline(anchor, lifetimeMs, row.legacy_grace_until) : row.legacy_grace_until;
+    if (!deadline) continue;
+    if (!until || Date.parse(deadline) > Date.parse(until)) until = deadline;
+  }
+  return until;
 }
 
 const publicUser = row => ({ id: row.id, name: row.name, email: row.email, mfaEnabled: row.mfa_enabled === 1 });
@@ -92,14 +135,20 @@ export function registerAuth(app, { db, config, audit }) {
   const refreshUserLimiter = createLimiter(db, 'refresh-user', 60, 60_000);
   // One rotation is one immediate transaction: the write lock is taken before the row is read, so two
   // presentations of the same token are serialised instead of both retiring it, and the successor is
-  // only committed when exactly the row this rotation read was retired by it. Every decision the
-  // endpoint makes about a token is taken inside this lock, never from a read made before it.
+  // only committed when exactly the row this rotation read was retired by it. Every decision this
+  // transaction makes about a token is taken inside the lock, never from a read made before it.
   // It is built on the first rotation, not at registration: registering the routes must not depend on
   // a database handle that can transact, and there is no fallback for one that cannot.
+  const tokenColumns = 'id, user_id, expires_at, revoked_at, revoked_reason, reuse_detected_at, session_started_at, session_id, legacy_adopted_at, legacy_grace_until, legacy_origin, legacy_origin_at, created_at';
   let rotateRefreshToken = null;
   const rotation = () => (rotateRefreshToken ??= db.transaction(tokenHash => {
-    const row = db.prepare('SELECT id, user_id, expires_at, revoked_at, reuse_detected_at, session_started_at, created_at FROM refresh_tokens WHERE token_hash = ?').get(tokenHash);
+    const row = db.prepare(`SELECT ${tokenColumns} FROM refresh_tokens WHERE token_hash = ?`).get(tokenHash);
+    // A presentation that owns no row writes nothing.
     if (!row) return { kind: 'unknown' };
+    // A deliberate revocation is decided by the owner, not by rotation: retrying a token of a session
+    // the owner ended is refused without being read as theft, so the other sessions of the account
+    // survive it. Rotation-marked and reuse-marked rows keep their own meaning.
+    if (deliberateRevocation(row)) return { kind: 'revoked', marked: false };
     if (row.revoked_at) {
       const marked = db.prepare('UPDATE refresh_tokens SET reuse_detected_at = ? WHERE id = ? AND reuse_detected_at IS NULL').run(now(), row.id).changes === 1;
       if (marked) revokeFamily(db, row.user_id);
@@ -115,28 +164,61 @@ export function registerAuth(app, { db, config, audit }) {
     }
     const userLimit = refreshUserLimiter.hit(`user:${user.id}`);
     if (!userLimit.allowed) return { kind: 'limited', retryAfter: userLimit.retryAfter };
-    const refreshToken = issueRefresh(db, user.id, config.refreshDays, sessionStartedAt);
-    const retired = db.prepare('UPDATE refresh_tokens SET revoked_at = ?, replaced_by = ? WHERE id = ? AND revoked_at IS NULL').run(now(), hashToken(refreshToken), row.id).changes === 1;
+    // A token written before session ids existed has no session yet: the live leaf becomes its own
+    // session instead of being merged with every token that shares its timestamp.
+    const sessionId = row.session_id ?? randomUUID();
+    // A sessionless live leaf is adopted now and states it was written before session ids existed;
+    // an adopted session keeps its own provenance, its frozen bound and its anchor. A session this
+    // build creates states `modern` on insert, so it is immediately revocable and names no residual.
+    const origin = row.session_id
+      ? (adoptedOrigin(row) && { legacy: row.legacy_origin, adoptedAt: row.legacy_origin === 'legacy' ? row.legacy_adopted_at : null, graceUntil: row.legacy_grace_until })
+      : { legacy: 'legacy', adoptedAt: now() };
+    const refreshToken = issueRefresh(db, user.id, config.refreshDays, sessionStartedAt, sessionId, origin);
+    // The retired token joins the session it was rotated for. Without this, a late retry of the very
+    // token that started adoption would look like a live token of no session and be read as theft,
+    // revoking every other session of the account.
+    const retired = db.prepare("UPDATE refresh_tokens SET session_id = ?, revoked_at = ?, revoked_reason = 'rotated', replaced_by = ? WHERE id = ? AND revoked_at IS NULL")
+      .run(sessionId, now(), hashToken(refreshToken), row.id).changes === 1;
     // Retiring nothing means this rotation does not own the presented token. The successor is rolled
     // back with this throw: it is never committed and never answered.
     if (!retired) throw Object.assign(new Error('refresh token was not retired by this rotation'), { code: 'refresh_not_retired' });
-    return { kind: 'rotated', user, refreshToken, sessionStartedAt };
+    return { kind: 'rotated', user, refreshToken, sessionId, sessionStartedAt };
   }).immediate);
   const recordAudit = (action, actorId = null) => {
     try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'auth', actorId, action, actorId, now()); }
     catch (problem) { app.log.warn({ err: problem, action }, 'audit event could not be recorded'); }
   };
-  const issueTokens = (user, sessionStartedAt = now()) => {
+  const signAccessToken = (user, sessionStartedAt, sessionId) => app.jwt.sign(
+    { sub: user.id, email: user.email, ver: user.auth_version ?? 0, sst: Date.parse(sessionStartedAt), sid: sessionId },
+    { expiresIn: config.accessTokenTtl }
+  );
+  const issueTokens = (user, sessionStartedAt = now(), sessionId = randomUUID()) => {
     const sessionExpiresAt = new Date(new Date(sessionStartedAt).getTime() + config.sessionHours * 3_600_000).toISOString();
     return {
-      accessToken: app.jwt.sign({ sub: user.id, email: user.email, ver: user.auth_version ?? 0, sst: Date.parse(sessionStartedAt) }, { expiresIn: config.accessTokenTtl }),
-      refreshToken: issueRefresh(db, user.id, config.refreshDays, sessionStartedAt),
+      accessToken: signAccessToken(user, sessionStartedAt, sessionId),
+      refreshToken: issueRefresh(db, user.id, config.refreshDays, sessionStartedAt, sessionId),
       user: publicUser(user),
       sessionExpiresAt
     };
   };
+  // ACCESS_TOKEN_TTL is read from the JWT implementation itself, whatever format it accepts.
+  let accessLifetimeMs = null;
+  const accessLifetime = () => accessLifetimeMs ??= (d => Math.max(0, (d.exp - d.iat) * 1000))(app.jwt.decode(app.jwt.sign({ sub: 'ttl-probe' }, { expiresIn: config.accessTokenTtl })));
+  // Persist the bound of adopted sessions whose anchor predates this build; it only grows.
+  const syncLegacyGrace = () => {
+    if (typeof db.prepare !== 'function' || !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'refresh_tokens'").get()) return;
+    const update = db.prepare('UPDATE refresh_tokens SET legacy_grace_until = ? WHERE session_id = ?');
+    const adopted = db.prepare("SELECT session_id AS id, MIN(COALESCE(legacy_adopted_at, legacy_origin_at)) AS anchor, MAX(legacy_grace_until) AS grace_until FROM refresh_tokens WHERE session_id IS NOT NULL AND legacy_origin IN ('legacy', 'unprovenanced') GROUP BY session_id").all();
+    for (const row of adopted) {
+      if (!row.anchor) continue;
+      const deadline = legacyGraceDeadline(row.anchor, accessLifetime(), row.grace_until);
+      if (deadline !== row.grace_until) update.run(deadline, row.id);
+    }
+  };
 
   app.register(async auth => {
+    auth.addHook('onReady', async () => { syncLegacyGrace(); });
+
     auth.post('/login', async (request, reply) => {
       const parsed = credentialsSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
@@ -199,9 +281,22 @@ export function registerAuth(app, { db, config, audit }) {
         const ipLimit = refreshIpLimiter.hit(request.ip ?? 'unknown');
         return ipLimit.allowed ? reply.code(401).send({ error: 'invalid_refresh_token' }) : tooMany(reply, ipLimit.retryAfter);
       };
+      // Read once without the writer lock only for the decisions that need no other state: a token
+      // that owns no row and a session the owner ended deliberately are refused without writing, which
+      // keeps a deliberate revocation deliberate. Expiry is NOT decided here: a retired row can also be
+      // expired, and the retired classification (reuse evidence and family revocation) is the existing
+      // policy that must still run, so the transaction decides it. Neither pre-read answer is
+      // authoritative about the rotation, and the presentation never resurrects what this read saw.
+      const tokenHash = hashToken(parsed.data.refreshToken);
+      const row = db.prepare(`SELECT ${tokenColumns} FROM refresh_tokens WHERE token_hash = ?`).get(tokenHash);
+      if (!row) return ipRefusal();
+      if (deliberateRevocation(row)) return ipRefusal();
       let outcome;
       try {
-        outcome = rotation()(hashToken(parsed.data.refreshToken));
+        // Every decision that can race is taken inside the immediate transaction, which re-reads the
+        // row under the write lock: a logout that commits between this request arriving and the
+        // rotation starting is never overwritten by a successor that resurrects the ended session.
+        outcome = rotation()(tokenHash);
       } catch (problem) {
         // The successor is rolled back together with the retirement that did not happen: a rotation the
         // storage refused leaves no live token behind and no pair is ever returned. The presented token
@@ -212,8 +307,7 @@ export function registerAuth(app, { db, config, audit }) {
       }
       if (outcome.kind === 'rotated') {
         const sessionExpiresAt = new Date(Date.parse(outcome.sessionStartedAt) + config.sessionHours * 3_600_000).toISOString();
-        const accessToken = app.jwt.sign({ sub: outcome.user.id, email: outcome.user.email, ver: outcome.user.auth_version ?? 0, sst: Date.parse(outcome.sessionStartedAt) }, { expiresIn: config.accessTokenTtl });
-        return reply.send({ accessToken, refreshToken: outcome.refreshToken, user: publicUser(outcome.user), sessionExpiresAt });
+        return reply.send({ accessToken: signAccessToken(outcome.user, outcome.sessionStartedAt, outcome.sessionId), refreshToken: outcome.refreshToken, user: publicUser(outcome.user), sessionExpiresAt });
       }
       if (outcome.kind === 'capped') return reply.code(401).send({ error: 'session_expired' });
       if (outcome.kind === 'limited') return tooMany(reply, outcome.retryAfter);
@@ -225,15 +319,81 @@ export function registerAuth(app, { db, config, audit }) {
 
     auth.post('/logout', async (request, reply) => {
       const parsed = refreshSchema.safeParse(request.body);
-      if (parsed.success) db.prepare('UPDATE refresh_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL').run(now(), hashToken(parsed.data.refreshToken));
+      if (parsed.success) {
+        db.transaction(() => {
+          const time = now();
+          const row = db.prepare('SELECT id, user_id, session_id, revoked_at, revoked_reason FROM refresh_tokens WHERE token_hash = ? AND expires_at > ?')
+            .get(hashToken(parsed.data.refreshToken), time);
+          if (!row) return;
+          if (row.revoked_at) {
+            // Rotation may have won the race. End the live successor, but never let a
+            // rotated credential mark itself (or any other retired token) as deliberate.
+            if (row.session_id && row.revoked_reason === 'rotated') {
+              db.prepare("UPDATE refresh_tokens SET revoked_at = ?, revoked_reason = 'logout' WHERE user_id = ? AND session_id = ? AND revoked_at IS NULL")
+                .run(time, row.user_id, row.session_id);
+            }
+            return;
+          }
+          if (row.session_id) revokeSession(db, row.user_id, row.session_id, 'logout');
+          else db.prepare("UPDATE refresh_tokens SET revoked_at = ?, revoked_reason = 'logout' WHERE id = ?").run(time, row.id);
+        }).immediate();
+      }
       return reply.send({ success: true });
     });
 
     auth.get('/me', { preHandler: app.authenticate }, async (request, reply) => {
-      const user = db.prepare('SELECT id, name, email, mfa_enabled FROM users WHERE id = ?').get(request.user.sub);
+      const user = db.prepare('SELECT id, name, email, mfa_enabled, created_at FROM users WHERE id = ?').get(request.user.sub);
       if (!user) return reply.code(401).send({ error: 'unauthorized' });
       const sessionExpiresAt = request.user.sst ? new Date(Number(request.user.sst) + config.sessionHours * 3_600_000).toISOString() : undefined;
-      return { ...publicUser(user), ...(sessionExpiresAt ? { sessionExpiresAt } : {}) };
+      return { ...publicUser(user), createdAt: user.created_at, ...(sessionExpiresAt ? { sessionExpiresAt } : {}) };
+    });
+
+    auth.get('/sessions', { preHandler: app.authenticate }, async request => {
+      const currentSessionId = request.user.sid ?? null;
+      const rows = db.prepare(`SELECT session_id AS id, MIN(COALESCE(session_started_at, created_at)) AS started_at, MAX(created_at) AS last_refreshed_at
+        FROM refresh_tokens WHERE user_id = ? AND session_id IS NOT NULL AND revoked_at IS NULL AND expires_at > ?
+        GROUP BY session_id`).all(request.user.sub, now());
+      const sessions = rows
+        .filter(row => Date.parse(row.started_at) + config.sessionHours * 3_600_000 > Date.now())
+        .map(row => ({
+          id: row.id,
+          startedAt: row.started_at,
+          lastRefreshedAt: row.last_refreshed_at,
+          expiresAt: new Date(Date.parse(row.started_at) + config.sessionHours * 3_600_000).toISOString(),
+          current: row.id === currentSessionId
+        }))
+        .sort((left, right) => Date.parse(right.lastRefreshedAt) - Date.parse(left.lastRefreshedAt));
+      return { sessions };
+    });
+
+    auth.delete('/sessions/:id', { preHandler: app.authenticate }, async (request, reply) => {
+      const sessionId = typeof request.params.id === 'string' ? request.params.id : '';
+      // Fail closed: an id that is not a live session of the caller is refused exactly like an
+      // id that does not exist, so the endpoint never reveals or revokes another account's data.
+      // The whole history of the session is read because a retired row still bounds its residual.
+      const rows = sessionId ? db.prepare('SELECT revoked_at, legacy_origin, legacy_origin_at, legacy_adopted_at, legacy_grace_until FROM refresh_tokens WHERE session_id = ? AND user_id = ?')
+        .all(sessionId, request.user.sub) : [];
+      if (!rows.length || rows.every(row => row.revoked_at)) return reply.code(404).send({ error: 'session_not_found' });
+      // REG-001: the owner's decision is never deferred. Cut the refresh chain and the sid access
+      // immediately, whatever compatibility window the session carries.
+      const current = request.user.sid != null && sessionId === request.user.sid;
+      db.transaction(() => {
+        revokeSession(db, request.user.sub, sessionId, 'session_revoked');
+        recordAudit('auth.session_revoked', request.user.sub);
+      })();
+      // R1-001: a sessionless access token minted before session ids existed cannot be reached by
+      // any revocation. When one could still exist, the answer names the residual until its own
+      // expiry instead of claiming a cutoff it cannot prove.
+      const residual = residualUntil(rows, accessLifetime());
+      if (!residual || Date.parse(residual) <= Date.now()) return { success: true, current };
+      return reply.code(409).send({
+        error: 'session_revocation_partial',
+        message: 'Sessão encerrada: esta sessão não pode mais ser renovada nem usar o acesso com identificação de sessão. Um acesso antigo emitido sem identificação de sessão só deixa de funcionar ao expirar por conta própria, no prazo indicado.',
+        revocationApplied: true,
+        partial: true,
+        current,
+        noSidAccessPossibleUntil: residual
+      });
     });
 
     auth.put('/me', { preHandler: app.authenticate }, async (request, reply) => {
