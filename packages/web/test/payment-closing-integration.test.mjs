@@ -283,7 +283,7 @@ test('a pending payment blocks reopen and scope changes until it resolves', asyn
     await settle(2);
     assert.equal(server.calls.filter(call => call.url.endsWith('/payment')).length, 1, 'the payment write is pending');
 
-    type(container.querySelector('#scope-month'), '2026-10');
+    type(container.querySelector('#scope-month'), '10/2026');
     assert.deepEqual(events.setMonth, [], 'the month cannot change while the payment form owns the closing');
     const reopenButton = buttonByText(container, 'Reabrir');
     assert.equal(reopenButton.disabled, true, 'reopen is disabled while the payment is pending');
@@ -298,7 +298,7 @@ test('a pending payment blocks reopen and scope changes until it resolves', asyn
     await act(async () => { pending.resolve(reply({ id: 'closing-1', state: 'PAID', payment: firstPayment })); await tick(); });
     await settle();
     assert.equal(buttonByText(container, 'Reabrir').disabled, false, 'the closing is usable again once the payment is resolved');
-    type(container.querySelector('#scope-month'), '2026-10');
+    type(container.querySelector('#scope-month'), '10/2026');
     assert.deepEqual(events.setMonth, ['2026-10'], 'scope changes work again after the payment resolves');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });

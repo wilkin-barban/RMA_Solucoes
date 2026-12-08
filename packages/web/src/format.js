@@ -2,6 +2,26 @@ export const brl = cents => new Intl.NumberFormat('pt-BR', { style: 'currency', 
 export const hours = minutes => `${String(Math.floor((minutes ?? 0) / 60)).padStart(2, '0')}h${String((minutes ?? 0) % 60).padStart(2, '0')}`;
 export const dateBR = iso => (iso ? iso.split('-').reverse().join('/') : '');
 export const monthLabel = month => (month ? `${month.slice(5, 7)}/${month.slice(0, 4)}` : '');
+
+/** The month scope's own reading: the stored month as month/year, whatever locale the browser runs
+ * under. A native `<input type="month">` prints its reading in the browser's language, so the panel
+ * keeps this text instead. */
+export const monthInputBR = monthLabel;
+
+/** What one keystroke leaves in a month/year field: `122026` → `12/2026`. */
+export const maskMonthBR = value => {
+  const digits = String(value ?? '').replace(/\D/g, '').slice(0, 6);
+  return digits.length <= 2 ? digits : `${digits.slice(0, 2)}/${digits.slice(2)}`;
+};
+
+/** The stored month of a pt-BR reading: `12/2026` → `2026-12`. A month that does not exist has
+ * none, so it is refused instead of being guessed. */
+export const parseMonthBR = value => {
+  const match = /^(\d{1,2})\/(\d{4})$/.exec(String(value ?? '').trim());
+  if (!match) return '';
+  const month = Number(match[1]);
+  return month >= 1 && month <= 12 ? `${match[2]}-${String(month).padStart(2, '0')}` : '';
+};
 export const currentMonth = () => new Date().toISOString().slice(0, 7);
 /** `<input type="date">` and `<input type="time">` follow the browser locale; these give the
  * pt-BR reading the operator expects, kept beside the control instead of replacing it. */
