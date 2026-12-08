@@ -28,6 +28,13 @@ holiday date field the owner asked for, and the two live checks that its round c
 - T9 | S9 | H26 and H36 re-verified against a non-paid closing | inline | H26 re-verified by its focused test; H36 not reproducible from the source | no commit.
 - T10 | Full build, OpenAPI and suite | inline | in progress.
 
+## Slice boundary
+
+Two reviewable slices are stacked on this branch. Slice 1 (`d2fd4c3`..`28ee6c7`) delivers the five
+findings the R2 table still listed. Slice 2 (`893df92`..this commit) delivers the observations, the
+holiday date and the re-verifications. Publishing may split them into two PRs at that point; nothing
+here is pushed.
+
 ## Log
 
 - L1: The request above, verbatim.
