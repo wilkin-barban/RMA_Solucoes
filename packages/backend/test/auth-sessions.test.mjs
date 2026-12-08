@@ -183,8 +183,11 @@ test('true rotated-token reuse still revokes the whole family', async () => {
   } finally { await app.close(); }
 });
 
-test('when refresh wins the race, logout ends the successor without masking later reuse', async () => {
-  const { app, login, refresh } = setup();
+// R4-001: when refresh wins the race, logout presents a token rotation already retired. The
+// session is still closed deliberately and its own rows say so, so a delayed retry of that rotated
+// token is refused without being read as theft and without ending unrelated sessions.
+test('a delayed retry of the rotated token logout ended keeps the other sessions alive', async () => {
+  const { app, db, id, login, refresh } = setup();
   try {
     const session = await login();
     const other = await login();
@@ -198,8 +201,42 @@ test('when refresh wins the race, logout ends the successor without masking late
     assert.equal((await me(app, current.accessToken)).statusCode, 401, 'logout ends the successor access');
     assert.equal((await refresh(current.refreshToken)).statusCode, 401, 'logout ends the successor renewal');
     assert.equal((await me(app, other.accessToken)).statusCode, 200, 'logout alone only ends its own session');
-    assert.equal((await refresh(session.refreshToken)).statusCode, 401);
-    assert.equal((await refresh(other.refreshToken)).statusCode, 401, 'true reuse still revokes the family');
+    let leaf = other.refreshToken;
+    for (const attempt of [1, 2]) {
+      assert.equal((await refresh(session.refreshToken)).statusCode, 401, `retry ${attempt} is refused`);
+      assert.equal((await me(app, current.accessToken)).statusCode, 401, 'the closed session never regains access');
+      assert.equal((await refresh(current.refreshToken)).statusCode, 401, 'and never regains renewal');
+      const renewed = await refresh(leaf);
+      assert.equal(renewed.statusCode, 200, 'the unrelated session keeps renewing');
+      leaf = renewed.json().refreshToken;
+      assert.equal((await me(app, other.accessToken)).statusCode, 200, 'and keeps its access');
+    }
+    const listed = (await app.inject({ method: 'GET', url: '/api/auth/sessions', headers: { authorization: `Bearer ${other.accessToken}` } })).json().sessions;
+    assert.deepEqual(listed.map(entry => entry.id), [app.jwt.decode(other.accessToken).sid], 'only the unrelated session is left alive');
+    // The closure is proven by the session's own rows; the presented row keeps the reason rotation
+    // gave it and nothing is recorded as theft.
+    const ended = db.prepare('SELECT revoked_reason, reuse_detected_at FROM refresh_tokens WHERE token_hash = ?').get(SHA(session.refreshToken));
+    assert.equal(ended.revoked_reason, 'rotated', 'the presented row keeps its historical reason');
+    assert.equal(ended.reuse_detected_at, null, 'the retry records no reuse evidence');
+    const close = db.prepare("SELECT revoked_reason FROM refresh_tokens WHERE token_hash = ?").get(SHA(current.refreshToken));
+    assert.equal(close.revoked_reason, 'logout', 'the explicit close stays attributed to logout');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM refresh_tokens WHERE user_id = ? AND reuse_detected_at IS NOT NULL').get(id).n, 0);
+  } finally { await app.close(); }
+});
+
+test('a deliberate close of a different session never masks rotation reuse', async () => {
+  const { app, login, refresh } = setup();
+  try {
+    const victim = await login();
+    const stolen = await login();
+    const rotated = await refresh(stolen.refreshToken);
+    assert.equal(rotated.statusCode, 200, rotated.body);
+    // The account does hold a deliberate close, but it belongs to another session.
+    const closed = await login();
+    assert.equal((await app.inject({ method: 'POST', url: '/api/auth/logout', payload: { refreshToken: closed.refreshToken } })).statusCode, 200);
+    assert.equal((await refresh(stolen.refreshToken)).statusCode, 401, 'the rotated token is still read as theft');
+    assert.equal((await refresh(victim.refreshToken)).statusCode, 401, 'the reuse detection still reaches the family');
+    assert.equal((await me(app, victim.accessToken)).statusCode, 401);
   } finally { await app.close(); }
 });
 

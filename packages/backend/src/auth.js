@@ -69,6 +69,15 @@ function revokeSession(db, userId, sessionId, reason) {
 }
 
 const deliberateRevocation = row => row.revoked_reason === 'session_revoked' || row.revoked_reason === 'logout';
+// R4-001: when refresh wins a race with logout, logout presents a token rotation already retired, so
+// that row keeps the `rotated` reason rotation gave it; forcing a new reason onto a row that already
+// records a different event would rewrite history. The closure is still trustworthy and attributable:
+// the presented row was retired by rotation with no reuse evidence, inside a session whose own rows
+// record a deliberate end. Only that exact shape is read as deliberate, so the retry is refused
+// without revoking the account's other sessions, while every other rotation row keeps its meaning. A
+// global reason override or a relaxed reuse policy would hide real token theft.
+const closedSessionRotation = (db, row) => row.revoked_reason === 'rotated' && Boolean(row.revoked_at) && !row.reuse_detected_at && Boolean(row.session_id)
+  && Boolean(db.prepare("SELECT 1 AS closed FROM refresh_tokens WHERE session_id = ? AND user_id = ? AND revoked_reason IN ('logout', 'session_revoked') LIMIT 1").get(row.session_id, row.user_id));
 
 // R1-001: an adopted session may still back an access token without sid, which no revocation can
 // reach. Its persisted window is the adoption instant plus the configured access-token lifetime,
@@ -149,6 +158,9 @@ export function registerAuth(app, { db, config, audit }) {
     // the owner ended is refused without being read as theft, so the other sessions of the account
     // survive it. Rotation-marked and reuse-marked rows keep their own meaning.
     if (deliberateRevocation(row)) return { kind: 'revoked', marked: false };
+    // R4-001: a token of a session the owner ended, retired by a rotation that raced that close, is
+    // refused on the same deliberate terms: no reuse is inferred from it and no other session is hit.
+    if (closedSessionRotation(db, row)) return { kind: 'revoked', marked: false };
     if (row.revoked_at) {
       const marked = db.prepare('UPDATE refresh_tokens SET reuse_detected_at = ? WHERE id = ? AND reuse_detected_at IS NULL').run(now(), row.id).changes === 1;
       if (marked) revokeFamily(db, row.user_id);
@@ -290,7 +302,7 @@ export function registerAuth(app, { db, config, audit }) {
       const tokenHash = hashToken(parsed.data.refreshToken);
       const row = db.prepare(`SELECT ${tokenColumns} FROM refresh_tokens WHERE token_hash = ?`).get(tokenHash);
       if (!row) return ipRefusal();
-      if (deliberateRevocation(row)) return ipRefusal();
+      if (deliberateRevocation(row) || closedSessionRotation(db, row)) return ipRefusal();
       let outcome;
       try {
         // Every decision that can race is taken inside the immediate transaction, which re-reads the
