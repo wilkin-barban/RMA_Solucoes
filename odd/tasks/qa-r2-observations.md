@@ -65,3 +65,12 @@ here is pushed.
 - L16: T14 H38: with the API on a 6 s access-token TTL, a real browser stayed signed in across two token lifetimes and then navigated to Histórico with the shell open and no login screen or notice, so the transparent renewal works; the login response reports `sessionExpiresAt` 8.0 hours ahead, not 30 minutes. The original ~30-minute event is not reproduced; the session-length mechanism is verified live.
 - L17: T14 date: with the browser in **en-US**, typing `01/12/2026` into the visit date kept that reading on screen and the preview request carried `date: "2026-12-01"` — 1 December. The locale defect is gone at the live level for the visit, which was the last field reading dates by browser locale in this flow.
 - L18: Observation, not fixed: the month selector is still a native `input[type=month]` and renders its reading in the browser's language ("December 2026" under an English Chromium). It parses nothing, so it cannot store a wrong month, but its reading is not pt-BR.
+
+## Month scope
+
+- S11: «si, conviertelo a pt-BR».
+- T15 | S11 | Month scope read and typed as MM/AAAA | inline | verified | commit: `bfb13d8`.
+- L19: T15: the scope month is a native `input[type=month]`, which prints in the browser language. It now uses `BrDateField` in month mode with `monthInputBR`/`maskMonthBR`/`parseMonthBR`, so the reading is `10/2026` and the API receives `2026-10`. RED: the new scope test failed on the missing exports, then on the notice. GREEN: 2/2 new.
+- L20: T15 also fixed a real defect the pins caught: when the caller ignores a change (a locked scope during a pending payment), the field kept text the panel never accepted, so retyping the same month did nothing. The field now follows the caller's value on every render.
+- L21: T15 live, Chromium en-US: the field is `type="text"`, typing `102026` leaves `10/2026`, and the summary requests move from `months/2026-12` to `months/2026-10`. Screenshot `/tmp/qa-web/month-pt-br.png`.
+- L22: T15 the mount wait needed one more guard: stability alone stopped at "Restaurando sessão…" because that screen pauses while a promise resolves. It now requires the original eight ticks and then two quiet snapshots. 66/66 across `session-expiry` and `history-module`.
