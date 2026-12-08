@@ -180,7 +180,8 @@ test('entries and the parts panel describe the closed month with the same words'
     const opening = 'O mês não está em rascunho. Reabra o fechamento para';
     await click([...mounted.host.querySelectorAll('button')].find(button => button.textContent === 'Peças'));
     await settle();
-    const partsMessage = [...mounted.host.querySelectorAll('[role=status]')].map(node => node.textContent).find(text => text.startsWith(opening));
+    // The side form now carries the entries sentence too, so the parts notice is selected by its own wording.
+    const partsMessage = [...mounted.host.querySelectorAll('[role=status]')].map(node => node.textContent).find(text => text.startsWith(opening) && /peças ou fotos/i.test(text));
     assert.ok(partsMessage, mounted.host.textContent);
     assert.match(partsMessage, /peças ou fotos/i);
 
