@@ -354,3 +354,34 @@ API/web pair under an isolated Compose project with the effective production
 overlays and a coordinated SQLite/photos copy. Validate a historical visit,
 its linked photo, and a closed monthly PDF total. Never restore an older
 production database automatically as part of image rollback.
+
+### Synthetic exact-image rehearsal
+
+From the isolated pilot worktree on the VPS:
+
+    bash scripts/rehearse-rma-rollback.sh "$HOME/worktrees/RMA_Solucoes-retention-baseline.json"
+
+The runner uses the recorded previous pair, current pair, then previous pair
+again. It resolves the base and edge configuration with a synthetic JWT,
+retains the API storage paths, and replaces the production topology with a
+new internal network, unexposed ports and newly created project-scoped volumes.
+No production database, photos, secrets, shared edge network, or Docker socket
+is mounted in the rehearsal. Each startup uses local exact image IDs checked
+before and after Compose runs with neither builds nor pulls.
+
+The fixture creates a synthetic closed monthly PDF, historical visit and photo,
+then writes another visit and photo after promotion. The previous images must
+read both generations of records on the same synthetic volume after the
+rollback, without a database restore. The runner compares SQLite integrity,
+foreign keys, photo bytes and the closed PDF total, and removes only its own
+lab resources. Passing is evidence for that exact pair and fixture, not
+approval to auto-restore live data or delete images.
+
+The VPS rehearsal on 2026-12-08 UTC passed for the sequence
+20261208T143250Z → 20261208T143419Z → 20261208T143250Z.
+Both visits and downloaded photo digests survived on the same volume,
+SQLite integrity and foreign keys checked clean, and the closed PDF
+preserved its synthetic total of BRL 1435.00. A same-column repeat upload
+was rejected on the current pair. Production container identities, image IDs,
+startup timestamps and health matched before and after; no real RMA data was
+read or used. The lab was removed. Automated deletion remains disabled.
