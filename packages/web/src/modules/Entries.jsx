@@ -3,6 +3,7 @@ import { api, closedMonthMessage, parameterError } from '../api.js';
 import { VisitCalculation } from './Overview.jsx';
 import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, mergedCostInput, monthLabel, parseBrlCents, settleCostInput, settleDateInput, timeReading, visitDays, visitDaysReading } from '../format.js';
 import Scope from '../components/Scope.jsx';
+import BrDateField from '../components/BrDateField.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
@@ -279,7 +280,7 @@ export default function Entries({ shared }) {
           {monthClosed && <p className="mb-3 text-sm text-[#E6B78B]" role="status">{ENTRIES_CLOSED}</p>}
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
             <fieldset className="contents" disabled={monthClosed}>
-            <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={form.date} onChange={event => updateDate(event.target.value)} onBlur={settleDate} /><FieldReading value={dateReading(form.date)} /></label>
+            <BrDateField id="entry-date" label="Data" value={form.date} onChange={updateDate} onBlur={settleDate} />
             <div className="sm:col-span-2 text-sm text-[#E6B78B]" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
             <label className="text-xs text-[#9FB3BF]">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
               <option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option>

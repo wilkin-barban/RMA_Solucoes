@@ -105,7 +105,7 @@ async function editVisit(node, date) {
 test('editing a visit shows the position it already occupies, not a second one', async () => {
   const summary = { breakdown: retainer({ visits: monthVisits }) };
   await withScreen({ entries: monthVisits.map(item => visit(item)), summary, previewBody: preview({ included: false }) }, async node => {
-    await act(async () => { setControl(field(node, 'Data'), '2026-12-03'); await tick(); });
+    await act(async () => { setControl(field(node, 'Data'), '03/12/2026'); await tick(); });
     await wait(500);
     await settle();
     assert.match(plain(previewPanel(node).textContent), /2ª visita cobrada do mês/, 'a new visit after 02/12 is the second charged visit');
@@ -231,7 +231,7 @@ test('the edit preview context does not count the visit being edited', async () 
 // month it belongs to instead of only talking about tariffs.
 test('a preview refused for another month says which month the date belongs to', async () => {
   await withScreen({ entries: [], summary: null, previewStatus: 409, previewBody: { error: 'missing_rate_schedule', detail: 'Não há vigência de tarifas para 2026-11-30; cadastre uma vigência que cubra a data da visita e tente novamente.' } }, async node => {
-    await act(async () => { setControl(field(node, 'Data'), '2026-11-30'); await tick(); });
+    await act(async () => { setControl(field(node, 'Data'), '30/11/2026'); await tick(); });
     await wait(500);
     await settle();
     const text = plain(node.textContent);

@@ -17,10 +17,11 @@ const { createRoot, DialogProvider, Entries } = host.exports;
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 const settle = async () => { for (let i = 0; i < 5; i++) await act(async () => { await tick(); }); };
-// `input[type=date]` is driven through its own value setter so React sees the same DOM change the
-// browser reports; segment clicks themselves cannot be simulated in a DOM without a segment UI.
+// The field is a day/month/year text input: an ISO value is translated to the reading the operator
+// would type, so each test keeps expressing dates as the stored value it expects.
+const brl = value => (value ? value.split('-').reverse().join('/') : '');
 const typeInto = async (input, value) => act(async () => {
-  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, brl(value));
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
   input.dispatchEvent(new window.Event('change', { bubbles: true }));
   await tick();
@@ -35,7 +36,7 @@ const submitOf = async node => act(async () => {
 });
 const messages = node => [...node.querySelectorAll('[role="status"]')].map(item => item.textContent.trim()).filter(Boolean).join(' | ');
 const dateField = node => {
-  const field = node.querySelector('form input[type=date]');
+  const field = node.querySelector('form #entry-date');
   assert.ok(field, 'the entry form exposes its date field');
   return field;
 };
@@ -70,14 +71,14 @@ test('a damaged year segment cannot replace an already valid date', async () => 
     const date = dateField(node);
     await typeInto(date, '2026-12-03');
     await blur(date);
-    assert.equal(date.value, '2026-12-03', 'a valid date is the starting point');
+    assert.equal(date.value, '03/12/2026', 'a valid date is the starting point');
 
     // Chromium: a click ~8 px from the left edge leaves the date segments sharing the keystrokes,
     // so typing 2027 over 2026-12-03 ends with 0007-02-02.
     await typeInto(date, '0007-02-02');
     await blur(date);
 
-    assert.equal(date.value, '2026-12-03', 'the already valid date is kept instead of a damaged year');
+    assert.equal(date.value, '03/12/2026', 'the already valid date is kept instead of a damaged year');
     const text = messages(node);
     assert.match(text, /0007/, 'the message names the refused year');
     assert.match(text, /2000 a 2100/, 'the message states the accepted year window');
@@ -97,7 +98,7 @@ test('a damaged date is never saved and the saved value is the one on screen', a
 
     const posts = () => calls.filter(call => call.url === '/api/entries' && call.method === 'POST');
     assert.equal(posts().length, 0, 'no request carries the damaged date');
-    assert.equal(date.value, '2026-12-03', 'the field shows the date that will be saved');
+    assert.equal(date.value, '03/12/2026', 'the field shows the date that will be saved');
     assert.match(messages(node), /não foi aceita/);
 
     await submitOf(node);
@@ -115,12 +116,12 @@ test('typing a full valid date, including an intended year change, still works',
     // The year segment fills digit by digit; the intermediate years must stay editable.
     for (const partial of ['0002-02-02', '0020-02-02', '0202-02-02']) {
       await typeInto(date, partial);
-      assert.equal(date.value, partial, 'the field keeps what is being typed');
+      assert.equal(date.value, brl(partial), 'the field keeps what is being typed');
     }
     await typeInto(date, '2027-12-03');
     await blur(date);
 
-    assert.equal(date.value, '2027-12-03', 'the intended year is accepted');
+    assert.equal(date.value, '03/12/2027', 'the intended year is accepted');
     assert.doesNotMatch(messages(node), /não foi aceita/);
   });
 });
@@ -133,7 +134,7 @@ test('a one-day change across the year boundary is not mistaken for damage', asy
     await typeInto(date, '2027-01-01');
     await blur(date);
 
-    assert.equal(date.value, '2027-01-01');
+    assert.equal(date.value, '01/01/2027');
     assert.doesNotMatch(messages(node), /não foi aceita/);
   });
 });
@@ -148,7 +149,7 @@ test('an empty date stays empty and a full valid date can follow it', async () =
 
     await typeInto(date, '2026-12-03');
     await blur(date);
-    assert.equal(date.value, '2026-12-03');
+    assert.equal(date.value, '03/12/2026');
     assert.doesNotMatch(messages(node), /não foi aceita/);
   });
 });
@@ -159,11 +160,11 @@ test('editing an existing entry keeps its own date when the year segment is dama
     await act(async () => { [...node.querySelectorAll('button')].find(item => item.textContent.trim() === 'Editar').click(); await tick(); });
     await settle();
     const date = dateField(node);
-    assert.equal(date.value, '2026-12-03', 'the stored date is the starting point');
+    assert.equal(date.value, '03/12/2026', 'the stored date is the starting point');
 
     await typeInto(date, '0007-02-02');
     await blur(date);
-    assert.equal(date.value, '2026-12-03', 'the entry keeps its own date, not the previous form date');
+    assert.equal(date.value, '03/12/2026', 'the entry keeps its own date, not the previous form date');
     assert.match(messages(node), /03\/12\/2026/);
 
     await submitOf(node);
@@ -182,7 +183,7 @@ test('an unrelated edit keeps a stored date outside the accepted window', async 
   await withScreen(async (node, calls) => {
     await openEdit(node);
     const date = dateField(node);
-    assert.equal(date.value, '1999-05-05', 'the record keeps the date it was stored with');
+    assert.equal(date.value, '05/05/1999', 'the record keeps the date it was stored with');
 
     // The operator changes only the note and passes through the date field on the way.
     const note = node.querySelector('form textarea');
@@ -193,7 +194,7 @@ test('an unrelated edit keeps a stored date outside the accepted window', async 
     });
     await blur(date);
 
-    assert.equal(date.value, '1999-05-05', 'the stored date is left untouched');
+    assert.equal(date.value, '05/05/1999', 'the stored date is left untouched');
     assert.doesNotMatch(messages(node), /não foi aceita/, 'an unchanged stored date is not date damage');
 
     await submitOf(node);
@@ -211,7 +212,7 @@ test('a changed edit cannot bring in a date outside the accepted window', async 
     await typeInto(date, '1998-04-04');
     await blur(date);
 
-    assert.equal(date.value, '1999-05-05', 'the changed date is refused and the stored one is restored');
+    assert.equal(date.value, '05/05/1999', 'the changed date is refused and the stored one is restored');
     const text = messages(node);
     assert.match(text, /1998/, 'the message names the refused year');
     assert.match(text, /2000 a 2100/, 'the message states the accepted year window');
@@ -231,7 +232,7 @@ test('a new record cannot be created with a date outside the accepted window', a
     await submitOf(node);
     const posts = () => calls.filter(call => call.url === '/api/entries' && call.method === 'POST');
     assert.equal(posts().length, 0, 'no request carries a new out-of-window date');
-    assert.equal(date.value, today, 'the field falls back to the accepted date it already had');
+    assert.equal(date.value, brl(today), 'the field falls back to the accepted date it already had');
     assert.match(messages(node), /fora do intervalo/);
 
     await submitOf(node);

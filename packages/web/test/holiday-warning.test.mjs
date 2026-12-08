@@ -20,14 +20,14 @@ test('visit date announces active calendar holidays, but not inactive or other d
   const shared = { contractId: 'contract', clientId: 'client', month: '2026-12', clients: [{ id: 'client', name: 'Cliente' }], contracts: [{ id: 'contract', clientId: 'client' }], visibleContracts: [] };
   try {
     await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Entries, { shared }))); await tick(); });
-    const date = host.querySelector('input[type=date]');
-    await act(async () => { type(date, '2026-12-08'); await tick(); });
+    const date = host.querySelector('#entry-date');
+    await act(async () => { type(date, '08/12/2026'); await tick(); });
     assert.ok(calls.includes('/api/holidays'));
     assert.match(host.querySelector('[role=status][aria-live=polite]').textContent, /feriado.*Conceição/i);
     assert.equal(host.querySelector('input[type=checkbox]:checked'), null);
-    await act(async () => { type(date, '2026-12-09'); await tick(); });
+    await act(async () => { type(date, '09/12/2026'); await tick(); });
     assert.doesNotMatch(host.textContent, /este dia é feriado/i);
-    await act(async () => { type(date, '2026-12-10'); await tick(); });
+    await act(async () => { type(date, '10/12/2026'); await tick(); });
     assert.doesNotMatch(host.textContent, /este dia é feriado/i);
   } finally { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; }
 });

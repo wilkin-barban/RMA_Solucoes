@@ -126,7 +126,7 @@ test('an unreadable holiday calendar still shows the split without inventing a h
 
 test('the preview splits an overnight visit and keeps the visit total', async () => {
   await withScreen({ entries: [], preview: preview() }, async node => {
-    await act(async () => { type(field(node, 'Data'), '2026-12-08'); await tick(); });
+    await act(async () => { type(field(node, 'Data'), '08/12/2026'); await tick(); });
     await act(async () => { type(field(node, 'Início'), '23:00'); await tick(); });
     await act(async () => { type(field(node, 'Fim'), '02:00'); await tick(); });
     await wait(500);
@@ -140,7 +140,7 @@ test('the preview splits an overnight visit and keeps the visit total', async ()
 
 test('the preview of a single-day visit shows no day split', async () => {
   await withScreen({ entries: [singleDay], preview: preview({ extraMinutes: 60, specialMinutes: 0, totalMinutes: 60, workedMinutes: 60 }) }, async node => {
-    await act(async () => { type(field(node, 'Data'), '2026-12-10'); await tick(); });
+    await act(async () => { type(field(node, 'Data'), '10/12/2026'); await tick(); });
     await act(async () => { type(field(node, 'Início'), '08:00'); await tick(); });
     await act(async () => { type(field(node, 'Fim'), '17:00'); await tick(); });
     await wait(500);

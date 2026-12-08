@@ -57,7 +57,7 @@ test('the side entry form is disabled when the selected month is not a draft', a
   try {
     await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Entries, { shared }))); await tick(); });
     await act(async () => { await tick(); });
-    const date = host.querySelector('input[type=date]');
+    const date = host.querySelector('#entry-date');
     assert.ok(date, 'the side form is still visible');
     assert.equal(date.closest('fieldset').disabled, true, 'the fields cannot be filled for a month that is not a draft');
     assert.match(host.textContent, /O mês não está em rascunho\. Reabra o fechamento/);
@@ -77,7 +77,7 @@ test('the side entry form stays editable while the month is a draft', async () =
   try {
     await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Entries, { shared }))); await tick(); });
     await act(async () => { await tick(); });
-    assert.equal(host.querySelector('input[type=date]').disabled, false);
+    assert.equal(host.querySelector('#entry-date').disabled, false);
     assert.doesNotMatch(host.textContent, /O mês não está em rascunho/);
   } finally { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; }
 });
