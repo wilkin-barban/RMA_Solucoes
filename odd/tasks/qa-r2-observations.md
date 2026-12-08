@@ -74,3 +74,11 @@ here is pushed.
 - L20: T15 also fixed a real defect the pins caught: when the caller ignores a change (a locked scope during a pending payment), the field kept text the panel never accepted, so retyping the same month did nothing. The field now follows the caller's value on every render.
 - L21: T15 live, Chromium en-US: the field is `type="text"`, typing `102026` leaves `10/2026`, and the summary requests move from `months/2026-12` to `months/2026-10`. Screenshot `/tmp/qa-web/month-pt-br.png`.
 - L22: T15 the mount wait needed one more guard: stability alone stopped at "Restaurando sessão…" because that screen pauses while a promise resolves. It now requires the original eight ticks and then two quiet snapshots. 66/66 across `session-expiry` and `history-module`.
+
+## Delivery
+
+- L23: The owner asked to merge, publish and deploy everything to main. `fix/qa-r2-observations` (which contains `fix/qa-r2-remaining`) was fast-forwarded into `main` at `35e3c9f` after `npm run check` on main passed with Node v22.23.5: build (Astro included), `check:openapi` and 792/792. Native assessment of the whole range `fd3dc40..35e3c9f` returned medium risk with review not due, so the pre-delivery guard was satisfied.
+- L24: Published: `git push origin main` moved `fd3dc40..35e3c9f`.
+- L25: Deployed with `scripts/deploy.sh` and the host environment file; the first run without `RMA_EDGE=1` left the web container only on `rma_solucoes_default`, so nginx could not resolve `rma-web` and the public URL answered 502. Re-run as `RMA_EDGE=1 scripts/deploy.sh` (the documented overlay): both services healthy, image tag `20261208T231715Z` recorded for rollback.
+- L26: Production verified: `https://rmasolucoes.duckdns.org/app/` and `/api/health` answer 200, and the served bundle (`/app/assets/index-9f4NmpEB.js`) contains `DD/MM/AAAA`, `MM/AAAA`, `não é um mês do calendário`, `Mensal fixo` and `Abrir PDF A4`, so the deployed build carries this work.
+- L27: The retention report (dry run by design) suggested deleting two old image tags; nothing was applied. `docker system df` failed with a missing snapshot inside the daemon, reported by the script and not propagated.
