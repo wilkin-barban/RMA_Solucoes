@@ -362,7 +362,7 @@ test('a delayed initial detail read never restores the invoice fields of a newer
     await reachClosingStep(container);
     assert.equal(server.detailReads().length, 1, 'the step read of the detail is still in flight');
 
-    fillInvoice(container, { number: 'NF-2', total: '250.00' });
+    fillInvoice(container, { number: 'NF-2', total: '250,00' });
     await submit(container.querySelector('#invoice-number').closest('form'));
     await settle();
     assert.match(container.textContent, /NF-2/, 'the newer invoice is saved');
@@ -377,7 +377,7 @@ test('a delayed initial detail read never restores the invoice fields of a newer
     // frozen snapshot total legitimately renders as R$ 200,00 in the difference line of a 250,00
     // invoice, so a document-wide "no 200,00" check would reject a correct screen.
     assert.equal(container.querySelector('#invoice-number').value, 'NF-2', 'the invoice form keeps the saved number');
-    assert.equal(container.querySelector('#invoice-total').value, '250.00', 'the invoice form keeps the saved total');
+    assert.equal(container.querySelector('#invoice-total').value, '250,00', 'the invoice form keeps the saved total');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 
@@ -588,7 +588,7 @@ test('a detail read completing during an in-flight invoice save never discards t
   try {
     await reachClosingStep(container);
     assert.equal(server.detailReads().length, 1, 'the step read of the detail is still in flight');
-    fillInvoice(container, { number: 'NF-2', total: '250.00' });
+    fillInvoice(container, { number: 'NF-2', total: '250,00' });
     await submit(container.querySelector('#invoice-number').closest('form'));
     await settle(2);
     assert.equal(server.writes().length, 1, 'the invoice save is pending');
@@ -722,7 +722,7 @@ test('an invoice save response is discarded after a real scope change', async ()
   const { container, root } = await renderWizard(scope());
   try {
     await reachClosingStep(container);
-    fillInvoice(container, { number: 'NF-2', total: '250.00' });
+    fillInvoice(container, { number: 'NF-2', total: '250,00' });
     await submit(container.querySelector('#invoice-number').closest('form'));
     await settle(2);
     assert.equal(server.writes().length, 1, 'the invoice save is pending');
