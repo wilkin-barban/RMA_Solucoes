@@ -75,3 +75,13 @@ test('detailed parameter labels remain unchanged', () => {
   assert.equal(labels.contractLabel({ billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 2 }, [{ effectiveFrom: '2024-02-01' }]), 'Abono 2 visitas desde 02/2024');
   assert.equal(labels.contractLabel({ billingMode: 'HOURLY_FROM_FIRST_VISIT' }), 'Por hora sem vigência');
 });
+
+test('the new-entry wizard lists each contract with the same label as every other view', async () => {
+  const [wizard] = await Promise.all([load('packages/web/src/modules/wizards/EntryWizard.jsx')]);
+  for (const example of examples) {
+    const contract = { ...example, id: 'contract1', clientId: 'client1', includedVisits: 2 };
+    const shared = { clients: [{ id: 'client1', name: 'Cliente' }], contracts: [contract], clientId: 'client1', contractId: '', month: '2026-01' };
+    const html = render(tree(wizard.default, { shared }));
+    assert.ok(html.includes(`${example.label} · contract`), `${example.label} label in the wizard: ${html}`);
+  }
+});
