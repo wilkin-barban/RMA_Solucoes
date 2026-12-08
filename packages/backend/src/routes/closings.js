@@ -11,14 +11,20 @@ const monthParam = z.object({ id: z.uuid(), month: z.string().regex(/^\d{4}-(0[1
 const createInput = z.strictObject({ contractId: z.uuid(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
 const transitionInput = z.strictObject({ to: z.enum(['SENT', 'BILLED', 'PAID']), reason: z.string().min(1).max(500).optional() });
 const reopenInput = z.strictObject({ reason: z.string().min(1).max(500) });
-const invoiceInput = z.strictObject({ number: z.string().min(1).max(200).regex(/\S/), totalCents: z.number().int().nonnegative().max(100_000_000), issuedAt: z.iso.date() });
+// OBS-05: the due date is negotiable, so the invoice may carry its own; without one it keeps
+// deriving from the contract's payment term. The payment may record the day it was received.
+const invoiceInput = z.strictObject({ number: z.string().min(1).max(200).regex(/\S/), totalCents: z.number().int().nonnegative().max(100_000_000), issuedAt: z.iso.date(), dueDate: z.iso.date().optional() });
 const paymentInput = z.strictObject({
   amountCents: z.number().int().nonnegative().max(100_000_000),
   payerCnpj: z.string().max(20).regex(/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/),
   pixReference: z.string().min(1).max(200).regex(/\S/),
   note: z.string().max(500).optional(),
+  paidAt: z.iso.date().optional(),
   previousPaymentId: z.uuid().nullable().optional()
 });
+// A payment date is the day the money arrived; the record still keeps a full timestamp so two
+// payments on the same day stay in the order they were entered. A value with a clock keeps it.
+const paidTimestamp = (value, fallback) => (value ? (String(value).length === 10 ? `${value}T${fallback.slice(11)}` : value) : fallback);
 const nextState = { DRAFT: 'SENT', SENT: 'BILLED', BILLED: 'PAID' };
 const bad = (reply, issues) => reply.code(400).send({ error: 'invalid_request', issues });
 const missing = reply => reply.code(404).send({ error: 'not_found' });
@@ -212,6 +218,7 @@ export function registerClosings(app, { db }) {
           const expectedPrevious = paymentsFor(db, row).at(-1)?.id ?? null;
           if ((parsed.data.previousPaymentId ?? null) !== expectedPrevious) return { status: 409, body: { error: 'repayment_confirmation_required', previousPaymentId: expectedPrevious, message: 'Confirme o histórico de pagamentos antes de registrar um novo pagamento.' } };
           const timestamp = now(), paymentId = randomUUID();
+          const paidAt = paidTimestamp(parsed.data.paidAt, timestamp);
           // A legacy closing paid before history existed is copied durably before its columns
           // are overwritten by this payment; rejection paths never reach this point.
           captureLegacyPayment(db, row);
@@ -219,7 +226,7 @@ export function registerClosings(app, { db }) {
           let payment;
           try {
             db.prepare(`INSERT INTO closing_payments (id, closing_id, source, amount_cents, payer_cnpj, pix_reference, paid_at, paid_by, note, invoice_number, invoice_total_cents, frozen_total_cents, sequence, created_at)
-              VALUES (?, ?, 'MANUAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(paymentId, row.id, parsed.data.amountCents, payerCnpj, pixReference, timestamp, request.user.sub,
+              VALUES (?, ?, 'MANUAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(paymentId, row.id, parsed.data.amountCents, payerCnpj, pixReference, paidAt, request.user.sub,
               parsed.data.note ?? null, row.invoice_number, row.invoice_total_cents, frozenCents, sequence, timestamp);
             payment = db.prepare('SELECT * FROM closing_payments WHERE id = ?').get(paymentId);
           } catch (error) {
@@ -230,7 +237,7 @@ export function registerClosings(app, { db }) {
             throw error;
           }
           db.prepare(`UPDATE monthly_closings SET state = 'PAID', paid_at = ?, paid_by = ?, payer_cnpj = ?, pix_reference = ?, paid_amount_cents = ?, payment_note = ?, updated_at = ? WHERE id = ?`)
-            .run(timestamp, request.user.sub, payerCnpj, pixReference, parsed.data.amountCents, parsed.data.note ?? null, timestamp, row.id);
+            .run(paidAt, request.user.sub, payerCnpj, pixReference, parsed.data.amountCents, parsed.data.note ?? null, timestamp, row.id);
           db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
             .run(randomUUID(), row.id, 'PAYMENT', row.state, 'PAID', parsed.data.note ?? null, timestamp);
           return { body: { id: row.id, state: 'PAID', payment: mapPayment(payment) } };
@@ -254,7 +261,7 @@ export function registerClosings(app, { db }) {
         if (row.state === 'DRAFT' || !row.snapshot_json) return { error: 'closing_not_frozen', status: 409 };
         const total = frozenTotal(row);
         if (total == null) return { error: 'invalid_closing_snapshot', status: 409 };
-        const dueDate = db.prepare("SELECT date(?, '+' || ? || ' days') AS value").get(parsed.data.issuedAt, row.payment_term_days).value;
+        const dueDate = parsed.data.dueDate ?? db.prepare("SELECT date(?, '+' || ? || ' days') AS value").get(parsed.data.issuedAt, row.payment_term_days).value;
         if (!dueDate) return { error: 'invalid_payment_term', status: 400 };
         const timestamp = now();
         db.prepare('UPDATE monthly_closings SET invoice_number = ?, invoice_total_cents = ?, invoice_issued_at = ?, due_date = ?, updated_at = ? WHERE id = ?')

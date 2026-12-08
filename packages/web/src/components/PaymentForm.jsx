@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, normalizePixReference, notePendingPaymentReference, parseAmountCents, paymentError, paymentVerificationRequired, registerLockedPayment, settlePaymentVerification, validCnpj } from '../api.js';
 import { brl } from '../format.js';
+import BrDateField from './BrDateField.jsx';
+import { localIsoDate } from '../api.js';
 
 /**
  * Manual payment component (slice 3 of the payment UI).
@@ -113,6 +115,8 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
   const [amount, setAmount] = useState('');
   const [payerCnpj, setPayerCnpj] = useState('');
   const [pixReference, setPixReference] = useState('');
+  // OBS-05: the money may arrive on a day other than the one the operator types it in.
+  const [paidDate, setPaidDate] = useState(() => localIsoDate());
   const [note, setNote] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [pendingConfirmed, setPendingConfirmed] = useState(false);
@@ -377,6 +381,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
         amountCents,
         payerCnpj: payer,
         pixReference: reference,
+        ...(paidDate ? { paidAt: paidDate } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(previousPaymentId ? { previousPaymentId } : {})
       });
@@ -412,6 +417,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
           amountCents,
           payerCnpj: payer,
           pixReference: reference,
+          ...(paidDate ? { paidAt: paidDate } : {}),
           ...(note.trim() ? { note: note.trim() } : {}),
           ...(previousPaymentId ? { previousPaymentId } : {})
         } });
@@ -514,6 +520,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
                   <label className="min-w-0 text-xs text-[#9FB3BF]">CNPJ do pagador
                     <input id="payment-payer-cnpj" className="field mt-1" required name="payerCnpj" inputMode="numeric" maxLength={18} value={payerCnpj} onChange={event => setPayerCnpj(event.target.value)} />
                   </label>
+                  <BrDateField id="payment-date" label="Data do recebimento" value={paidDate} onChange={setPaidDate} inputClassName="field mt-1 tabular" />
                   <label className="min-w-0 text-xs text-[#9FB3BF]">Referência PIX (única)
                     <input id="payment-pix-reference" className="field mt-1" required maxLength={200} value={pixReference} onChange={event => setPixReference(event.target.value)} />
                   </label>

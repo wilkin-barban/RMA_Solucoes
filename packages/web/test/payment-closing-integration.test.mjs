@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { Window } from 'happy-dom';
 import { build } from 'esbuild';
+import { localIsoDate } from '../src/api.js';
 
 const window = new Window({ url: 'http://localhost/app/' });
 Object.assign(globalThis, {
@@ -206,7 +207,7 @@ test('recording a payment posts the proof once and reflects PAID from a fresh de
     await settle();
     assert.equal(posts, 1, 'the payment is posted exactly once');
     assert.deepEqual(server.writes().map(call => call.url), ['/api/closings/closing-1/payment'], 'no legacy transition is used to mark the closing paid');
-    assert.deepEqual(server.writes()[0].body, { amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-9', note: 'Comprovante' });
+    assert.deepEqual(server.writes()[0].body, { amountCents: 20000, paidAt: localIsoDate(), payerCnpj: '11222333000181', pixReference: 'PIX-9', note: 'Comprovante' });
     assert.ok(server.detailReads().length > readsBefore, 'the host refreshes the closing detail after the payment');
     assert.equal(statusLabel(container), 'Pago', 'the host reflects the paid state');
     assert.match(container.textContent, /Pagamento registrado/);

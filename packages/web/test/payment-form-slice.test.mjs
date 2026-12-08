@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { Window } from 'happy-dom';
 import { build } from 'esbuild';
-import { api, parseAmountCents, paymentError } from '../src/api.js';
+import { api, localIsoDate, parseAmountCents, paymentError } from '../src/api.js';
 import { brl } from '../src/format.js';
 
 const window = new Window({ url: 'http://localhost/app/' });
@@ -184,7 +184,7 @@ test('exact cents and the typed payer CNPJ are sent without rounding or reformat
     await settle();
     const [post] = server.posts();
     assert.ok(post, 'a valid proof must reach the payment API');
-    assert.deepEqual(post.body, { amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-EXACT' }, 'exact cents and the typed CNPJ are sent as typed, never reformatted or padded');
+    assert.deepEqual(post.body, { amountCents: 20000, paidAt: localIsoDate(), payerCnpj: '11222333000181', pixReference: 'PIX-EXACT' }, 'exact cents and the typed CNPJ are sent as typed, never reformatted or padded');
     assert.deepEqual(server.paid, [paidResult], 'the recorded payment is reported to the host');
     assert.equal(submitButton(container).disabled, false);
   } finally { await server.unmount(); }
@@ -295,7 +295,7 @@ test('prior payment history is shown in order and needs an explicit, non pre-che
     await submit(paymentForm(container));
     await settle();
     assert.equal(server.posts().length, 1);
-    assert.deepEqual(server.posts()[0].body, { amountCents: 20000, payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-HISTORY', previousPaymentId: 'pay-b' });
+    assert.deepEqual(server.posts()[0].body, { amountCents: 20000, paidAt: localIsoDate(), payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-HISTORY', previousPaymentId: 'pay-b' });
   } finally { await server.unmount(); }
 });
 
@@ -353,7 +353,7 @@ test('pending legacy capture needs its own confirmation and unsafe history stays
     await submit(paymentForm(container));
     await settle();
     assert.equal(server.posts().length, 1);
-    assert.deepEqual(server.posts()[0].body, { amountCents: 20000, payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-CAPTURE', note: 'Comprovante 123', previousPaymentId: 'legacy-issued' });
+    assert.deepEqual(server.posts()[0].body, { amountCents: 20000, paidAt: localIsoDate(), payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-CAPTURE', note: 'Comprovante 123', previousPaymentId: 'legacy-issued' });
 
     await server.rerender({ detail: { ...baseDetail, payments: [preview], previousPaymentId: null, paymentHistoryStatus: 'pending_capture', pendingPaymentId: null, pendingPayment: preview } });
     assert.match(container.textContent, /sem identificador seguro/);
@@ -452,7 +452,7 @@ test('an uncertain outcome never retries and a read without the payment only all
     await settle();
     assert.equal(server.posts().length, 2);
     assert.deepEqual(server.posts()[1].body, server.posts()[0].body, 'only the identical payment payload is resent');
-    assert.deepEqual(server.posts()[1].body, { amountCents: 20000, payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-UNCERTAIN', note: 'Comprovante 9' });
+    assert.deepEqual(server.posts()[1].body, { amountCents: 20000, paidAt: localIsoDate(), payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-UNCERTAIN', note: 'Comprovante 9' });
     assert.deepEqual(server.paid, [paidResult]);
     assert.equal(server.lock.at(-1), false);
   } finally { await server.unmount(); }

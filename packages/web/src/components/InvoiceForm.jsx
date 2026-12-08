@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, localIsoDate, parameterError } from '../api.js';
 import { brl, brlInput, dateBR, dateReading, mergedCostInput, parseBrlCents, roundCostInput, settleCostInput } from '../format.js';
+import BrDateField from './BrDateField.jsx';
 
 export default function InvoiceForm({ closing, onSaved }) {
   const hasInvoice = Boolean(closing?.invoiceNumber) && closing?.invoiceTotalCents != null;
@@ -17,6 +18,8 @@ export default function InvoiceForm({ closing, onSaved }) {
   // the thousands the same way the part cost does.
   const [total, setTotal] = useState(hasInvoice ? brlInput(Math.round(closing.invoiceTotalCents)) : '');
   const [issuedAt, setIssuedAt] = useState(closing?.invoiceIssuedAt ?? localIsoDate());
+  // OBS-05: a negotiated due date is recorded as given; empty keeps the contract term deciding.
+  const [dueDate, setDueDate] = useState(closing?.dueDate ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const inFlight = useRef(false);
@@ -51,7 +54,7 @@ export default function InvoiceForm({ closing, onSaved }) {
     setBusy(true);
     setError('');
     try {
-      const saved = await api.registerInvoice(closingId, { number: number.trim(), totalCents, issuedAt });
+      const saved = await api.registerInvoice(closingId, { number: number.trim(), totalCents, issuedAt, ...(dueDate ? { dueDate } : {}) });
       if (!mounted.current || token !== generation.current) return;
       // Report the exact closing this request was opened for; the parent rejects it if the
       // closing was replaced by a scope change, reopen or reload in the meantime.
@@ -105,6 +108,7 @@ export default function InvoiceForm({ closing, onSaved }) {
                 <input id="invoice-issued-at" className="field mt-1" type="date" required value={issuedAt} onChange={event => setIssuedAt(event.target.value)} />
                 {dateReading(issuedAt) && <span className="field-reading tabular">{dateReading(issuedAt)}</span>}
               </label>
+              <BrDateField id="invoice-due-date" label="Vencimento (opcional)" value={dueDate} required={false} onChange={setDueDate} />
               <button className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar fatura'}</button>
               {error && <p className="text-sm text-[#FCA5A5] sm:col-span-2" role="alert">{error}</p>}
             </form>}

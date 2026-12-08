@@ -396,7 +396,8 @@ test('a registered invoice can be corrected before payment and the difference is
     await settle();
     const invoiceCalls = server.calls.filter(call => call.url === '/api/closings/closing-1/invoice');
     assert.equal(invoiceCalls.length, 1);
-    assert.deepEqual(invoiceCalls[0].body, { number: 'NF-1', totalCents: 20000, issuedAt: '2026-09-30' });
+    // Correcting keeps the registered due date instead of silently dropping it (OBS-05).
+    assert.deepEqual(invoiceCalls[0].body, { number: 'NF-1', totalCents: 20000, issuedAt: '2026-09-30', dueDate: '2026-10-30' });
     assert.match(container.textContent, /Total da fatura confere com o total apurado do mês\./);
     assert.doesNotMatch(container.textContent, /Diferença de/i, 'the stale difference must not survive the correction');
     assert.ok(container.textContent.includes(brl(20000)));
@@ -870,4 +871,34 @@ test('the A4 button opens the document in a viewer and releases its object URL',
     assert.deepEqual(revoked, [], 'the viewer keeps the URL while it renders');
     await settle(2);
   } finally { globalThis.fetch = originalFetch; window.open = originalOpen; await unmount(container, root); }
+});
+
+// OBS-05: the invoice may carry a negotiated due date; leaving it empty keeps the contract term.
+test('the invoice form sends a negotiated due date and omits it when left empty', async () => {
+  const original = globalThis.fetch;
+  const server = closingFetch({
+    closings: [withoutInvoice],
+    detail: { ...baseDetail, ...withoutInvoice },
+    put: ({ url, method, body }) => (url === '/api/closings/closing-1/invoice' && method === 'PUT'
+      ? reply({ ...baseDetail, invoiceNumber: body.number, invoiceTotalCents: body.totalCents, invoiceIssuedAt: body.issuedAt, dueDate: body.dueDate ?? '2026-10-30', differenceCents: 0 })
+      : undefined)
+  });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderClosing(sharedScope());
+  try {
+    const due = container.querySelector('#invoice-due-date');
+    assert.ok(due, 'the form offers a due date');
+    assert.equal(due.type, 'text', 'the date is read day/month/year');
+    type(container.querySelector('#invoice-number'), 'NF-DUE');
+    type(container.querySelector('#invoice-total'), '200,00');
+    await submit(invoiceForm(container));
+    let saved = server.calls.filter(call => call.method === 'PUT').at(-1);
+    assert.equal('dueDate' in saved.body, false, 'an empty field keeps the contract term deciding');
+    const dueAfterSave = container.querySelector('#invoice-due-date');
+    type(dueAfterSave, '20112026');
+    assert.equal(dueAfterSave.value, '20/11/2026');
+    await submit(invoiceForm(container));
+    saved = server.calls.filter(call => call.method === 'PUT').at(-1);
+    assert.equal(saved.body.dueDate, '2026-11-20', 'the negotiated date reaches the API in ISO form');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
 });

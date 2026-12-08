@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { Window } from 'happy-dom';
 import { build } from 'esbuild';
+import { localIsoDate } from '../src/api.js';
 
 const window = new Window({ url: 'http://localhost/app/' });
 Object.assign(globalThis, {
@@ -245,7 +246,7 @@ test('the billed step registers the external invoice and the manual payment inst
     await submit(paymentForm(container));
     await settle();
     assert.deepEqual(server.writes().map(call => call.url), ['/api/closings/closing-1/invoice', '/api/closings/closing-1/payment'], 'the payment is registered through the payment endpoint, never a transition');
-    assert.deepEqual(server.writes()[1].body, { amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-77' });
+    assert.deepEqual(server.writes()[1].body, { amountCents: 20000, paidAt: localIsoDate(), payerCnpj: '11222333000181', pixReference: 'PIX-77' });
     assert.match(container.textContent, /Pago/, 'the wizard reflects the paid state');
     assert.match(container.textContent, /Pagamento registrado/);
     assert.match(container.textContent, /PIX-77/);

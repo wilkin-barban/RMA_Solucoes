@@ -1480,4 +1480,30 @@ if (!isMainThread) {
       rmSync(fixture.dir, { recursive: true, force: true });
     }
   });
+
+  // OBS-05: a payment may record the day the money was received, not only the day it was typed.
+  test('a payment records the received date it is given and keeps a timestamp when omitted', async () => {
+    const today = await payable();
+    try {
+      const response = await pay(today, paymentPayload());
+      assert.equal(response.statusCode, 200, JSON.stringify(response.json()));
+      assert.match(closingRow(today.db, today.closingId).paid_at, /^\d{4}-\d{2}-\d{2}T/, 'without a date the record keeps a full timestamp');
+    } finally { await today.app.close(); }
+    const dated = await payable();
+    try {
+      const response = await pay(dated, paymentPayload({ paidAt: '2026-12-01' }));
+      assert.equal(response.statusCode, 200, JSON.stringify(response.json()));
+      const row = closingRow(dated.db, dated.closingId);
+      assert.match(row.paid_at, /^2026-12-01T/, 'the received day is the one recorded');
+      assert.equal(response.json().payment.paidAt, row.paid_at, 'the payment carries the same reading');
+      const detail = await closingDetail(dated);
+      assert.equal(detail.json().paidAt.slice(0, 10), '2026-12-01');
+      const history = await dated.app.inject({ method: 'GET', url: '/api/history', headers: dated.headers });
+      const listed = history.json().find(item => item.closingId === dated.closingId);
+      assert.equal(listed.paidAt.slice(0, 10), '2026-12-01', 'the history shows that day');
+      const impossible = await pay(dated, paymentPayload({ paidAt: '2026-02-30' }));
+      assert.equal(impossible.statusCode, 400, 'an impossible date is refused');
+    } finally { await dated.app.close(); }
+  });
+
 }
