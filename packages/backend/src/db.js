@@ -39,7 +39,7 @@ CREATE TABLE refresh_tokens (
   token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, revoked_at TEXT,
   replaced_by TEXT, reuse_detected_at TEXT, session_started_at TEXT, created_at TEXT NOT NULL,
   session_id TEXT, revoked_reason TEXT, legacy_adopted_at TEXT, legacy_grace_until TEXT,
-  legacy_origin TEXT, legacy_origin_at TEXT
+  legacy_origin TEXT, legacy_origin_at TEXT, closed_via_token_hash TEXT
 );
 CREATE TABLE clients (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL
@@ -506,6 +506,11 @@ export function migrate(db) {
     // without nuking the account's other sessions.
     if (tokenColumns.length && !tokenColumns.includes('session_id')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN session_id TEXT');
     if (tokenColumns.length && !tokenColumns.includes('revoked_reason')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN revoked_reason TEXT');
+    // R4-001: which credential a deliberate close was presented with. A logout that races a
+    // rotation is presented with an already retired token, so only the close itself can witness
+    // the race: it writes the exact presented hash on the live successor it ends. Additive and
+    // nullable, so every existing row keeps its history and no stored reason is rewritten.
+    if (tokenColumns.length && !tokenColumns.includes('closed_via_token_hash')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN closed_via_token_hash TEXT');
     // R1-001: the anchor and the conservative deadline of an adopted session are persisted so the
     // window survives restarts and rotations; a session created by this build has neither.
     if (tokenColumns.length && !tokenColumns.includes('legacy_adopted_at')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN legacy_adopted_at TEXT');

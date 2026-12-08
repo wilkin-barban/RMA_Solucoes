@@ -183,9 +183,10 @@ test('true rotated-token reuse still revokes the whole family', async () => {
   } finally { await app.close(); }
 });
 
-// R4-001: when refresh wins the race, logout presents a token rotation already retired. The
-// session is still closed deliberately and its own rows say so, so a delayed retry of that rotated
-// token is refused without being read as theft and without ending unrelated sessions.
+// R4-001: when refresh wins the race, logout presents a token rotation already retired. That
+// close is attributable: the rows it ends record the hash of the credential it was presented with,
+// and the presented row's own rotation record names that successor. So a delayed retry of the exact
+// credential a deliberate close was presented with is refused without being read as theft.
 test('a delayed retry of the rotated token logout ended keeps the other sessions alive', async () => {
   const { app, db, id, login, refresh } = setup();
   try {
@@ -213,14 +214,59 @@ test('a delayed retry of the rotated token logout ended keeps the other sessions
     }
     const listed = (await app.inject({ method: 'GET', url: '/api/auth/sessions', headers: { authorization: `Bearer ${other.accessToken}` } })).json().sessions;
     assert.deepEqual(listed.map(entry => entry.id), [app.jwt.decode(other.accessToken).sid], 'only the unrelated session is left alive');
-    // The closure is proven by the session's own rows; the presented row keeps the reason rotation
-    // gave it and nothing is recorded as theft.
-    const ended = db.prepare('SELECT revoked_reason, reuse_detected_at FROM refresh_tokens WHERE token_hash = ?').get(SHA(session.refreshToken));
+    // The closure is proven by durable attribution: the ended row names the credential the close
+    // was presented with, the presented row keeps the rotation it historically recorded, and
+    // nothing is recorded as theft.
+    const ended = db.prepare('SELECT revoked_reason, reuse_detected_at, closed_via_token_hash FROM refresh_tokens WHERE token_hash = ?').get(SHA(session.refreshToken));
     assert.equal(ended.revoked_reason, 'rotated', 'the presented row keeps its historical reason');
     assert.equal(ended.reuse_detected_at, null, 'the retry records no reuse evidence');
-    const close = db.prepare("SELECT revoked_reason FROM refresh_tokens WHERE token_hash = ?").get(SHA(current.refreshToken));
+    const close = db.prepare('SELECT revoked_reason, closed_via_token_hash FROM refresh_tokens WHERE token_hash = ?').get(SHA(current.refreshToken));
     assert.equal(close.revoked_reason, 'logout', 'the explicit close stays attributed to logout');
+    assert.equal(close.closed_via_token_hash, SHA(session.refreshToken), 'the close records the exact credential it was presented with');
     assert.equal(db.prepare('SELECT count(*) AS n FROM refresh_tokens WHERE user_id = ? AND reuse_detected_at IS NOT NULL').get(id).n, 0);
+  } finally { await app.close(); }
+});
+
+// R4-001: the proof is per credential, not per session. A close presented with an older ancestor of
+// the chain must never exempt a rotation it never saw, or a stolen middle token would be replayed
+// without any reuse evidence.
+test('a logout presented with an older ancestor never exempts the middle rotation', async () => {
+  const { app, db, id, login, refresh } = setup();
+  try {
+    const victim = await login();
+    const session = await login();
+    const first = session.refreshToken;
+    const second = (await refresh(first)).json().refreshToken;
+    const third = (await refresh(second)).json().refreshToken;
+    const logout = await app.inject({ method: 'POST', url: '/api/auth/logout', payload: { refreshToken: first } });
+    assert.equal(logout.statusCode, 200);
+    assert.equal((await me(app, session.accessToken)).statusCode, 401, 'the close ends the session access');
+    assert.equal((await refresh(third)).statusCode, 401, 'the close ends the live leaf');
+    // `second` is the immediate predecessor of the leaf the close ended, yet the close was
+    // presented with `first`: only that credential is attributed to the close.
+    const retried = await refresh(second);
+    assert.equal(retried.statusCode, 401);
+    assert.deepEqual(retried.json(), { error: 'invalid_refresh_token' }, 'the legacy refusal shape');
+    assert.equal((await refresh(victim.refreshToken)).statusCode, 401, 'a genuine reuse still revokes every session of the account');
+    assert.ok(db.prepare('SELECT count(*) AS n FROM refresh_tokens WHERE user_id = ? AND reuse_detected_at IS NOT NULL').get(id).n > 0, 'reuse evidence is recorded');
+  } finally { await app.close(); }
+});
+
+// Rotation reuse inside a live session is unchanged: the successor is still renewed, so the retired
+// credential cannot be attributed to any deliberate close.
+test('reusing a rotation of a still-live session still revokes the family', async () => {
+  const { app, login, refresh } = setup();
+  try {
+    const victim = await login();
+    const session = await login();
+    const first = session.refreshToken;
+    const rotated = await refresh(first);
+    assert.equal(rotated.statusCode, 200);
+    const replay = await refresh(first);
+    assert.equal(replay.statusCode, 401);
+    assert.deepEqual(replay.json(), { error: 'invalid_refresh_token' }, 'the same refusal a reuse always answered');
+    assert.equal((await refresh(rotated.json().refreshToken)).statusCode, 401, 'the successor is ended too');
+    assert.equal((await refresh(victim.refreshToken)).statusCode, 401, 'the family is revoked');
   } finally { await app.close(); }
 });
 

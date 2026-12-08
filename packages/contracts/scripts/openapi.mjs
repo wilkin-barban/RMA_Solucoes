@@ -101,7 +101,7 @@ const document = {
     '/api/auth/refresh': { post: {
       operationId: 'refreshSession',
       summary: 'Rotate the refresh token of one session',
-      description: 'The presented token is retired and replaced by a new one for the same session id, which is also carried by the new access token. Presenting an already rotated token twice is treated as reuse and revokes every session of the account. A token whose session was deliberately revoked (by the owner or by logout) is refused with 401 invalid_refresh_token without treating the retry as reuse, so the account\'s other sessions keep working. The eight-hour session cap and the IP/user rate limits still apply.',
+      description: 'The presented token is retired and replaced by a new one for the same session id, which is also carried by the new access token. Presenting an already rotated token twice is treated as reuse and revokes every session of the account. Two refusals are deliberate instead of reuse, and both answer 401 invalid_refresh_token while leaving every other session of the account working: a token whose session was deliberately revoked (by the owner or by logout), and a token retired by a rotation that raced the logout presented with that same token. The second case is decided per credential, never per session: the close persisted the exact refresh token it was presented with and the rotation it ended, so an older ancestor of the chain, or an earlier token of a session that was closed afterwards, is still read as reuse. The eight-hour session cap and the IP/user rate limits still apply.',
       requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['refreshToken'], additionalProperties: false, properties: { refreshToken: { type: 'string', pattern: '^[0-9a-f]{64}$' } } } } } },
       responses: {
         200: { description: 'Rotated tokens for the same session', content: { 'application/json': { schema: { $ref: '#/components/schemas/AuthTokens' } } } },
@@ -113,7 +113,7 @@ const document = {
     '/api/auth/logout': { post: {
       operationId: 'logout',
       summary: 'End the session that owns a refresh token',
-      description: 'Revokes the session of the presented refresh token as a deliberate act: a later retry of any of its rotated tokens is refused without revoking the account\'s other sessions. The response is always success so logout stays idempotent.',
+      description: 'Revokes the session of the presented refresh token as a deliberate act: a later retry of any of its rotated tokens is refused without revoking the account\'s other sessions. When rotation won the race and the presented token is already retired, the live successor of that same session is ended and the exact presented refresh token is persisted as the attribution of this close, so only that credential — and no other rotated token of the session — is later read as deliberate. The response is always success so logout stays idempotent.',
       requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['refreshToken'], additionalProperties: false, properties: { refreshToken: { type: 'string', pattern: '^[0-9a-f]{64}$' } } } } } },
       responses: { 200: { description: 'Session ended or already unknown', content: { 'application/json': { schema: { type: 'object', required: ['success'], properties: { success: { const: true } } } } } } }
     } },

@@ -73,6 +73,23 @@ test('health DTO and generated OpenAPI describe the same status contract', async
   assert.doesNotThrow(() => execFileSync(process.execPath, ['scripts/openapi.mjs', '--check'], { cwd: root, stdio: 'pipe' }));
 });
 
+test('the refresh and logout contract describes the per-credential deliberate close, not a per-session exemption', async () => {
+  const document = JSON.parse(await readFile(new URL('../openapi.json', import.meta.url), 'utf8'));
+  const refresh = document.paths['/api/auth/refresh'].post;
+  const logout = document.paths['/api/auth/logout'].post;
+  assert.match(refresh.description, /raced the logout presented with that same token/);
+  assert.match(refresh.description, /per credential, never per session/, 'the exemption is scoped to one credential');
+  assert.match(refresh.description, /older ancestor of the chain/, 'an ancestor close never gains an exemption');
+  assert.match(refresh.description, /still read as reuse/, 'other rotated credentials keep the genuine reuse response');
+  assert.match(refresh.description, /revokes every session of the account/, 'reuse still reaches the whole account');
+  assert.match(logout.description, /exact presented refresh token is persisted as the attribution of this close/);
+  assert.match(logout.description, /no other rotated token of the session/, 'the session alone is not the proof');
+  assert.match(logout.description, /always success so logout stays idempotent/);
+  // Both routes answer the same observable refusal the contract has always named.
+  assert.match(refresh.responses['401'].description, /invalid_refresh_token/);
+  assert.deepEqual(Object.keys(document.paths['/api/auth/logout'].post.responses), ['200'], 'logout never gains a new failure answer');
+});
+
 test('AuthTokens branches enforce property types, patterns and the referenced AuthUser', async () => {
   const document = JSON.parse(await readFile(new URL('../openapi.json', import.meta.url), 'utf8'));
   const schema = document.components.schemas.AuthTokens;

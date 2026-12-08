@@ -69,15 +69,19 @@ function revokeSession(db, userId, sessionId, reason) {
 }
 
 const deliberateRevocation = row => row.revoked_reason === 'session_revoked' || row.revoked_reason === 'logout';
-// R4-001: when refresh wins a race with logout, logout presents a token rotation already retired, so
-// that row keeps the `rotated` reason rotation gave it; forcing a new reason onto a row that already
-// records a different event would rewrite history. The closure is still trustworthy and attributable:
-// the presented row was retired by rotation with no reuse evidence, inside a session whose own rows
-// record a deliberate end. Only that exact shape is read as deliberate, so the retry is refused
-// without revoking the account's other sessions, while every other rotation row keeps its meaning. A
-// global reason override or a relaxed reuse policy would hide real token theft.
-const closedSessionRotation = (db, row) => row.revoked_reason === 'rotated' && Boolean(row.revoked_at) && !row.reuse_detected_at && Boolean(row.session_id)
-  && Boolean(db.prepare("SELECT 1 AS closed FROM refresh_tokens WHERE session_id = ? AND user_id = ? AND revoked_reason IN ('logout', 'session_revoked') LIMIT 1").get(row.session_id, row.user_id));
+// R4-001: when refresh wins a race with logout, logout is presented with a token rotation already
+// retired, so that row keeps the `rotated` reason rotation gave it; forcing a new reason onto a row
+// that already records a different event would rewrite history. What makes the retry deliberate is
+// therefore not the session alone — the account's own rows record a close for any session the owner
+// ended, including one where a stolen middle rotation was replayed — but the exact credential: the
+// close wrote the hash it was presented with on the live successor it ended (`closed_via_token_hash`),
+// and the presented row names that successor as its own replacement (`replaced_by`). So the exemption
+// requires all of: the presented row is a retired rotation with no reuse evidence, and the successor
+// row it names was closed deliberately by this exact credential. A close presented with an older
+// ancestor names a different hash and a different successor, so a rotation it never saw stays reuse.
+const closedSessionRotation = (db, row, tokenHash) => row.revoked_reason === 'rotated' && Boolean(row.revoked_at) && !row.reuse_detected_at && Boolean(row.session_id) && Boolean(row.replaced_by)
+  && Boolean(db.prepare('SELECT 1 AS proven FROM refresh_tokens WHERE user_id = ? AND token_hash = ? AND closed_via_token_hash = ? LIMIT 1')
+    .get(row.user_id, row.replaced_by, tokenHash));
 
 // R1-001: an adopted session may still back an access token without sid, which no revocation can
 // reach. Its persisted window is the adoption instant plus the configured access-token lifetime,
@@ -148,7 +152,7 @@ export function registerAuth(app, { db, config, audit }) {
   // transaction makes about a token is taken inside the lock, never from a read made before it.
   // It is built on the first rotation, not at registration: registering the routes must not depend on
   // a database handle that can transact, and there is no fallback for one that cannot.
-  const tokenColumns = 'id, user_id, expires_at, revoked_at, revoked_reason, reuse_detected_at, session_started_at, session_id, legacy_adopted_at, legacy_grace_until, legacy_origin, legacy_origin_at, created_at';
+  const tokenColumns = 'id, user_id, expires_at, revoked_at, revoked_reason, reuse_detected_at, session_started_at, session_id, legacy_adopted_at, legacy_grace_until, legacy_origin, legacy_origin_at, created_at, replaced_by';
   let rotateRefreshToken = null;
   const rotation = () => (rotateRefreshToken ??= db.transaction(tokenHash => {
     const row = db.prepare(`SELECT ${tokenColumns} FROM refresh_tokens WHERE token_hash = ?`).get(tokenHash);
@@ -160,7 +164,7 @@ export function registerAuth(app, { db, config, audit }) {
     if (deliberateRevocation(row)) return { kind: 'revoked', marked: false };
     // R4-001: a token of a session the owner ended, retired by a rotation that raced that close, is
     // refused on the same deliberate terms: no reuse is inferred from it and no other session is hit.
-    if (closedSessionRotation(db, row)) return { kind: 'revoked', marked: false };
+    if (closedSessionRotation(db, row, tokenHash)) return { kind: 'revoked', marked: false };
     if (row.revoked_at) {
       const marked = db.prepare('UPDATE refresh_tokens SET reuse_detected_at = ? WHERE id = ? AND reuse_detected_at IS NULL').run(now(), row.id).changes === 1;
       if (marked) revokeFamily(db, row.user_id);
@@ -302,7 +306,7 @@ export function registerAuth(app, { db, config, audit }) {
       const tokenHash = hashToken(parsed.data.refreshToken);
       const row = db.prepare(`SELECT ${tokenColumns} FROM refresh_tokens WHERE token_hash = ?`).get(tokenHash);
       if (!row) return ipRefusal();
-      if (deliberateRevocation(row) || closedSessionRotation(db, row)) return ipRefusal();
+      if (deliberateRevocation(row) || closedSessionRotation(db, row, tokenHash)) return ipRefusal();
       let outcome;
       try {
         // Every decision that can race is taken inside the immediate transaction, which re-reads the
@@ -339,10 +343,12 @@ export function registerAuth(app, { db, config, audit }) {
           if (!row) return;
           if (row.revoked_at) {
             // Rotation may have won the race. End the live successor, but never let a
-            // rotated credential mark itself (or any other retired token) as deliberate.
+            // rotated credential mark itself (or any other retired token) as deliberate. The
+            // successor also records the exact credential this close was presented with, which is
+            // the only durable proof that this rotation — and no other — raced the close.
             if (row.session_id && row.revoked_reason === 'rotated') {
-              db.prepare("UPDATE refresh_tokens SET revoked_at = ?, revoked_reason = 'logout' WHERE user_id = ? AND session_id = ? AND revoked_at IS NULL")
-                .run(time, row.user_id, row.session_id);
+              db.prepare("UPDATE refresh_tokens SET revoked_at = ?, revoked_reason = 'logout', closed_via_token_hash = ? WHERE user_id = ? AND session_id = ? AND revoked_at IS NULL")
+                .run(time, hashToken(parsed.data.refreshToken), row.user_id, row.session_id);
             }
             return;
           }

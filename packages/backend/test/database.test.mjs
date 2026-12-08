@@ -4,7 +4,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { openDatabase } from '../src/db.js';
+import { hashPassword } from '../src/auth.js';
 import Database from 'better-sqlite3';
 import { loadConfig } from '../src/config.js';
 import { buildApp } from '../src/app.js';
@@ -58,6 +60,47 @@ test('client soft-delete columns migrate idempotently without losing legacy data
     db.exec("INSERT INTO clients (id, name, created_at) VALUES ('legacy', 'Old client', '2020')");
     assert.deepEqual(db.prepare('SELECT id, deleted_at, deleted_by FROM clients').get(), { id: 'legacy', deleted_at: null, deleted_by: null });
   } finally { db.close(); }
+});
+
+test('the deliberate-close attribution column is additive, idempotent and never rewrites stored history', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'rma-close-attribution-'));
+  try {
+    const path = join(directory, 'rma.db');
+    const hash = value => createHash('sha256').update(value).digest('hex');
+    const started = new Date(Date.now() - 60_000).toISOString();
+    const expires = new Date(Date.now() + 86_400_000).toISOString();
+    // A database written before the attribution column existed: one rotated credential, the live
+    // successor the close ended and its exact reason, and one untouched live session.
+    const seeded = openDatabase(path);
+    const userId = randomUUID();
+    seeded.prepare('INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(userId, 'operator@example.com', 'Operador', hashPassword('correct-horse-battery'), started);
+    const sessionId = randomUUID();
+    seeded.prepare(`INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, session_started_at, created_at, session_id, revoked_at, revoked_reason, replaced_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'rotated', ?)`)
+      .run(randomUUID(), userId, hash('a'.repeat(64)), expires, started, started, sessionId, started, hash('b'.repeat(64)));
+    seeded.prepare(`INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, session_started_at, created_at, session_id, revoked_at, revoked_reason)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'logout')`)
+      .run(randomUUID(), userId, hash('b'.repeat(64)), expires, started, started, sessionId, started);
+    seeded.prepare('INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, session_started_at, created_at, session_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(randomUUID(), userId, hash('c'.repeat(64)), expires, started, started, randomUUID());
+    const before = seeded.prepare('SELECT id, token_hash, revoked_at, revoked_reason, replaced_by, reuse_detected_at FROM refresh_tokens ORDER BY token_hash').all();
+    seeded.exec('ALTER TABLE refresh_tokens DROP COLUMN closed_via_token_hash');
+    assert.equal(seeded.pragma('table_info(refresh_tokens)').some(column => column.name === 'closed_via_token_hash'), false, 'the previous build had no attribution column');
+    seeded.close();
+
+    // Two consecutive opens are the idempotency proof: the column is added once, nothing else moves.
+    for (const pass of [1, 2]) {
+      const db = openDatabase(path);
+      try {
+        assert.ok(db.pragma('table_info(refresh_tokens)').some(column => column.name === 'closed_via_token_hash'), `pass ${pass}: the column exists`);
+        assert.deepEqual(db.prepare('SELECT id, token_hash, revoked_at, revoked_reason, replaced_by, reuse_detected_at FROM refresh_tokens ORDER BY token_hash').all(), before, `pass ${pass}: stored history is untouched`);
+        assert.ok(db.prepare('SELECT closed_via_token_hash FROM refresh_tokens').all().every(row => row.closed_via_token_hash === null), `pass ${pass}: no attribution is invented for an older close`);
+        const columns = db.pragma('table_info(refresh_tokens)').map(column => column.name);
+        assert.equal(columns.filter(name => name === 'closed_via_token_hash').length, 1, `pass ${pass}: the column is added exactly once`);
+      } finally { db.close(); }
+    }
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 test('rollback requires confirmation and backs up before dropping schema', () => {
