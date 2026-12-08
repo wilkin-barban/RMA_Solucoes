@@ -162,10 +162,15 @@ export default function App() {
     setSessionExpiresAt(null);
     setUser(null);
   }, [refreshScope, resetScope]);
+  // R3-001: the local half never waits for the network, so a stalled or unanswered sign-out can never
+  // keep the operator signed in. The server is told once, with the credential this closing session held:
+  // `api.logout` reads it when the request is built, before the clear below, so neither a renewal nor the
+  // next login of this tab can be announced in its place.
   const logout = useCallback(async notice => {
-    try { await api.logout(); } catch { /* session may already be gone */ }
+    const notified = api.logout().catch(() => { /* session may already be gone */ });
     endLocalSession();
     setLoginNotice(notice ?? '');
+    await notified;
   }, [endLocalSession]);
   const signOut = useCallback(() => logout(''), [logout]);
   const expireAtCap = useCallback(() => logout(CAP_NOTICE), [logout]);

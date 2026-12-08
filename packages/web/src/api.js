@@ -671,7 +671,9 @@ export function reconcileScope(clients, contracts, clientId, contractId) {
 
 export const api = {
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password }, retry: false }),
-  logout: () => request('/auth/logout', { method: 'POST', body: { refreshToken } }),
+  // The sign-out closes the session this tab holds, so it is never renewed: `retry: false` keeps the
+  // 401 path from rotating a credential the caller has already discarded locally (R3-001).
+  logout: () => request('/auth/logout', { method: 'POST', body: { refreshToken }, retry: false }),
   me: options => request('/auth/me', options),
   sessions: () => request('/auth/sessions'),
   revokeSession: id => request(`/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),

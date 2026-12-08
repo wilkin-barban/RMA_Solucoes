@@ -1109,3 +1109,97 @@ test('recovery codes are shown once on generation and old ones are never listed'
 });
 
 test.after(() => { globalThis.fetch = originalFetch; });
+
+// R3-001: the local half of a sign-out is a protection, so the network never owns it. The public shell
+// is rendered here and the logout answer is deliberately left unsettled — the exact window that used to
+// keep the operator signed in. The closing session is announced once with its own credential, and nothing
+// about a lost answer renews it or reaches into the login that follows.
+const shellBundle = await build({
+  stdin: {
+    contents: "import { createRoot } from 'react-dom/client'; import { DialogProvider } from './packages/web/src/components/DialogProvider.jsx'; import App from './packages/web/src/App.jsx'; export { createRoot, DialogProvider, App };",
+    resolveDir: process.cwd(), sourcefile: 'account-interactions-shell.jsx', loader: 'jsx'
+  },
+  bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', define: { 'import.meta.env.BASE_URL': '"/app/"' },
+  external: ['react', 'react/*', 'react-dom', 'react-dom/*']
+});
+const shellModule = { exports: {} };
+new Function('require', 'module', 'exports', shellBundle.outputFiles[0].text)(require, shellModule, shellModule.exports);
+const { createRoot: createShellRoot, DialogProvider: ShellDialogProvider, App: Shell } = shellModule.exports;
+const account = { name: 'Ronaldo Mendes', email: 'rmasolucoes@outlook.com.br', createdAt: CREATED_AT };
+const shellIsOpen = container => Boolean(container.querySelector('nav[aria-label="Módulos"]'));
+const loginIsOpen = container => Boolean(container.querySelector('input[type="email"]'));
+const settleShell = async (times = 8) => { for (let index = 0; index < times; index += 1) await act(async () => { await tick(); }); };
+const sentTo = (sent, url) => sent.filter(call => call.url === url);
+/** The shell after one public login, with one scripted sign-out answer; `sent` belongs to this run. */
+async function signInShell(answerLogout) {
+  stubApi({});
+  const sent = [];
+  globalThis.fetch = async (url, options = {}) => {
+    sent.push({ url, method: options.method ?? 'GET', body: options.body ? JSON.parse(options.body) : null });
+    if (url === '/api/auth/logout') return answerLogout();
+    if (url === '/api/auth/login') { const count = sentTo(sent, url).length + 1; return reply({ accessToken: `access-${count}`, refreshToken: `refresh-${count}`, user: account }); }
+    if (url === '/api/auth/me') return reply({ ...account, sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+    if (url === '/api/clients' || url === '/api/contracts') return reply([]);
+    if (url.startsWith('/api/notifications')) return reply([]);
+    return reply({ error: 'not_found' }, 404);
+  };
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createShellRoot(container);
+  await act(async () => { root.render(React.createElement(ShellDialogProvider, null, React.createElement(Shell))); });
+  await settleShell(4);
+  const signIn = async () => {
+    type(container.querySelector('input[type="email"]'), account.email);
+    type(container.querySelector('input[type="password"]'), 'qapassword123');
+    await act(async () => { container.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await tick(); });
+    await settleShell();
+  };
+  await signIn();
+  assert.equal(shellIsOpen(container), true, 'the shell is signed in before the sign-out');
+  return {
+    container, root, sent, signIn,
+    signOut: async () => { await act(async () => { buttonByText(container, 'Sair').click(); await tick(); }); await settleShell(8); },
+    close: async () => { await act(async () => root.unmount()); container.remove(); }
+  };
+}
+
+test('the shell signs out locally without waiting for the pending logout answer', async () => {
+  const halt = deferred();
+  const shell = await signInShell(() => halt.promise);
+  try {
+    await shell.signOut();
+    assert.deepEqual(sentTo(shell.sent, '/api/auth/logout').map(call => call.body), [{ refreshToken: 'refresh-2' }], 'the closing session is announced once, with its own credential');
+    assert.equal(loginIsOpen(shell.container), true, 'the login screen is shown while the answer is still pending');
+    assert.equal(shellIsOpen(shell.container), false, 'the shell does not survive the pending answer');
+    assert.equal(window.sessionStorage.getItem('rma.session.refresh'), null, 'the closed credential is cleared locally');
+
+    await shell.signIn();
+    assert.equal(window.sessionStorage.getItem('rma.session.refresh'), 'refresh-3', 'a new login can finish while logout is pending');
+    halt.resolve(reply({ success: true }));
+    await settleShell(4);
+    assert.equal(shellIsOpen(shell.container), true, 'the late answer does not close the new session');
+    assert.equal(sentTo(shell.sent, '/api/auth/logout').length, 1, 'the late answer sends no second sign-out');
+    assert.equal(window.sessionStorage.getItem('rma.session.refresh'), 'refresh-3', 'the late answer leaves the new credential intact');
+  } finally { await shell.close(); }
+});
+
+// An unanswered, refused or failed announcement is the same protection: the operator asked to leave,
+// and the request being closed is never renewed to keep it alive.
+test('a lost or refused logout still ends the local session and never renews the credential', async () => {
+  for (const [name, answer] of [
+    ['a refusal', () => reply({ error: 'unauthorized' }, 401)],
+    ['a server failure', () => reply({ error: 'internal_error' }, 500)],
+    ['a network failure', () => { throw new TypeError('fetch failed'); }],
+    ['an answer that never comes', () => new Promise(() => {})]
+  ]) {
+    const shell = await signInShell(answer);
+    try {
+      await shell.signOut();
+      assert.equal(loginIsOpen(shell.container), true, `${name}: the operator who asked to leave is signed out`);
+      assert.equal(shellIsOpen(shell.container), false, `${name}: the shell does not come back`);
+      assert.equal(window.sessionStorage.getItem('rma.session.refresh'), null, `${name}: the closed credential is cleared`);
+      assert.equal(sentTo(shell.sent, '/api/auth/logout').length, 1, `${name}: one announcement, never retried`);
+      assert.equal(sentTo(shell.sent, '/api/auth/refresh').length, 0, `${name}: a discarded credential is never renewed`);
+    } finally { await shell.close(); }
+  }
+});
