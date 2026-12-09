@@ -79,9 +79,18 @@ test('real fixed-contract PDF reflects frozen charges, invoice and payment', asy
     });
     await t.test('client identity and complete contract appear on A4', () => {
       assert.match(billed.replace(/\s+/g, ' '), new RegExp(clientName));
-      assert.match(billed, /CNPJ do cliente:\s*11\.222\.333\/0001-81/);
+      // H33: the A4 goes to the client, so its CNPJ is masked down to the branch suffix.
+      assert.match(billed, /CNPJ do cliente:\s*\*{2}\.\*{3}\.\*{3}\/0001-81/);
+      assert.doesNotMatch(billed, /CNPJ do cliente:\s*11\.222\.333/);
       assert.ok(billed.includes(contract.id), 'complete closing contract id');
       assert.doesNotMatch(billed, /CNPJ do pagador:/);
+    });
+    await t.test('every part is listed with its name and value above the parts total', () => {
+      // The breakdown prints the parts total first; the itemised block follows the total line.
+      const partsBlock = billed.split('Peças')[2]?.split('Nenhuma visita')[0] ?? '';
+      assert.match(partsBlock, /Peça PDF/);
+      assert.match(partsBlock, /R\$\s*35,00/);
+      assert.match(partsBlock, /Total de peças: R\$\s*35,00/);
     });
     await t.test('a billed closing shows no invented payment line', () => assert.doesNotMatch(billed, /Pagamento:/));
     ok(await req('POST', `/api/closings/${id}/payment`, { amountCents: 143500, payerCnpj: '11222333000181', pixReference: 'PIX-PDF-123' }));

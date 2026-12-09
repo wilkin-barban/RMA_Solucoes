@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, closedMonthMessage, parameterError } from '../api.js';
 import { VisitCalculation } from './Overview.jsx';
-import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, mergedCostInput, parseBrlCents, settleCostInput, settleDateInput, timeReading, visitDays, visitDaysReading } from '../format.js';
+import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, mergedCostInput, monthLabel, parseBrlCents, settleCostInput, settleDateInput, timeReading, visitDays, visitDaysReading } from '../format.js';
 import Scope from '../components/Scope.jsx';
+import BrDateField from '../components/BrDateField.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
@@ -42,11 +43,17 @@ export function PreviewContext({ breakdown, preview, date, attendance, month, ed
   // included-visit quota, so it must not borrow the retainer vocabulary or print a "1 de 0" ratio.
   const fixed = breakdown.modality === 'FIXED_MONTHLY';
   const retainer = breakdown.modality === 'RETAINER_WITH_INCLUDED_VISITS';
+  // OBS-04: the context describes the month without the visit being saved. The API cannot know which
+  // row is being edited, so the visit already stored is taken out here, using the same definitions
+  // the API applies (included = counted as included, charged = billed and not included).
+  const edited = editingId ? (breakdown.visits ?? []).find(visit => visit.id === editingId) : null;
+  const includedUsed = Math.max(0, breakdown.includedUsed - (edited?.included ? 1 : 0));
+  const charged = Math.max(0, breakdown.excessVisits - (edited && edited.attendance === 'BILLED' && !edited.included ? 1 : 0));
   const context = fixed
-    ? `Contexto de ${month}, antes desta prévia: mensalidade fixa ${brl(breakdown.fixedFeeCents)}; visitas incluídas na mensalidade: ${breakdown.includedUsed}; visitas extras: ${breakdown.excessVisits}.`
+    ? `Contexto de ${month}, antes desta prévia: mensalidade fixa ${brl(breakdown.fixedFeeCents)}; visitas incluídas na mensalidade: ${includedUsed}; visitas extras: ${charged}.`
     : retainer
-      ? `Contexto de ${month}, antes desta prévia: abono mensal ${brl(breakdown.retainerFeeCents)}; visitas incluídas utilizadas: ${breakdown.includedUsed} de ${breakdown.includedVisits}; visitas excedentes: ${breakdown.excessVisits}.`
-      : `Contexto de ${month}, antes desta prévia: sem abono mensal nem cota de visitas; visitas cobradas: ${breakdown.excessVisits}.`;
+      ? `Contexto de ${month}, antes desta prévia: abono mensal ${brl(breakdown.retainerFeeCents)}; visitas incluídas utilizadas: ${includedUsed} de ${breakdown.includedVisits}; visitas excedentes: ${charged}.`
+      : `Contexto de ${month}, antes desta prévia: sem abono mensal nem cota de visitas; visitas cobradas: ${charged}.`;
   return <div className="mt-2 leading-relaxed text-[#CFE0E9]">
     <p>{context}</p>
     {date.slice(0, 7) !== month ? <p>A data da visita pertence a outro mês. Selecione esse mês para consultar sua posição e contexto.</p> : breakdown.modality === 'RETAINER_WITH_INCLUDED_VISITS' && attendance === 'BILLED' && (() => {
@@ -74,6 +81,9 @@ export default function Entries({ shared }) {
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState('');
   const [summary, setSummary] = useState(null);
+  // OBS-06: the side form must refuse to fill a month that is no longer a draft, exactly like the
+  // Editar and Excluir buttons do, instead of letting the operator write everything and fail at save.
+  const [monthState, setMonthState] = useState(null);
   const [error, setError] = useErrorState();
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -112,6 +122,10 @@ export default function Entries({ shared }) {
     let active = true;
     setSummary(null);
     if (contractId && month) api.summary(contractId, month).then(data => { if (active) setSummary(data); }).catch(problem => { if (active) setError(parameterError(problem)); });
+    setMonthState(null);
+    if (contractId && month) api.closings(contractId)
+      .then(rows => { if (active) setMonthState(rows.find(row => row.month === month)?.state ?? 'DRAFT'); })
+      .catch(() => { if (active) setMonthState(null); });
     return () => { active = false; };
   }, [contractId, month, entries]);
 
@@ -134,6 +148,7 @@ export default function Entries({ shared }) {
   // The month's modality names the preview vocabulary; the contract already knows it before the
   // summary answers, so a fixed contract never falls back to the retainer wording.
   const modality = fixed ? 'FIXED_MONTHLY' : summary?.breakdown?.modality;
+  const monthClosed = Boolean(monthState) && monthState !== 'DRAFT';
   const payload = useMemo(() => ({
     clientUuid: editing?.clientUuid ?? crypto.randomUUID(), contractId, date: form.date, attendance: form.attendance,
     start: form.attendance === 'ABSENCE' ? undefined : form.start, end: form.attendance === 'ABSENCE' ? undefined : form.end,
@@ -262,8 +277,10 @@ export default function Entries({ shared }) {
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
         <div className="panel p-4">
           <h2 className="mb-3 text-sm font-semibold">{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
+          {monthClosed && <p className="mb-3 text-sm text-[#E6B78B]" role="status">{ENTRIES_CLOSED}</p>}
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-            <label className="text-xs text-[#9FB3BF]">Data<input className="field mt-1" type="date" required value={form.date} onChange={event => updateDate(event.target.value)} onBlur={settleDate} /><FieldReading value={dateReading(form.date)} /></label>
+            <fieldset className="contents" disabled={monthClosed}>
+            <BrDateField id="entry-date" label="Data" value={form.date} onChange={updateDate} onBlur={settleDate} />
             <div className="sm:col-span-2 text-sm text-[#E6B78B]" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
             <label className="text-xs text-[#9FB3BF]">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
               <option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option>
@@ -294,9 +311,13 @@ export default function Entries({ shared }) {
               </div>
             </fieldset>
             <label className="text-xs text-[#9FB3BF] sm:col-span-2">Observação<textarea className="field mt-1" rows={2} maxLength={2000} value={form.note} onChange={event => update('note', event.target.value)} /></label>
-            <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
+            <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" type="submit" disabled={busy || monthClosed}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
+            </fieldset>
           </form>
-          {previewError && <p className="mt-4 text-sm text-[#E6B78B]" role="status">{previewError}</p>}
+          {previewError && <p className="mt-4 text-sm text-[#E6B78B]" role="status">{previewError}
+            {/* OBS-03: a refused preview for another month must also say the date is not in this month. */}
+            {form.date.slice(0, 7) !== month && /^\d{4}-\d{2}-\d{2}$/.test(form.date) && <> A data {dateBR(form.date)} pertence a outro mês ({monthLabel(form.date.slice(0, 7))}). Selecione esse mês para calcular a prévia.</>}
+          </p>}
           {preview && (
             <div className="mt-4 rounded-lg border border-[#2B4B59] bg-[#102B37] p-3 text-xs" aria-live="polite">
               <p className="mb-1 font-semibold text-[#CFE0E9]">Como este total foi calculado — prévia da visita</p>
@@ -521,35 +542,67 @@ function PartPhotos({ partId, partName, writable, busy, mutate }) {
   </div>;
 }
 
+/** A grid thumbnail for one stored photo. A large capture is decoded once into a small bitmap for the
+ * grid while the viewer keeps the full object URL, and every failure is stated with a retry instead
+ * of leaving the placeholder loading forever (R3-H04). */
 export function PhotoThumbnail({ partId, photo }) {
   const [url, setUrl] = useState('');
+  const [thumb, setThumb] = useState('');
   const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    let active = true, objectUrl;
-    api.partPhoto(partId, photo.id).then(response => response.blob()).then(blob => { if (active) { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); } }).catch(() => { if (active) setError(true); });
+    let active = true, objectUrl, thumbUrl;
+    setError(false);
+    api.partPhoto(partId, photo.id).then(response => response.blob()).then(async blob => {
+      if (!active) return;
+      // A declared non-image payload is a real failure (an error page saved as a photo); a blob
+      // without a declared type is still rendered, as stored legacy photos may carry none.
+      const declared = String(blob.type || '');
+      if (declared && !declared.startsWith('image/')) throw new Error('not_an_image');
+      objectUrl = URL.createObjectURL(blob);
+      setUrl(objectUrl);
+      // The grid never needs the full bitmap: draw it small once, and keep the full URL for the viewer.
+      try {
+        if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return;
+        const bitmap = await createImageBitmap(blob, { resizeWidth: 240, resizeHeight: 180, resizeQuality: 'medium' });
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width; canvas.height = bitmap.height;
+        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        bitmap.close?.();
+        thumbUrl = canvas.toDataURL('image/jpeg', 0.8);
+        if (active) setThumb(thumbUrl);
+      } catch { /* the full image is still available for the grid */ }
+    }).catch(() => { if (active) setError(true); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [partId, photo.id]);
-  if (error) return <p role="status">Não foi possível carregar a foto.</p>;
+  }, [partId, photo.id, attempt]);
+  if (error) return <span className="photo-thumb-placeholder" role="status">Não foi possível carregar a foto. <button type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button></span>;
   const label = `Foto ${photo.kind === 'BEFORE' ? 'antes' : 'depois'}`;
-  return <PhotoViewer label={label} url={url} thumbnailClassName="photo-thumb" triggerClassName="photo-trigger" placeholderClassName="photo-thumb-placeholder" />;
+  return <PhotoViewer label={label} url={url} thumbnailUrl={thumb} thumbnailClassName="photo-thumb" triggerClassName="photo-trigger" placeholderClassName="photo-thumb-placeholder" />;
 }
 
 /** The one enlarged-photo viewer. The parts panel and the equipment history open the same dialog,
  * so the evidence is read the same way wherever it is found. */
-export function PhotoViewer({ label, url, thumbnailClassName, triggerClassName, placeholderClassName, note }) {
+export function PhotoViewer({ label, url, thumbnailUrl, thumbnailClassName, triggerClassName, placeholderClassName, note }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null), closeButton = useRef(null);
   useEffect(() => {
     if (!open) return;
     closeButton.current?.focus();
-    const onKey = event => { if (event.key === 'Escape') setOpen(false); };
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); trigger.current?.focus(); };
+    // Escape is claimed in the capture phase so a surrounding dialog or the parts panel cannot close
+    // first and leave the viewer behind: the viewer is the innermost surface and always closes (R3-H03).
+    const onKey = event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => { document.removeEventListener('keydown', onKey, true); trigger.current?.focus(); };
   }, [open]);
   if (!url) return <span className={placeholderClassName}>Carregando foto…</span>;
   return <>
     <button ref={trigger} type="button" className={triggerClassName} onClick={() => setOpen(true)} aria-label={`Ampliar ${label}`} title={`Ampliar ${label}`}>
-      <img src={url} alt={label} className={thumbnailClassName} />
+      <img src={thumbnailUrl || url} alt={label} className={thumbnailClassName} />
       {note && <span className="photo-trigger-label">{note}</span>}
     </button>
     {open && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label={label} onClick={event => { if (event.target === event.currentTarget) setOpen(false); }}>

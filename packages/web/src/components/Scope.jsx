@@ -1,4 +1,5 @@
 import { contractTypeLabel } from '../modules/parameters/contractLabel.js';
+import BrDateField from './BrDateField.jsx';
 
 export default function Scope({ shared, withMonth = true, withContract = true }) {
   const { clients, clientId, setClientId, visibleContracts, contractId, setContractId, month, setMonth } = shared;
@@ -21,9 +22,7 @@ export default function Scope({ shared, withMonth = true, withContract = true })
       {withContract && (visibleContracts.length > 0
         ? select('Contrato', contractId, setContractId, visibleContracts.map(contract => ({ value: contract.id, label: `${contractTypeLabel(contract)} · ${contract.id.slice(0, 8)}` })), 'scope-contract')
         : <p className="max-w-56 text-xs text-[#9FB3BF]">Sem contrato para este cliente. Crie um em Parâmetros.</p>)}
-      {withMonth && <label className="text-xs font-medium text-[#9FB3BF]" htmlFor="scope-month">Mês
-        <input id="scope-month" className="field mt-1" type="month" value={month} onChange={event => setMonth(event.target.value)} />
-      </label>}
+      {withMonth && <BrDateField kind="month" id="scope-month" label="Mês" value={month} onChange={setMonth} labelClassName="text-xs font-medium text-[#9FB3BF]" inputClassName="field mt-1 tabular" />}
     </div>
   );
 }

@@ -43,6 +43,22 @@ const { createRoot, DialogProvider, App, setSession: setShellSession } = shellMo
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 const settle = async (times = 8) => { for (let index = 0; index < times; index += 1) await act(async () => { await tick(); }); };
+// Under a loaded suite the bootstrap may need more than a fixed number of ticks. Mount waits until
+// the rendered output stops changing instead of counting ticks, so every screen (shell, login,
+// profile retry) is covered without naming it.
+const settleUntilStable = async ({ timeout = 3000, minimum = 8 } = {}) => {
+  const deadline = Date.now() + timeout;
+  let previous = null, stable = 0, ticks = 0;
+  // At least the eight ticks the suite relied on before, and then two quiet snapshots: a screen can
+  // pause while a promise resolves ("Restaurando sessão…"), so stability alone is not enough.
+  while (Date.now() < deadline && (ticks < minimum || stable < 2)) {
+    const current = document.body.innerHTML;
+    stable = current === previous ? stable + 1 : 0;
+    previous = current;
+    ticks += 1;
+    await act(async () => { await tick(); });
+  }
+};
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const type = (input, value) => {
   assert.ok(input, 'the input must exist before typing');
@@ -179,7 +195,7 @@ async function renderShell() {
   document.body.append(container);
   const root = createRoot(container);
   await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(App))); });
-  await settle();
+  await settleUntilStable();
   return { container, root };
 }
 

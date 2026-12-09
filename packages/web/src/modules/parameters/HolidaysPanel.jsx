@@ -1,4 +1,5 @@
-import { dateBR, dateReading } from '../../format.js';
+import { dateBR } from '../../format.js';
+import BrDateField from '../../components/BrDateField.jsx';
 import { Empty } from '../../components/State.jsx';
 
 const scopeLabels = { national: 'Nacional', state: 'Paraná', municipal: 'Curitiba' };
@@ -156,18 +157,7 @@ export default function HolidaysPanel({
       </ul>
 
       <form onSubmit={onCreate} className="grid items-end gap-2 border-t border-[#1D3A47] pt-3 sm:grid-cols-4">
-        <label className="text-xs text-[#9FB3BF]" htmlFor="holiday-date">
-          Data
-          <input
-            id="holiday-date"
-            className="field mt-1"
-            type="date"
-            required
-            value={holiday.date}
-            onChange={event => onChange('date', event.target.value)}
-          />
-          {dateReading(holiday.date) && <span className="field-reading tabular">{dateReading(holiday.date)}</span>}
-        </label>
+        <BrDateField id="holiday-date" label="Data" value={holiday.date} onChange={next => onChange('date', next)} />
         <label className="text-xs text-[#9FB3BF]" htmlFor="holiday-name">
           Nome do feriado
           <input

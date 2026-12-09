@@ -126,3 +126,24 @@ test('a large refresh does not exceed the SQLite bound-variable limit', async ()
     assert.equal(remaining.some(n => n.key.startsWith('overdue_payment:bulk-')), false, 'every stale notification was resolved in one refresh');
   } finally { await ctx.app.close(); }
 });
+
+// R3-H07: a fixed-monthly contract is a contract too. The unclosed rule never filtered by contract
+// type, and this pins it: a fixed contract without a closing for the previous month is alerted with
+// the same text as any other, so the omission the audit saw cannot come from the rule itself.
+test('a fixed-monthly contract without a closing gets the same alert', async () => {
+  const ctx = await setup();
+  try {
+    const fixed = ok(await req(ctx, 'POST', '/api/contracts', { clientId: ctx.clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'FIXED_MONTHLY', monthlyFeeCents: 50000 }), 201);
+    ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+    const list = ok(await req(ctx, 'GET', '/api/notifications'));
+    const alert = list.find(item => item.rule === 'missing_closing' && item.contractId === fixed.id);
+    assert.ok(alert, 'the fixed contract is alerted like any other');
+    assert.equal(alert.month, PREV);
+    assert.match(alert.message, /não tem fechamento/);
+    // A fixed contract with its own closing for that month is not alerted.
+    ok(await req(ctx, 'POST', '/api/closings', { contractId: fixed.id, month: PREV }), 201);
+    ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+    const after = ok(await req(ctx, 'GET', '/api/notifications'));
+    assert.equal(after.some(item => item.rule === 'missing_closing' && item.contractId === fixed.id), false);
+  } finally { await ctx.app.close(); }
+});

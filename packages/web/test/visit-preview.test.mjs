@@ -32,7 +32,7 @@ const visit = (overrides = {}) => ({ id: 'v1', clientUuid: 'u1', contractId: 't'
 const preview = (overrides = {}) => ({ normalMinutes: 60, extraMinutes: 0, specialMinutes: 0, totalMinutes: 60, amountCents: 12340, schedule: { effectiveFrom: '2026-01-01', normalRateCents: 12340, extraRateCents: 20000, specialRateCents: 30000 }, included: false, workedMinutes: 60, ...overrides });
 const retainer = (overrides = {}) => ({ modality: 'RETAINER_WITH_INCLUDED_VISITS', retainerFeeCents: 10000, includedVisits: 2, includedUsed: 0, excessVisits: 0, visits: [], ...overrides });
 
-async function withScreen({ contracts = [{ id: 't', clientId: 'c' }], entries = [], summary = null, previewBody = preview(), closings = [] } = {}, run) {
+async function withScreen({ contracts = [{ id: 't', clientId: 'c' }], entries = [], summary = null, previewBody = preview(), previewStatus = 200, closings = [] } = {}, run) {
   const original = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, options = {}) => {
@@ -45,7 +45,8 @@ async function withScreen({ contracts = [{ id: 't', clientId: 'c' }], entries = 
               : url.includes('/equipments') ? []
                 : url.endsWith('/calculation') ? { amountCents: 12340 }
                   : {};
-    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+    const status = url === '/api/entries/preview' ? previewStatus : 200;
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   };
   const container = document.createElement('div');
   document.body.append(container);
@@ -104,7 +105,7 @@ async function editVisit(node, date) {
 test('editing a visit shows the position it already occupies, not a second one', async () => {
   const summary = { breakdown: retainer({ visits: monthVisits }) };
   await withScreen({ entries: monthVisits.map(item => visit(item)), summary, previewBody: preview({ included: false }) }, async node => {
-    await act(async () => { setControl(field(node, 'Data'), '2026-12-03'); await tick(); });
+    await act(async () => { setControl(field(node, 'Data'), '03/12/2026'); await tick(); });
     await wait(500);
     await settle();
     assert.match(plain(previewPanel(node).textContent), /2ª visita cobrada do mês/, 'a new visit after 02/12 is the second charged visit');
@@ -201,5 +202,40 @@ test('a fixed included visit without a vigência still names the monthly fee', a
     const text = plain(previewPanel(node).textContent);
     assert.match(text, /Sem tarifa adicional: esta visita está incluída na mensalidade\./, 'the no-schedule note uses the fixed wording');
     assert.doesNotMatch(text, /incluída no abono/i, 'the retainer wording is gone from the note too');
+  });
+});
+
+// OBS-04: the context above the preview describes the month without the visit already being saved,
+// so an edit of one of five charged visits must read four, not five.
+test('the edit preview context does not count the visit being edited', async () => {
+  const billed = [
+    { id: 'v1', date: '2026-12-01', start: '08:00', end: '09:00', attendance: 'BILLED', included: false },
+    { id: 'v2', date: '2026-12-02', start: '08:00', end: '09:00', attendance: 'BILLED', included: false },
+    { id: 'v3', date: '2026-12-03', start: '08:00', end: '09:00', attendance: 'BILLED', included: false }
+  ];
+  const hourly = { modality: 'HOURLY_FROM_FIRST_VISIT', retainerFeeCents: 0, includedVisits: 0, includedUsed: 0, excessVisits: 3, visits: billed };
+  await withScreen({ entries: billed.map(item => visit(item)), summary: { breakdown: hourly }, previewBody: preview({ included: false }) }, async node => {
+    await wait(500);
+    await settle();
+    assert.match(plain(previewPanel(node).textContent), /visitas cobradas: 3/, 'a new visit sees the three already charged');
+    await editVisit(node, '02/12/2026');
+    await wait(500);
+    await settle();
+    const text = plain(previewPanel(node).textContent);
+    assert.match(text, /visitas cobradas: 2/, 'editing one of three leaves the other two');
+    assert.doesNotMatch(text, /visitas cobradas: 3/, 'the edited visit is not counted as another one');
+  });
+});
+
+// OBS-03: a date from another month can also fail for a missing vigência; the notice must name the
+// month it belongs to instead of only talking about tariffs.
+test('a preview refused for another month says which month the date belongs to', async () => {
+  await withScreen({ entries: [], summary: null, previewStatus: 409, previewBody: { error: 'missing_rate_schedule', detail: 'Não há vigência de tarifas para 2026-11-30; cadastre uma vigência que cubra a data da visita e tente novamente.' } }, async node => {
+    await act(async () => { setControl(field(node, 'Data'), '30/11/2026'); await tick(); });
+    await wait(500);
+    await settle();
+    const text = plain(node.textContent);
+    assert.match(text, /Não há vigência de tarifas/);
+    assert.match(text, /30\/11\/2026 pertence a outro mês|pertence a outro mês/, 'the notice names the month the date belongs to');
   });
 });

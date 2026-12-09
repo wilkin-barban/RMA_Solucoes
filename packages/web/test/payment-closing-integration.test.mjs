@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { Window } from 'happy-dom';
 import { build } from 'esbuild';
+import { localIsoDate } from '../src/api.js';
 
 const window = new Window({ url: 'http://localhost/app/' });
 Object.assign(globalThis, {
@@ -206,7 +207,7 @@ test('recording a payment posts the proof once and reflects PAID from a fresh de
     await settle();
     assert.equal(posts, 1, 'the payment is posted exactly once');
     assert.deepEqual(server.writes().map(call => call.url), ['/api/closings/closing-1/payment'], 'no legacy transition is used to mark the closing paid');
-    assert.deepEqual(server.writes()[0].body, { amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-9', note: 'Comprovante' });
+    assert.deepEqual(server.writes()[0].body, { amountCents: 20000, paidAt: localIsoDate(), payerCnpj: '11222333000181', pixReference: 'PIX-9', note: 'Comprovante' });
     assert.ok(server.detailReads().length > readsBefore, 'the host refreshes the closing detail after the payment');
     assert.equal(statusLabel(container), 'Pago', 'the host reflects the paid state');
     assert.match(container.textContent, /Pagamento registrado/);
@@ -282,7 +283,7 @@ test('a pending payment blocks reopen and scope changes until it resolves', asyn
     await settle(2);
     assert.equal(server.calls.filter(call => call.url.endsWith('/payment')).length, 1, 'the payment write is pending');
 
-    type(container.querySelector('#scope-month'), '2026-10');
+    type(container.querySelector('#scope-month'), '10/2026');
     assert.deepEqual(events.setMonth, [], 'the month cannot change while the payment form owns the closing');
     const reopenButton = buttonByText(container, 'Reabrir');
     assert.equal(reopenButton.disabled, true, 'reopen is disabled while the payment is pending');
@@ -297,7 +298,7 @@ test('a pending payment blocks reopen and scope changes until it resolves', asyn
     await act(async () => { pending.resolve(reply({ id: 'closing-1', state: 'PAID', payment: firstPayment })); await tick(); });
     await settle();
     assert.equal(buttonByText(container, 'Reabrir').disabled, false, 'the closing is usable again once the payment is resolved');
-    type(container.querySelector('#scope-month'), '2026-10');
+    type(container.querySelector('#scope-month'), '10/2026');
     assert.deepEqual(events.setMonth, ['2026-10'], 'scope changes work again after the payment resolves');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
@@ -405,7 +406,7 @@ test('a delayed initial detail read never restores the invoice fields of a newer
   try {
     assert.equal(server.detailReads().length, 1, 'the initial detail read is still in flight');
     type(container.querySelector('#invoice-number'), 'NF-2');
-    type(container.querySelector('#invoice-total'), '250.00');
+    type(container.querySelector('#invoice-total'), '250,00');
     await submit(container.querySelector('#invoice-number').closest('form'));
     await settle();
     assert.match(container.textContent, /NF-2/, 'the newer invoice is saved');
@@ -418,7 +419,7 @@ test('a delayed initial detail read never restores the invoice fields of a newer
     // The invoice authority is the closing value rendered by the form, not the document text: the
     // frozen snapshot total legitimately renders as R$ 200,00 in the difference line of a 250,00
     // invoice, so a document-wide "no 200,00" check would reject a correct screen.
-    assert.equal(container.querySelector('#invoice-total').value, '250.00', 'the invoice form keeps the saved total');
+    assert.equal(container.querySelector('#invoice-total').value, '250,00', 'the invoice form keeps the saved total');
     assert.equal(container.querySelector('#invoice-number').value, 'NF-2', 'the invoice form keeps the saved number');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
@@ -445,7 +446,7 @@ test('a detail read completing during an in-flight invoice save never discards t
   try {
     assert.equal(server.detailReads().length, 1, 'the initial detail read is still in flight');
     type(container.querySelector('#invoice-number'), 'NF-2');
-    type(container.querySelector('#invoice-total'), '250.00');
+    type(container.querySelector('#invoice-total'), '250,00');
     await submit(container.querySelector('#invoice-number').closest('form'));
     await settle(2);
     assert.equal(server.writes().filter(call => call.url.endsWith('/invoice')).length, 1, 'the invoice save is pending');
@@ -461,7 +462,7 @@ test('a detail read completing during an in-flight invoice save never discards t
     assert.match(container.textContent, /Fatura NF-2 · R\$\s250,00/, 'the successful save is applied even though a read replaced the closing row');
     assert.doesNotMatch(container.textContent, /NF-1/, 'the superseded invoice is never shown as the saved one');
     assert.equal(container.querySelector('#invoice-number').value, 'NF-2', 'the saved invoice fills the form');
-    assert.equal(container.querySelector('#invoice-total').value, '250.00', 'the saved total fills the form');
+    assert.equal(container.querySelector('#invoice-total').value, '250,00', 'the saved total fills the form');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 
@@ -480,7 +481,7 @@ test('an invoice save response is discarded after a real scope change', async ()
   const { container, root } = await renderClosing(shared);
   try {
     type(container.querySelector('#invoice-number'), 'NF-2');
-    type(container.querySelector('#invoice-total'), '250.00');
+    type(container.querySelector('#invoice-total'), '250,00');
     await submit(container.querySelector('#invoice-number').closest('form'));
     await settle(2);
     assert.equal(server.writes().length, 1, 'the invoice save is pending');

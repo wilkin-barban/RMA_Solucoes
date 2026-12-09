@@ -57,9 +57,8 @@ test('rate vigência readings are labelled and visually separated from the edita
   const clients = [{ id: 'c1', name: 'Padaria Central' }];
   const contracts = [{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }];
   const html = renderToStaticMarkup(React.createElement(Parameters, { shared: { clients, contracts, clientId: 'c1', contractId: 'ct1', refreshScope() {} } }));
-  const date = /<input class="field mt-1" type="date" required="" value="(?<iso>\d{4}-\d{2}-\d{2})"\/><span class="field-reading field-reading-secondary"><span class="field-reading-label">Leitura pt-BR<\/span><span class="field-reading-value tabular">(?<br>\d{2}\/\d{2}\/\d{4})<\/span><\/span>/.exec(html);
-  assert.ok(date, 'the vigência date reading carries its own label and secondary treatment');
-  assert.equal(date.groups.br, date.groups.iso.split('-').reverse().join('/'), 'the labelled reading still mirrors the stored ISO date');
+  const date = /<input class="field mt-1 tabular" type="text" inputMode="numeric" autoComplete="off" placeholder="DD\/MM\/AAAA" required="" value="(?<br>\d{2}\/\d{2}\/\d{4})"\/>/.exec(html);
+  assert.ok(date, 'the vigência date field carries the pt-BR reading of its stored date (H05)');
   for (const time of ['08:00', '18:00', '22:00']) {
     assert.match(html, new RegExp(`<span class="field-reading field-reading-secondary"><span class="field-reading-label">Leitura pt-BR</span><span class="field-reading-value tabular">${time}</span></span>`), `${time} keeps its labelled reading`);
   }
@@ -69,9 +68,9 @@ test('rate vigência readings are labelled and visually separated from the edita
 test('visit readings are labelled and visually separated from the editable control', () => {
   const shared = { clients: [{ id: 'c', name: 'Cliente' }], contracts: [{ id: 't', clientId: 'c' }], clientId: 'c', contractId: 't', month: '2026-12', visibleContracts: [] };
   const html = renderToStaticMarkup(React.createElement(Entries, { shared }));
-  const date = /<input class="field mt-1" type="date" required="" value="(?<iso>\d{4}-\d{2}-\d{2})"\/><span class="field-reading field-reading-secondary"><span class="field-reading-label">Leitura pt-BR<\/span><span class="field-reading-value tabular">(?<br>\d{2}\/\d{2}\/\d{4})<\/span><\/span>/.exec(html);
-  assert.ok(date, 'the visit date reading carries its own label and secondary treatment');
-  assert.equal(date.groups.br, date.groups.iso.split('-').reverse().join('/'), 'the labelled reading still mirrors the stored ISO date');
+  // The visit date reads itself in day/month/year, like every other typed date (H05).
+  const date = /<input id="entry-date" class="field mt-1 tabular" type="text" inputMode="numeric" autoComplete="off" placeholder="DD\/MM\/AAAA" required="" value="(?<br>\d{2}\/\d{2}\/\d{4})"\/>/.exec(html);
+  assert.ok(date, 'the visit date field carries its own pt-BR reading');
   for (const time of ['08:00', '17:00']) {
     assert.match(html, new RegExp(`<span class="field-reading field-reading-secondary"><span class="field-reading-label">Leitura pt-BR</span><span class="field-reading-value tabular">${time}</span></span>`), `${time} keeps its labelled reading`);
   }
@@ -93,18 +92,20 @@ test('the entry wizard labels its readings and drops a reading when the control 
     await act(async () => { next.click(); await tick(); });
 
     const readings = [...container.querySelectorAll('.field-reading')];
-    assert.equal(readings.length, 3, 'the wizard shows the date, start and end readings');
+    assert.equal(readings.length, 2, 'the wizard shows the start and end readings; the date reads itself');
     for (const reading of readings) {
       assert.ok(reading.classList.contains('field-reading-secondary'), 'the wizard reading uses the secondary treatment');
       assert.equal(reading.querySelector('.field-reading-label')?.textContent, LABEL, 'every wizard reading carries the label');
       assert.match(reading.querySelector('.field-reading-value')?.textContent ?? '', /^\d{2}(:\d{2}|\/\d{2}\/\d{4})$/, 'the value stays the pt-BR reading');
     }
 
-    const date = container.querySelector('input[type=date]');
+    const date = container.querySelector('#wizard-entry-date');
     await typeInto(date, '');
     assert.equal(date.closest('label').querySelector('.field-reading'), null, 'an emptied date shows no reading');
-    await typeInto(date, '2026-02-29');
-    assert.equal(date.closest('label').querySelector('.field-reading'), null, 'a refused date never shows a wrong reading');
+    await typeInto(date, '29/02/2026');
+    await act(async () => { date.dispatchEvent(new window.Event('focusout', { bubbles: true })); await tick(); });
+    assert.equal(date.value, '29/02/2026', 'the typed text stays visible while it is refused');
+    assert.match(date.closest('label').textContent, /não existe no calendário/, 'a refused date is named where it was typed');
 
     const start = container.querySelector('input[type=time]');
     await typeInto(start, '24:00');

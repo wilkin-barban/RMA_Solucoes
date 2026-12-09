@@ -190,7 +190,7 @@ async function openClosing(container) {
   // The scope control only exists once the authenticated lists are rendered; typing before that
   // would be typing into nothing.
   assert.equal(await until(() => Boolean(container.querySelector('#scope-month'))), true, 'the scope month control is rendered');
-  type(container.querySelector('#scope-month'), baseClosing.month);
+  type(container.querySelector('#scope-month'), baseClosing.month.split('-').reverse().join('/'));
   await settle(2);
   await click(navButton(container, 'Fechamento'));
   assert.equal(await until(() => Boolean(container.querySelector('#closing-title'))), true, 'the closing module is open');

@@ -45,3 +45,24 @@ test('external invoice is reconciled against frozen total and due date uses cont
     assert.equal((await app.inject({method:'GET',url:`/api/closings/${id}`,headers})).json().invoiceNumber,'NF-1');
   } finally { await app.close(); }
 });
+
+// OBS-05: a negotiated due date is recorded as given; without one the contract term still decides.
+test('an invoice accepts a negotiated due date and keeps deriving it when omitted', async () => {
+  const { app, headers, db, contractId } = await setup();
+  try {
+    db.prepare('UPDATE contracts SET payment_term_days=30 WHERE id=?').run(contractId);
+    await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, start: '08:00', end: '09:00' }) });
+    const id = (await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } })).json().id;
+    await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'SENT' } });
+    const derived = await app.inject({ method: 'PUT', url: `/api/closings/${id}/invoice`, headers, payload: { number: 'NF-1', totalCents: 20000, issuedAt: '2026-09-30' } });
+    assert.equal(derived.statusCode, 200);
+    assert.equal(derived.json().dueDate, '2026-10-30', 'the contract term still decides when no date is given');
+    const negotiated = await app.inject({ method: 'PUT', url: `/api/closings/${id}/invoice`, headers, payload: { number: 'NF-1', totalCents: 20000, issuedAt: '2026-09-30', dueDate: '2026-11-20' } });
+    assert.equal(negotiated.statusCode, 200, negotiated.body);
+    assert.equal(negotiated.json().dueDate, '2026-11-20');
+    const stored = await app.inject({ method: 'GET', url: `/api/closings/${id}`, headers });
+    assert.equal(stored.json().dueDate, '2026-11-20', 'the negotiated date survives a fresh read');
+    const impossible = await app.inject({ method: 'PUT', url: `/api/closings/${id}/invoice`, headers, payload: { number: 'NF-1', totalCents: 20000, issuedAt: '2026-09-30', dueDate: '2026-02-30' } });
+    assert.equal(impossible.statusCode, 400, 'an impossible date is refused');
+  } finally { await app.close(); }
+});

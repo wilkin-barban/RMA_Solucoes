@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, parameterError } from '../../api.js';
 import { brl, dateReading, hours, isAcceptedDate, settleDateInput, timeReading } from '../../format.js';
 import WizardDialog from '../../components/WizardDialog.jsx';
+import { contractTypeLabel } from '../parameters/contractLabel.js';
+import BrDateField from '../../components/BrDateField.jsx';
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
@@ -66,11 +68,11 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
   return <WizardDialog title="Novo lançamento" subtitle="Registre o atendimento e confira a prévia antes de salvar." step={step} busy={busy} error={error || equipmentError} onClose={onClose} onBack={() => { setError(''); setStep(step - 1); }} onNext={next} nextLabel={step === 3 ? 'Salvar lançamento' : undefined} nextDisabled={step === 3 && (!equipment || preview?.signature !== signature)}>
     {step === 1 && <div className="wizard-grid">
       <label className="wizard-label">Cliente<select className="field mt-1" value={clientId} onChange={event => { const id = event.target.value; setClientId(id); setContractId(shared.contracts.find(item => item.clientId === id)?.id ?? ''); update('equipmentIds', []); }}><option value="">Selecione</option>{shared.clients.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label className="wizard-label">Contrato<select className="field mt-1" value={contractId} onChange={event => setContractId(event.target.value)}><option value="">Selecione</option>{available.map(item => <option key={item.id} value={item.id}>{item.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono' : 'Por hora'} · {item.id.slice(0, 8)}</option>)}</select></label>
+      <label className="wizard-label">Contrato<select className="field mt-1" value={contractId} onChange={event => setContractId(event.target.value)}><option value="">Selecione</option>{available.map(item => <option key={item.id} value={item.id}>{contractTypeLabel(item)} · {item.id.slice(0, 8)}</option>)}</select></label>
       {!available.length && <div><p>Nenhum contrato para este cliente. Cadastre um cliente e contrato para começar.</p><button className="btn mt-3" type="button" onClick={onClientWizard}>Novo cliente e contrato</button></div>}
     </div>}
     {step === 2 && <div className="wizard-grid">
-      <label className="wizard-label">Data<input className="field mt-1" type="date" value={form.date} onChange={event => updateDate(event.target.value)} onBlur={settleDate} /><FieldReading value={dateReading(form.date)} /></label>
+      <div className="wizard-label"><BrDateField id="wizard-entry-date" label="Data" value={form.date} onChange={updateDate} onBlur={settleDate} /></div>
       <label className="wizard-label">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}><option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option></select></label>
       {fixed && <label className="wizard-label">Tratamento da cobrança<select className="field mt-1" value={form.chargeTreatment ?? ''} onChange={event => update('chargeTreatment', event.target.value)}><option value="">Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
       {form.attendance !== 'ABSENCE' && <><label className="wizard-label">Início<input className="field mt-1" type="time" value={form.start} onChange={event => update('start', event.target.value)} /><FieldReading value={timeReading(form.start)} /></label><label className="wizard-label">Fim<input className="field mt-1" type="time" value={form.end} onChange={event => update('end', event.target.value)} /><FieldReading value={timeReading(form.end)} /></label></>}

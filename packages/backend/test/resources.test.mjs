@@ -755,3 +755,44 @@ test('equipment list exposes usage and the detail endpoint lists visits', async 
     assert.equal(detail.json().visits[0].workedMinutes, 335);
   } finally { await app.close(); }
 });
+
+// R3-H01: deleting a vigência must remove the clicked period and never re-date another one. With two
+// periods, deleting the oldest used to move the newest back to the deleted start date, which silently
+// priced months it never covered — and looked like the wrong row had been removed.
+test('deleting the oldest period removes only it and leaves the newest untouched', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+      effectiveFrom: '2026-06-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 21000, extraRateCents: 30000, specialRateCents: 34000
+    } });
+    assert.equal(created.statusCode, 201);
+    const before = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers })).json();
+    const oldest = before.find(rate => rate.effectiveFrom === '2026-01-01');
+    const newest = before.find(rate => rate.effectiveFrom === '2026-06-01');
+    const response = await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}/rates/${oldest.id}`, headers });
+    assert.equal(response.statusCode, 204);
+    const after = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers })).json();
+    assert.equal(after.length, 1, 'exactly the clicked period is gone');
+    assert.equal(after[0].id, newest.id, 'the newest period still exists');
+    assert.equal(after[0].effectiveFrom, '2026-06-01', 'its own start date is never rewritten');
+    assert.equal(after[0].normalRateCents, 21000);
+    assert.throws(() => resolveSchedule(db, contractId, '2026-03-15'), /vigência de tarifas/, 'the deleted period no longer prices anything');
+  } finally { await app.close(); }
+});
+
+test('deleting the oldest period keeps the periods that follow it contiguous', async () => {
+  const { app, headers, contractId } = await setup();
+  try {
+    for (const from of ['2026-06-01', '2026-09-01']) {
+      const created = await app.inject({ method: 'POST', url: `/api/contracts/${contractId}/rates`, headers, payload: {
+        effectiveFrom: from, normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 21000, extraRateCents: 30000, specialRateCents: 34000
+      } });
+      assert.equal(created.statusCode, 201, created.body);
+    }
+    const before = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers })).json();
+    const oldest = before.find(rate => rate.effectiveFrom === '2026-01-01');
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}/rates/${oldest.id}`, headers })).statusCode, 204);
+    const after = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers })).json();
+    assert.deepEqual(after.map(rate => [rate.effectiveFrom, rate.effectiveTo]), [['2026-09-01', null], ['2026-06-01', '2026-08-31']], 'the remaining periods keep their own dates');
+  } finally { await app.close(); }
+});

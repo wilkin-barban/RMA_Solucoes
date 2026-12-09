@@ -34,11 +34,15 @@ for (const example of examples) {
     const shared = { clients: [{ id: 'client1', name: 'Cliente' }], contracts: [contract], visibleContracts: [contract], clientId: 'client1', contractId: contract.id, month: '2026-01', setClientId() {}, setContractId() {}, setMonth() {} };
     const scopeHtml = render(tree(scope.default, { shared }));
     assert.ok(scopeHtml.includes(`${example.label} · contract`), scopeHtml);
-    const appStates = []; Object.assign(appStates, { 0: { name: 'User' }, 2: 'client1', 3: contract.id, 8: shared.clients, 9: [contract], 14: false });
+    // Hook indexes follow App's declaration order: 0 user, 1 active module, 2 clientId, 3 contractId,
+    // 4 per-module scopes, 5 month, 6 dataRevision, then clients, contracts and the disclosure flag.
+    const appStates = []; Object.assign(appStates, { 0: { name: 'User' }, 1: 'overview', 2: 'client1', 3: contract.id, 4: {}, 9: shared.clients, 10: [contract], 15: false });
     const appTree = tree(app.default, {}, appStates);
     const rail = find(appTree, node => node.type === 'div' && node.props.className?.includes('mt-auto hidden'));
     assert.ok(rail, 'active contract rail');
     assert.ok(render(rail).includes(example.label), render(rail));
+    // OBS-01: the rail reads "Abono + visitas", with the space Parâmetros also uses.
+    assert.ok(render(rail).includes(example.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono + visitas' : example.label), render(rail));
     const row = { contractId: contract.id, clientId: 'client1', clientName: 'Cliente', contractType: contract.contractType, billingMode: contract.billingMode, closingId: 'closing', month: '2026-01', paymentStatus: 'pending' };
     const historyTree = tree(history.default, { shared }, [, [row]]);
     const article = find(historyTree, node => node.type === 'article');
@@ -74,4 +78,14 @@ test('detailed parameter labels remain unchanged', () => {
   assert.equal(labels.contractLabel({ contractType: 'FIXED_MONTHLY', createdAt: '2024-01-01' }), 'Mensal fixo criado em 01/2024');
   assert.equal(labels.contractLabel({ billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 2 }, [{ effectiveFrom: '2024-02-01' }]), 'Abono 2 visitas desde 02/2024');
   assert.equal(labels.contractLabel({ billingMode: 'HOURLY_FROM_FIRST_VISIT' }), 'Por hora sem vigência');
+});
+
+test('the new-entry wizard lists each contract with the same label as every other view', async () => {
+  const [wizard] = await Promise.all([load('packages/web/src/modules/wizards/EntryWizard.jsx')]);
+  for (const example of examples) {
+    const contract = { ...example, id: 'contract1', clientId: 'client1', includedVisits: 2 };
+    const shared = { clients: [{ id: 'client1', name: 'Cliente' }], contracts: [contract], clientId: 'client1', contractId: '', month: '2026-01' };
+    const html = render(tree(wizard.default, { shared }));
+    assert.ok(html.includes(`${example.label} · contract`), `${example.label} label in the wizard: ${html}`);
+  }
 });

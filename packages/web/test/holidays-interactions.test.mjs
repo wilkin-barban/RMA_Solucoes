@@ -257,7 +257,7 @@ test('creating a holiday still posts date, name and scope and clears the form', 
     const scope = container.querySelector('#holiday-scope');
     const form = date?.closest('form');
     assert.ok(form, 'the creation form must stay available');
-    type(date, '2027-01-01');
+    type(date, '01/01/2027');
     type(name, 'Confraternização Universal');
     choose(scope, 'national');
     await submit(form);
@@ -314,7 +314,7 @@ test('repeated holiday submissions are ignored while the same request is in flig
     assert.equal(server.calls.filter(call => call.method === 'PATCH').length, 1, 'a repeated click must not send a second update');
 
     const date = container.querySelector('#holiday-date');
-    type(date, '2027-01-01');
+    type(date, '01/01/2027');
     type(container.querySelector('#holiday-name'), 'Confraternização Universal');
     const form = date.closest('form');
     await act(async () => {
@@ -855,4 +855,29 @@ test('parameters help explains activating, editing and the fixed holiday date', 
   assert.match(section.explanation, /sem mudar a ativação/i);
   assert.match(section.explanation, /outro operador|outra pessoa|concorr/i);
   assert.match(section.explanation, /revise|revisar/i);
+});
+
+// The holiday date prices every contract that works on that day, so it must read the Brazilian
+// order the operator types instead of delegating the reading to the browser locale (same defect the
+// vigência field had).
+test('the holiday date reads a typed day/month/year and posts the ISO date', async () => {
+  const original = globalThis.fetch;
+  const server = holidayServer();
+  globalThis.fetch = server.fetch;
+  const { container, root } = await renderParameters();
+  try {
+    const date = container.querySelector('#holiday-date');
+    assert.equal(date.type, 'text', 'the field must not hand its reading to the browser locale');
+    type(date, '01122026');
+    assert.equal(date.value, '01/12/2026', 'digits land in the day/month/year mask');
+    type(container.querySelector('#holiday-name'), 'Nossa Senhora da Conceição');
+    await submit(date.closest('form'));
+    await settle();
+    const posts = server.calls.filter(call => call.method === 'POST');
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].body.date, '2026-12-01', '01/12/2026 is 1 December');
+  } finally {
+    globalThis.fetch = original;
+    await unmount(container, root);
+  }
 });

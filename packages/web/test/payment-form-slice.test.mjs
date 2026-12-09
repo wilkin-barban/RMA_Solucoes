@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { Window } from 'happy-dom';
 import { build } from 'esbuild';
-import { api, parseAmountCents, paymentError } from '../src/api.js';
+import { api, localIsoDate, parseAmountCents, paymentError } from '../src/api.js';
 import { brl } from '../src/format.js';
 
 const window = new Window({ url: 'http://localhost/app/' });
@@ -167,14 +167,14 @@ test('exact cents and the typed payer CNPJ are sent without rounding or reformat
   server.setHandler(async ({ url }) => (url === '/api/closings/closing-1/payment' ? reply(paidResult) : reply({ error: 'not_found' }, 404)));
   try {
     const { container } = server;
-    fillPayment(container, { amount: '200.999', pix: 'PIX-EXACT' });
+    fillPayment(container, { amount: '200,999', pix: 'PIX-EXACT' });
     await submit(paymentForm(container));
     assert.equal(server.posts().length, 0, 'fractional cents must never be rounded into a payment');
     assert.match(container.textContent, /até duas casas decimais/);
 
-    type(container.querySelector('#payment-amount'), '1.234,56');
+    type(container.querySelector('#payment-amount'), '1.2.3,45');
     await submit(paymentForm(container));
-    assert.equal(server.posts().length, 0, 'a thousands separator must not be misread as 1234,56');
+    assert.equal(server.posts().length, 0, 'a broken grouping is refused instead of being regrouped');
     assert.match(container.textContent, /até duas casas decimais/);
 
     type(container.querySelector('#payment-amount'), '200,00');
@@ -184,7 +184,7 @@ test('exact cents and the typed payer CNPJ are sent without rounding or reformat
     await settle();
     const [post] = server.posts();
     assert.ok(post, 'a valid proof must reach the payment API');
-    assert.deepEqual(post.body, { amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-EXACT' }, 'exact cents and the typed CNPJ are sent as typed, never reformatted or padded');
+    assert.deepEqual(post.body, { amountCents: 20000, paidAt: localIsoDate(), payerCnpj: '11222333000181', pixReference: 'PIX-EXACT' }, 'exact cents and the typed CNPJ are sent as typed, never reformatted or padded');
     assert.deepEqual(server.paid, [paidResult], 'the recorded payment is reported to the host');
     assert.equal(submitButton(container).disabled, false);
   } finally { await server.unmount(); }
@@ -246,7 +246,7 @@ test('the PIX reference is required, unique and never silently reused', async ()
     assert.match(container.textContent, /referência PIX já foi usada/i);
     assert.equal(server.lock.at(-1), false, 'a deterministic rejection releases the host lock');
     assert.ok(paymentForm(container));
-    assert.equal(container.querySelector('#payment-amount').value, '200.00');
+    assert.equal(container.querySelector('#payment-amount').value, '200,00');
 
     type(container.querySelector('#payment-pix-reference'), 'PIX-NEW');
     await submit(paymentForm(container));
@@ -295,7 +295,7 @@ test('prior payment history is shown in order and needs an explicit, non pre-che
     await submit(paymentForm(container));
     await settle();
     assert.equal(server.posts().length, 1);
-    assert.deepEqual(server.posts()[0].body, { amountCents: 20000, payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-HISTORY', previousPaymentId: 'pay-b' });
+    assert.deepEqual(server.posts()[0].body, { amountCents: 20000, paidAt: localIsoDate(), payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-HISTORY', previousPaymentId: 'pay-b' });
   } finally { await server.unmount(); }
 });
 
@@ -353,7 +353,7 @@ test('pending legacy capture needs its own confirmation and unsafe history stays
     await submit(paymentForm(container));
     await settle();
     assert.equal(server.posts().length, 1);
-    assert.deepEqual(server.posts()[0].body, { amountCents: 20000, payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-CAPTURE', note: 'Comprovante 123', previousPaymentId: 'legacy-issued' });
+    assert.deepEqual(server.posts()[0].body, { amountCents: 20000, paidAt: localIsoDate(), payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-CAPTURE', note: 'Comprovante 123', previousPaymentId: 'legacy-issued' });
 
     await server.rerender({ detail: { ...baseDetail, payments: [preview], previousPaymentId: null, paymentHistoryStatus: 'pending_capture', pendingPaymentId: null, pendingPayment: preview } });
     assert.match(container.textContent, /sem identificador seguro/);
@@ -452,7 +452,7 @@ test('an uncertain outcome never retries and a read without the payment only all
     await settle();
     assert.equal(server.posts().length, 2);
     assert.deepEqual(server.posts()[1].body, server.posts()[0].body, 'only the identical payment payload is resent');
-    assert.deepEqual(server.posts()[1].body, { amountCents: 20000, payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-UNCERTAIN', note: 'Comprovante 9' });
+    assert.deepEqual(server.posts()[1].body, { amountCents: 20000, paidAt: localIsoDate(), payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-UNCERTAIN', note: 'Comprovante 9' });
     assert.deepEqual(server.paid, [paidResult]);
     assert.equal(server.lock.at(-1), false);
   } finally { await server.unmount(); }
@@ -1319,5 +1319,39 @@ test('the release is only offered last and states that the original attempt may 
     await submit(form);
     assert.equal(server.posts().length, 2, 'a blank released form never posts the refused proof');
     assert.match(container.textContent, /Informe o valor recebido/, 'the released form validates whatever the human types');
+  } finally { await server.unmount(); }
+});
+
+// R3-H06: the payment amount is money typed by the operator, so it reads the pt-BR comma like the
+// invoice total and never keeps a fraction of a cent.
+test('the payment amount reads the Brazilian comma and stores exact cents', async () => {
+  const server = await mountPayment();
+  try {
+    const { container } = server;
+    const field = container.querySelector('#payment-amount');
+    assert.equal(field.type, 'text', 'a number control drops the comma the operator types');
+    type(field, '5525,17');
+    assert.equal(field.value, '5.525,17', 'typed digits regroup and keep the comma');
+    fillPayment(container, { amount: null, pix: 'PIX-COMMA' });
+    await submit(paymentForm(container));
+    await settle();
+    const post = server.posts()[0];
+    assert.equal(post.body.amountCents, 552517, 'the comma is not read as hundreds of thousands');
+    assert.equal(Number.isInteger(post.body.amountCents), true);
+  } finally { await server.unmount(); }
+});
+
+test('a payment amount with more precision than cents rounds to cents', async () => {
+  const server = await mountPayment();
+  try {
+    const { container } = server;
+    const field = container.querySelector('#payment-amount');
+    type(field, '5525,169921875');
+    await act(async () => { field.dispatchEvent(new window.Event('focusout', { bubbles: true })); await tick(); });
+    assert.equal(field.value, '5.525,17', 'the artefact of the number control is rounded away');
+    fillPayment(container, { amount: null, pix: 'PIX-ARTEFACT' });
+    await submit(paymentForm(container));
+    await settle();
+    assert.equal(server.posts()[0].body.amountCents, 552517);
   } finally { await server.unmount(); }
 });

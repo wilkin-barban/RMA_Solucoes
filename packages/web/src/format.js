@@ -2,6 +2,26 @@ export const brl = cents => new Intl.NumberFormat('pt-BR', { style: 'currency', 
 export const hours = minutes => `${String(Math.floor((minutes ?? 0) / 60)).padStart(2, '0')}h${String((minutes ?? 0) % 60).padStart(2, '0')}`;
 export const dateBR = iso => (iso ? iso.split('-').reverse().join('/') : '');
 export const monthLabel = month => (month ? `${month.slice(5, 7)}/${month.slice(0, 4)}` : '');
+
+/** The month scope's own reading: the stored month as month/year, whatever locale the browser runs
+ * under. A native `<input type="month">` prints its reading in the browser's language, so the panel
+ * keeps this text instead. */
+export const monthInputBR = monthLabel;
+
+/** What one keystroke leaves in a month/year field: `122026` → `12/2026`. */
+export const maskMonthBR = value => {
+  const digits = String(value ?? '').replace(/\D/g, '').slice(0, 6);
+  return digits.length <= 2 ? digits : `${digits.slice(0, 2)}/${digits.slice(2)}`;
+};
+
+/** The stored month of a pt-BR reading: `12/2026` → `2026-12`. A month that does not exist has
+ * none, so it is refused instead of being guessed. */
+export const parseMonthBR = value => {
+  const match = /^(\d{1,2})\/(\d{4})$/.exec(String(value ?? '').trim());
+  if (!match) return '';
+  const month = Number(match[1]);
+  return month >= 1 && month <= 12 ? `${match[2]}-${String(month).padStart(2, '0')}` : '';
+};
 export const currentMonth = () => new Date().toISOString().slice(0, 7);
 /** `<input type="date">` and `<input type="time">` follow the browser locale; these give the
  * pt-BR reading the operator expects, kept beside the control instead of replacing it. */
@@ -13,6 +33,30 @@ export const dateReading = iso => {
   if (month < 1 || month > 12 || day < 1 || day > daysInMonth) return '';
   return `${match[3]}/${match[2]}/${match[1]}`;
 };
+/** A date the operator reads and types in the Brazilian order, whatever locale the browser runs
+ * under. A native date control reads `01/12/2026` as 12 January under an American locale, so the
+ * vigência field keeps its own day/month/year text and never delegates that reading (H05). */
+export const dateInputBR = iso => dateReading(iso);
+
+/** What one keystroke leaves in a day/month/year field: digits are kept in typing order and the
+ * separators are restored, so `01122026` reads `01/12/2026` and `0112` reads `01/12`. */
+export const maskDateBR = value => {
+  const digits = String(value ?? '').replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+};
+
+/** The stored date of a pt-BR reading: `01/12/2026` → `2026-12-01`. Only a complete real calendar
+ * date has one, so an impossible day or a two-digit year is refused instead of being guessed. */
+export const parseDateBR = value => {
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(value ?? '').trim());
+  if (!match) return '';
+  const day = match[1].padStart(2, '0'), month = match[2].padStart(2, '0');
+  const iso = `${match[3]}-${month}-${day}`;
+  return dateReading(iso) === `${day}/${month}/${match[3]}` ? iso : '';
+};
+
 /** The year window a date field accepts. It is wide on purpose: it covers every date the app
  * works with and still rejects the year a misfocused `<input type="date">` segment leaves behind.
  * The native control shares one field between the day, month and year segments, so a click near
@@ -173,6 +217,20 @@ export const settleCostInput = value => {
   if (!match) return text;
   const [, whole, fraction] = match;
   return `${groupWhole(whole.replace(/\./g, '')) || '0'},${(fraction ?? '').padEnd(2, '0')}`;
+};
+
+/** The amount a computed money value rounds to: `5.526,169921875` → `5.526,17`. Only a pt-BR
+ * reading that already carries reais is rounded to cents; a value the field cannot read is returned
+ * untouched, so the caller still refuses it instead of guessing. This is for values that come from
+ * arithmetic (a month total reaching the invoice form), where a fraction of a cent is an artifact
+ * rather than something the operator typed (H32). */
+export const roundCostInput = value => {
+  const text = String(value ?? '').trim();
+  if (parseBrlCents(text) !== null) return settleCostInput(text);
+  const match = /^(\d{1,3}(?:\.\d{3})*|\d+),(\d{3,})$/.exec(text);
+  if (!match) return text;
+  const cents = Math.round(Number(`${match[1].replace(/\./g, '')}.${match[2]}`) * 100);
+  return Number.isSafeInteger(cents) ? brlInput(cents) : text;
 };
 
 /** Integer cents from the pt-BR reading the cost field shows: `1.234,56 → 123456`. Returns null for

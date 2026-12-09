@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { Window } from 'happy-dom';
 import { build } from 'esbuild';
+import { localIsoDate } from '../src/api.js';
 
 const window = new Window({ url: 'http://localhost/app/' });
 Object.assign(globalThis, {
@@ -245,7 +246,7 @@ test('the billed step registers the external invoice and the manual payment inst
     await submit(paymentForm(container));
     await settle();
     assert.deepEqual(server.writes().map(call => call.url), ['/api/closings/closing-1/invoice', '/api/closings/closing-1/payment'], 'the payment is registered through the payment endpoint, never a transition');
-    assert.deepEqual(server.writes()[1].body, { amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-77' });
+    assert.deepEqual(server.writes()[1].body, { amountCents: 20000, paidAt: localIsoDate(), payerCnpj: '11222333000181', pixReference: 'PIX-77' });
     assert.match(container.textContent, /Pago/, 'the wizard reflects the paid state');
     assert.match(container.textContent, /Pagamento registrado/);
     assert.match(container.textContent, /PIX-77/);
@@ -362,7 +363,7 @@ test('a delayed initial detail read never restores the invoice fields of a newer
     await reachClosingStep(container);
     assert.equal(server.detailReads().length, 1, 'the step read of the detail is still in flight');
 
-    fillInvoice(container, { number: 'NF-2', total: '250.00' });
+    fillInvoice(container, { number: 'NF-2', total: '250,00' });
     await submit(container.querySelector('#invoice-number').closest('form'));
     await settle();
     assert.match(container.textContent, /NF-2/, 'the newer invoice is saved');
@@ -377,7 +378,7 @@ test('a delayed initial detail read never restores the invoice fields of a newer
     // frozen snapshot total legitimately renders as R$ 200,00 in the difference line of a 250,00
     // invoice, so a document-wide "no 200,00" check would reject a correct screen.
     assert.equal(container.querySelector('#invoice-number').value, 'NF-2', 'the invoice form keeps the saved number');
-    assert.equal(container.querySelector('#invoice-total').value, '250.00', 'the invoice form keeps the saved total');
+    assert.equal(container.querySelector('#invoice-total').value, '250,00', 'the invoice form keeps the saved total');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 
@@ -588,7 +589,7 @@ test('a detail read completing during an in-flight invoice save never discards t
   try {
     await reachClosingStep(container);
     assert.equal(server.detailReads().length, 1, 'the step read of the detail is still in flight');
-    fillInvoice(container, { number: 'NF-2', total: '250.00' });
+    fillInvoice(container, { number: 'NF-2', total: '250,00' });
     await submit(container.querySelector('#invoice-number').closest('form'));
     await settle(2);
     assert.equal(server.writes().length, 1, 'the invoice save is pending');
@@ -722,7 +723,7 @@ test('an invoice save response is discarded after a real scope change', async ()
   const { container, root } = await renderWizard(scope());
   try {
     await reachClosingStep(container);
-    fillInvoice(container, { number: 'NF-2', total: '250.00' });
+    fillInvoice(container, { number: 'NF-2', total: '250,00' });
     await submit(container.querySelector('#invoice-number').closest('form'));
     await settle(2);
     assert.equal(server.writes().length, 1, 'the invoice save is pending');
@@ -736,7 +737,7 @@ test('an invoice save response is discarded after a real scope change', async ()
     assert.match(container.textContent, /Passo 1 de 3/);
     server.setClosings([]);
     server.setDetail(null);
-    type(container.querySelector('input[type="month"]'), '2026-10');
+    type(container.querySelector('#wizard-month'), '10/2026');
     await click(nextButton(container));
     await settle();
     await click(nextButton(container));

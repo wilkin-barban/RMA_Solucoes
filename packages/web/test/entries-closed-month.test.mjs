@@ -43,3 +43,41 @@ for (const action of ['Editar lançamento', 'Excluir lançamento']) {
 test('editing remains available when there is no closing', async () => {
   await scenario([], 'Editar lançamento', host => assert.match(host.textContent, /Editar atendimento/));
 });
+
+// OBS-06: with the month already sent, the side form stayed editable and only the API refused.
+// It must be blocked where the operator sees it, with the same sentence the Editar button uses.
+test('the side entry form is disabled when the selected month is not a draft', async () => {
+  const original = globalThis.fetch, calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url, method: options.method });
+    const data = url.startsWith('/api/entries?') ? [] : url.startsWith('/api/closings') ? [{ month: '2026-12', state: 'SENT' }] : url.includes('/summary') || url.includes('/calculation') ? {} : [];
+    return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Entries, { shared }))); await tick(); });
+    await act(async () => { await tick(); });
+    const date = host.querySelector('#entry-date');
+    assert.ok(date, 'the side form is still visible');
+    assert.equal(date.closest('fieldset').disabled, true, 'the fields cannot be filled for a month that is not a draft');
+    assert.match(host.textContent, /O mês não está em rascunho\. Reabra o fechamento/);
+    const save = [...host.querySelectorAll('button')].find(button => button.textContent.trim() === 'Salvar lançamento');
+    assert.equal(save.disabled, true, 'the save button is disabled instead of failing at the end');
+    assert.ok(!calls.some(call => call.method === 'POST'), 'nothing was sent');
+  } finally { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; }
+});
+
+test('the side entry form stays editable while the month is a draft', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const data = url.startsWith('/api/entries?') ? [] : url.startsWith('/api/closings') ? [{ month: '2026-12', state: 'DRAFT' }] : url.includes('/summary') || url.includes('/calculation') ? {} : [];
+    return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Entries, { shared }))); await tick(); });
+    await act(async () => { await tick(); });
+    assert.equal(host.querySelector('#entry-date').disabled, false);
+    assert.doesNotMatch(host.textContent, /O mês não está em rascunho/);
+  } finally { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; }
+});

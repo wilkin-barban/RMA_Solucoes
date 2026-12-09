@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { brl, hours, monthLabel } from '../format.js';
 import { HelpButton } from '../components/HelpDialog.jsx';
 import { contractTypeLabel } from './parameters/contractLabel.js';
+import { sortByPaidAtDesc } from './historyOrder.js';
 
 const blank = { client: '', clientId: '', clientLabel: '', contractId: '', year: '', month: '', contractType: '', paymentStatus: '' };
 const types = { VARIABLE: 'Variável', FIXED_MONTHLY: 'Mensal fixo' };
@@ -24,7 +25,7 @@ export default function History({ shared }) {
     if (filters.year && !/^[1-9]\d{3}$/.test(filters.year)) return () => { alive = false; };
     // clientLabel is UI-only: it documents the hidden client filter and must never reach the API.
     const { clientLabel, ...query } = filters;
-    api.history({ ...query, client: filters.client.trim() }).then(result => { if (alive) setRows(result); }).catch(() => { if (alive) setError(true); });
+    api.history({ ...query, client: filters.client.trim() }).then(result => { if (alive) setRows(sortByPaidAtDesc(result)); }).catch(() => { if (alive) setError(true); });
     return () => { alive = false; };
   }, [filters, attempt]);
   async function download(event, row) {

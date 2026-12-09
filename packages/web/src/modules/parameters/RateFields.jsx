@@ -1,6 +1,7 @@
-import { dateReading, timeReading } from '../../format.js';
+import BrDateField from '../../components/BrDateField.jsx';
+import { timeReading } from '../../format.js';
 
-const reading = (type, value) => (type === 'date' ? dateReading(value) : type === 'time' ? timeReading(value) : '');
+const reading = (type, value) => (type === 'time' ? timeReading(value) : '');
 
 function FieldReading({ value }) {
   if (!value) return null;
@@ -23,21 +24,23 @@ const labels = {
 export default function RateFields({ value, onChange }) {
   return (
     <>
-      {Object.entries(labels).map(([key, [label, input]]) => (
-        <label key={key} className="text-xs text-[#9FB3BF]">
-          {label}
-          <input
-            className={`field mt-1${input.className ? ` ${input.className}` : ''}`}
-            type={input.type}
-            min={input.min}
-            step={input.step}
-            required={input.required !== false}
-            value={value[key] ?? ''}
-            onChange={event => onChange(key, event.target.value)}
-          />
-          <FieldReading value={reading(input.type, value[key])} />
-        </label>
-      ))}
+      {Object.entries(labels).map(([key, [label, input]]) => input.type === 'date'
+        ? <BrDateField key={key} label={label} value={value[key]} required={input.required !== false} onChange={next => onChange(key, next)} />
+        : (
+          <label key={key} className="text-xs text-[#9FB3BF]">
+            {label}
+            <input
+              className={`field mt-1${input.className ? ` ${input.className}` : ''}`}
+              type={input.type}
+              min={input.min}
+              step={input.step}
+              required={input.required !== false}
+              value={value[key] ?? ''}
+              onChange={event => onChange(key, event.target.value)}
+            />
+            <FieldReading value={reading(input.type, value[key])} />
+          </label>
+        ))}
     </>
   );
 }

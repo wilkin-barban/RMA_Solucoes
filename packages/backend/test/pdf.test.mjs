@@ -1,6 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { inflateSync } from 'node:zlib';
 import * as pdf from '../src/services/pdf.js';
+
+// The document is a binary PDF; its text lives in compressed content streams, so the assertions read
+// the decoded glyph runs instead of scanning the raw bytes.
+const streams = raw => {
+  const found = [];
+  for (let i = raw.indexOf('stream'); i !== -1; i = raw.indexOf('stream', i + 6)) {
+    const start = i + 6 + (raw[i + 6] === 0x0d ? 2 : 1);
+    const end = raw.indexOf('endstream', start);
+    if (end < 0) continue;
+    try { found.push(inflateSync(raw.subarray(start, end)).toString('latin1')); } catch { /* not a compressed content stream */ }
+  }
+  return found;
+};
+const pdfText = raw => streams(raw).map(stream => [...stream.matchAll(/<([0-9a-fA-F]+)>/g)].map(m => Buffer.from(m[1], 'hex').toString('latin1')).join('')).join('\n').normalize('NFC').replace(/\u00a0/g, ' ');
 
 const visits = [
   { id: 'v1', date: '2026-01-03', start: '08:00', end: '10:00', attendance: 'BILLED', included: true, normalMinutes: 0, extraMinutes: 0, specialMinutes: 0, amountCents: 0, schedule: null },
@@ -88,4 +103,35 @@ test('invoice shows the contract identifier, closing state and draft warning', (
   assert.equal(model.draft, true);
   const sent = pdf.invoiceModel({ ...summary, contractId: 'abcdef12-0000' }, { clientName: 'Cliente teste', closing: { id: '12345678-abcd', state: 'SENT', created_at: '2026-02-02T10:00:00.000Z' } });
   assert.equal(sent.draft, false);
+});
+
+// H33: the A4 document goes to the client, so the client's own CNPJ is shown masked — only the
+// branch suffix stays readable — and the parts are itemized with their name and value instead of
+// appearing as a single total line.
+test('the client CNPJ is masked in the A4 document, keeping only the branch suffix', async () => {
+  const output = await pdf.buildClosingPdf({ ...options, clientCnpj: '11222333000181', summary: { ...summary, parts: [], partsTotalCents: 0 } });
+  const text = pdfText(output);
+  assert.match(text, /CNPJ do cliente:\s*\*{2}\.\*{3}\.\*{3}\/0001-81/);
+  assert.doesNotMatch(text, /CNPJ do cliente:\s*11\.222\.333/);
+});
+
+test('every part is listed with its name and value, and the parts total still closes the breakdown', async () => {
+  const parts = [
+    { id: 'p1', name: 'Correia Teste QA', costCents: 8550 },
+    { id: 'p2', name: 'Resistência Teste QA', costCents: 15000 }
+  ];
+  const output = await pdf.buildClosingPdf({ ...options, clientCnpj: '11222333000181', summary: { ...summary, parts, partsTotalCents: 23550 } });
+  const text = pdfText(output);
+  assert.match(text, /Correia Teste QA/);
+  assert.match(text, /R\$\s*85,50/);
+  assert.match(text, /Resistência Teste QA/);
+  assert.match(text, /R\$\s*150,00/);
+  assert.match(text, /Peças[\s\S]{0,80}R\$\s*235,50/);
+});
+
+test('a closing without parts lists none and keeps no empty parts heading', async () => {
+  const output = await pdf.buildClosingPdf({ ...options, clientCnpj: '11222333000181', summary: { ...summary, parts: [], partsTotalCents: 0 } });
+  const text = pdfText(output);
+  assert.match(text, /Peças: nenhuma peça registrada no período\./);
+  assert.doesNotMatch(text, /Peças[\s\S]{0,20}R\$\s*0,00/);
 });

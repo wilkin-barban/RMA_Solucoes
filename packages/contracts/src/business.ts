@@ -42,7 +42,10 @@ export type ClosingPayment = z.infer<typeof closingPaymentSchema>;
 export const closingPaymentInputSchema = z.strictObject({
   amountCents: count.max(100_000_000),
   payerCnpj: z.string().regex(/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/),
-  pixReference: z.string().min(1).max(200).regex(/\S/), note: z.string().max(500).optional(), previousPaymentId: id.nullable().optional()
+  pixReference: z.string().min(1).max(200).regex(/\S/), note: z.string().max(500).optional(),
+  // The day the money was received may differ from the day it is recorded; without it the moment
+  // of registration is kept.
+  paidAt: z.iso.date().optional(), previousPaymentId: id.nullable().optional()
 }).describe('Manual full payment request. There is no mismatch override: the amount must equal the external invoice total, the payer CNPJ must match the client CNPJ, and previousPaymentId must match the latest appended history id after reopening a paid closing, including imported LEGACY_PAID or LEGACY_AMBIGUOUS evidence.');
 export type ClosingPaymentInput = z.infer<typeof closingPaymentInputSchema>;
 export const closingPaymentResultSchema = z.strictObject({ id, state: z.literal('PAID'), payment: closingPaymentSchema });
