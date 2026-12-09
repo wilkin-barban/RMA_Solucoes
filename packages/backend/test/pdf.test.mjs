@@ -151,7 +151,9 @@ test('A4 labels visita subtotals from frozen billed amounts in each modality, no
         visits: [visits[0], { ...visits[1], amountCents: subtotal }]
       }
     };
-    const text = pdfText(await pdf.buildClosingPdf({ ...options, summary: frozen }));
+    const output = await pdf.buildClosingPdf({ ...options, summary: frozen });
+    assert.equal(pageContents(output).length, 1, modality);
+    const text = pdfText(output);
     assert.ok(text.includes('Total de visitas: R$ ' + label + 'Total de peças:'));
     assert.ok(text.includes('Total a faturarR$ ' + totalLabel));
     assert.equal(pdf.invoiceModel(frozen, options).totalCents, total);
@@ -162,4 +164,68 @@ test('A4 does not invent a subtotal for a legacy snapshot missing a billed amoun
   const old = { ...summary, entries: [{ ...visits[0], amountCents: undefined }], breakdown: undefined };
   const text = pdfText(await pdf.buildClosingPdf({ ...options, summary: old }));
   assert.match(text, /Total de visitas: Não disponível/);
+});
+
+function hourlyR7Fixture() {
+  const schedule = { effectiveFrom: '2026-12-01', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000 };
+  const rows = [
+    ['01', '08:00', '12:00', 'BILLED', 240, 0, 0, 80000],
+    ['02', '16:00', '20:10', 'BILLED', 120, 130, 0, 101967],
+    ['05', '08:00', '14:00', 'BILLED', 0, 360, 0, 171600],
+    ['06', '09:00', '11:00', 'UNBILLED_SERVICE', 0, 0, 120, 0],
+    ['07', '07:30', '12:00', 'BILLED', 180, 0, 30, 76500],
+    ['08', '23:00', '02:00', 'BILLED', 0, 0, 180, 99000],
+    ['09', null, null, 'ABSENCE', 0, 0, 0, 0],
+  ].map(([day, start, end, attendance, normalMinutes, extraMinutes, specialMinutes, amountCents]) => ({
+    date: '2026-12-' + day, start, end, attendance, normalMinutes, extraMinutes, specialMinutes, amountCents,
+    workedMinutes: normalMinutes + extraMinutes + specialMinutes, schedule: attendance === 'ABSENCE' ? null : schedule,
+  }));
+  return {
+    clientName: 'Cliente sintético R7', clientCnpj: '11222333000181',
+    closing: {
+      id: 'test-r7-synthetic', contract_id: '00000000-0000-4000-8000-000000000001', created_at: '2026-12-09', state: 'PAID',
+      invoice_number: 'NF-TESTE-01', invoice_total_cents: 552617, invoice_issued_at: '2026-12-09', due_date: '2026-12-09',
+      paid_at: '2026-12-09', paid_amount_cents: 552617, pix_reference: 'SINTETICO', payer_cnpj: '11222333000181',
+    },
+    summary: {
+      month: '2026-12', state: 'PAID', totals: { amountCents: 552617 },
+      parts: [{ name: 'Correia sintética', costCents: 8550 }, { name: 'Resistência sintética', costCents: 15000 }], partsTotalCents: 23550,
+      breakdown: { modality: 'HOURLY_FROM_FIRST_VISIT', visits: rows },
+    },
+  };
+}
+
+const pageContents = raw => {
+  const binary = raw.toString('latin1');
+  const pages = [...binary.matchAll(/\/Type \/Page\b[^]*?\/Contents (\d+) 0 R/g)];
+  return pages.map(([, ref]) => {
+    const start = binary.indexOf('\n' + ref + ' 0 obj\n');
+    assert.notEqual(start, -1, 'page content object exists');
+    const end = binary.indexOf('endobj', start);
+    const decoded = streams(raw.subarray(start, end));
+    assert.equal(decoded.length, 1, 'page has a decodable content stream');
+    return decoded[0];
+  });
+};
+
+test('R7: a paid hourly closing with seven visits and two parts fits one A4 page', async () => {
+  const output = await pdf.buildClosingPdf(hourlyR7Fixture());
+  const text = pdfText(output);
+  assert.equal(pageContents(output).length, 1);
+  assert.match(text, /Total de visitas: R\$\s*5\.290,67Total de peças: R\$\s*235,50/);
+  assert.match(text, /Total a faturarR\$\s*5\.526,17/);
+  for (const label of ['Fatura externa', 'Pagamento', 'Correia sintética', 'Resistência sintética', 'ausência', 'Como foi calculado', 'Prestador', 'Simples Nacional']) assert.ok(text.includes(label), label);
+});
+
+test('R7: a genuinely long A4 has multiple populated pages and keeps its final section', async () => {
+  const data = hourlyR7Fixture();
+  const sample = data.summary.breakdown.visits[1];
+  data.summary.breakdown.visits.push(...Array.from({ length: 35 }, () => ({ ...sample })));
+  const output = await pdf.buildClosingPdf(data);
+  const contents = pageContents(output);
+  assert.ok(contents.length > 1);
+  for (const page of contents) assert.match(page, /\bT[Jj]\b/, 'every page contains visible text');
+  const text = pdfText(output);
+  assert.equal((text.match(/16:00.20:10/g) ?? []).length, 36);
+  assert.match(text, /Prestador[\s\S]*Simples Nacional/);
 });

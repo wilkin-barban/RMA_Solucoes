@@ -22,25 +22,34 @@ const labels = {
 };
 
 export default function RateFields({ value, onChange }) {
+  const field = key => {
+    const [label, input] = labels[key];
+    if (input.type === 'date') {
+      return <BrDateField key={key} label={label} value={value[key]} required={input.required !== false} onChange={next => onChange(key, next)} />;
+    }
+    return (
+      <label key={key} className="text-xs text-[#9FB3BF]">
+        {label}
+        <input
+          className={`field mt-1${input.className ? ` ${input.className}` : ''}`}
+          type={input.type}
+          min={input.min}
+          step={input.step}
+          required={input.required !== false}
+          value={value[key] ?? ''}
+          onChange={event => onChange(key, event.target.value)}
+        />
+        <FieldReading value={reading(input.type, value[key])} />
+      </label>
+    );
+  };
   return (
     <>
-      {Object.entries(labels).map(([key, [label, input]]) => input.type === 'date'
-        ? <BrDateField key={key} label={label} value={value[key]} required={input.required !== false} onChange={next => onChange(key, next)} />
-        : (
-          <label key={key} className="text-xs text-[#9FB3BF]">
-            {label}
-            <input
-              className={`field mt-1${input.className ? ` ${input.className}` : ''}`}
-              type={input.type}
-              min={input.min}
-              step={input.step}
-              required={input.required !== false}
-              value={value[key] ?? ''}
-              onChange={event => onChange(key, event.target.value)}
-            />
-            <FieldReading value={reading(input.type, value[key])} />
-          </label>
-        ))}
+      {['effectiveFrom', 'effectiveTo'].map(field)}
+      <div className="rate-price-fields">
+        {['normal', 'extra', 'special'].map(field)}
+      </div>
+      {['normalStart', 'normalEnd', 'extraEnd', 'lunchMinutes', 'dinnerMinutes'].map(field)}
     </>
   );
 }

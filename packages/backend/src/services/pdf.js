@@ -113,10 +113,34 @@ export function buildClosingPdf({ clientName, clientCnpj, closing, summary }) {
   const chunks = [];
   doc.on('data', chunk => chunks.push(chunk));
   const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
-  const left = 48, width = 499;
-  const ensure = height => { if (doc.y + height > 790) doc.addPage(); };
-  const section = title => { ensure(45); doc.moveDown(0.7); doc.font('Helvetica-Bold').fontSize(12).fillColor('#0F2942').text(title, left, doc.y, { width }); doc.moveDown(0.3); };
-  const line = text => { ensure(20); doc.font('Helvetica').fontSize(10).fillColor('#334155').text(text, left, doc.y, { width }); };
+  const left = doc.page.margins.left;
+  const width = doc.page.width - left - doc.page.margins.right;
+  const ensure = height => {
+    if (doc.y + height > doc.page.maxY() && doc.y > doc.page.margins.top) doc.addPage();
+  };
+  const font = (face, size, color) => doc.font(face).fontSize(size).fillColor(color);
+  const section = title => {
+    font('Helvetica-Bold', 12, '#0F2942');
+    const before = 8, after = 3;
+    const height = doc.currentLineHeight(true);
+    // Keep the heading with at least the first ordinary line or table row.
+    ensure(before + height + after + 17);
+    doc.y += before;
+    const y = doc.y;
+    doc.text(title, left, y, { lineBreak: false });
+    doc.y = y + height + after;
+  };
+  const line = text => {
+    font('Helvetica', 10, '#334155');
+    const singleLine = !/[\r\n]/.test(text) && doc.widthOfString(text) <= width;
+    // Reserve the measured height, not an extra line near the bottom of the A4.
+    // A genuinely long paragraph can still continue using PDFKit's normal wrapping.
+    const height = singleLine ? doc.currentLineHeight(true) : doc.heightOfString(text, { width });
+    ensure(height);
+    const y = doc.y;
+    doc.text(text, left, y, singleLine ? { lineBreak: false } : { width });
+    if (singleLine) doc.y = y + height;
+  };
   doc.font('Helvetica-Bold').fontSize(16).fillColor('#0F2942').text('RMA Solução e Prestação de Serviços Ltda.');
   doc.font('Helvetica').fontSize(10).fillColor('#334155').text(model.footer[1]).text(model.footer[2]);
   section('FATURA DE SERVIÇOS');
@@ -136,12 +160,12 @@ export function buildClosingPdf({ clientName, clientCnpj, closing, summary }) {
   section('Detalhamento dos serviços');
   ensure(30);
   const row = (values, bold = false) => {
-    ensure(22);
+    ensure(17);
     const y = doc.y;
     doc.font(bold ? 'Helvetica-Bold' : 'Courier').fontSize(10).fillColor('#0F2942');
     const x = [48, 180, 280, 410], widths = [130, 95, 125, 137];
     values.forEach((value, i) => doc.text(String(value), x[i], y, { width: widths[i], align: i ? 'right' : 'left', lineBreak: false }));
-    doc.y = y + 19;
+    doc.y = y + 17;
   };
   row(['Faixa', 'Tempo', 'Tarifa/h', 'Valor referencial'], true);
   for (const band of model.bands) row([band.label, hours(band.minutes), band.mixedRates ? 'tarifas misturadas' : band.rateCents == null ? '—' : BRL(band.rateCents), BRL(band.amountCents)]);
@@ -154,11 +178,11 @@ export function buildClosingPdf({ clientName, clientCnpj, closing, summary }) {
   if (model.parts.length) {
     section('Peças');
     for (const part of model.parts) {
-      ensure(22);
+      ensure(17);
       const y = doc.y;
       doc.font('Helvetica').fontSize(10).fillColor('#334155').text(part.name, left, y, { width: 330, lineBreak: false, ellipsis: true });
       doc.font('Courier').fillColor('#0F2942').text(part.costCents == null ? 'não disponível' : BRL(part.costCents), 410, y, { width: 137, align: 'right', lineBreak: false });
-      doc.y = y + 19;
+      doc.y = y + 17;
     }
   } else if (!model.partsTotalCents) line('Peças: nenhuma peça registrada no período.');
   // Keep both subtotals together, even near a page break.

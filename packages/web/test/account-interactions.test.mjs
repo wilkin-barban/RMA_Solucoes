@@ -1218,11 +1218,13 @@ test('Minha conta marks stale sessions expired and removes their actions as time
     assert.match(rows[0].textContent, /Expirada.*Expirou em/);
     assert.equal(rows[0].querySelector('button'), null);
     assert.ok(rows[1].querySelector('button'));
-    assert.ok(rows[2].querySelector('button'));
+    assert.equal(rows[2].querySelector('button')?.textContent, 'Encerrar e sair');
+    assert.match(rows[2].textContent, /Iniciada em.*Renovada por último em.*Expira em/);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, Math.max(0, now + 1020 - Date.now()))); });
     assert.match(rows[1].textContent, /Expirada.*Expirou em/);
     assert.equal(rows[1].querySelector('button'), null);
-    assert.ok(rows[2].querySelector('button'));
+    assert.equal(rows[2].querySelector('button')?.textContent, 'Encerrar e sair');
+    assert.match(rows[2].textContent, /Iniciada em.*Renovada por último em.*Expira em/);
     assert.match(container.textContent, /Nenhuma outra sessão está aberta/);
     assert.equal(mutations, 0);
   } finally { await act(async () => root.unmount()); container.remove(); }
