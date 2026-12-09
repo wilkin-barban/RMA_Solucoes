@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../../api.js';
 import { ownsClosing as ownsClosingIdentity } from '../closingIdentity.js';
 import { brl, hours } from '../../format.js';
+import BrDateField from '../../components/BrDateField.jsx';
 import WizardDialog from '../../components/WizardDialog.jsx';
 import InvoiceForm from '../../components/InvoiceForm.jsx';
 import PaymentForm from '../../components/PaymentForm.jsx';
@@ -184,7 +185,7 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
   const detailReady = Boolean(closing) && detail?.id === closing.id;
   return <WizardDialog title="Fechamento assistido" subtitle="Confira o mês e execute a próxima ação disponível." step={step} busy={blocked} error={error} onClose={onClose} onBack={back} onNext={canAdvance ? next : undefined} nextDisabled={step === 2 && !result} nextLabel={step === 3 ? closing ? transitions[closing.state]?.[1] : 'Criar rascunho' : undefined}>
     {paymentLocked && <p className="mb-3 text-xs leading-relaxed text-[#E6B78B]" role="status">Há um pagamento pendente ou não confirmado neste fechamento. Verifique ou libere o registro antes de fechar o assistente.</p>}
-    {step === 1 && <div className="wizard-grid"><label className="wizard-label">Contrato<select className="field mt-1" value={contractId} onChange={event => setContractId(event.target.value)}><option value="">Selecione</option>{shared.contracts.map(item => <option key={item.id} value={item.id}>{shared.clients.find(c => c.id === item.clientId)?.name ?? 'Cliente'} · {item.id.slice(0, 8)}</option>)}</select></label><label className="wizard-label">Mês<input className="field mt-1" type="month" value={month} onChange={event => setMonth(event.target.value)} /></label></div>}
+    {step === 1 && <div className="wizard-grid"><label className="wizard-label">Contrato<select className="field mt-1" value={contractId} onChange={event => setContractId(event.target.value)}><option value="">Selecione</option>{shared.contracts.map(item => <option key={item.id} value={item.id}>{shared.clients.find(c => c.id === item.clientId)?.name ?? 'Cliente'} · {item.id.slice(0, 8)}</option>)}</select></label><div className="wizard-label"><BrDateField kind="month" id="wizard-month" label="Mês" value={month} onChange={setMonth} /></div></div>}
     {step === 2 && <>{!result && !error && <p>Carregando resumo…</p>}{error && <button type="button" className="btn" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button>}{result && <><p><strong>{client?.name ?? 'Cliente'}</strong> · {month}</p><p>Situação: {closing ? labels[closing.state] ?? closing.state : 'Sem fechamento'}</p><dl className="wizard-totals">{[['Normal', hours(result.summary.totals.normalMinutes)], ['Extra', hours(result.summary.totals.extraMinutes)], ['Especial', hours(result.summary.totals.specialMinutes)], ['Total', brl(result.summary.totals.amountCents)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></>}</>}
     {step === 3 && <><p>{closing ? `Situação atual: ${labels[closing.state] ?? closing.state}.` : 'Ainda não existe fechamento para este mês.'}</p>
       {billed

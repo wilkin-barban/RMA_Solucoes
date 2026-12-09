@@ -61,7 +61,8 @@ export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navig
       <summary className="billing-summary">
         <span className="billing-summary-copy">
           <h2 className="billing-title">Como este total foi calculado</h2>
-          <span className="billing-hint">Abono, faixas e cada visita, sem precisar procurar.</span>
+          {/* R3-H05: the subtitle names the modality this breakdown explains, never another one. */}
+          <span className="billing-hint">{breakdown ? `${fixed ? 'Mensal fixo' : retainer ? 'Abono' : breakdown.modality === 'HOURLY_FROM_FIRST_VISIT' ? 'Por hora' : 'Fechamento'}, faixas e cada visita, sem precisar procurar.` : 'Faixas, visitas e peças do mês, sem precisar procurar.'}</span>
         </span>
         <span className="billing-summary-side">
           <span className="billing-summary-total"><span>Total do mês{state && ` · ${statuses.find(([code]) => code === state)?.[1] ?? state}`}</span><strong className="tabular">{brl(total)}</strong></span>

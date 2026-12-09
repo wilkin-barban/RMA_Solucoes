@@ -737,7 +737,7 @@ test('an invoice save response is discarded after a real scope change', async ()
     assert.match(container.textContent, /Passo 1 de 3/);
     server.setClosings([]);
     server.setDetail(null);
-    type(container.querySelector('input[type="month"]'), '2026-10');
+    type(container.querySelector('#wizard-month'), '10/2026');
     await click(nextButton(container));
     await settle();
     await click(nextButton(container));

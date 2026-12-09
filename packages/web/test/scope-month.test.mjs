@@ -75,3 +75,25 @@ test('month helpers read and print the Brazilian order', () => {
   assert.equal(monthInputBR('2026-12'), '12/2026');
   assert.equal(monthInputBR(''), '');
 });
+
+// R3-H08: the guided closing wizard opens its month with the same pt-BR field as the rest of the panel.
+test('the closing wizard month reads month/year, not the browser language', async () => {
+  const wizard = await build({
+    stdin: { contents: "import {createRoot} from 'react-dom/client'; import ClosingWizard from './packages/web/src/modules/wizards/ClosingWizard.jsx'; export {createRoot, ClosingWizard};", resolveDir: process.cwd(), sourcefile: 'closing-wizard.jsx', loader: 'jsx' },
+    bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*', 'react-dom', 'react-dom/*']
+  });
+  const wizardHost = { exports: {} };
+  new Function('require', 'module', 'exports', wizard.outputFiles[0].text)(require, wizardHost, wizardHost.exports);
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = wizardHost.exports.createRoot(container);
+  const shared = { clients: [{ id: 'c', name: 'Cliente' }], contracts: [{ id: 't', clientId: 'c' }], clientId: 'c', contractId: 't', month: '2026-12', setMonth() {}, selectScope() {}, refreshData() {} };
+  try {
+    await act(async () => { root.render(React.createElement(wizardHost.exports.ClosingWizard, { shared, onClose() {}, onSuccess() {} })); });
+    for (let index = 0; index < 6; index += 1) await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    const field = container.querySelector('#wizard-month');
+    assert.ok(field, 'the wizard opens with the month field');
+    assert.equal(field.type, 'text', 'the month is not a native control that prints in the browser language');
+    assert.equal(field.value, '12/2026');
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});

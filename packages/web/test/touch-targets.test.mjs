@@ -227,3 +227,20 @@ test('the rendered entry ✕ and equipment icon buttons ask for a 44px box', asy
     } finally { await React.act(async () => second.unmount()); host.remove(); }
   } finally { globalThis.fetch = original; }
 });
+
+// H47 (re-observed in R3): the entry delete ✕ measured 44×44 at 1280 and 390 in Chromium, and the
+// equipment card icons are the same class. The size lives in one place and is pinned here so no later
+// rule can shrink it again.
+test('the icon-only delete control keeps a 44px box in both of its rules', async () => {
+  const css = await readFile('packages/web/src/styles.css', 'utf8');
+  const rules = [...css.matchAll(/\.icon-btn \{([^}]*)\}/g)].map(match => match[1]);
+  assert.ok(rules.length >= 2, 'the icon button is declared in the base rules and the later guard');
+  for (const rule of rules) {
+    assert.match(rule, /(?:^|;)\s*(?:min-)?width:\s*44px/, 'every icon-button rule keeps a 44px width');
+    assert.match(rule, /(?:^|;)\s*(?:min-)?height:\s*44px/, 'every icon-button rule keeps a 44px height');
+  }
+  const entries = await readFile('packages/web/src/modules/Entries.jsx', 'utf8');
+  assert.match(entries, /aria-label=\{`Excluir lançamento de \$\{dateBR\(entry\.date\)\}`\}[^>]*>✕</, 'the entry delete control is the icon button');
+  const rules2 = [...css.matchAll(/\.icon-btn \{([^}]*)\}/g)].map(match => match[1]);
+  assert.ok(rules2.every(rule => /44px/.test(rule)), 'both icon-button rules keep the 44px box');
+});
