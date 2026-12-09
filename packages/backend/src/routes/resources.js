@@ -471,18 +471,20 @@ export function registerResources(app, { db }) {
         const rates = db.prepare('SELECT id, effective_from, effective_to FROM rate_schedules WHERE contract_id = ? ORDER BY effective_from DESC, created_at DESC, id DESC').all(params.data.id);
         if (rates.length <= 1) return { error: 'last_rate_schedule' };
         const previous = rates.find(rate => rate.id !== target.id && rate.effective_from < target.effective_from);
-        const next = [...rates].reverse().find(rate => rate.id !== target.id && rate.effective_from > target.effective_from);
         const extendTo = previous ? (previous.effective_to === null || target.effective_to === null ? null : (previous.effective_to > target.effective_to ? previous.effective_to : target.effective_to)) : null;
         const projected = rates.filter(rate => rate.id !== target.id).map(rate => {
           if (previous && rate.id === previous.id) return { ...rate, effective_to: extendTo };
-          if (!previous && next && rate.id === next.id) return { ...rate, effective_from: target.effective_from };
           return rate;
         });
         projected.sort((a, b) => b.effective_from.localeCompare(a.effective_from));
-        if (!coversRange(projected, target.effective_from, target.effective_to)) return { error: 'coverage_gap' };
+        // Deleting the oldest period removes the arrangement it described; it must never re-date the
+        // following period to start earlier, which would silently price months it never covered
+        // (R3-H01). Contiguity is therefore required only from the remaining earliest date on.
+        const remainingStart = projected.at(-1)?.effective_from ?? null;
+        if (!previous && projected.length && !coversRange(projected, remainingStart, null)) return { error: 'coverage_gap' };
+        if (previous && !coversRange(projected, target.effective_from, target.effective_to)) return { error: 'coverage_gap' };
         if (!unchangedInClosedMonths(params.data.id, rates, projected)) return { error: 'closed_month_immutable' };
         if (previous) db.prepare('UPDATE rate_schedules SET effective_to = ? WHERE id = ?').run(extendTo, previous.id);
-        else if (next) db.prepare('UPDATE rate_schedules SET effective_from = ? WHERE id = ?').run(target.effective_from, next.id);
         db.prepare('DELETE FROM rate_schedules WHERE id = ?').run(target.id);
         return {};
       }).immediate();
