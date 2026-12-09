@@ -54,7 +54,7 @@ export default function RatesPanel({
                 return (
                   <tr key={item.id} className="bg-[#122A36]">
                     <td colSpan={7} className="p-3">
-                      <form onSubmit={onSave} className="grid items-end gap-2 sm:grid-cols-4">
+                      <form onSubmit={onSave} className="grid items-start gap-2 sm:grid-cols-4">
                         <RateFields value={editing} onChange={onChangeEditing} />
                         <div className="actions-row actions-row-start">
                           <button className="btn btn-primary text-xs" type="submit" disabled={saving}>
