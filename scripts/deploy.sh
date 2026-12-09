@@ -19,6 +19,8 @@ DRY_RUN="${RMA_DRY_RUN:-0}"
 COMPOSE_PROJECT="rma_solucoes"
 SERVICES=("$COMPOSE_PROJECT-api" "$COMPOSE_PROJECT-web")
 PRUNE_SCRIPT="${RMA_PRUNE_SCRIPT:-$ROOT/scripts/prune-disk.sh}"
+PAIRED_REPORT="${RMA_PAIRED_REPORT:-0}"
+PAIR_SCRIPT="$ROOT/scripts/report-retention-pairs.py"
 
 if [[ "${RMA_EDGE:-0}" == "1" ]]; then
   COMPOSE_FILES+=(-f "$ROOT/docker-compose.edge.yml")
@@ -48,7 +50,32 @@ run() {
   fi
 }
 
+[[ "$PAIRED_REPORT" == "0" || "$PAIRED_REPORT" == "1" ]] || fail "RMA_PAIRED_REPORT must be 0 or 1"
+
+pair_report() {
+  local phase="$1"
+  [[ "$PAIRED_REPORT" == "1" ]] || return 0
+  if [[ "$DRY_RUN" == "1" ]]; then
+    printf '+ %s --phase %s (report only)\n' "$PAIR_SCRIPT" "$phase"
+  else
+    if ! timeout --kill-after=2s 30s "$PAIR_SCRIPT" --phase "$phase"; then
+      printf 'deploy: paired retention report unavailable (%s); no cleanup attempted\n' "$phase" >&2
+    fi
+  fi
+}
+
+if [[ "$PAIRED_REPORT" == "1" && "$DRY_RUN" != "1" ]]; then
+  command -v flock >/dev/null 2>&1 || fail "flock is required for the paired-report pilot"
+  RETENTION_STATE_DIR="${RMA_RETENTION_STATE_DIR:-$HOME/.local/state/rma-solucoes-retention}"
+  (umask 077; mkdir -p -- "$RETENTION_STATE_DIR") || fail "cannot create RMA retention state directory"
+  [[ ! -L "$RETENTION_STATE_DIR" && -O "$RETENTION_STATE_DIR" && "$(stat -c %a "$RETENTION_STATE_DIR")" == "700" && ! -L "$RETENTION_STATE_DIR/deploy.lock" ]] || fail "unsafe RMA retention state directory"
+  (umask 077; touch -- "$RETENTION_STATE_DIR/deploy.lock") || fail "cannot prepare RMA deployment lock"
+  exec 9>>"$RETENTION_STATE_DIR/deploy.lock"
+  flock -n 9 || fail "another RMA pilot deployment is active"
+fi
+
 cd "$ROOT"
+pair_report before
 run docker compose --project-name "$COMPOSE_PROJECT" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" build
 run docker compose --project-name "$COMPOSE_PROJECT" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d
 
@@ -59,6 +86,7 @@ if [[ "$DRY_RUN" == "1" ]]; then
   for svc in "${SERVICES[@]}"; do
     printf '+ docker image tag %s:latest %s:%s\n' "$svc" "$svc" "$deploy_utc"
   done
+  pair_report after
   printf '+ %s --project %s\n' "$PRUNE_SCRIPT" "$COMPOSE_PROJECT"
   printf 'deploy: dry run complete\n'
   exit 0
@@ -80,7 +108,7 @@ for attempt in $(seq 1 60); do
 done
 
 if [[ "$healthy" != "1" ]]; then
-  fail "services did not become healthy (api=$api_health web=$web_health); previous database backup must be restored before retrying"
+  fail "services did not become healthy (api=$api_health web=$web_health); no automatic rollback or database restore was attempted; check migration status and the verified recovery procedure before retrying"
 fi
 
 # Record what is deployed: <repo>:latest becomes <repo>:<UTC timestamp> (S4).
@@ -103,6 +131,9 @@ for svc in "${SERVICES[@]}"; do
   fi
 done
 
+# The paired report is an observation, never a deletion plan.
+pair_report after
+
 # Disk maintenance reports before it ever deletes: no automatic prune here (S3).
 # Neither the report nor a failing `docker system df` may fail an otherwise
 # healthy deploy, so its output and exit status are reported, never propagated.
@@ -115,9 +146,8 @@ done
 # file is removed on every exit path; if it cannot be created the report is
 # skipped and the deploy continues.
 #
-# Nothing here is serialised. Docker has no atomic inspect-and-delete, so an
-# operator must never run `prune-disk.sh --apply` while this deploy is running
-# (or another apply/manual retag is in flight); see docs/docker-retention.md.
+# The opt-in lock only coordinates other opt-in deploys by this user. The old
+# manual apply does not take it. Do not run apply during any deploy.
 if [[ -x "$PRUNE_SCRIPT" ]]; then
   report_timeout="${RMA_REPORT_TIMEOUT-30}"
   report_log=""
