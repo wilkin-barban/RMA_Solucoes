@@ -161,14 +161,10 @@ test('the history thumbnails are large enough to read and the small action contr
   };
   const pixels = value => Number(/^(-?[\d.]+)px$/.exec(value ?? '')?.[1] ?? NaN);
 
-  // H20: the old thumbnails were 28x28 with no label. They must be clearly bigger than that.
-  for (const selector of ['.equipment-part-photo', '.equipment-part-photo-trigger']) {
-    const width = pixels(declarations(selector, 'width')), height = pixels(declarations(selector, 'height'));
-    if (!Number.isFinite(width) && !Number.isFinite(height)) continue;
-    assert.ok(width >= 64, `${selector} is at least 64px wide, found ${declarations(selector, 'width') || 'none'}`);
-    assert.ok(height >= 64, `${selector} is at least 64px tall, found ${declarations(selector, 'height') || 'none'}`);
-  }
-  assert.ok(pixels(declarations('.equipment-part-photo', 'width')) >= 64, '.equipment-part-photo is at least 64px wide');
+  // R5: reserve 180px per photo when available, but shrink the column instead of overflowing.
+  assert.match(declarations('.equipment-part-photos', 'grid-template-columns'), /min\(100%, 180px\), 180px/);
+  assert.equal(declarations('.equipment-part-photo', 'width'), '100%');
+  assert.equal(declarations('.equipment-part-photo', 'height'), declarations('.photo-thumb', 'height'));
 
   // H47: every remaining small action control is a 44px touch target.
   for (const selector of ['.equipment-action', '.icon-btn', '.equipment-remove']) {

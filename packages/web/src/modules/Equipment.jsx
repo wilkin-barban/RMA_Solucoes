@@ -288,10 +288,8 @@ export default function Equipment({ shared }) {
           {partHistory?.length === 0 && <p>Nenhuma peça registrada para este equipamento.</p>}
           {partHistory?.length > 0 && <ul className="equipment-visits">{partHistory.map(part => <li key={part.id}>
             <span>{part.name} · {dateBR(part.entryDate)} · <strong className="tabular">{brl(part.costCents)}</strong></span>
-            <span className="flex items-center gap-2">
-              {part.photos?.length > 0 && <span className="equipment-part-photos">{part.photos.map(photo => <PartPhotoThumb key={photo.id} partId={part.id} photo={photo} partName={part.name} costCents={part.costCents} />)}</span>}
-              {contractLabel(part.contractId)}
-            </span>
+            <span>{contractLabel(part.contractId)}</span>
+            {part.photos?.length > 0 && <div className="equipment-part-photos">{part.photos.map(photo => <PartPhotoThumb key={photo.id} partId={part.id} photo={photo} partName={part.name} costCents={part.costCents} />)}</div>}
           </li>)}</ul>}
         </section>
 

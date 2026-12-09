@@ -111,9 +111,10 @@ export default function Entries({ shared }) {
   };
   useEffect(() => {
     let alive = true;
-    if (!contractId) {
+    if (!contractId || !month) {
       loadToken.current += 1;
       setEntries(null); setSummary(null); setEquipments([]); setError('');
+      setSelectedEntry(null);
       setEditing(null);
       setForm(previous => ({ ...blank, date: previous.date }));
       return () => { alive = false; loadToken.current += 1; };
@@ -289,7 +290,7 @@ export default function Entries({ shared }) {
           <h2 className="mb-3 text-sm font-semibold">{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
           {monthClosed && <p className="mb-3 text-sm text-[#E6B78B]" role="status">{ENTRIES_CLOSED}</p>}
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-            <fieldset className="contents" disabled={monthClosed}>
+            <fieldset className="contents" disabled={monthClosed || !month}>
             <BrDateField id="entry-date" label="Data" value={form.date} onChange={updateDate} onBlur={settleDate} />
             <div className="sm:col-span-2 text-sm text-[#E6B78B]" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
             <label className="text-xs text-[#9FB3BF]">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
@@ -342,7 +343,7 @@ export default function Entries({ shared }) {
         </div>
         <div className="panel min-w-0 overflow-hidden">
           <h2 className="border-b border-[#274755] px-4 py-3 text-sm font-semibold">Lançamentos de {month}</h2>
-          {!entries && <div className="p-4"><Loading /></div>}
+          {!month ? <div className="p-4"><Empty>Informe um mês válido para consultar os lançamentos.</Empty></div> : !entries && <div className="p-4"><Loading /></div>}
           {entries && entries.length === 0 && <div className="p-4"><Empty>Nenhum lançamento neste mês.</Empty></div>}
           {entries && entries.length > 0 && (
             <div className="overflow-x-auto">
@@ -415,6 +416,7 @@ export function EntryAmount({ id, refreshKey }) {
 function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEntry }) {
   const [parts, setParts] = useState(null);
   const [writable, setWritable] = useState(false);
+  const [checkingClosing, setCheckingClosing] = useState(true);
   const [closingMessage, setClosingMessage] = useState('Verificando a situação do mês…');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -432,7 +434,8 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
       const allowed = !closing || closing.state === 'DRAFT';
       setWritable(allowed);
       setClosingMessage(allowed ? '' : PARTS_CLOSED);
-    }).catch(() => { if (active) setClosingMessage('Não foi possível verificar a situação do mês. Atualize a página para tentar novamente.'); });
+    }).catch(() => { if (active) setClosingMessage('Não foi possível verificar a situação do mês. Atualize a página para tentar novamente.'); })
+      .finally(() => { if (active) setCheckingClosing(false); });
     return () => { active = false; };
   }, [entry.id, contractId, month]);
   const reset = () => { setEditing(null); setForm({ name: '', cost: '', notes: '', equipmentId: '' }); };
@@ -497,7 +500,7 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
       </div>}
       <label>Nome<input className="field" required maxLength={200} value={form.name} disabled={!writable || busy} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
       <label>Custo (R$)<input className="field" required inputMode="decimal" value={form.cost} disabled={!writable || busy} onChange={event => editCost(event.target.value, event)} /></label>
-      <label>Máquina<select className="field" required value={form.equipmentId} disabled={!writable || busy} onChange={event => setForm({ ...form, equipmentId: event.target.value })}><option value="">Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      {!checkingClosing && <label>Máquina<select className="field parts-machine-select" required value={form.equipmentId} disabled={!writable || busy || !machines.length} onChange={event => setForm(current => ({ ...current, equipmentId: event.target.value }))}><option value="">Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       <label>Observações<textarea className="field" maxLength={2000} value={form.notes} disabled={!writable || busy} onChange={event => setForm({ ...form, notes: event.target.value })} /></label>
       <div className="flex gap-2"><button className="btn btn-primary" disabled={!writable || busy || !machines.length}>{editing ? 'Salvar peça' : 'Adicionar peça'}</button>{editing && <button type="button" className="btn" onClick={reset}>Cancelar</button>}</div>
     </form>

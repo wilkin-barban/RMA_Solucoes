@@ -58,8 +58,11 @@ test('restoring a spaced legacy CNPJ rejects a live owner and keeps the client i
   try {
     const legacy = ' 11.222.333/0001-81 ';
     db.prepare('UPDATE clients SET cnpj = ?, deleted_at = ? WHERE id = ?').run(legacy, '2020', clientId);
-    const owner = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Aurora', cnpj: '11222333000181' } });
-    assert.equal(owner.statusCode, 201, owner.body);
+    // This active duplicate predates CNPJ reservation in the trash. The historical rows
+    // remain intact on upgrade and restoring the trashed client must still be refused.
+    db.prepare('INSERT INTO clients (id, name, cnpj, created_at) VALUES (?, ?, ?, ?)').run(
+      '33333333-3333-4333-8333-333333333333', 'Aurora', '11222333000181', '2021'
+    );
     const result = await app.inject({ method: 'POST', url: `/api/clients/${clientId}/restore`, headers });
     assert.equal(result.statusCode, 409, result.body);
     assert.equal(result.json().error, 'cnpj_already_used');
@@ -92,16 +95,34 @@ test('a CNPJ already used by a live client cannot be used again', async () => {
     const same = await ctx.app.inject({ method: 'PUT', url: `/api/clients/${other.id}`, headers, payload: { name: 'Mercado Bom Dia', cnpj: '11444777000161' } });
     assert.equal(same.statusCode, 200, same.body);
 
-    // Once the holder is in the trash, the CNPJ is free again.
-    const trashed = await ctx.app.inject({ method: 'DELETE', url: `/api/clients/${first.json().id}`, headers });
+    const id = first.json().id;
+    const check = (cnpj, auth = headers) => ctx.app.inject({ method: 'POST', url: '/api/clients/cnpj-check', headers: auth, payload: { cnpj } });
+    assert.equal((await check('11222333000181', {})).statusCode, 401);
+    assert.equal((await check('11222333000182')).statusCode, 400);
+    assert.equal((await check('11.222.333/0001-81')).statusCode, 409);
+
+    const trashed = await ctx.app.inject({ method: 'DELETE', url: `/api/clients/${id}`, headers });
     assert.equal(trashed.statusCode, 204);
-    const reused = await ctx.app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Padaria nova', cnpj: '11222333000181' } });
-    assert.equal(reused.statusCode, 201, 'a trashed client does not block the CNPJ');
-    const restore = await ctx.app.inject({ method: 'POST', url: `/api/clients/${first.json().id}/restore`, headers });
-    assert.equal(restore.statusCode, 409);
-    assert.equal(restore.json().error, 'cnpj_already_used');
-    assert.match(restore.json().message, /Padaria nova/);
-    assert.equal((await ctx.app.inject({ method: 'GET', url: '/api/trash', headers })).json().clients.some(c => c.id === first.json().id), true);
+    const before = ctx.db.prepare('SELECT count(*) n FROM clients').get().n;
+    for (const result of [
+      await check('11.222.333/0001-81'),
+      await ctx.app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Padaria nova', cnpj: '11222333000181' } }),
+      await ctx.app.inject({ method: 'PUT', url: `/api/clients/${other.id}`, headers, payload: { name: 'Mercado', cnpj: '11.222.333/0001-81' } })
+    ]) {
+      assert.equal(result.statusCode, 409, result.body);
+      assert.equal(result.json().error, 'cnpj_already_used');
+      assert.equal(result.json().clientId, id);
+      assert.match(result.json().message, /Aurora.*Lixeira.*Restaure/);
+    }
+    assert.equal(ctx.db.prepare('SELECT count(*) n FROM clients').get().n, before, 'the check and conflicts write nothing');
+    assert.equal(ctx.db.prepare('SELECT cnpj FROM clients WHERE id = ?').get(other.id).cnpj, '11444777000161');
+    const restore = await ctx.app.inject({ method: 'POST', url: `/api/clients/${id}/restore`, headers });
+    assert.equal(restore.statusCode, 200, restore.body);
+    assert.equal(restore.json().id, id);
+    // A hard-deleted identifier is free; this SQL changes only the disposable test database.
+    ctx.db.prepare('DELETE FROM clients WHERE id = ?').run(id);
+    assert.equal((await check('11222333000181')).statusCode, 204);
+    assert.equal((await ctx.app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Novo', cnpj: '11222333000181' } })).statusCode, 201);
   } finally { await ctx.app.close(); }
 });
 

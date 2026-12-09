@@ -690,6 +690,7 @@ export const api = {
   mfaEnable: code => request('/auth/mfa/enable', { method: 'POST', body: { code } }),
   mfaDisable: body => request('/auth/mfa/disable', { method: 'POST', body }),
   clients: () => request('/clients'),
+  checkClientCnpj: cnpj => request('/clients/cnpj-check', { method: 'POST', body: { cnpj } }),
   createClient: (name, cnpj) => request('/clients', { method: 'POST', body: { name, cnpj } }),
   updateClient: (id, name, cnpj) => request(`/clients/${id}`, { method: 'PUT', body: cnpj ? { name, cnpj } : { name } }),
   deleteClient: id => request(`/clients/${id}`, { method: 'DELETE' }),

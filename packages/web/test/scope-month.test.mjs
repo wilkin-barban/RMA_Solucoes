@@ -97,3 +97,27 @@ test('the closing wizard month reads month/year, not the browser language', asyn
     assert.equal(field.value, '12/2026');
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
+
+test('pasting a complete pt-BR month applies the entire selection in one update', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(React.createElement(Harness)));
+    const field = container.querySelector('#scope-month');
+    const paste = async raw => {
+      const data = new window.DataTransfer();
+      data.setData('text/plain', raw);
+      const event = new window.ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
+      await act(async () => field.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    assert.equal(await paste('102026'), true);
+    assert.equal(field.value, '10/2026');
+    assert.equal(container.querySelector('[data-testid=month]').textContent, '2026-10');
+    assert.equal(await paste('12/2026'), true);
+    assert.equal(field.value, '12/2026');
+    assert.equal(container.querySelector('[data-testid=month]').textContent, '2026-12');
+    assert.equal(await paste('1'), false, 'partial pastes keep native insertion and selection');
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});

@@ -78,7 +78,7 @@ export default function Closing({ shared }) {
     } catch (problem) { if (token === loadToken.current) setError(parameterError(problem)); }
   };
   useEffect(() => {
-    if (!contractId) { loadToken.current += 1; detailToken.current += 1; closingRef.current = null; setClosing(null); setDetail(null); setSummary(null); setError(''); return; }
+    if (!contractId || !month) { loadToken.current += 1; detailToken.current += 1; closingRef.current = null; setClosing(null); setDetail(null); setSummary(null); setError(''); return; }
     load();
     return () => { loadToken.current += 1; detailToken.current += 1; };
   }, [contractId, month]);
@@ -149,7 +149,7 @@ export default function Closing({ shared }) {
   }
 
   async function create() {
-    if (paymentLocked) return;
+    if (paymentLocked || !month) return;
     setBusy(true);
     try { const created = await api.createClosing({ contractId, month }); setClosing(created); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); }
   }
@@ -233,7 +233,7 @@ export default function Closing({ shared }) {
       </div>
       <Scope shared={scopeShared} />
       {paymentLocked && <p className="mb-4 text-xs leading-relaxed text-[#E6B78B]" role="status">Há um pagamento pendente ou não confirmado neste fechamento. Conclua, reenvie ou verifique a situação antes de trocar cliente, contrato ou mês, reabrir ou avançar.</p>}
-      {!summary && !error && <Loading />}
+      {!summary && !error && month && <Loading />}
       {summary && (
         <div className="grid items-start gap-4 xl:grid-cols-[1.2fr_1fr]">
           <div className="panel p-4">

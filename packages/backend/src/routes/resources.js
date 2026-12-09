@@ -83,8 +83,25 @@ export function registerResources(app, { db }) {
       clients: db.prepare(`SELECT c.id, c.name, c.deleted_at AS deletedAt, u.name AS deletedByName FROM clients c LEFT JOIN users u ON u.id = c.deleted_by WHERE c.deleted_at IS NOT NULL ORDER BY c.deleted_at DESC, c.id`).all(),
       contracts: db.prepare(`SELECT c.id, c.client_id AS clientId, cl.name AS clientName, c.billing_mode AS billingMode, c.included_visits AS includedVisits, c.retainer_fee_cents AS retainerFeeCents, c.deleted_at AS deletedAt, u.name AS deletedByName, cl.deleted_at AS clientDeletedAt FROM contracts c JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.deleted_by WHERE c.deleted_at IS NOT NULL ORDER BY c.deleted_at DESC, c.id`).all().map(({ clientDeletedAt, ...row }) => ({ ...row, clientTrashed: clientDeletedAt !== null }))
     }));
-    const cnpjOwner = (cnpj, id = '') => cnpj == null ? undefined : db.prepare(`SELECT id, name FROM clients WHERE deleted_at IS NULL AND id != ? AND ${cnpjKeySql('cnpj')} = ${cnpjKeySql('?')} LIMIT 1`).get(id, cnpj);
-    const cnpjConflict = owner => ({ error: 'cnpj_already_used', message: `Este CNPJ já está cadastrado para o cliente ${owner.name}`, clientId: owner.id });
+    // A recoverable client reserves its CNPJ until permanent deletion. Keep the restore
+    // check limited to active owners so two old trashed duplicates do not deadlock restoration.
+    const cnpjOwner = (cnpj, id = '', includeTrash = true) => cnpj == null ? undefined : db.prepare(`
+      SELECT id, name, deleted_at FROM clients WHERE id != ? AND ${cnpjKeySql('cnpj')} = ${cnpjKeySql('?')}
+      AND (? = 1 OR deleted_at IS NULL) ORDER BY deleted_at IS NOT NULL, id LIMIT 1
+    `).get(id, cnpj, Number(includeTrash));
+    const cnpjConflict = owner => ({
+      error: 'cnpj_already_used',
+      message: owner.deleted_at == null
+        ? `Este CNPJ já está cadastrado para o cliente ${owner.name}`
+        : `Este CNPJ pertence ao cliente ${owner.name}, que está na Lixeira. Restaure esse cadastro em vez de criar outro.`,
+      clientId: owner.id
+    });
+    api.post('/clients/cnpj-check', async (request, reply) => {
+      const parsed = z.strictObject({ cnpj }).safeParse(request.body);
+      if (!parsed.success) return bad(reply, parsed.error.issues);
+      const owner = cnpjOwner(parsed.data.cnpj);
+      return owner ? reply.code(409).send(cnpjConflict(owner)) : reply.code(204).send();
+    });
     api.get('/clients/cnpj-conflicts', async () => {
       const groups = new Map();
       for (const row of db.prepare(`SELECT id, name, cnpj, ${cnpjKeySql('cnpj')} AS key FROM clients WHERE deleted_at IS NULL AND cnpj IS NOT NULL ORDER BY name, id`).all()) {
@@ -150,7 +167,7 @@ export function registerResources(app, { db }) {
         const client = db.prepare('SELECT * FROM clients WHERE id = ?').get(params.data.id);
         if (!client) return { error: 'not_found' };
         if (!client.deleted_at) return { error: 'client_not_deleted' };
-        const owner = cnpjOwner(client.cnpj, client.id);
+        const owner = cnpjOwner(client.cnpj, client.id, false);
         if (owner) return { owner };
         db.prepare('UPDATE clients SET deleted_at = NULL, deleted_by = NULL WHERE id = ?').run(client.id);
         db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'client', client.id, 'client.restored', request.user.sub, now());

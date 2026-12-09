@@ -179,7 +179,7 @@ export default function Overview({ shared }) {
   const [error, setError] = useErrorState();
 
   useEffect(() => {
-    if (!contractId) { setSummary(null); setError(''); return; }
+    if (!contractId || !month) { setSummary(null); setError(''); return; }
     let alive = true;
     setSummary(null); setError('');
     api.summary(contractId, month).then(data => { if (alive) setSummary(data); }).catch(problem => { if (alive) setError(parameterError(problem)); });
@@ -218,7 +218,7 @@ export default function Overview({ shared }) {
           Nenhum contrato cadastrado. Cadastre um cliente e um contrato em Parâmetros para começar os lançamentos.
         </p>
       )}
-      {!summary && !error && contractId && <Loading />}
+      {!summary && !error && contractId && month && <Loading />}
       {contractId && summary && (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">

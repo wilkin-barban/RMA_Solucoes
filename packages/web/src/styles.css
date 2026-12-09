@@ -420,14 +420,15 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 /* Part photo thumbnails inside the equipment history (H20). 28px with no label could not be
    reviewed: the evidence is now a readable, labelled target that opens the enlarged viewer, and
    the label is text, not only an accessible name. */
-.equipment-part-photos { display: inline-flex; flex-wrap: wrap; gap: .4rem; }
-.equipment-part-photo-trigger { display: grid; gap: .15rem; justify-items: center; min-height: 44px; padding: .2rem; border: 1px solid #274755; border-radius: 8px; background: #0f2632; color: #cfe0e9; cursor: pointer; }
-.equipment-part-photo-trigger:hover { border-color: var(--color-accent); }
+.equipment-part-photos { flex: 0 0 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 180px)); gap: .55rem; min-width: 0; }
+.equipment-part-photo-trigger { display: grid; gap: .15rem; justify-items: center; min-width: 0; min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: #0f2632; color: #cfe0e9; cursor: pointer; }
+.equipment-part-photo-trigger:hover img { border-color: var(--color-accent); }
 .equipment-part-photo-trigger:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.equipment-part-photo { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; border: 1px solid #274755; display: block; background: #0b1f2a; }
+.equipment-part-photo { width: 100%; height: 6rem; object-fit: cover; border-radius: 6px; border: 1px solid #274755; display: block; background: #0b1f2a; }
 .photo-trigger-label { font-size: .68rem; line-height: 1.2; color: #cfe0e9; white-space: nowrap; }
 .photo-lightbox-label { position: absolute; left: 1rem; bottom: 1rem; margin: 0; padding: .3rem .6rem; border-radius: 8px; background: rgba(12, 24, 33, .85); color: #cfe0e9; font-size: .8rem; }
-.equipment-part-photo-fallback { display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 6px; border: 1px dashed #274755; font-size: .7rem; color: #9FB3BF; }
+.equipment-part-photo-fallback { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 6rem; border-radius: 6px; border: 1px dashed #274755; font-size: .7rem; color: #9FB3BF; }
+.parts-machine-select { color-scheme: dark; }
 .parts-need-machine { display: grid; gap: .4rem; justify-items: start; padding: .6rem .7rem; border: 1px solid #6B4B22; border-radius: 8px; background: #241A10; font-size: .75rem; color: #E6B78B; }
 .billing-lines { display: grid; gap: .3rem; margin: .4rem 0 .6rem; padding: 0; list-style: none; }
 .billing-lines li { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; font-size: .8rem; color: #CFE0E9; }

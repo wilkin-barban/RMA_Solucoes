@@ -31,13 +31,20 @@ export default function BrDateField({ kind = 'date', id, label, value, required 
     setDraft(print(value));
     setNotice('');
   });
-  const change = event => {
-    const text = mask(event.target.value);
+  const change = raw => {
+    const text = mask(raw);
     const iso = parse(text);
     setDraft(text);
     setNotice('');
     reported.current = iso;
     onChange(iso);
+  };
+  const pasteMonth = event => {
+    const raw = event.clipboardData.getData('text/plain');
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length !== 6) return; // Let native selection/editing handle partial pastes.
+    event.preventDefault();
+    change(digits);
   };
   const settle = () => {
     const iso = parse(draft);
@@ -58,7 +65,8 @@ export default function BrDateField({ kind = 'date', id, label, value, required 
         placeholder={placeholder}
         required={required}
         value={draft}
-        onChange={change}
+        onChange={event => change(event.currentTarget.value)}
+        onPaste={month ? pasteMonth : undefined}
         onBlur={settle}
         aria-invalid={notice ? 'true' : undefined}
       />
