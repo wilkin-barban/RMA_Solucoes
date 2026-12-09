@@ -118,6 +118,10 @@ test('rate date fields read day/month/year themselves and time keeps a labelled 
   // H05: a date field never delegates its reading to the browser locale.
   assert.match(html, /Vigente desde<input class="field mt-1 tabular" type="text" inputMode="numeric" autoComplete="off" placeholder="DD\/MM\/AAAA" required="" value="\d{2}\/\d{2}\/\d{4}"\/>/);
   const rateForm = html.slice(html.indexOf('class="rate-create-fields"'), html.indexOf('Nova vigência</button>'));
+  const rates = rateForm.match(/<div class="rate-price-fields">([^]*?)<\/div>/)?.[1];
+  assert.ok(rates, 'the three billing rates share a responsive group');
+  assert.match(rates, /Normal \(R\$\/h\)[^]*Extra \(R\$\/h\)[^]*Especial \(R\$\/h\)/);
+  assert.doesNotMatch(rates, /Vigente desde|Início normal/);
   assert.doesNotMatch(rateForm, /type="date"/, 'the vigência form never hands its date reading to the browser locale');
   // A time field keeps the labelled reading beside the native control.
   assert.match(html, /<span class="field-reading-value tabular">08:00<\/span>/);
