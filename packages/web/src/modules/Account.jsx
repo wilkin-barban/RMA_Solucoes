@@ -122,6 +122,7 @@ export default function Account({ shared }) {
   const [createdAt, setCreatedAt] = useState(user?.createdAt ?? '');
   const [createdAtStatus, setCreatedAtStatus] = useState(user?.createdAt ? 'ready' : 'loading');
   const [sessions, setSessions] = useState([]);
+  const [, redrawSessionExpiry] = useState(0);
   const [sessionsStatus, setSessionsStatus] = useState('loading');
   const [sessionsError, setSessionsError] = useState('');
   const [revoking, setRevoking] = useState(-1);
@@ -183,6 +184,26 @@ export default function Account({ shared }) {
   }, []);
 
   useEffect(() => { loadSessions(); }, [loadSessions]);
+  useEffect(() => {
+    // The server already omits expired sessions, but the page may remain open
+    // across an expiry. Update the display locally; never revoke a session here.
+    let timer;
+    const syncExpiry = () => {
+      clearTimeout(timer);
+      const now = Date.now();
+      const next = Math.min(...sessions.map(session => Date.parse(session.expiresAt)).filter(value => value > now));
+      if (Number.isFinite(next)) timer = setTimeout(syncExpiry, Math.min(next - now, 2_147_483_647));
+      redrawSessionExpiry(value => value + 1);
+    };
+    syncExpiry();
+    window.addEventListener('focus', syncExpiry);
+    document.addEventListener('visibilitychange', syncExpiry);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', syncExpiry);
+      document.removeEventListener('visibilitychange', syncExpiry);
+    };
+  }, [sessions]);
 
   async function reconcileRevocation(session, signOutWhenGone) {
     // A missing, malformed or contradictory answer proves nothing: only a fresh authoritative
@@ -377,6 +398,8 @@ export default function Account({ shared }) {
   );
 
   const sessionLabels = allocateSessionLabels(sessions, labelStore);
+  const sessionNow = Date.now();
+  const isExpired = session => Date.parse(session.expiresAt) <= sessionNow;
 
   return (
     <section aria-labelledby="account-title">
@@ -428,21 +451,22 @@ export default function Account({ shared }) {
         {sessions.length > 0 ? <ul className="account-fields">
           {sessions.map((session, index) => {
             const label = sessionLabels[index];
+            const expired = isExpired(session);
             const name = session.current ? 'esta sessão' : label.name;
             return (
               <li key={session.id ?? index} className="account-panel">
-                <p className="text-xs font-semibold">{session.current ? 'Esta sessão' : 'Outra sessão'}</p>
+                <p className="text-xs font-semibold">{session.current ? 'Esta sessão' : 'Outra sessão'}{expired ? ' · Expirada' : ''}</p>
                 <p className="account-field-note">{sessionDate('Iniciada em', session.startedAt, label.seconds)}</p>
                 <p className="account-field-note">{sessionDate('Renovada por último em', session.lastRefreshedAt)}</p>
-                <p className="account-field-note">{sessionDate('Expira em', session.expiresAt)}</p>
-                <div className="account-actions"><button className="btn" type="button" aria-label={`Encerrar ${name}`} disabled={busy === 'session'} onClick={() => endSession(session, index, name)}>{revoking === index ? 'Encerrando…' : session.current ? 'Encerrar e sair' : 'Encerrar'}</button></div>
+                <p className="account-field-note">{sessionDate(expired ? 'Expirou em' : 'Expira em', session.expiresAt)}</p>
+                {(!expired || revoking === index) && <div className="account-actions"><button className="btn" type="button" aria-label={`Encerrar ${name}`} disabled={busy === 'session'} onClick={() => endSession(session, index, name)}>{revoking === index ? 'Encerrando…' : session.current ? 'Encerrar e sair' : 'Encerrar'}</button></div>}
               </li>
             );
           })}
         </ul> : null}
         {sessionsStatus === 'ready' && sessions.length === 0 ? <p className="text-xs">O servidor não informou nenhuma sessão ativa, então esta lista não foi confirmada.</p> : null}
         {sessionsStatus === 'error' || (sessionsStatus === 'ready' && sessions.length === 0) ? <div className="account-actions"><button className="btn" type="button" onClick={loadSessions} disabled={busy === 'session'}>Tentar novamente</button></div> : null}
-        {sessionsStatus === 'ready' && sessions.length > 0 && !sessions.some(session => !session.current) ? <p className="text-xs">Nenhuma outra sessão está aberta neste acesso.</p> : null}
+        {sessionsStatus === 'ready' && sessions.length > 0 && !sessions.some(session => !session.current && !isExpired(session)) ? <p className="text-xs">Nenhuma outra sessão está aberta neste acesso.</p> : null}
       </section>
 
       <section className="panel account-panel account-mfa mt-4" aria-labelledby="account-mfa-title">

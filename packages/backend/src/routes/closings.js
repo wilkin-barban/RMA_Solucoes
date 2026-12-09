@@ -52,13 +52,23 @@ const mapPayment = row => ({
 // A client name is matched word by word (R4-H05): "Cliente Teste QA 1" must not return the closings
 // of "Cliente Teste QA 10". Every token but the last has to be a whole word; the last one may be a
 // prefix of a word, except when it is a number — numbers identify, they are not words to complete.
+const nameTokens = value => String(value).toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const nameMatches = (name, text) => {
-  const words = String(name).toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const tokens = String(text).toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  if (!tokens.length) return true;
-  return tokens.every((token, index) => index < tokens.length - 1 || /^\d+$/.test(token)
-    ? words.includes(token)
-    : words.some(word => word.startsWith(token)));
+  const words = nameTokens(name);
+  const query = nameTokens(text).join(' ').replace(/(^| )qa (\d+)(?= |$)/g, '$1qa$2');
+  if (!query) return true;
+  const tokens = query.split(' ');
+  return tokens.every((token, index) => {
+    const compact = /^(qa)(\d+)$/.exec(token);
+    if (compact) {
+      // "QA16" names exactly the same identifier as "QA 16", never "QA 160"
+      // or a separated QA and 16 elsewhere in the name.
+      return words.some((word, i) => word === token || (word === compact[1] && words[i + 1] === compact[2]));
+    }
+    return index < tokens.length - 1 || /^\d+$/.test(token)
+      ? words.includes(token)
+      : words.some(word => word.startsWith(token));
+  });
 };
 
 const historyFor = (db, row) => {

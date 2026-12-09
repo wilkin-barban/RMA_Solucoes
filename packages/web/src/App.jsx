@@ -379,6 +379,7 @@ export default function App() {
   // Lixeira and Minha conta do not display a contract.
   const footerContract = active === 'trash' || active === 'account'
     ? null : contracts.find(contract => contract.id === activeScope.contractId);
+  const footerModule = modules.find(module => module.id === active)?.label;
   const footerType = contractTypeLabel(footerContract);
   const footerLabel = footerType === 'Abono' ? 'Abono + visitas' : footerType;
   const setModuleClient = id => setModuleScopes(current => withClient(current, active, id, contracts));
@@ -446,11 +447,11 @@ export default function App() {
               <Icon /><span>{label}</span>
             </button>
           ))}
-          <div className="mt-auto hidden rounded-lg border border-[#274755] p-3 text-[11px] leading-relaxed text-[#9FB3BF] md:block">
+          <section aria-label="Resumo do contrato selecionado" className="mt-auto hidden shrink-0 rounded-lg border border-[#274755] p-3 text-[11px] leading-relaxed text-[#9FB3BF] md:block">
             {/* R4-H06: the footer names the module whose selection it describes. Reading the shared
                 scope here left it showing a contract that no module had open. */}
             <p className="font-semibold text-[#CFE0E9]">Contrato selecionado</p>
-            <p className="text-[10px] uppercase tracking-wide text-[#7EA0AE]">{modules.find(module => module.id === active)?.label ?? '—'}</p>
+            <p className="text-[10px] tracking-wide text-[#7EA0AE]">{footerModule?.toLocaleUpperCase('pt-BR') ?? '—'}</p>
             {footerContract ? (
               <><p className="tabular">{footerLabel}</p><p className="tabular">{month}</p></>
             ) : scopeLoading
@@ -458,7 +459,7 @@ export default function App() {
               : scopeError
                 ? <p>Não foi possível carregar os contratos.</p>
                 : <p>Nenhum contrato cadastrado</p>}
-          </div>
+          </section>
         </nav>
         <main className="min-w-0 flex-1 p-4 sm:p-6">
           {sessionWarning && (

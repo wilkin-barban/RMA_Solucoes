@@ -117,9 +117,9 @@ const revokeLabels = container => [...container.querySelectorAll('[aria-label^="
 
 const session = (id, date, hour, minute, current, second = 0) => ({
   id,
-  startedAt: new Date(2026, 2, date, hour, minute, second).toISOString(),
-  lastRefreshedAt: new Date(2026, 2, date, hour, minute + 5, second).toISOString(),
-  expiresAt: new Date(2026, 2, date, hour + 7, minute, second).toISOString(),
+  startedAt: new Date(2096, 2, date, hour, minute, second).toISOString(),
+  lastRefreshedAt: new Date(2096, 2, date, hour, minute + 5, second).toISOString(),
+  expiresAt: new Date(2096, 2, date, hour + 7, minute, second).toISOString(),
   current
 });
 
@@ -250,7 +250,7 @@ test('sessions are listed by their dates and never by their opaque id', async ()
   stubApi({
     sessions: {
       sessions: [
-        { ...session(ids[0], 11, 9, 5, true), lastRefreshedAt: new Date(2026, 2, 12, 8, 0).toISOString(), expiresAt: new Date(2026, 2, 12, 16, 0).toISOString() },
+        { ...session(ids[0], 11, 9, 5, true), lastRefreshedAt: new Date(2096, 2, 12, 8, 0).toISOString(), expiresAt: new Date(2096, 2, 12, 16, 0).toISOString() },
         session(ids[1], 10, 18, 40, false)
       ]
     }
@@ -261,16 +261,16 @@ test('sessions are listed by their dates and never by their opaque id', async ()
     assert.match(text, /Sessões abertas/);
     assert.match(text, /Esta sessão/);
     assert.match(text, /Outra sessão/);
-    assert.match(text, /Iniciada em 11\/03\/2026 às 09:05/);
-    assert.match(text, /Renovada por último em 12\/03\/2026 às 08:00/);
-    assert.match(text, /Expira em 12\/03\/2026 às 16:00/);
-    assert.match(text, /Iniciada em 10\/03\/2026 às 18:40/);
+    assert.match(text, /Iniciada em 11\/03\/2096 às 09:05/);
+    assert.match(text, /Renovada por último em 12\/03\/2096 às 08:00/);
+    assert.match(text, /Expira em 12\/03\/2096 às 16:00/);
+    assert.match(text, /Iniciada em 10\/03\/2096 às 18:40/);
     for (const id of ids) {
       assert.ok(!text.includes(id), 'the opaque id is never shown');
       assert.ok(!container.innerHTML.includes(id), 'the opaque id is never announced');
     }
     assert.doesNotMatch(container.innerHTML, /accessToken|refreshToken|confirmationToken/);
-    assert.deepEqual(revokeLabels(container), ['Encerrar esta sessão', 'Encerrar a sessão iniciada em 10/03/2026 às 18:40']);
+    assert.deepEqual(revokeLabels(container), ['Encerrar esta sessão', 'Encerrar a sessão iniciada em 10/03/2096 às 18:40']);
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
 
@@ -295,10 +295,10 @@ test('two sessions started in the same minute keep distinct, stable names in the
     assert.ok(minuteLabel, 'the first session of the minute keeps its minute name');
     assert.ok(preciseLabel, 'the second session of the minute gets a precise start');
     assert.notEqual(minuteLabel, preciseLabel);
-    assert.match(container.textContent, /Iniciada em 10\/03\/2026 às 18:40(?!:)/);
-    assert.match(container.textContent, /Iniciada em 10\/03\/2026 às 18:40:40/);
+    assert.match(container.textContent, /Iniciada em 10\/03\/2096 às 18:40(?!:)/);
+    assert.match(container.textContent, /Iniciada em 10\/03\/2096 às 18:40:40/);
     await act(async () => { buttonByLabel(container, preciseLabel).click(); await tick(); });
-    assert.match(dialogText(container), /10\/03\/2026 às 18:40:40/);
+    assert.match(dialogText(container), /10\/03\/2096 às 18:40:40/);
     assert.doesNotMatch(dialogText(container), /sess-same-b/, 'the id stays out of the confirmation');
     await confirmDialog(container);
     assert.match(dialogText(container), /já não existe/);
@@ -324,7 +324,7 @@ test('ending a same-minute session does not rename the surviving row', async () 
     await closeDialog(container);
     await act(async () => { await tick(); });
     assert.deepEqual(revokeLabels(container), [preciseLabel], 'the survivor keeps the name it already had');
-    assert.match(container.textContent, /Iniciada em 10\/03\/2026 às 18:40:40/);
+    assert.match(container.textContent, /Iniciada em 10\/03\/2096 às 18:40:40/);
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
 
@@ -360,10 +360,10 @@ test('a stale list answer from the StrictMode remount never overwrites the newer
   const { container, root } = await render({}, { strict: true });
   try {
     await act(async () => { await tick(); await tick(); });
-    assert.match(container.textContent, /Iniciada em 12\/03\/2026 às 09:05/);
+    assert.match(container.textContent, /Iniciada em 12\/03\/2096 às 09:05/);
     await act(async () => { gate.resolve(reply({ sessions: [stale] })); await tick(); await tick(); });
-    assert.match(container.textContent, /Iniciada em 12\/03\/2026 às 09:05/, 'the older answer cannot replace the newer list');
-    assert.doesNotMatch(container.textContent, /Iniciada em 09\/03\/2026 às 08:00/);
+    assert.match(container.textContent, /Iniciada em 12\/03\/2096 às 09:05/, 'the older answer cannot replace the newer list');
+    assert.doesNotMatch(container.textContent, /Iniciada em 09\/03\/2096 às 08:00/);
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
 
@@ -396,10 +396,10 @@ test('revoking another session asks the app dialog first and only then calls the
   let signedOut = false;
   let loggedOut = false;
   const { container, root } = await render({ onSessionRevoked: () => { signedOut = true; }, onLogout: () => { loggedOut = true; } });
-  const label = 'Encerrar a sessão iniciada em 10/03/2026 às 18:40';
+  const label = 'Encerrar a sessão iniciada em 10/03/2096 às 18:40';
   try {
     await act(async () => { buttonByLabel(container, label).click(); await tick(); });
-    assert.match(dialogText(container), /Encerrar a sessão iniciada em 10\/03\/2026 às 18:40/);
+    assert.match(dialogText(container), /Encerrar a sessão iniciada em 10\/03\/2096 às 18:40/);
     assert.doesNotMatch(dialogText(container), /sess-other-2/, 'the id is not part of the confirmation');
     await cancelDialog(container);
     assert.deepEqual(revoked, [], 'a cancelled confirmation sends nothing');
@@ -444,7 +444,7 @@ test('a session that no longer exists refreshes the list instead of failing sile
   });
   const { container, root } = await render({ onSessionRevoked: () => { throw new Error('a 404 must not sign out'); } });
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.match(dialogText(container), /já não existe/);
     await closeDialog(container);
@@ -466,7 +466,7 @@ test('a 404 whose list refresh fails does not claim the list was updated', async
   });
   const { container, root } = await render();
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.equal(reads, 2, 'the list is re-read');
     assert.match(dialogText(container), /já não existe/);
@@ -505,7 +505,7 @@ test('an unanswered revocation is checked against the authoritative list instead
   let signedOut = false;
   const { container, root } = await render({ onSessionRevoked: () => { signedOut = true; } });
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.equal(signedOut, false);
     assert.doesNotMatch(dialogText(container), /continua aberta|continua ativa/i, 'a lost answer proves nothing about the session');
@@ -530,7 +530,7 @@ test('an unanswered revocation that the list shows as gone is reported as ended'
   });
   const { container, root } = await render();
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.equal(reads, 2);
     assert.match(dialogText(container), /Sessão encerrada/);
@@ -573,7 +573,7 @@ test('an unanswered revocation whose list cannot be read admits the uncertainty'
   });
   const { container, root } = await render();
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.equal(reads, 2);
     assert.doesNotMatch(dialogText(container), /continua aberta|continua ativa/i);
@@ -597,7 +597,7 @@ test('a malformed list after a lost revocation is not read as the other session 
   let signedOut = false;
   const { container, root } = await render({ onSessionRevoked: () => { signedOut = true; } });
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.equal(reads, 2);
     assert.equal(signedOut, false);
@@ -651,7 +651,7 @@ test('a session list with one malformed row is refused as a whole', async () => 
     });
     const { container, root } = await render();
     try {
-      await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+      await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
       await confirmDialog(container);
       assert.equal(reads, 2, name);
       assert.doesNotMatch(dialogText(container), /Sessão encerrada/, name);
@@ -675,7 +675,7 @@ test('a malformed row invalidates the list even when the target is still listed'
   });
   const { container, root } = await render();
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.equal(reads, 2);
     assert.match(dialogText(container), /não pôde ser relida/i);
@@ -709,7 +709,7 @@ test('a conflict without the documented partial marker is never reported as ende
   let signedOut = false;
   const { container, root } = await render({ onSessionRevoked: () => { signedOut = true; } });
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.match(dialogText(container), /recusou encerrar esta sessão agora/);
     assert.doesNotMatch(dialogText(container), /Sessão encerrada|sem identificação de sessão|ainda não pode ser encerrada/);
@@ -728,7 +728,7 @@ test('a denied self revocation states the refusal without claiming the session i
   let signedOut = false;
   const { container, root } = await render({ onSessionRevoked: () => { signedOut = true; } });
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.match(dialogText(container), /não permitiu encerrar/);
     assert.doesNotMatch(dialogText(container), /continua aberta/);
@@ -746,7 +746,7 @@ test('a success without a boolean current is reconciled against the authoritativ
   });
   const { container, root } = await render();
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.equal(reads, 2, 'the row mark is not trusted when the answer lacks current');
     assert.doesNotMatch(dialogText(container), /Sessão encerrada/);
@@ -765,7 +765,7 @@ test('malformed success answers are reconciled instead of removing the row', asy
     });
     const { container, root } = await render();
     try {
-      await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+      await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
       await confirmDialog(container);
       assert.equal(reads, 2, `a malformed answer (${JSON.stringify(body)}) is reconciled`);
       assert.doesNotMatch(dialogText(container), /Sessão encerrada/);
@@ -784,7 +784,7 @@ test('a failed revocation keeps the session listed and never signs out', async (
   let signedOut = false;
   const { container, root } = await render({ onSessionRevoked: () => { signedOut = true; } });
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.match(dialogText(container), /Não foi possível confirmar o encerramento/);
     assert.doesNotMatch(dialogText(container), /continua aberta/i, 'the failed answer is not evidence that the session is open');
@@ -807,7 +807,7 @@ const partial = (id, body = {}) => ({
     revocationApplied: true,
     partial: true,
     current: false,
-    noSidAccessPossibleUntil: new Date(2026, 2, 12, 11, 0).toISOString(),
+    noSidAccessPossibleUntil: new Date(2096, 2, 12, 11, 0).toISOString(),
     ...body
   }, 409)
 });
@@ -830,7 +830,7 @@ test('a partial revocation of another session is reported as ended, with its res
   let signedOut = false;
   const { container, root } = await render({ onSessionRevoked: () => { signedOut = true; } });
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.deepEqual(revoked, ['sess-legacy-2']);
     assert.equal(signedOut, false, 'another session never signs this access out');
@@ -838,7 +838,7 @@ test('a partial revocation of another session is reported as ended, with its res
     assert.match(text, /encerrada/i, 'the revocation did happen and the message says so');
     assert.doesNotMatch(text, /não foi possível|continua aberta/i, 'a completed revocation is not reported as a failure');
     assert.match(text, /sem identificação de sessão/i, 'the residual is named instead of claiming a full cutoff');
-    assert.match(text, /12\/03\/2026 às 11:00/, 'the residual ends at the instant the server named');
+    assert.match(text, /12\/03\/2096 às 11:00/, 'the residual ends at the instant the server named');
     await closeDialog(container);
     assert.equal(loaded.length >= 2, true, 'the list is re-read so the ended row disappears from the server view');
     assert.equal(revokeLabels(container).length, 1);
@@ -854,7 +854,7 @@ test('a partial revocation of the session in use signs out locally using the ser
       revocationApplied: true,
       partial: true,
       current: true,
-      noSidAccessPossibleUntil: new Date(2026, 2, 12, 11, 0).toISOString()
+      noSidAccessPossibleUntil: new Date(2096, 2, 12, 11, 0).toISOString()
     }, 409)
   });
   let signedOut = 0;
@@ -878,13 +878,13 @@ test('a partial answer that kept the caller session never signs out on a guess',
       revocationApplied: true,
       partial: true,
       current: false,
-      noSidAccessPossibleUntil: new Date(2026, 2, 12, 11, 0).toISOString()
+      noSidAccessPossibleUntil: new Date(2096, 2, 12, 11, 0).toISOString()
     }, 409)
   });
   let signedOut = false;
   const { container, root } = await render({ onSessionRevoked: () => { signedOut = true; } });
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.equal(signedOut, false, 'the server decides; the local row never overrides it');
     assert.match(dialogText(container), /encerrada/i);
@@ -931,7 +931,7 @@ const partialBody = (body = {}) => ({
   message: 'Sessão encerrada: um acesso antigo sem identificação de sessão só deixa de funcionar ao expirar.',
   revocationApplied: true,
   partial: true,
-  noSidAccessPossibleUntil: new Date(2026, 2, 12, 11, 0).toISOString(),
+  noSidAccessPossibleUntil: new Date(2096, 2, 12, 11, 0).toISOString(),
   ...body
 });
 const partialReply = (body = {}) => reply(partialBody(body), 409);
@@ -949,7 +949,7 @@ test('a partial revocation whose current flag is not a boolean never ends the se
     let signedOut = 0;
     const { container, root } = await render({ onSessionRevoked: () => { signedOut += 1; } });
     try {
-      await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+      await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
       await confirmDialog(container);
       const name = `current=${JSON.stringify(current)}`;
       assert.equal(reads, 2, `${name}: only the validated list is evidence`);
@@ -1004,7 +1004,7 @@ test('a malformed partial answer is settled by the validated list instead of the
   let signedOut = 0;
   const { container, root } = await render({ onSessionRevoked: () => { signedOut += 1; } });
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.equal(reads, 2);
     assert.equal(signedOut, 0, 'the payload cannot end this access');
@@ -1031,7 +1031,7 @@ test('a partial body that does not state the applied revocation is unconfirmed',
     let signedOut = 0;
     const { container, root } = await render({ onSessionRevoked: () => { signedOut += 1; } });
     try {
-      await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+      await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
       await confirmDialog(container);
       assert.equal(reads, 2, name);
       assert.equal(signedOut, 0, `${name}: the code alone never ends this access`);
@@ -1075,7 +1075,7 @@ test('a contract-shaped partial flag still lets the server decide which access e
   let loggedOut = 0;
   const { container, root } = await render({ onSessionRevoked: () => { signedOut += 1; }, onLogout: () => { loggedOut += 1; } });
   try {
-    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2026 às 08:00').click(); await tick(); });
+    await act(async () => { buttonByLabel(container, 'Encerrar a sessão iniciada em 09/03/2096 às 08:00').click(); await tick(); });
     await confirmDialog(container);
     assert.equal(signedOut, 1, 'the server said this access ended, so the local session ends');
     assert.equal(loggedOut, 0, 'no second sign-out is sent for a session the server already ended');
@@ -1202,4 +1202,28 @@ test('a lost or refused logout still ends the local session and never renews the
       assert.equal(sentTo(shell.sent, '/api/auth/refresh').length, 0, `${name}: a discarded credential is never renewed`);
     } finally { await shell.close(); }
   }
+});
+
+test('Minha conta marks stale sessions expired and removes their actions as time passes', async () => {
+  const now = Date.now();
+  const previous = { ...session('expired-synthetic', 10, 18, 40, false), expiresAt: new Date(now - 1).toISOString() };
+  const soon = { ...session('soon-synthetic', 10, 18, 41, false), expiresAt: new Date(now + 1000).toISOString() };
+  const active = { ...session('current-synthetic', 12, 9, 5, true), expiresAt: new Date(now + 60_000).toISOString() };
+  let mutations = 0;
+  stubApi({ sessions: { sessions: [previous, soon, active] }, revoke: () => { mutations++; } });
+  const { container, root } = await render();
+  try {
+    const rows = [...container.querySelectorAll('section[aria-labelledby="account-sessions-title"] li')];
+    assert.equal(rows.length, 3);
+    assert.match(rows[0].textContent, /Expirada.*Expirou em/);
+    assert.equal(rows[0].querySelector('button'), null);
+    assert.ok(rows[1].querySelector('button'));
+    assert.ok(rows[2].querySelector('button'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, Math.max(0, now + 1020 - Date.now()))); });
+    assert.match(rows[1].textContent, /Expirada.*Expirou em/);
+    assert.equal(rows[1].querySelector('button'), null);
+    assert.ok(rows[2].querySelector('button'));
+    assert.match(container.textContent, /Nenhuma outra sessão está aberta/);
+    assert.equal(mutations, 0);
+  } finally { await act(async () => root.unmount()); container.remove(); }
 });
