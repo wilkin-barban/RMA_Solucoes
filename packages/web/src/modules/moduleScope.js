@@ -10,8 +10,10 @@ export function scopeFor(module, overrides, fallback, contracts = []) {
   return { clientId: contract ? contract.clientId : stored.clientId, contractId: stored.contractId };
 }
 
-/** Choosing a client drops the contract: the new client's contracts are not known to the caller. */
-export const withClient = (overrides, module, clientId) => ({ ...overrides, [module]: { clientId, contractId: '' } });
+/** Select both values together: a client may have no contract yet. */
+export const withClient = (overrides, module, clientId, contracts = []) => withScope(overrides, module, {
+  clientId, contractId: contracts.find(contract => contract.clientId === clientId)?.id ?? ''
+});
 
 /** Choosing a contract keeps the client it belongs to. */
 export const withContract = (overrides, module, scope, contractId) => ({ ...overrides, [module]: { clientId: scope.clientId, contractId } });

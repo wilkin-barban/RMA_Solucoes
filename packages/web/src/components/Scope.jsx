@@ -6,6 +6,7 @@ export default function Scope({ shared, withMonth = true, withContract = true })
   const select = (label, value, onChange, options, id) => (
     <label className="text-xs font-medium text-[#9FB3BF]" htmlFor={id}>{label}
       <select id={id} className="field mt-1 min-w-40" value={value} onChange={event => onChange(event.target.value)}>
+        {!options.some(option => option.value === value) && <option value="" disabled>Selecione</option>}
         {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
     </label>
@@ -13,7 +14,7 @@ export default function Scope({ shared, withMonth = true, withContract = true })
   return (
     <div className="mb-5 flex flex-wrap items-end gap-3">
       {clients.length > 0
-        ? select('Cliente', clientId, value => { setClientId(value); const next = shared.contracts.find(contract => contract.clientId === value); setContractId(next?.id ?? ''); }, clients.map(client => ({ value: client.id, label: client.name })), 'scope-client')
+        ? select('Cliente', clientId, setClientId, clients.map(client => ({ value: client.id, label: client.name })), 'scope-client')
         : <label className="text-xs font-medium text-[#9FB3BF]" htmlFor="scope-client">Cliente
             <select id="scope-client" className="field mt-1 min-w-40" value="" disabled>
               <option value="">Nenhum cliente cadastrado</option>
@@ -21,7 +22,7 @@ export default function Scope({ shared, withMonth = true, withContract = true })
           </label>}
       {withContract && (visibleContracts.length > 0
         ? select('Contrato', contractId, setContractId, visibleContracts.map(contract => ({ value: contract.id, label: `${contractTypeLabel(contract)} · ${contract.id.slice(0, 8)}` })), 'scope-contract')
-        : <p className="max-w-56 text-xs text-[#9FB3BF]">Sem contrato para este cliente. Crie um em Parâmetros.</p>)}
+        : <p role="status" className="max-w-56 text-xs text-[#9FB3BF]">Sem contrato para este cliente. Crie um em Parâmetros.</p>)}
       {withMonth && <BrDateField kind="month" id="scope-month" label="Mês" value={month} onChange={setMonth} labelClassName="text-xs font-medium text-[#9FB3BF]" inputClassName="field mt-1 tabular" />}
     </div>
   );

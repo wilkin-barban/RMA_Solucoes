@@ -28,7 +28,8 @@ export default function Parameters({ shared }) {
   const { rates, holidays, error, setError, reload, refreshHolidays, lifetime } = useParametersData(contractId);
   const dialog = useDialog();
 
-  const [clientError, setClientError] = useState('');
+  const [createClientError, setCreateClientError] = useState(null);
+  const [editClientError, setEditClientError] = useState(null);
   const [clientName, setClientName] = useState('');
   const [clientCnpj, setClientCnpj] = useState('');
   const [creatingClient, setCreatingClient] = useState(false);
@@ -74,7 +75,7 @@ export default function Parameters({ shared }) {
   const scopeChanged = async (localUpdate, call, errorHint = '', reportError = setError) => {
     try {
       await call();
-      await completeScopeMutation(lifetime.current, localUpdate, refreshScope);
+      return await completeScopeMutation(lifetime.current, localUpdate, refreshScope);
     } catch (problem) {
       lifetime.current.run(() => reportError(`${parameterError(problem)}${errorHint}`));
     }
@@ -147,11 +148,7 @@ export default function Parameters({ shared }) {
     return verifyHolidayState().then(() => failure);
   };
 
-  function selectClient(id) {
-    setClientId?.(id);
-    const next = contracts.find(contract => contract.clientId === id);
-    setContractId?.(next?.id ?? '');
-  }
+  const selectClient = id => setClientId?.(id);
 
   const createClient = event => {
     event.preventDefault();
@@ -160,34 +157,34 @@ export default function Parameters({ shared }) {
     const cnpj = clientCnpj.trim();
     // A malformed CNPJ is refused here with the field named: the API answers with a generic
     // "dados inválidos", which leaves the operator without knowing what to fix.
-    if (!name) { setClientError(CLIENT_NAME_MISSING); return; }
-    if (!cnpj) { setClientError(CLIENT_CNPJ_MISSING); return; }
-    if (!validCnpj(cnpj)) { setClientError(CLIENT_CNPJ_INVALID); return; }
+    if (!name) { setCreateClientError({ field: 'name', message: CLIENT_NAME_MISSING }); return; }
+    if (!cnpj) { setCreateClientError({ field: 'cnpj', message: CLIENT_CNPJ_MISSING }); return; }
+    if (!validCnpj(cnpj)) { setCreateClientError({ field: 'cnpj', message: CLIENT_CNPJ_INVALID }); return; }
     clientCreationInFlight.current = true;
-    setClientError('');
+    setCreateClientError(null);
     setCreatingClient(true);
-    return scopeChanged(() => { setClientName(''); setClientCnpj(''); reload(); }, () => api.createClient(name, cnpj), ' Confira o nome e o CNPJ. Se a conexão falhou, verifique a lista antes de tentar novamente.', setClientError)
+    return scopeChanged(() => { setClientName(''); setClientCnpj(''); reload(); }, () => api.createClient(name, cnpj), ' Confira o nome e o CNPJ. Se a conexão falhou, verifique a lista antes de tentar novamente.', message => setCreateClientError({ message }))
       .finally(() => { clientCreationInFlight.current = false; lifetime.current.run(() => setCreatingClient(false)); });
   };
 
   const saveClient = event => {
     event.preventDefault();
     if (!editingClient) return;
-    setClientError('');
+    setEditClientError(null);
     const name = editingClient.name.trim();
-    if (!name) { setClientError('Informe o nome do cliente.'); return; }
+    if (!name) { setEditClientError({ field: 'name', message: CLIENT_NAME_MISSING }); return; }
     const stored = clients?.find(client => client.id === editingClient.id);
     const cnpj = (editingClient.cnpj ?? '').trim();
     if (!cnpj && stored?.cnpj) {
-      setClientError('Este cliente já possui CNPJ cadastrado. Para salvar, informe o CNPJ novamente ou cancele a edição; não é possível apagar o CNPJ por este formulário.');
+      setEditClientError({ field: 'cnpj', message: 'Este cliente já possui CNPJ cadastrado. Para salvar, informe o CNPJ novamente ou cancele a edição; não é possível apagar o CNPJ por este formulário.' });
       return;
     }
     if (cnpj && !validCnpj(cnpj)) {
-      setClientError(CLIENT_CNPJ_INVALID);
+      setEditClientError({ field: 'cnpj', message: CLIENT_CNPJ_INVALID });
       return;
     }
     setSavingClient(true);
-    return scopeChanged(() => { setEditingClient(null); reload(); }, () => api.updateClient(editingClient.id, name, cnpj || undefined), '', setClientError)
+    return scopeChanged(() => { setEditingClient(null); reload(); }, () => api.updateClient(editingClient.id, name, cnpj || undefined), '', message => setEditClientError({ message }))
       .finally(() => lifetime.current.run(() => setSavingClient(false)));
   };
 
@@ -200,13 +197,14 @@ export default function Parameters({ shared }) {
     ).finally(() => lifetime.current.run(() => setSavingClient(false)));
   };
 
-  const createContract = event => {
+  const createContract = async event => {
     event.preventDefault();
     if (!clientId) { setError('Selecione um cliente antes de criar um contrato.'); return; }
-    // The draft ends with the contract: the next one starts clean, so later scope changes may seed
-    // its defaults again instead of inheriting a flag from the contract just created.
-    return scopeChanged(reload, () => api.createContract({ clientId, ...contractPayload(newContract) }))
-      .then(result => { setNewContract(blankContract()); setNewContractTouched(false); return result; });
+    let created;
+    const refreshed = await scopeChanged(() => {
+      reload(); setNewContract(blankContract()); setNewContractTouched(false);
+    }, async () => { created = await api.createContract({ clientId, ...contractPayload(newContract) }); });
+    if (refreshed && created?.id) lifetime.current.run(() => setContractId?.(created.id, clientId));
   };
 
   const saveContract = event => {
@@ -336,18 +334,19 @@ export default function Parameters({ shared }) {
             editing={editingClient}
             saving={savingClient}
             creating={creatingClient}
-            error={clientError}
+            createError={createClientError}
+            editError={editClientError}
             newName={clientName}
             newCnpj={clientCnpj}
             onSelect={selectClient}
-            onStartEdit={client => { setClientError(''); setEditingClient({ id: client.id, name: client.name, cnpj: client.cnpj ?? '' }); }}
-            onChangeName={name => setEditingClient({ ...editingClient, name })}
-            onChangeCnpj={cnpj => setEditingClient({ ...editingClient, cnpj })}
+            onStartEdit={client => { setEditClientError(null); setEditingClient({ id: client.id, name: client.name, cnpj: client.cnpj ?? '' }); }}
+            onChangeName={name => { setEditClientError(null); setEditingClient({ ...editingClient, name }); }}
+            onChangeCnpj={cnpj => { setEditClientError(null); setEditingClient({ ...editingClient, cnpj }); }}
             onSave={saveClient}
-            onCancelEdit={() => { setClientError(''); setEditingClient(null); }}
+            onCancelEdit={() => { setEditClientError(null); setEditingClient(null); }}
             onDelete={deleteClient}
-            onNewNameChange={setClientName}
-            onNewCnpjChange={setClientCnpj}
+            onNewNameChange={name => { setCreateClientError(null); setClientName(name); }}
+            onNewCnpjChange={cnpj => { setCreateClientError(null); setClientCnpj(cnpj); }}
             onCreate={createClient}
           />
         }
