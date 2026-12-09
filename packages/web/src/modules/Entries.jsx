@@ -542,9 +542,9 @@ function PartPhotos({ partId, partName, writable, busy, mutate }) {
   </div>;
 }
 
-/** A grid thumbnail for one stored photo. A big photo (a 9 MB, 12 MP capture) is decoded once into a
- * small bitmap for the grid while the viewer keeps the full object URL, and every failure is stated
- * with a retry instead of leaving the placeholder loading forever (R3-H04). */
+/** A grid thumbnail for one stored photo. A large capture is decoded once into a small bitmap for the
+ * grid while the viewer keeps the full object URL, and every failure is stated with a retry instead
+ * of leaving the placeholder loading forever (R3-H04). */
 export function PhotoThumbnail({ partId, photo }) {
   const [url, setUrl] = useState('');
   const [thumb, setThumb] = useState('');
