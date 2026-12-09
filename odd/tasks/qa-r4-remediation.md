@@ -149,3 +149,11 @@ because the audit measured them on the build from before the redeploy or with ap
   observed by removing the cache seed (the test failed on "never dots while the value is known").
 - L12: suite 821/821 with `npm run build` (Astro included) and `check:openapi` on Node v22.23.5.
   The equipment-history pin needed the decoder stubs its new preview requires (`f4a1c9b`).
+
+## Delivery
+
+- The whole round is one review unit of 695 authored lines in 5 commits on `fix/qa-r4-remediation`:
+  `05c125a` (trash purge + payment amount pin), `9f4f695` (tracking), `82e950e` (photo preview, dates,
+  filter, footer, recalculated amounts), `f4a1c9b` (equipment-history test), `724a615` (evidence).
+  The slice is over the ~400-line guidance because the ten findings were requested and verified
+  together; the commits keep the backend purge separable from the panel work for review.
