@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, applyRefreshOutcome, clearSession, createScopeRefresh, escapeLockedPayments, getSessionExpiresAt, hasSession, reconcileScope, renewSession, setExpiredHandler, setRefreshBlockedHandler, setSession } from './api.js';
 import Login from './modules/Login.jsx';
+import { prunedOverrides, scopeFor, withClient, withContract, withScope } from './modules/moduleScope.js';
 import Overview from './modules/Overview.jsx';
 import Entries from './modules/Entries.jsx';
 import Equipment from './modules/Equipment.jsx';
@@ -71,6 +72,8 @@ export default function App() {
   const [active, setActive] = useState('overview');
   const [clientId, setClientId] = useState('');
   const [contractId, setContractId] = useState('');
+  // R3-H02: one selection per module; the shared scope is the default a module starts from.
+  const [moduleScopes, setModuleScopes] = useState({});
   const [month, setMonth] = useState(currentMonth());
   const [dataRevision, setDataRevision] = useState(0);
   const refreshData = useCallback(() => setDataRevision(value => value + 1), []);
@@ -147,6 +150,7 @@ export default function App() {
       const selection = reconcileScope(clientList, contractList, scopeRef.current.clientId, scopeRef.current.contractId);
       setClientId(selection.clientId);
       setContractId(clearContractOnRefresh.current && !scopeRef.current.contractId ? '' : selection.contractId);
+      setModuleScopes(current => prunedOverrides(current, clientList, contractList));
       clearContractOnRefresh.current = false;
       scopeResolvedRef.current = true; setScopeResolved(true); setScopeStatus('ready');
     }
@@ -368,33 +372,42 @@ export default function App() {
   const scopeLoading = scopeStatus === 'loading';
   const scopeError = scopeStatus === 'error';
 
-  const visibleContracts = contracts.filter(contract => !clientId || contract.clientId === clientId);
+  // R3-H02: each module remembers its own selection; the shared scope is the default and the anchor
+  // cross-module navigation sets. Scoped setters only ever touch the module that is open.
+  const activeScope = scopeFor(active, moduleScopes, { clientId, contractId }, contracts);
+  const setModuleClient = id => setModuleScopes(current => withClient(current, active, id));
+  const setModuleContract = id => setModuleScopes(current => withContract(current, active, activeScope, id));
+  const visibleContracts = contracts.filter(contract => !activeScope.clientId || contract.clientId === activeScope.clientId);
   const clearDeletedContract = id => {
+    setModuleScopes(current => ({ ...current, [active]: { ...activeScope, contractId: '' } }));
     if (!refreshScope.isActive() || scopeRef.current.contractId !== id) return;
     scopeRef.current = { ...scopeRef.current, contractId: '' };
     clearContractOnRefresh.current = true;
     setContractId('');
   };
   const clearDeletedClient = id => {
+    setModuleScopes(current => ({ ...current, [active]: { clientId: '', contractId: '' } }));
     if (!refreshScope.isActive() || scopeRef.current.clientId !== id) return;
     scopeRef.current = { clientId: '', contractId: '' };
     setClientId(''); setContractId('');
   };
-  const selectScope = (client, contract) => {
+  const selectScope = (client, contract, target = active) => {
     scopeRef.current = { clientId: client, contractId: contract };
     setClientId(client); setContractId(contract);
+    setModuleScopes(current => withScope(current, target, { clientId: client, contractId: contract }));
   };
   const openHistoryClosing = (client, contract, selectedMonth) => {
     if (paymentLockRef.current && !paymentEscapedRef.current) return;
-    selectScope(client, contract); setMonth(selectedMonth); navigate('closing');
+    selectScope(client, contract, 'closing'); setMonth(selectedMonth); navigate('closing');
   };
   const openNotification = item => {
     if (paymentLockRef.current && !paymentEscapedRef.current) return;
-    if (item.clientId || item.contractId) selectScope(item.clientId ?? '', item.contractId ?? '');
+    const destination = item.closingId ? 'closing' : 'parameters';
+    if (item.clientId || item.contractId) selectScope(item.clientId ?? '', item.contractId ?? '', destination);
     if (item.month) setMonth(item.month);
-    navigate(item.closingId ? 'closing' : 'parameters');
+    navigate(destination);
   };
-  const shared = { openHistoryClosing, clients, contracts, clientId, setClientId, contractId, setContractId, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
+  const shared = { openHistoryClosing, clients, contracts, clientId: activeScope.clientId, setClientId: setModuleClient, contractId: activeScope.contractId, setContractId: setModuleContract, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
   const paymentBlocked = paymentLock && !paymentEscaped;
 
   return (
