@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, normalizePixReference, notePendingPaymentReference, parseAmountCents, paymentError, paymentVerificationRequired, registerLockedPayment, settlePaymentVerification, validCnpj } from '../api.js';
-import { brl } from '../format.js';
+import { brl, mergedCostInput, parseBrlCents, roundCostInput, settleCostInput } from '../format.js';
 import BrDateField from './BrDateField.jsx';
 import { localIsoDate } from '../api.js';
 
@@ -352,7 +352,8 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
   async function submit(event) {
     event.preventDefault();
     if (inFlight.current || gate || operationLocked) return;
-    const amountCents = parseAmountCents(amount);
+    // R3-H06: the amount is typed money, so it reads the pt-BR comma and only ever yields whole cents.
+    const amountCents = parseBrlCents(amount);
     if (amountCents === null) { setError('Informe o valor recebido em reais, com até duas casas decimais.'); return; }
     const payer = payerCnpj.trim();
     if (!payer) { setError('Informe o CNPJ do pagador.'); return; }
@@ -515,7 +516,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
               : <form onSubmit={submit} className="mt-2 grid items-end gap-2 sm:grid-cols-2">
                   {operationLocked && <p className="text-xs leading-relaxed text-[#E6B78B] sm:col-span-2" role="status">Aguarde a conclusão da operação em andamento neste fechamento antes de registrar o pagamento.</p>}
                   <label className="min-w-0 text-xs text-[#9FB3BF]">Valor recebido (R$)
-                    <input id="payment-amount" className="field mt-1 tabular" type="number" min="0" step="0.01" required value={amount} onChange={event => setAmount(event.target.value)} />
+                    <input id="payment-amount" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={amount} onChange={event => setAmount(mergedCostInput(event.target.value, event.nativeEvent))} onBlur={() => setAmount(roundCostInput(settleCostInput(amount)))} />
                   </label>
                   <label className="min-w-0 text-xs text-[#9FB3BF]">CNPJ do pagador
                     <input id="payment-payer-cnpj" className="field mt-1" required name="payerCnpj" inputMode="numeric" maxLength={18} value={payerCnpj} onChange={event => setPayerCnpj(event.target.value)} />

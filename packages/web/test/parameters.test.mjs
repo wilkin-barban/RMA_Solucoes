@@ -182,3 +182,19 @@ test('rate form exposes end date and meal minutes', async () => {
   const edited = ratePayload({ ...rateDraft({ id: 'r1', effectiveFrom: '2026-01-01', effectiveTo: '2026-06-30', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 }), effectiveTo: '' }, null);
   assert.equal(edited.effectiveTo, null);
 });
+
+// R3-H06: the contract money fields are typed money too, so they read the pt-BR comma and yield
+// integer cents instead of a float built from a dot-decimal string.
+test('contract money fields read the Brazilian comma into integer cents', async () => {
+  const { blankContract, contractDraft, contractPayload } = await import('../src/modules/parameters/forms.js');
+  assert.equal(blankContract().retainer, '0,00');
+  assert.equal(blankContract({ contractType: 'FIXED_MONTHLY' }).monthlyFee, '0,00');
+  const retainer = contractPayload({ ...blankContract({ mode: 'RETAINER_WITH_INCLUDED_VISITS' }), includedVisits: '2', retainer: '1.234,56' });
+  assert.equal(retainer.retainerFeeCents, 123456, 'the grouped pt-BR amount is read as reais and cents');
+  const fixed = contractPayload({ ...blankContract({ contractType: 'FIXED_MONTHLY' }), monthlyFee: '1.200,00' });
+  assert.equal(fixed.monthlyFeeCents, 120000);
+  assert.equal(contractDraft({ retainerFeeCents: 150000 }).retainer, '1.500,00', 'a stored fee is shown as a pt-BR amount');
+  assert.equal(contractDraft({ monthlyFeeCents: 50000 }).monthlyFee, '500,00');
+  const unreadable = contractPayload({ ...blankContract({ contractType: 'FIXED_MONTHLY' }), monthlyFee: '1,2,3' });
+  assert.equal(Number.isNaN(unreadable.monthlyFeeCents), true, 'an unreadable amount is never stored as a number');
+});

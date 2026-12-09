@@ -1,3 +1,4 @@
+import { mergedCostInput, roundCostInput, settleCostInput } from '../../format.js';
 export default function ContractFields({ value, onChange }) {
   const retainer = value.mode === 'RETAINER_WITH_INCLUDED_VISITS';
   return (
@@ -7,7 +8,7 @@ export default function ContractFields({ value, onChange }) {
           <option value="VARIABLE">Variável</option><option value="FIXED_MONTHLY">Mensal fixo</option>
         </select>
       </label>
-      {value.contractType === 'FIXED_MONTHLY' && <label className="text-xs text-[#9FB3BF]">Mensalidade (R$)<input className="field mt-1" type="number" min="0" step="0.01" required value={value.monthlyFee} onChange={event => onChange('monthlyFee', event.target.value)} /></label>}
+      {value.contractType === 'FIXED_MONTHLY' && <label className="text-xs text-[#9FB3BF]">Mensalidade (R$)<input className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={value.monthlyFee} onChange={event => onChange('monthlyFee', mergedCostInput(event.target.value, event.nativeEvent))} onBlur={() => onChange('monthlyFee', roundCostInput(settleCostInput(value.monthlyFee)))} /></label>}
       <label className="text-xs text-[#9FB3BF]">Prazo de pagamento (dias)<input className="field mt-1" type="number" min="0" step="1" required value={value.paymentTermDays} onChange={event => onChange('paymentTermDays', event.target.value)} /></label>
       {value.contractType !== 'FIXED_MONTHLY' && <label className="text-xs text-[#9FB3BF]">
         Modalidade
@@ -33,11 +34,12 @@ export default function ContractFields({ value, onChange }) {
             Abono mensal (R$)
             <input
               className="field mt-1 tabular"
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
               value={value.retainer}
-              onChange={event => onChange('retainer', event.target.value)}
+              onChange={event => onChange('retainer', mergedCostInput(event.target.value, event.nativeEvent))}
+              onBlur={() => onChange('retainer', roundCostInput(settleCostInput(value.retainer)))}
             />
           </label>
         </>

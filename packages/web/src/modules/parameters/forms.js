@@ -1,3 +1,4 @@
+import { brlInput, parseBrlCents } from '../../format.js';
 export const blankRate = () => ({
   effectiveFrom: new Date().toISOString().slice(0, 10),
   normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00',
@@ -10,7 +11,7 @@ export const blankHoliday = () => ({ date: '', name: '', scope: 'national' });
 // A new contract for a client who already bills a certain way should not start from an unrelated
 // default: the caller passes the terms in use, and anything omitted keeps the neutral default.
 export const blankContract = (defaults = {}) => ({
-  mode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: '0', retainer: '0', contractType: 'VARIABLE', monthlyFee: '0', paymentTermDays: '30',
+  mode: 'HOURLY_FROM_FIRST_VISIT', includedVisits: '0', retainer: '0,00', contractType: 'VARIABLE', monthlyFee: '0,00', paymentTermDays: '30',
   ...defaults
 });
 
@@ -18,11 +19,11 @@ export const contractDraft = contract => ({
   id: contract.id,
   mode: contract.billingMode,
   includedVisits: String(contract.includedVisits ?? 0),
-  retainer: ((contract.retainerFeeCents ?? 0) / 100).toFixed(2),
+  retainer: brlInput(contract.retainerFeeCents ?? 0),
   contractType: contract.contractType ?? 'VARIABLE',
   originalType: contract.contractType ?? 'VARIABLE',
   legacyType: contract.contractType == null,
-  monthlyFee: ((contract.monthlyFeeCents ?? 0) / 100).toFixed(2),
+  monthlyFee: brlInput(contract.monthlyFeeCents ?? 0),
   paymentTermDays: String(contract.paymentTermDays ?? 30)
 });
 
@@ -48,9 +49,9 @@ export const contractPayload = value => {
   return {
     billingMode: converting && fixed ? 'HOURLY_FROM_FIRST_VISIT' : value.mode,
     includedVisits: !fixed && retainer(value) ? Number(value.includedVisits) : 0,
-    retainerFeeCents: !fixed && retainer(value) ? Math.round(Number(value.retainer) * 100) : 0,
+    retainerFeeCents: !fixed && retainer(value) ? parseBrlCents(value.retainer) ?? NaN : 0,
     ...(!value.legacyType || converting ? { contractType: value.contractType } : {}),
-    ...(fixed ? { monthlyFeeCents: Math.round(Number(value.monthlyFee) * 100) } : {}),
+    ...(fixed ? { monthlyFeeCents: parseBrlCents(value.monthlyFee) ?? NaN } : {}),
     paymentTermDays: Number(value.paymentTermDays)
   };
 };
