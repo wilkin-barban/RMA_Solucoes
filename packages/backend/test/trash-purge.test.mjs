@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import Database from 'better-sqlite3';
 import { setup } from './helpers.mjs';
 
 // R4-H04: emptying the trash failed with the generic panel error and recorded nothing.
@@ -62,7 +63,10 @@ test('emptying clients works once its contracts are in the trash', async () => {
     const { contract } = await trashedContractWithNotification(app, db, headers, client.id);
     assert.equal((await app.inject({ method: 'DELETE', url: `/api/clients/${client.id}`, headers })).statusCode, 204);
 
-    // The blocked rule is about contracts that are still active, not about rows in the trash.
+    const otherClient = await newClient(app, headers, 'Cliente Fora da Seleção', '11444777000161');
+    const unrelated = await trashedContractWithNotification(app, db, headers, otherClient.id);
+
+    // Only this trashed client and its own trashed contract are within the requested scope.
     const response = await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'clients' } });
     assert.equal(response.statusCode, 200, response.body);
     assert.deepEqual(response.json().removed, { clients: 1, contracts: 1 }, 'the client goes with its trashed contract');
@@ -71,16 +75,31 @@ test('emptying clients works once its contracts are in the trash', async () => {
     const audit = (await app.inject({ method: 'GET', url: '/api/audit?limit=100', headers })).json();
     assert.ok(audit.some(row => row.action === 'client.purged' && row.entityId === client.id));
     assert.ok(audit.some(row => row.action === 'contract.purged' && row.entityId === contract.id));
+    assert.ok(!audit.some(row => row.action === 'contract.purged' && row.entityId === unrelated.contract.id));
+    assert.ok(db.prepare('SELECT 1 FROM notifications WHERE contract_id = ?').get(unrelated.contract.id));
+    assert.deepEqual(db.pragma('foreign_key_check'), []);
+    const before = new Database(response.json().backup, { readonly: true, fileMustExist: true });
+    try {
+      assert.equal(before.pragma('integrity_check', { simple: true }), 'ok');
+      assert.deepEqual(before.pragma('foreign_key_check'), []);
+      assert.equal(before.prepare('SELECT count(*) AS n FROM contracts WHERE id IN (?, ?)').get(contract.id, unrelated.contract.id).n, 2);
+    } finally { before.close(); }
+    const restored = await app.inject({ method: 'POST', url: `/api/contracts/${unrelated.contract.id}/restore`, headers });
+    assert.equal(restored.statusCode, 200, restored.body);
+    assert.equal(db.prepare('SELECT deleted_at FROM contracts WHERE id = ?').get(unrelated.contract.id).deleted_at, null);
+
 
     // A client that still holds a live contract keeps the business rule and its own message. The API
     // refuses to trash such a client, so the state is built here directly: the guard outlives the
     // current route rules and must never delete a client whose contract is still in use.
-    const keeper = (await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Cliente Ativo', cnpj: '11222333000262' } })).json();
-    await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId: keeper.id, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' } });
+    const keeper = await newClient(app, headers, 'Cliente Ativo', '11222333000262');
+    const live = await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId: keeper.id, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' } });
+    assert.equal(live.statusCode, 201, live.body);
     db.prepare('UPDATE clients SET deleted_at = ? WHERE id = ?').run(new Date().toISOString(), keeper.id);
     const blocked = await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'clients' } });
     assert.equal(blocked.statusCode, 409);
     assert.equal(blocked.json().error, 'purge_blocked');
+    assert.equal(db.prepare('SELECT deleted_at FROM contracts WHERE id = ?').get(live.json().id).deleted_at, null);
   } finally { app.config.backupDir = previous; await app.close(); rmSync(directory, { recursive: true, force: true }); }
 });
 
@@ -94,9 +113,14 @@ test('emptying everything removes clients, their contracts and the linked rows i
     assert.equal((await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-10' } })).statusCode, 201);
     const owner = await newClient(app, headers, 'Descarte Um', '11222333000181');
     await trashedContractWithNotification(app, db, headers, owner.id);
+    const discarded = await newClient(app, headers, 'Descarte Dois', '11444777000161');
+    await trashedContractWithNotification(app, db, headers, discarded.id);
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/clients/${discarded.id}`, headers })).statusCode, 204);
     const response = await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'all' } });
     assert.equal(response.statusCode, 200, response.body);
-    assert.deepEqual(response.json().removed, { clients: 0, contracts: 1 });
+    assert.deepEqual(response.json().removed, { clients: 1, contracts: 2 });
+    assert.equal(db.prepare('SELECT count(*) n FROM clients WHERE id = ?').get(discarded.id).n, 0);
+    assert.equal(db.prepare('SELECT count(*) n FROM clients WHERE id = ?').get(owner.id).n, 1);
     assert.equal(db.prepare('SELECT count(*) n FROM monthly_closings WHERE contract_id = ?').get(contractId).n, 1, 'live closings are untouched');
     assert.equal(db.prepare('SELECT count(*) n FROM clients WHERE id = ?').get(clientId).n, 1);
   } finally { app.config.backupDir = previous; await app.close(); rmSync(directory, { recursive: true, force: true }); }

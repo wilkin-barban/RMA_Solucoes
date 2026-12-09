@@ -15,8 +15,9 @@ const shortId = id => id ? `${id.slice(0, 8)}…` : '—';
 const timestamp = value => value ? `${dateBR(value.slice(0, 10))} ${value.slice(11, 16)} (UTC)` : 'Data indisponível';
 
 export async function performTrashAction(target, action, { confirm, mutate, refresh }) {
+  const scope = target === 'clients' ? ' Os contratos desses clientes que já estão na lixeira também serão excluídos.' : '';
   const message = action === 'purge'
-    ? `Esvaziar ${labels[target]}? A exclusão é permanente. Um backup automático será criado antes da operação.`
+    ? `Esvaziar ${labels[target]}?${scope} A exclusão é permanente. Um backup automático será criado antes da operação.`
     : `Restaurar ${action === 'client' ? 'este cliente' : 'este contrato'}?`;
   if (!await confirm(message, action === 'purge' ? 'Esvaziar lixeira' : 'Restaurar')) return;
   await mutate();
