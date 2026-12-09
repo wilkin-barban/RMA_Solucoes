@@ -79,7 +79,7 @@ test('both creation flows send the entered CNPJ',async()=>{
     assert.deepEqual(calls.find(call=>call.url==='/api/clients').body,{name:'Cliente A',cnpj:'11.222.333/0001-81'});
     calls.length=0;
     await act(async()=>{root.render(React.createElement(Wizard,{shared,onClose(){},onSuccess(){}}));await tick();});
-    const name=[...host.querySelectorAll('label')].find(label=>label.textContent.includes('Nome do cliente')).querySelector('input');
+    const name=[...host.querySelectorAll('label')].find(label=>label.textContent.includes('Nome do cliente')).control;
     await act(async()=>{type(name,'Cliente B');type(host.querySelector('[name="cnpj"]'),'11222333000181');});
     for(let i=0;i<3;i++) await act(async()=>{host.querySelector('.wizard-actions .btn-primary').click();await tick();});
     assert.deepEqual(calls.find(call=>call.url==='/api/clients').body,{name:'Cliente B',cnpj:'11222333000181'});
@@ -154,4 +154,42 @@ test('creating a contract resets the new-contract draft so the next one can be s
   const create = source.slice(source.indexOf('const createContract'), source.indexOf('const saveContract'));
   assert.match(create, /setNewContractTouched\(false\)/, 'the touched flag is cleared for the next draft');
   assert.match(create, /setNewContract\(blankContract\(\)\)/, 'the next draft starts from a blank template');
+});
+
+test('wizard identifies missing fields, refuses a trashed CNPJ before step two, then permits correction', async () => {
+  const original = globalThis.fetch, calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    assert.equal(url, '/api/clients/cnpj-check');
+    const { cnpj } = JSON.parse(options.body);
+    calls.push(cnpj);
+    if (cnpj === '11.222.333/0001-81') return new Response(JSON.stringify({
+      error: 'cnpj_already_used', message: 'Este CNPJ pertence ao cliente Sintético, que está na Lixeira.'
+    }), { status: 409, headers: { 'content-type': 'application/json' } });
+    return new Response(null, { status: 204 });
+  };
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => root.render(React.createElement(Wizard, { shared: {}, onClose() {}, onSuccess() {} })));
+    const name = host.querySelectorAll('input')[0], cnpj = host.querySelector('[name="cnpj"]');
+    const next = async () => act(async () => { host.querySelector('.wizard-actions .btn-primary').click(); await tick(); });
+    const verifyField = (field, message) => {
+      assert.equal(field.getAttribute('aria-invalid'), 'true');
+      assert.match(document.getElementById(field.getAttribute('aria-describedby')).textContent, message);
+      assert.equal(document.activeElement, field);
+      assert.match(host.textContent, /Passo 1 de 3/);
+    };
+    await next(); verifyField(name, /nome do cliente/);
+    await act(async () => type(name, 'Cliente sintético'));
+    await next(); verifyField(cnpj, /CNPJ do cliente/);
+    await act(async () => type(cnpj, '11.222.333/0001-82'));
+    await next(); verifyField(cnpj, /CNPJ válido/);
+    assert.deepEqual(calls, [], 'missing/invalid fields never contact the API');
+    await act(async () => type(cnpj, '11.222.333/0001-81'));
+    await next(); verifyField(cnpj, /Lixeira/);
+    assert.equal(cnpj.value, '11.222.333/0001-81');
+    await act(async () => type(cnpj, '11444777000161'));
+    await next();
+    assert.match(host.textContent, /Passo 2 de 3/);
+    assert.deepEqual(calls, ['11.222.333/0001-81', '11444777000161']);
+  } finally { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; }
 });

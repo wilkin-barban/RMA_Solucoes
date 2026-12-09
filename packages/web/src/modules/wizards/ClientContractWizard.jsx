@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { api, parameterError, validateRate } from '../../api.js';
+import { useEffect, useId, useRef, useState } from 'react';
+import { api, parameterError, validCnpj, validateRate } from '../../api.js';
 import WizardDialog from '../../components/WizardDialog.jsx';
 import ContractFields from '../parameters/ContractFields.jsx';
 import RateFields from '../parameters/RateFields.jsx';
@@ -11,18 +11,42 @@ export default function ClientContractWizard({ shared, onClose, onSuccess }) {
   const [step, setStep] = useState(1), [name, setName] = useState(''), [cnpj, setCnpj] = useState('');
   const [contract, setContract] = useState(blankContract), [rate, setRate] = useState(() => ({ ...blankRate(), effectiveFrom: localDate() }));
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const created = useRef({});
+  const [fieldError, setFieldError] = useState(null);
+  const created = useRef({}), inFlight = useRef(false);
+  const nameField = useRef(null), cnpjField = useRef(null);
+  const fieldId = useId();
+  useEffect(() => {
+    if (step === 1 && !busy && fieldError) (fieldError.field === 'name' ? nameField : cnpjField).current?.focus();
+  }, [step, busy, fieldError]);
+  const showFieldError = (field, message) => setFieldError({ field, message });
+  const fieldAttrs = field => fieldError?.field === field ? { 'aria-invalid': true, 'aria-describedby': fieldId } : {};
+  const fieldNotice = field => fieldError?.field === field && <span id={fieldId} className="wizard-error mt-1 block" role="alert">{fieldError.message}</span>;
+  const editField = setter => event => { setFieldError(null); setError(''); setter(event.target.value); };
   const update = setter => (key, value) => setter(previous => ({ ...previous, [key]: value }));
   async function next() {
-    setError('');
-    if (step === 1 && (!name.trim() || name.trim().length > 200)) return setError('Informe o nome do cliente com até 200 caracteres.');
-    if (step === 1 && !/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/.test(cnpj.trim())) return setError('Informe o CNPJ com 14 dígitos ou no formato 00.000.000/0000-00.');
+    if (inFlight.current) return;
+    setError(''); setFieldError(null);
+    if (step === 1) {
+      if (created.current.client) { setStep(2); return; }
+      if (!name.trim() || name.trim().length > 200) return showFieldError('name', 'Informe o nome do cliente com até 200 caracteres.');
+      if (!cnpj.trim()) return showFieldError('cnpj', 'Informe o CNPJ do cliente.');
+      if (!validCnpj(cnpj.trim())) return showFieldError('cnpj', 'Informe um CNPJ válido com 14 dígitos.');
+      inFlight.current = true; setBusy(true);
+      try {
+        await api.checkClientCnpj(cnpj.trim());
+        setStep(2);
+      } catch (problem) {
+        if (problem?.payload?.error === 'cnpj_already_used') showFieldError('cnpj', parameterError(problem));
+        else setError('Não foi possível verificar o CNPJ. Tente novamente.');
+      } finally { inFlight.current = false; setBusy(false); }
+      return;
+    }
     if (step === 2 && (!/^\d+$/.test(contract.paymentTermDays) || !Number.isSafeInteger(Number(contract.paymentTermDays)) || (contract.contractType === 'FIXED_MONTHLY' && (!/^\d+(?:\.\d{1,2})?$/.test(contract.monthlyFee) || !Number.isSafeInteger(Math.round(Number(contract.monthlyFee) * 100)))))) return setError('Informe uma mensalidade válida e um prazo de pagamento em dias não negativos.');
     if (step === 2 && contract.contractType !== 'FIXED_MONTHLY' && contract.mode === 'RETAINER_WITH_INCLUDED_VISITS' && (!/^\d+$/.test(contract.includedVisits) || !Number.isSafeInteger(Number(contract.includedVisits)) || contract.retainer.trim() === '' || !Number.isFinite(Number(contract.retainer)) || Number(contract.retainer) < 0 || !Number.isSafeInteger(Math.round(Number(contract.retainer) * 100)))) return setError('Informe visitas e abono válidos e não negativos.');
     if (step < 3) { setStep(step + 1); return; }
     const invalid = validateRate(rate) || (rate.effectiveTo && rate.effectiveTo < rate.effectiveFrom ? 'A data final deve ser posterior ao início da vigência.' : '') || (['lunchMinutes', 'dinnerMinutes'].some(key => !/^\d+$/.test(String(rate[key]))) ? 'Informe minutos válidos para as pausas.' : '');
     if (invalid) return setError(invalid);
-    setBusy(true);
+    inFlight.current = true; setBusy(true);
     try {
       if (!created.current.client) created.current.client = await api.createClient(name.trim(), cnpj.trim());
       if (!created.current.contract) created.current.contract = await api.createContract({ clientId: created.current.client.id, ...contractPayload(contract) });
@@ -31,12 +55,27 @@ export default function ClientContractWizard({ shared, onClose, onSuccess }) {
       await shared.refreshScope();
       shared.refreshData(); onSuccess('Cliente, contrato e vigência cadastrados com sucesso.');
     } catch (problem) {
+      if (!created.current.client && problem?.payload?.error === 'cnpj_already_used') {
+        setStep(1); showFieldError('cnpj', parameterError(problem));
+        return;
+      }
       const progress = created.current.contract ? 'O cliente e o contrato já foram criados. Corrija a vigência e tente novamente; eles não serão duplicados.' : created.current.client ? 'O cliente já foi criado. Revise o contrato e tente novamente; o cliente não será duplicado.' : 'Nenhum cadastro confirmado. Revise os dados antes de tentar novamente.';
       setError(`${parameterError(problem)} ${progress} Se a conexão falhou, confira em Parâmetros antes de repetir.`);
-    } finally { setBusy(false); }
+    } finally { inFlight.current = false; setBusy(false); }
   }
   return <WizardDialog title="Novo cliente e contrato" subtitle="Cadastre o cliente, a modalidade e a primeira vigência." step={step} busy={busy} error={error} onClose={onClose} onBack={() => { setError(''); setStep(step - 1); }} onNext={next} nextLabel={step === 3 ? 'Criar cliente e contrato' : undefined}>
-    {step === 1 && <div className="wizard-grid"><label className="wizard-label">Nome do cliente<input className="field mt-1" value={name} maxLength={200} disabled={!!created.current.client || busy} onChange={event => setName(event.target.value)} /></label><label className="wizard-label">CNPJ<input className="field mt-1" name="cnpj" inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" value={cnpj} disabled={!!created.current.client || busy} onChange={event => setCnpj(event.target.value)} /></label></div>}
+    {step === 1 && <div className="wizard-grid">
+      <div>
+        <label className="wizard-label" htmlFor={`${fieldId}-name`}>Nome do cliente</label>
+        <input id={`${fieldId}-name`} ref={nameField} className="field mt-1" required value={name} maxLength={200} disabled={!!created.current.client || busy} {...fieldAttrs('name')} onChange={editField(setName)} />
+        {fieldNotice('name')}
+      </div>
+      <div>
+        <label className="wizard-label" htmlFor={`${fieldId}-cnpj`}>CNPJ</label>
+        <input id={`${fieldId}-cnpj`} ref={cnpjField} className="field mt-1" required name="cnpj" inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" value={cnpj} disabled={!!created.current.client || busy} {...fieldAttrs('cnpj')} onChange={editField(setCnpj)} />
+        {fieldNotice('cnpj')}
+      </div>
+    </div>}
     {step === 2 && <fieldset disabled={!!created.current.contract || busy} className="wizard-grid"><ContractFields value={contract} onChange={update(setContract)} /></fieldset>}
     {step === 3 && <><p className="wizard-subtitle">A vigência inicial permite calcular e cobrar os atendimentos do contrato.</p><fieldset disabled={busy} className="wizard-grid"><RateFields value={rate} onChange={update(setRate)} /></fieldset></>}
   </WizardDialog>;

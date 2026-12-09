@@ -11,6 +11,20 @@ const document = {
   info: { title: 'RMA API', version: '1.0.0' },
   paths: {
     '/api/health': { get: { operationId: 'getHealth', responses: { 200: { description: 'Database is available', content: { 'application/json': { schema: { $ref: '#/components/schemas/HealthResponse' } } } } } } },
+    '/api/clients/cnpj-check': {
+      post: {
+        operationId: 'checkClientCnpj',
+        summary: 'Check whether a CNPJ can be assigned to a new client without writing data',
+        description: 'An active or recoverable trashed client reserves its normalized CNPJ. The create and edit routes check again at write time.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['cnpj'], additionalProperties: false, properties: { cnpj: { type: 'string', description: 'Valid 14-digit CNPJ, with or without punctuation' } } } } } },
+        responses: {
+          204: { description: 'CNPJ is available at the time of the check' },
+          400: { description: 'invalid_request: invalid CNPJ' },
+          401: { description: 'unauthorized' },
+          409: { description: 'cnpj_already_used: CNPJ belongs to an active or trashed client' }
+        }
+      }
+    },
     '/api/holidays': {
       get: {
         operationId: 'listHolidays',
