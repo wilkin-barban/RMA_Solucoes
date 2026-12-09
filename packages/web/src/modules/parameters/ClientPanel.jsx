@@ -1,12 +1,18 @@
 import { Empty } from '../../components/State.jsx';
 
+const fieldAttrs = (error, field, alertId) => error?.field === field ? { 'aria-invalid': true, 'aria-describedby': alertId } : {};
+const fieldError = (error, field, id) => error && error.field === field
+  ? <span id={id} role="alert" className="mt-1 block text-sm text-red-300">{error.message}</span>
+  : null;
+
 export default function ClientPanel({
   clients,
   clientId,
   editing,
   saving,
   creating,
-  error,
+  createError,
+  editError,
   newName,
   newCnpj,
   onSelect,
@@ -34,7 +40,6 @@ export default function ClientPanel({
         <h2 className="text-sm font-semibold text-[#E6EEF3]">Clientes</h2>
         <span className="text-xs text-[#9FB3BF]">Selecione para gerenciar</span>
       </div>
-      {error && <p role="alert" className="mb-3 text-sm text-red-300">{error}</p>}
       {duplicates.length > 0 && <div role="alert" className="mb-3 text-sm text-amber-300">
         <p>CNPJ duplicado: confirme os dados de cada cliente e edite o CNPJ somente após decidir a correção. Nenhum dado foi alterado automaticamente.</p>
         {duplicates.map(([cnpj, group]) => <p key={cnpj}>{cnpj}: {group.map(client => `${client.name} (${client.id})`).join(', ')}</p>)}
@@ -50,22 +55,24 @@ export default function ClientPanel({
             }`}
           >
             {editing?.id === client.id ? (
-              <form onSubmit={onSave} className="client-edit-form">
+              <form onSubmit={onSave} className="client-edit-form" noValidate>
+                {fieldError(editError, undefined, 'client-edit-error')}
                 <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-edit-name">
                   Nome do cliente
                   <input
-                    id="client-edit-name"
+                    id="client-edit-name" {...fieldAttrs(editError, 'name', 'client-edit-name-error')}
                     className="field mt-1"
                     required
                     maxLength={200}
                     value={editing.name}
                     onChange={event => onChangeName(event.target.value)}
                   />
+                  {fieldError(editError, 'name', 'client-edit-name-error')}
                 </label>
                 <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-edit-cnpj">
                   CNPJ do cliente
                   <input
-                    id="client-edit-cnpj"
+                    id="client-edit-cnpj" {...fieldAttrs(editError, 'cnpj', 'client-edit-cnpj-error')}
                     className="field cnpj-field mt-1"
                     name="cnpj"
                     inputMode="numeric"
@@ -74,6 +81,7 @@ export default function ClientPanel({
                     value={editing.cnpj ?? ''}
                     onChange={event => onChangeCnpj(event.target.value)}
                   />
+                  {fieldError(editError, 'cnpj', 'client-edit-cnpj-error')}
                 </label>
                 <button className="btn btn-primary text-xs" type="submit" disabled={saving}>
                   Salvar
@@ -134,21 +142,24 @@ export default function ClientPanel({
         )}
       </ul>
 
-      <form onSubmit={onCreate} className="client-create-form border-t border-[#1D3A47] pt-3">
+      <form onSubmit={onCreate} className="client-create-form border-t border-[#1D3A47] pt-3" noValidate>
+        {fieldError(createError, undefined, 'client-create-error')}
         <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-name">
           Nome do cliente
           <input
-            id="client-name"
+            id="client-name" {...fieldAttrs(createError, 'name', 'client-name-error')}
             className="field mt-1"
             required
             maxLength={200}
             value={newName}
             onChange={event => onNewNameChange(event.target.value)}
           />
+          {fieldError(createError, 'name', 'client-name-error')}
         </label>
         <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-cnpj">
           CNPJ
-          <input id="client-cnpj" className="field cnpj-field mt-1" required name="cnpj" inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" value={newCnpj} onChange={event => onNewCnpjChange(event.target.value)} />
+          <input id="client-cnpj" {...fieldAttrs(createError, 'cnpj', 'client-cnpj-error')} className="field cnpj-field mt-1" required name="cnpj" inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" value={newCnpj} onChange={event => onNewCnpjChange(event.target.value)} />
+          {fieldError(createError, 'cnpj', 'client-cnpj-error')}
         </label>
         <button className="btn btn-primary" type="submit" disabled={creating}>
           {creating ? 'Salvando…' : 'Adicionar'}

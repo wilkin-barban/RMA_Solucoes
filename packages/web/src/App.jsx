@@ -374,10 +374,20 @@ export default function App() {
 
   // R3-H02: each module remembers its own selection; the shared scope is the default and the anchor
   // cross-module navigation sets. Scoped setters only ever touch the module that is open.
-  const activeScope = scopeFor(active, moduleScopes, { clientId, contractId }, contracts);
-  const footerContract = contracts.find(contract => contract.id === activeScope.contractId);
-  const setModuleClient = id => setModuleScopes(current => withClient(current, active, id));
-  const setModuleContract = id => setModuleScopes(current => withContract(current, active, activeScope, id));
+  const fallbackScope = { clientId, contractId };
+  const activeScope = scopeFor(active, moduleScopes, fallbackScope, contracts);
+  // Lixeira and Minha conta do not display a contract.
+  const footerContract = active === 'trash' || active === 'account'
+    ? null : contracts.find(contract => contract.id === activeScope.contractId);
+  const footerType = contractTypeLabel(footerContract);
+  const footerLabel = footerType === 'Abono' ? 'Abono + visitas' : footerType;
+  const setModuleClient = id => setModuleScopes(current => withClient(current, active, id, contracts));
+  const setModuleContract = (id, expectedClient = null) => setModuleScopes(current => {
+    const scope = scopeFor(active, current, fallbackScope, contracts);
+    // A slow create response must not change the user's newer choice of client.
+    if (expectedClient !== null && expectedClient !== scope.clientId) return current;
+    return withContract(current, active, scope, id);
+  });
   const visibleContracts = contracts.filter(contract => !activeScope.clientId || contract.clientId === activeScope.clientId);
   const clearDeletedContract = id => {
     setModuleScopes(current => ({ ...current, [active]: { ...activeScope, contractId: '' } }));
@@ -442,7 +452,7 @@ export default function App() {
             <p className="font-semibold text-[#CFE0E9]">Contrato selecionado</p>
             <p className="text-[10px] uppercase tracking-wide text-[#7EA0AE]">{modules.find(module => module.id === active)?.label ?? '—'}</p>
             {footerContract ? (
-              <><p className="tabular">{contractTypeLabel(footerContract)}{footerContract.contractType !== 'FIXED_MONTHLY' && footerContract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? ' + visitas' : ''}</p><p className="tabular">{month}</p></>
+              <><p className="tabular">{footerLabel}</p><p className="tabular">{month}</p></>
             ) : scopeLoading
               ? <p>Carregando contrato…</p>
               : scopeError

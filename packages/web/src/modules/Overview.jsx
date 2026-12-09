@@ -219,7 +219,7 @@ export default function Overview({ shared }) {
         </p>
       )}
       {!summary && !error && contractId && <Loading />}
-      {summary && (
+      {contractId && summary && (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             {metrics.map(([label, key]) => (

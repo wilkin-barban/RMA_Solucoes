@@ -1574,3 +1574,80 @@ test('a malformed identity in the extension does not inherit the previous scope'
     assert.match(container.textContent, /Abono/, 'the new contract is the one shown');
   } finally { releaseLists(); globalThis.fetch = original; await unmountShell(container, root); }
 });
+
+test('R5: select clients without a contract, restore the overview and create the first contract in the correct client', async () => {
+  const original = globalThis.fetch;
+  const server = sessionServer();
+  const pending = { id: 'c-awaiting', name: 'Cliente sem contrato', cnpj: '11444777000161' };
+  const retainerClient = { id: 'c-retainer', name: 'Cliente de abono', cnpj: '11222333000262' };
+  const retainer = { id: 'ct-retainer', clientId: retainerClient.id, contractType: 'VARIABLE', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 2, retainerFeeCents: 80000 };
+  let created, postedClient;
+  let clientWrites = 0;
+  globalThis.fetch = async (url, options = {}) => {
+    const writing = options.method === 'POST';
+    if (url === '/api/clients') {
+      if (writing) { clientWrites += 1; return reply({ error: 'unexpected_creation' }, 400); }
+      return reply([client, pending, retainerClient]);
+    }
+    if (url === '/api/contracts') {
+      if (writing) {
+        postedClient = JSON.parse(options.body).clientId;
+        created = { id: 'ct-created', clientId: postedClient, contractType: 'VARIABLE', billingMode: 'HOURLY_FROM_FIRST_VISIT' };
+        return reply(created, 201);
+      }
+      return reply([contract, retainer, ...(created ? [created] : [])]);
+    }
+    if (url.endsWith('/rates') || url.startsWith('/api/audit')) return reply([]);
+    if (url === '/api/trash') return reply({ clients: [], contracts: [] });
+    return server.fetchStub(url, options);
+  };
+  setShellSession({ accessToken: 'access-1', refreshToken: 'refresh-1', sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+  const { container, root } = await renderShell();
+  const nav = label => click(railButton(container, label));
+  const rail = () => container.querySelector('nav[aria-label="Módulos"]').textContent;
+  const selectClient = async id => {
+    const select = container.querySelector('#scope-client');
+    select.value = id;
+    await act(async () => { select.dispatchEvent(new select.ownerDocument.defaultView.Event('change', { bubbles: true })); });
+  };
+  const heading = name => [...container.querySelectorAll('h2')].find(el => el.textContent.trim() === name);
+  try {
+    await waitForShellElement(() => heading('Total'), 'R5 original total');
+    await nav('Parâmetros');
+    const pendingButton = await waitForShellElement(() => [...container.querySelectorAll('[role=button]')].find(el => el.textContent.trim() === pending.name), 'R5 client without a contract');
+    await click(pendingButton);
+    assert.ok(heading('Contratos de Cliente sem contrato'));
+    assert.equal(buttonByText(container, 'Criar contrato').disabled, false);
+
+    await nav('Visão geral');
+    await selectClient(pending.id);
+    assert.equal(container.querySelector('#scope-client').value, pending.id);
+    assert.equal(container.querySelector('#scope-contract'), null);
+    assert.equal(heading('Total'), undefined);
+    await selectClient(client.id);
+    await waitForShellElement(() => heading('Total'), 'R5 recovered total without reload');
+    assert.equal(container.querySelector('#scope-contract').value, contract.id);
+    await selectClient(retainerClient.id);
+    assert.match(rail(), /Abono \+ visitas/);
+    await nav('Lixeira');
+    assert.match(rail(), /Nenhum contrato cadastrado/);
+    assert.doesNotMatch(rail(), /Por hora|Abono \+ visitas/);
+
+    await nav('Parâmetros');
+    assert.ok(heading('Contratos de Cliente sem contrato'), 'changing the overview did not change Parameters');
+    await act(async () => {
+      type(container.querySelector('#client-name'), 'Cadastro inválido');
+      type(container.querySelector('#client-cnpj'), '22.334.455/0001-00');
+    });
+    await submit(container.querySelector('.client-create-form'));
+    const cnpj = container.querySelector('#client-cnpj');
+    assert.equal(cnpj.getAttribute('aria-invalid'), 'true');
+    const error = container.querySelector('.client-create-form [role="alert"]');
+    assert.equal(cnpj.getAttribute('aria-describedby'), error.id);
+    assert.match(error.textContent, /CNPJ/);
+    assert.equal(clientWrites, 0);
+    await click(buttonByText(container, 'Criar contrato'));
+    await waitForShellElement(() => buttonByText(container, 'Nova vigência'), 'R5 first contract unlocks rates');
+    assert.equal(postedClient, pending.id);
+  } finally { globalThis.fetch = original; await unmountShell(container, root); }
+});
