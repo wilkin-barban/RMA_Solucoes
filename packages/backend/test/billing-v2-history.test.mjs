@@ -69,9 +69,14 @@ test('history treats names containing digits as names, not partial CNPJs', async
     const cases = [
       ['Cliente Teste QA 1', [expected.id]], ['ZZZ 1', []], ['Cliente Teste QA', both],
       ['Cliente Teste QA 10', [siblingClosing.id]], ['padaria teste r4', [siblingClosing.id]],
+      ['qa1', [expected.id]], ['QA10', [siblingClosing.id]],
+      ['Cliente Teste QA10', [siblingClosing.id]], ['qa100', []], ['qa10 teste r4', [siblingClosing.id]],
       ['11222333000181', [expected.id]], ['11.222.333/0001-81', [expected.id]], ['222333', [expected.id]]
     ];
     assert.deepEqual(await Promise.all(cases.map(async ([text]) => [text, await search(text)])), cases);
+    ok(await req(ctx, 'PUT', `/api/clients/${other.id}`, { name: 'Padaria QA10', cnpj: '11444777000161' }));
+    assert.deepEqual(await search('QA10'), await search('QA 10'), 'both match names with and without a space');
+    assert.equal((await search('QA10')).length, 2);
   } finally { await ctx.app.close(); }
 });
 

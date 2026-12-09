@@ -38,7 +38,8 @@ function FieldReading({ value }) {
   return <span className="field-reading field-reading-secondary"><span className="field-reading-label">Leitura pt-BR</span><span className="field-reading-value tabular">{value}</span></span>;
 }
 
-export function PreviewContext({ breakdown, preview, date, attendance, month, editingId }) {
+export function PreviewContext({ breakdown, status, preview, date, attendance, month, editingId }) {
+  if (status === 'loading') return <p className="mt-2 text-[#9FB3BF]">Atualizando contexto mensal…</p>;
   if (!breakdown) return <p className="mt-2 text-[#9FB3BF]">Contexto mensal indisponível. Tente novamente.</p>;
   // Each modality measures the month with its own words: a fixed contract has a monthly fee and no
   // included-visit quota, so it must not borrow the retainer vocabulary or print a "1 de 0" ratio.
@@ -81,7 +82,10 @@ export default function Entries({ shared }) {
   const lastAcceptedDate = useRef(blank.date);
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState('');
-  const [summary, setSummary] = useState(null);
+  const [summaryLoad, setSummaryLoad] = useState(null);
+  const scopeKey = JSON.stringify([contractId, month]);
+  const currentSummary = summaryLoad?.key === scopeKey ? summaryLoad : null;
+  const summary = currentSummary?.data ?? null;
   // OBS-06: the side form must refuse to fill a month that is no longer a draft, exactly like the
   // Editar and Excluir buttons do, instead of letting the operator write everything and fail at save.
   const [monthState, setMonthState] = useState(null);
@@ -90,6 +94,8 @@ export default function Entries({ shared }) {
   const [editing, setEditing] = useState(null);
   const [selectedEntry, setSelectedEntry] = useState(null);
   const [revision, setRevision] = useState(0);
+  const summaryStatus = currentSummary && currentSummary.revision === revision && currentSummary.entries === entries
+    ? currentSummary.status : 'loading';
   const dialog = useDialog();
   const loadToken = useRef(0);
   const scopeRef = useRef({ contractId, month });
@@ -113,7 +119,7 @@ export default function Entries({ shared }) {
     let alive = true;
     if (!contractId || !month) {
       loadToken.current += 1;
-      setEntries(null); setSummary(null); setEquipments([]); setError('');
+      setEntries(null); setSummaryLoad(null); setEquipments([]); setError('');
       setSelectedEntry(null);
       setEditing(null);
       setForm(previous => ({ ...blank, date: previous.date }));
@@ -131,8 +137,21 @@ export default function Entries({ shared }) {
 
   useEffect(() => {
     let active = true;
-    setSummary(null);
-    if (contractId && month) api.summary(contractId, month).then(data => { if (active) setSummary(data); }).catch(problem => { if (active) setError(parameterError(problem)); });
+    if (!contractId || !month) return;
+    // A pending refresh is not an error. Keep the last same-month modality,
+    // but don't show potentially stale quota counts in the form preview.
+    const requestScope = { key: scopeKey, entries, revision };
+    setSummaryLoad(previous => ({ ...requestScope, status: 'loading', data: previous?.key === scopeKey ? previous.data : null }));
+    api.summary(contractId, month)
+      .then(data => { if (active) setSummaryLoad({ ...requestScope, status: 'ready', data }); })
+      .catch(problem => {
+        if (active) { setSummaryLoad({ ...requestScope, status: 'error', data: null }); setError(parameterError(problem)); }
+      });
+    return () => { active = false; };
+  }, [scopeKey, contractId, month, entries, revision]);
+
+  useEffect(() => {
+    let active = true;
     setMonthState(null);
     if (contractId && month) api.closings(contractId)
       .then(rows => { if (active) setMonthState(rows.find(row => row.month === month)?.state ?? 'DRAFT'); })
@@ -332,7 +351,7 @@ export default function Entries({ shared }) {
           {preview && (
             <div className="mt-4 rounded-lg border border-[#2B4B59] bg-[#102B37] p-3 text-xs" aria-live="polite">
               <p className="mb-1 font-semibold text-[#CFE0E9]">Como este total foi calculado — prévia da visita</p>
-              <PreviewContext breakdown={summary?.breakdown} preview={preview} date={form.date} attendance={form.attendance} month={month} editingId={editing?.id} />
+              <PreviewContext breakdown={summary?.breakdown} status={summaryStatus} preview={preview} date={form.date} attendance={form.attendance} month={month} editingId={editing?.id} />
               {form.attendance === 'ABSENCE'
                 ? <p className="text-[#CFE0E9]">Ausência em {dateBR(form.date)}: sem horários de início e fim, fora das visitas do mês e sem cobrança.</p>
                 : <VisitCalculation modality={modality} visit={{ ...preview, date: form.date, start: form.start, end: form.end, attendance: form.attendance, holidays: visitCalendar }} />}

@@ -28,13 +28,16 @@ export default function ClientContractWizard({ shared, onClose, onSuccess }) {
     setError(''); setFieldError(null);
     if (step === 1) {
       if (created.current.client) { setStep(2); return; }
-      if (!name.trim() || name.trim().length > 200) return showFieldError('name', 'Informe o nome do cliente com até 200 caracteres.');
-      if (!cnpj.trim()) return showFieldError('cnpj', 'Informe o CNPJ do cliente.');
-      if (!validCnpj(cnpj.trim())) return showFieldError('cnpj', 'Informe um CNPJ válido com 14 dígitos.');
+      const nameInvalid = !name.trim() || name.trim().length > 200;
+      const requireName = () => showFieldError('name', 'Informe o nome do cliente com até 200 caracteres.');
+      const clientCnpj = cnpj.trim();
+      if (!clientCnpj) return nameInvalid ? requireName() : showFieldError('cnpj', 'Informe o CNPJ do cliente.');
+      if (!validCnpj(clientCnpj)) return showFieldError('cnpj', 'Informe um CNPJ válido com 14 dígitos.');
       inFlight.current = true; setBusy(true);
       try {
-        await api.checkClientCnpj(cnpj.trim());
-        setStep(2);
+        await api.checkClientCnpj(clientCnpj);
+        if (nameInvalid) requireName();
+        else setStep(2);
       } catch (problem) {
         if (problem?.payload?.error === 'cnpj_already_used') showFieldError('cnpj', parameterError(problem));
         else setError('Não foi possível verificar o CNPJ. Tente novamente.');

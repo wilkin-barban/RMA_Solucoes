@@ -38,8 +38,9 @@ for (const example of examples) {
     // 4 per-module scopes, 5 month, 6 dataRevision, then clients, contracts and the disclosure flag.
     const appStates = []; Object.assign(appStates, { 0: { name: 'User' }, 1: 'overview', 2: 'client1', 3: contract.id, 4: {}, 9: shared.clients, 10: [contract], 15: false });
     const appTree = tree(app.default, {}, appStates);
-    const rail = find(appTree, node => node.type === 'div' && node.props.className?.includes('mt-auto hidden'));
+    const rail = find(appTree, node => node.type === 'section' && node.props['aria-label'] === 'Resumo do contrato selecionado');
     assert.ok(rail, 'active contract rail');
+    assert.match(render(rail), /VISÃO GERAL/);
     assert.ok(render(rail).includes(example.label), render(rail));
     // OBS-01: the rail reads "Abono + visitas", with the space Parâmetros also uses.
     assert.ok(render(rail).includes(example.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono + visitas' : example.label), render(rail));

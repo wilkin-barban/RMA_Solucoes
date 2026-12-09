@@ -81,3 +81,37 @@ test('the side entry form stays editable while the month is a draft', async () =
     assert.doesNotMatch(host.textContent, /O mês não está em rascunho/);
   } finally { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; }
 });
+
+test('refreshing the visit preview context is not a request failure and then shows fresh counts', async () => {
+  const original = globalThis.fetch;
+  const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+  const summary = excessVisits => ({ breakdown: { modality: 'HOURLY_FROM_FIRST_VISIT', includedUsed: 0, excessVisits, visits: [] } });
+  let pending, hold = false;
+  globalThis.fetch = async url => {
+    if (url.endsWith('/summary')) return hold ? new Promise(resolve => { pending = resolve; }) : json(summary(3));
+    if (url.endsWith('/preview')) return json({ normalMinutes: 60, extraMinutes: 0, specialMinutes: 0, totalMinutes: 60, amountCents: 10000, workedMinutes: 60 });
+    return json([]);
+  };
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  const render = async dataRevision => act(async () => {
+    root.render(React.createElement(DialogProvider, null, React.createElement(Entries, { shared: { ...shared, dataRevision } })));
+    await tick();
+  });
+  try {
+    await render(0);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
+    assert.match(host.textContent, /visitas cobradas: 3/);
+    hold = true;
+    await render(1);
+    assert.equal(typeof pending, 'function');
+    assert.match(host.textContent, /Atualizando contexto mensal/);
+    assert.doesNotMatch(host.textContent, /indisponível|visitas cobradas: 3/);
+    assert.match(host.textContent, /R\$\s*100,00/);
+    await act(async () => { pending(json(summary(2))); await tick(); });
+    assert.match(host.textContent, /visitas cobradas: 2/);
+    await render(2);
+    await act(async () => { pending(json({ error: 'context_failure' }, 503)); await tick(); });
+    assert.match(host.textContent, /Contexto mensal indisponível/);
+    assert.doesNotMatch(host.textContent, /visitas cobradas: 2/);
+  } finally { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; }
+});

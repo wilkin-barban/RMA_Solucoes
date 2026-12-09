@@ -184,12 +184,18 @@ test('wizard identifies missing fields, refuses a trashed CNPJ before step two, 
     await act(async () => type(cnpj, '11.222.333/0001-82'));
     await next(); verifyField(cnpj, /CNPJ válido/);
     assert.deepEqual(calls, [], 'missing/invalid fields never contact the API');
-    await act(async () => type(cnpj, '11.222.333/0001-81'));
+    await act(async () => {
+      type(name, '');
+      type(cnpj, '11.222.333/0001-81');
+    });
     await next(); verifyField(cnpj, /Lixeira/);
+    assert.equal(name.value, '');
     assert.equal(cnpj.value, '11.222.333/0001-81');
     await act(async () => type(cnpj, '11444777000161'));
+    await next(); verifyField(name, /nome do cliente/);
+    await act(async () => type(name, 'Cliente sintético'));
     await next();
     assert.match(host.textContent, /Passo 2 de 3/);
-    assert.deepEqual(calls, ['11.222.333/0001-81', '11444777000161']);
+    assert.deepEqual(calls, ['11.222.333/0001-81', '11444777000161', '11444777000161']);
   } finally { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; }
 });

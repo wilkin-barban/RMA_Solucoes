@@ -90,7 +90,7 @@ test('real fixed-contract PDF reflects frozen charges, invoice and payment', asy
       const partsBlock = billed.split('Peças')[2]?.split('Nenhuma visita')[0] ?? '';
       assert.match(partsBlock, /Peça PDF/);
       assert.match(partsBlock, /R\$\s*35,00/);
-      assert.match(partsBlock, /Total de peças: R\$\s*35,00/);
+      assert.match(partsBlock, /Total de visitas: R\$\s*200,00Total de peças: R\$\s*35,00/);
     });
     await t.test('a billed closing shows no invented payment line', () => assert.doesNotMatch(billed, /Pagamento:/));
     ok(await req('POST', `/api/closings/${id}/payment`, { amountCents: 143500, payerCnpj: '11222333000181', pixReference: 'PIX-PDF-123' }));

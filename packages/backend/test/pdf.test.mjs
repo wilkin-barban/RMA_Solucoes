@@ -133,5 +133,33 @@ test('a closing without parts lists none and keeps no empty parts heading', asyn
   const output = await pdf.buildClosingPdf({ ...options, clientCnpj: '11222333000181', summary: { ...summary, parts: [], partsTotalCents: 0 } });
   const text = pdfText(output);
   assert.match(text, /Peças: nenhuma peça registrada no período\./);
-  assert.doesNotMatch(text, /Peças[\s\S]{0,20}R\$\s*0,00/);
+  assert.match(text, /Total de visitas: R\$\s*150,00Total de peças: R\$\s*0,00/);
+});
+
+test('A4 labels visita subtotals from frozen billed amounts in each modality, not reference bands', async () => {
+  for (const [modality, subtotal, fee, parts, total, label, totalLabel] of [
+    ['HOURLY_FROM_FIRST_VISIT', 529067, 0, 23550, 552617, '5.290,67', '5.526,17'],
+    ['FIXED_MONTHLY', 53000, 50000, 9500, 112500, '530,00', '1.125,00'],
+    ['RETAINER_WITH_INCLUDED_VISITS', 165800, 80000, 32000, 277800, '1.658,00', '2.778,00']
+  ]) {
+    const frozen = {
+      ...summary, state: 'PAID', totals: { ...summary.totals, amountCents: total },
+      parts: [{ name: 'Peça de teste', costCents: parts }], partsTotalCents: parts,
+      breakdown: {
+        ...summary.breakdown, modality, retainerFeeCents: modality === 'RETAINER_WITH_INCLUDED_VISITS' ? fee : 0,
+        ...(modality === 'FIXED_MONTHLY' ? { fixedFeeCents: fee } : {}),
+        visits: [visits[0], { ...visits[1], amountCents: subtotal }]
+      }
+    };
+    const text = pdfText(await pdf.buildClosingPdf({ ...options, summary: frozen }));
+    assert.ok(text.includes('Total de visitas: R$ ' + label + 'Total de peças:'));
+    assert.ok(text.includes('Total a faturarR$ ' + totalLabel));
+    assert.equal(pdf.invoiceModel(frozen, options).totalCents, total);
+  }
+});
+
+test('A4 does not invent a subtotal for a legacy snapshot missing a billed amount', async () => {
+  const old = { ...summary, entries: [{ ...visits[0], amountCents: undefined }], breakdown: undefined };
+  const text = pdfText(await pdf.buildClosingPdf({ ...options, summary: old }));
+  assert.match(text, /Total de visitas: Não disponível/);
 });

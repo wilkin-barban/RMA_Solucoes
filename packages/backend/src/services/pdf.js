@@ -40,7 +40,8 @@ const partName = name => String(name ?? '').trim() || 'Peça sem nome';
 
 export function invoiceModel(summary, { clientName, closing = {} }) {
   const breakdown = summary.breakdown;
-  const visits = breakdown?.visits ?? summary.entries ?? [];
+  const recordedVisits = breakdown?.visits ?? summary.entries;
+  const visits = recordedVisits ?? [];
   const includedVisits = visits.filter(visit => visit.included).map(({ date, start, end }) => ({ date, start, end, label: 'incluída na cota' }));
   const classified = Boolean(breakdown);
   const modality = breakdown?.modality;
@@ -87,6 +88,11 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
     modality: fixed ? 'Contrato fixo mensal' : modality === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono com visitas incluídas' : modality === 'HOURLY_FROM_FIRST_VISIT' ? 'Por hora desde a primeira visita' : 'Não informada no fechamento',
     fixedFeeCents: fixed ? breakdown?.fixedFeeCents ?? null : null,
     partsTotalCents: summary.partsTotalCents ?? 0,
+    // Presentation only: use the amounts already charged per visit in the snapshot.
+    // A legacy snapshot with missing amounts cannot provide a trustworthy subtotal.
+    visitSubtotalCents: Array.isArray(recordedVisits) &&
+      visitRows.every(visit => Number.isSafeInteger(visit.amountCents))
+      ? visitRows.reduce((sum, visit) => sum + visit.amountCents, 0) : null,
     // H33: the parts are listed one by one, from the same frozen snapshot the totals come from, so a
     // closed month keeps the items it was closed with. An amount is only printed when it is a stored
     // integer number of cents; anything else is named as unavailable instead of being invented.
@@ -154,10 +160,13 @@ export function buildClosingPdf({ clientName, clientCnpj, closing, summary }) {
       doc.font('Courier').fillColor('#0F2942').text(part.costCents == null ? 'não disponível' : BRL(part.costCents), 410, y, { width: 137, align: 'right', lineBreak: false });
       doc.y = y + 19;
     }
-    ensure(20);
-    doc.font('Helvetica-Bold').fontSize(10).fillColor('#0F2942').text(`Total de peças: ${BRL(model.partsTotalCents)}`, left, doc.y, { width });
-    doc.moveDown(0.3);
   } else if (!model.partsTotalCents) line('Peças: nenhuma peça registrada no período.');
+  // Keep both subtotals together, even near a page break.
+  ensure(42);
+  doc.font('Helvetica-Bold').fontSize(10).fillColor('#0F2942')
+    .text(`Total de visitas: ${BRL(model.visitSubtotalCents)}`, left, doc.y, { width })
+    .text(`Total de peças: ${BRL(model.partsTotalCents)}`, left, doc.y, { width });
+  doc.moveDown(0.3);
   if (model.visitRows.length) {
     section('Visitas');
     line(!model.classified ? 'Abono mensal: informação indisponível neste fechamento antigo.' : model.fixedFeeCents != null ? 'Visitas ordinárias incluídas no valor fixo mensal.' : model.includedQuota == null ? 'Sem abono mensal neste contrato.' : `Incluídas utilizadas: ${model.includedVisits.length} de ${model.includedQuota} · Excedentes: ${model.excessVisits ?? 0}`);
