@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, normalizePixReference, notePendingPaymentReference, parseAmountCents, paymentError, paymentVerificationRequired, registerLockedPayment, settlePaymentVerification, validCnpj } from '../api.js';
-import { brl, mergedCostInput, parseBrlCents, roundCostInput, settleCostInput } from '../format.js';
+import { brl, dateBR, mergedCostInput, parseBrlCents, roundCostInput, settleCostInput } from '../format.js';
 import BrDateField from './BrDateField.jsx';
 import { localIsoDate } from '../api.js';
 
@@ -62,7 +62,7 @@ function PaymentRecord({ payment }) {
         <span className={`font-semibold ${sourceClass[payment.source] ?? 'text-[#CFE0E9]'}`}>{sourceLabels[payment.source] ?? payment.source ?? 'Origem não informada'}</span>
         <span className="tabular text-[#E6EEF3]">{payment.amountCents == null ? 'Valor não registrado' : brl(payment.amountCents)}</span>
         {payment.pixReference && <span className="text-[#9FB3BF]">PIX {payment.pixReference}</span>}
-        {payment.paidAt && <time className="tabular text-[#9FB3BF]" dateTime={payment.paidAt}>{new Date(payment.paidAt).toLocaleString('pt-BR')}</time>}
+        {payment.paidAt && <time className="tabular text-[#9FB3BF]" dateTime={payment.paidAt}>{dateBR(payment.paidAt)}</time>}
       </div>
       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[#9FB3BF]">
         {payment.payerCnpj && <span>Pagador {formatCnpj(payment.payerCnpj)}</span>}
@@ -500,7 +500,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
       {notice && <p className="mt-2 text-xs leading-relaxed text-[#E6B78B]" role="status">{notice}</p>}
       {closing?.state === 'PAID' && (
         <p className="mt-2 text-xs leading-relaxed text-[#CFE0E9]">
-          Pagamento registrado{closing.paidAt ? ` em ${new Date(closing.paidAt).toLocaleString('pt-BR')}` : ''} · {brl(closing.paidAmountCents)} · PIX {closing.pixReference ?? '—'} · pagador {formatCnpj(closing.payerCnpj) || '—'}
+          Pagamento registrado{closing.paidAt ? ` em ${dateBR(closing.paidAt)}` : ''} · {brl(closing.paidAmountCents)} · PIX {closing.pixReference ?? '—'} · pagador {formatCnpj(closing.payerCnpj) || '—'}
         </p>
       )}
       {!historyBlocked && !gate && closing?.state !== 'PAID' && (

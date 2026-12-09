@@ -1346,6 +1346,12 @@ test('restoring the shell does not announce an empty account before the scope li
     assert.doesNotMatch(container.textContent, /Carregando clientes e contratos|Carregando contrato/, 'the loading notice leaves once the lists arrive');
     assert.doesNotMatch(container.textContent, /Nenhum contrato cadastrado/, 'a loaded account with contracts is never reported as empty');
     assert.equal(container.querySelector('#scope-client')?.value, 'c1', 'the resolved client is offered to the operator');
+    // R4-H06: the footer says which module's selection it is describing, and follows the module.
+    assert.match(container.textContent, /Visão geral/, 'the footer names the module in view');
+    const parametersModule = [...container.querySelectorAll('nav[aria-label="Módulos"] button')].find(button => /Parâmetros/.test(button.textContent));
+    assert.ok(parametersModule, 'the rail offers the parameters module');
+    await click(parametersModule);
+    await waitForShellElement(() => /Parâmetros & clientes/.test(container.textContent), 'Parameters module');
   } finally { releaseScope(); globalThis.fetch = original; await unmountShell(container, root); }
 });
 

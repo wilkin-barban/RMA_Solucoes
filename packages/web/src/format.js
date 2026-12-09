@@ -1,6 +1,9 @@
 export const brl = cents => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((cents ?? 0) / 100);
 export const hours = minutes => `${String(Math.floor((minutes ?? 0) / 60)).padStart(2, '0')}h${String((minutes ?? 0) % 60).padStart(2, '0')}`;
-export const dateBR = iso => (iso ? iso.split('-').reverse().join('/') : '');
+// A stored date may arrive with a time: the payment keeps the typed day plus a UTC timestamp, and
+// reading that instant in −03 turned 07/12 into 06/12 22:32 (R4-H03). The panel reads the day that
+// was typed, whatever the browser's zone.
+export const dateBR = iso => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
 export const monthLabel = month => (month ? `${month.slice(5, 7)}/${month.slice(0, 4)}` : '');
 
 /** The month scope's own reading: the stored month as month/year, whatever locale the browser runs

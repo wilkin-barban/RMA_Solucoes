@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, closedMonthMessage, parameterError } from '../api.js';
+import { buildPhotoPreview } from '../photoPreview.js';
 import { VisitCalculation } from './Overview.jsx';
 import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, mergedCostInput, monthLabel, parseBrlCents, settleCostInput, settleDateInput, timeReading, visitDays, visitDaysReading } from '../format.js';
 import Scope from '../components/Scope.jsx';
@@ -66,7 +67,7 @@ export function PreviewContext({ breakdown, preview, date, attendance, month, ed
 }
 
 export default function Entries({ shared }) {
-  const { contractId, month, clients } = shared;
+  const { contractId, month, clients, dataRevision } = shared;
   const [entries, setEntries] = useState(null);
   const [equipments, setEquipments] = useState([]);
   const [holidayCalendar, setHolidayCalendar] = useState({ date: '', holidays: [], error: false });
@@ -93,6 +94,15 @@ export default function Entries({ shared }) {
   const loadToken = useRef(0);
   const scopeRef = useRef({ contractId, month });
   scopeRef.current = { contractId, month };
+
+  // A holiday, a part or a payment changes what the month is worth: re-price the visible rows in
+  // place instead of waiting for the operator to leave and come back (R4-H02).
+  const firstRevision = useRef(dataRevision);
+  useEffect(() => {
+    if (firstRevision.current === dataRevision) return;
+    firstRevision.current = dataRevision;
+    setRevision(value => value + 1);
+  }, [dataRevision]);
 
   const load = () => {
     if (scopeRef.current.contractId !== contractId || scopeRef.current.month !== month) return Promise.resolve();
@@ -366,8 +376,15 @@ function EntryDays({ date, start, end, holidays }) {
   return <span className="entry-days mt-0.5 block whitespace-normal text-[11px] text-[#9FB3BF]">Por dia: {visitDaysReading(days, holidays)}</span>;
 }
 
-function EntryAmount({ id, refreshKey }) {
-  const [state, setState] = useState({ status: 'loading', amount: null, message: '' });
+// R4-H02: a holiday toggle refreshes the whole month, and a refreshed row used to come back as a
+// fresh component showing "…" while its amount was recalculated. The last amount each entry showed
+// survives the remount, so the operator keeps reading a value — marked as updating — instead of dots.
+const knownAmounts = new Map();
+
+export function EntryAmount({ id, refreshKey }) {
+  const [state, setState] = useState(() => knownAmounts.has(id)
+    ? { status: 'updating', amount: knownAmounts.get(id), message: '' }
+    : { status: 'loading', amount: null, message: '' });
   const request = useRef(0);
   const load = () => {
     const current = ++request.current;
@@ -375,7 +392,12 @@ function EntryAmount({ id, refreshKey }) {
     // on screen, marked as updating, until the server answers or explains why it could not.
     setState(previous => ({ status: previous.amount == null ? 'loading' : 'updating', amount: previous.amount, message: '' }));
     api.calculation(id)
-      .then(data => { if (current === request.current) setState({ status: 'ready', amount: data.amountCents, message: '' }); })
+      .then(data => {
+        if (current !== request.current) return;
+        knownAmounts.set(id, data.amountCents);
+        if (knownAmounts.size > 500) knownAmounts.delete(knownAmounts.keys().next().value);
+        setState({ status: 'ready', amount: data.amountCents, message: '' });
+      })
       .catch(problem => { if (current === request.current) setState(previous => ({ status: 'error', amount: previous.amount, message: parameterError(problem) })); });
   };
   useEffect(() => { load(); return () => { request.current += 1; }; }, [id, refreshKey]);
@@ -545,36 +567,28 @@ function PartPhotos({ partId, partName, writable, busy, mutate }) {
 /** A grid thumbnail for one stored photo. A large capture is decoded once into a small bitmap for the
  * grid while the viewer keeps the full object URL, and every failure is stated with a retry instead
  * of leaving the placeholder loading forever (R3-H04). */
-export function PhotoThumbnail({ partId, photo }) {
+export function PhotoThumbnail({ partId, photo, previewTimeoutMs }) {
   const [url, setUrl] = useState('');
   const [thumb, setThumb] = useState('');
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    let active = true, objectUrl, thumbUrl;
-    setError(false);
+    let active = true, objectUrl;
+    setError(false); setUrl(''); setThumb('');
     api.partPhoto(partId, photo.id).then(response => response.blob()).then(async blob => {
       if (!active) return;
       // A declared non-image payload is a real failure (an error page saved as a photo); a blob
       // without a declared type is still rendered, as stored legacy photos may carry none.
       const declared = String(blob.type || '');
       if (declared && !declared.startsWith('image/')) throw new Error('not_an_image');
+      const preview = await buildPhotoPreview(blob, { timeoutMs: previewTimeoutMs });
+      if (!active) return;
       objectUrl = URL.createObjectURL(blob);
+      setThumb(preview);
       setUrl(objectUrl);
-      // The grid never needs the full bitmap: draw it small once, and keep the full URL for the viewer.
-      try {
-        if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return;
-        const bitmap = await createImageBitmap(blob, { resizeWidth: 240, resizeHeight: 180, resizeQuality: 'medium' });
-        const canvas = document.createElement('canvas');
-        canvas.width = bitmap.width; canvas.height = bitmap.height;
-        canvas.getContext('2d').drawImage(bitmap, 0, 0);
-        bitmap.close?.();
-        thumbUrl = canvas.toDataURL('image/jpeg', 0.8);
-        if (active) setThumb(thumbUrl);
-      } catch { /* the full image is still available for the grid */ }
     }).catch(() => { if (active) setError(true); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [partId, photo.id, attempt]);
+  }, [partId, photo.id, attempt, previewTimeoutMs]);
   if (error) return <span className="photo-thumb-placeholder" role="status">Não foi possível carregar a foto. <button type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button></span>;
   const label = `Foto ${photo.kind === 'BEFORE' ? 'antes' : 'depois'}`;
   return <PhotoViewer label={label} url={url} thumbnailUrl={thumb} thumbnailClassName="photo-thumb" triggerClassName="photo-trigger" placeholderClassName="photo-thumb-placeholder" />;

@@ -375,6 +375,7 @@ export default function App() {
   // R3-H02: each module remembers its own selection; the shared scope is the default and the anchor
   // cross-module navigation sets. Scoped setters only ever touch the module that is open.
   const activeScope = scopeFor(active, moduleScopes, { clientId, contractId }, contracts);
+  const footerContract = contracts.find(contract => contract.id === activeScope.contractId);
   const setModuleClient = id => setModuleScopes(current => withClient(current, active, id));
   const setModuleContract = id => setModuleScopes(current => withContract(current, active, activeScope, id));
   const visibleContracts = contracts.filter(contract => !activeScope.clientId || contract.clientId === activeScope.clientId);
@@ -436,9 +437,12 @@ export default function App() {
             </button>
           ))}
           <div className="mt-auto hidden rounded-lg border border-[#274755] p-3 text-[11px] leading-relaxed text-[#9FB3BF] md:block">
+            {/* R4-H06: the footer names the module whose selection it describes. Reading the shared
+                scope here left it showing a contract that no module had open. */}
             <p className="font-semibold text-[#CFE0E9]">Contrato selecionado</p>
-            {contracts.some(contract => contract.id === contractId) ? (
-              <><p className="tabular">{contractTypeLabel(contracts.find(contract => contract.id === contractId))}{contracts.find(contract => contract.id === contractId)?.contractType !== 'FIXED_MONTHLY' && contracts.find(contract => contract.id === contractId)?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? ' + visitas' : ''}</p><p className="tabular">{month}</p></>
+            <p className="text-[10px] uppercase tracking-wide text-[#7EA0AE]">{modules.find(module => module.id === active)?.label ?? '—'}</p>
+            {footerContract ? (
+              <><p className="tabular">{contractTypeLabel(footerContract)}{footerContract.contractType !== 'FIXED_MONTHLY' && footerContract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? ' + visitas' : ''}</p><p className="tabular">{month}</p></>
             ) : scopeLoading
               ? <p>Carregando contrato…</p>
               : scopeError

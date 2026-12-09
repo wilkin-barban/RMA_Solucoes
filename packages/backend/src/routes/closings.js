@@ -49,6 +49,18 @@ const mapPayment = row => ({
 });
 // History is read through the shared helpers so previews and captures agree on identity:
 // nothing here writes, and a preview never invents an id that differs from the allocator.
+// A client name is matched word by word (R4-H05): "Cliente Teste QA 1" must not return the closings
+// of "Cliente Teste QA 10". Every token but the last has to be a whole word; the last one may be a
+// prefix of a word, except when it is a number — numbers identify, they are not words to complete.
+const nameMatches = (name, text) => {
+  const words = String(name).toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const tokens = String(text).toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (!tokens.length) return true;
+  return tokens.every((token, index) => index < tokens.length - 1 || /^\d+$/.test(token)
+    ? words.includes(token)
+    : words.some(word => word.startsWith(token)));
+};
+
 const historyFor = (db, row) => {
   const { status, payments, pendingPaymentId, preview } = paymentHistoryState(db, row);
   // Stored rows are mapped from columns; the pending preview already carries API shape and its
@@ -111,7 +123,7 @@ export function registerClosings(app, { db }) {
           (!filters.month || row.month.slice(5, 7) === filters.month) &&
           (!filters.contractType || row.contract_type === filters.contractType) &&
           (!filters.paymentStatus || (paid ? 'paid' : 'pending') === filters.paymentStatus) &&
-          (!text || row.client_name.toLocaleLowerCase().includes(text) || (digits && String(row.client_cnpj ?? '').replace(/\D/g, '').includes(digits)));
+          (!text || nameMatches(row.client_name, text) || (digits && String(row.client_cnpj ?? '').replace(/\D/g, '').includes(digits)));
       }).map(row => {
         const paid = row.state === 'PAID', total = frozenTotal(row);
         return { contractId: row.contract_id, clientId: row.client_id, clientName: row.client_name, clientCnpj: row.client_cnpj ?? null,

@@ -1389,3 +1389,20 @@ test('the received amount reads the pt-BR comma of a BILLED closing', async () =
     assert.doesNotMatch(JSON.stringify(paid[1].body), /169921875/);
   } finally { await server.unmount(); }
 });
+
+// R4-H03: a payment typed as 07/12/2026 stored "2026-12-07T01:32:18Z" and the history read it in −03:
+// "06/12/2026, 22:32:18". The panel now shows the day that was typed, in every zone.
+test('the payment history shows the received date that was typed, not shifted by the time', async () => {
+  const paidAt = '2026-12-07T01:32:18.000Z';
+  const server = await mountPayment({
+    closing: { ...baseClosing, state: 'PAID', paidAt, paidAmountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-QA-R5-002' },
+    detail: {
+      ...baseDetail, state: 'PAID', paidAt, paidAmountCents: 20000,
+      payments: [{ id: 'pay-1', source: 'MANUAL', amountCents: 20000, paidAt, payerCnpj: '11222333000181', pixReference: 'PIX-QA-R5-002' }]
+    }
+  });
+  try {
+    assert.match(server.container.textContent, /07\/12\/2026/, 'the typed day is shown');
+    assert.doesNotMatch(server.container.textContent, /06\/12\/2026|22:32/, 'not the previous day nor a shifted clock');
+  } finally { await server.unmount(); }
+});

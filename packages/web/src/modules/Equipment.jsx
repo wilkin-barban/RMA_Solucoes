@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../api.js';
 import { brl, dateBR, hours } from '../format.js';
 import { PhotoViewer } from './Entries.jsx';
+import { buildPhotoPreview } from '../photoPreview.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
@@ -43,10 +44,17 @@ function UsageSummary({ usage }) {
 // carries travels with it.
 function PartPhotoThumb({ partId, photo, partName, costCents }) {
   const [url, setUrl] = useState('');
+  const [thumb, setThumb] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true, objectUrl;
-    api.partPhoto(partId, photo.id).then(response => response.blob()).then(blob => { if (active) { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); } }).catch(() => { if (active) setFailed(true); });
+    setUrl(''); setThumb(''); setFailed(false);
+    api.partPhoto(partId, photo.id).then(response => response.blob()).then(async blob => {
+      const preview = await buildPhotoPreview(blob);
+      if (!active) return;
+      objectUrl = URL.createObjectURL(blob);
+      setThumb(preview); setUrl(objectUrl);
+    }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [partId, photo.id]);
   const side = photo.kind === 'BEFORE' ? 'Antes' : 'Depois';
@@ -57,6 +65,7 @@ function PartPhotoThumb({ partId, photo, partName, costCents }) {
     label={`Foto ${side.toLowerCase()} de ${detail}`}
     note={`${side}${cost ? ` · ${cost}` : ''}`}
     url={url}
+    thumbnailUrl={thumb}
     thumbnailClassName="equipment-part-photo"
     triggerClassName="equipment-part-photo-trigger"
     placeholderClassName="equipment-part-photo-fallback"

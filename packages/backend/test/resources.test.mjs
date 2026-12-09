@@ -794,3 +794,36 @@ test('deleting the oldest period keeps the periods that follow it contiguous', a
     assert.deepEqual(after.map(rate => [rate.effectiveFrom, rate.effectiveTo]), [['2026-09-01', null], ['2026-06-01', '2026-08-31']], 'the remaining periods keep their own dates');
   } finally { await app.close(); }
 });
+
+// R4-H01: the list showed "Até 30/11/2026" for a vigência starting 13/01/2026 — a coherent range in
+// pt-BR (13 January to 30 November), so the finding was a misread date: no range in the database was
+// ever inverted, and the shared contract schema already refuses an end before its own start. This
+// pins both halves so the list can never print that impossible range.
+test('a vigência never stores an end earlier than its own start', async () => {
+  const { app, headers } = await setup();
+  try {
+    const client = (await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Vigência R4', cnpj: '11222333000181' } })).json();
+    const contract = (await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId: client.id, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' } })).json();
+    const body = { effectiveFrom: '2026-01-13', effectiveTo: '2025-11-30', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 };
+    const refused = await app.inject({ method: 'POST', url: `/api/contracts/${contract.id}/rates`, headers, payload: body });
+    assert.equal(refused.statusCode, 400, refused.body);
+    assert.equal(refused.json().error, 'invalid_request');
+    assert.match(refused.body, /Effective end must not precede start/);
+    assert.equal((await app.inject({ method: 'GET', url: `/api/contracts/${contract.id}/rates`, headers })).json().length, 0, 'nothing is stored');
+
+    // The coherent pair from the audit stays accepted: January ends the day before December starts.
+    const created = await app.inject({ method: 'POST', url: `/api/contracts/${contract.id}/rates`, headers, payload: { ...body, effectiveFrom: '2026-12-01', effectiveTo: null } });
+    assert.equal(created.statusCode, 201, created.body);
+    const january = await app.inject({ method: 'POST', url: `/api/contracts/${contract.id}/rates`, headers, payload: { ...body, effectiveFrom: '2026-01-13', effectiveTo: null } });
+    assert.equal(january.statusCode, 201, january.body);
+    const rates = (await app.inject({ method: 'GET', url: `/api/contracts/${contract.id}/rates`, headers })).json();
+    const closed = rates.find(rate => rate.effectiveFrom === '2026-01-13');
+    assert.equal(closed.effectiveTo, '2026-11-30', 'the January vigência ends the day before December begins');
+    assert.ok(closed.effectiveTo > closed.effectiveFrom, 'the end is after the start');
+    // Editing it to an inverted range is refused too, and the stored row keeps its dates.
+    const edit = await app.inject({ method: 'PUT', url: `/api/contracts/${contract.id}/rates/${closed.id}`, headers, payload: { ...body, effectiveFrom: '2026-01-13', effectiveTo: '2026-01-01' } });
+    assert.equal(edit.statusCode, 400, edit.body);
+    assert.equal(edit.json().error, 'invalid_request');
+    assert.equal((await app.inject({ method: 'GET', url: `/api/contracts/${contract.id}/rates`, headers })).json().find(rate => rate.id === closed.id).effectiveTo, '2026-11-30');
+  } finally { await app.close(); }
+});

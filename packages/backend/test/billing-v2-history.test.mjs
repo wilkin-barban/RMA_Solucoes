@@ -59,9 +59,16 @@ test('history treats names containing digits as names, not partial CNPJs', async
     const contract = ok(await req(ctx, 'POST', '/api/contracts', { clientId: other.id, contractType: 'FIXED_MONTHLY', monthlyFeeCents: 5000 }), 201);
     const expected = ok(await req(ctx, 'POST', '/api/closings', { contractId: ctx.contractId, month: '2026-09' }), 201);
     ok(await req(ctx, 'POST', '/api/closings', { contractId: contract.id, month: '2026-09' }), 201);
-    const search = async text => ok(await req(ctx, 'GET', `/api/history?includeDraft=true&client=${encodeURIComponent(text)}`)).map(row => row.closingId);
+    const search = async text => ok(await req(ctx, 'GET', `/api/history?includeDraft=true&client=${encodeURIComponent(text)}`)).map(row => row.closingId).sort();
+    // R4-H05: with QA10 and QA11 in the base, "Cliente Teste QA 1" used to return five closings,
+    // because the filter matched any substring of the name ("QA 1" inside "QA 10").
+    const sibling = ok(await req(ctx, 'POST', '/api/clients', { name: 'Cliente Teste QA 10 — Padaria Teste R4', cnpj: '22333444000181' }), 201);
+    const siblingContract = ok(await req(ctx, 'POST', '/api/contracts', { clientId: sibling.id, contractType: 'FIXED_MONTHLY', monthlyFeeCents: 5000 }), 201);
+    const siblingClosing = ok(await req(ctx, 'POST', '/api/closings', { contractId: siblingContract.id, month: '2026-09' }), 201);
+    const both = [expected.id, siblingClosing.id].sort();
     const cases = [
-      ['Cliente Teste QA 1', [expected.id]], ['ZZZ 1', []], ['Cliente Teste QA', [expected.id]],
+      ['Cliente Teste QA 1', [expected.id]], ['ZZZ 1', []], ['Cliente Teste QA', both],
+      ['Cliente Teste QA 10', [siblingClosing.id]], ['padaria teste r4', [siblingClosing.id]],
       ['11222333000181', [expected.id]], ['11.222.333/0001-81', [expected.id]], ['222333', [expected.id]]
     ];
     assert.deepEqual(await Promise.all(cases.map(async ([text]) => [text, await search(text)])), cases);

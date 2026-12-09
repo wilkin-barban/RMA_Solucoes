@@ -24,7 +24,7 @@ const { act } = React;
 
 const bundle = await build({
   stdin: {
-    contents: "import {createRoot} from 'react-dom/client'; import {DialogProvider} from './packages/web/src/components/DialogProvider.jsx'; import Entries from './packages/web/src/modules/Entries.jsx'; export {createRoot,DialogProvider,Entries};",
+    contents: "import {createRoot} from 'react-dom/client'; import {DialogProvider} from './packages/web/src/components/DialogProvider.jsx'; import Entries from './packages/web/src/modules/Entries.jsx'; import {EntryAmount} from './packages/web/src/modules/Entries.jsx'; export {createRoot,DialogProvider,Entries,EntryAmount};",
     resolveDir: process.cwd(),
     sourcefile: 'entry-amount-entry.jsx',
     loader: 'jsx'
@@ -255,4 +255,38 @@ test('a first calculation that fails shows the reason instead of an ellipsis', a
   } finally {
     await mounted.close();
   }
+});
+
+// R4-H02: reactivating a holiday re-prices the month, and the refreshed row came back as a new
+// component showing "…" while its amount was recalculated. The last amount stays on screen, marked
+// as updating, until the server answers.
+test('a recalculated amount keeps the last value on screen instead of dots', async () => {
+  const { createRoot, EntryAmount } = module.exports;
+  const calls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({ amountCents: 132000 }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const first = document.createElement('div'); document.body.append(first);
+  const rootFirst = createRoot(first);
+  try {
+    await React.act(async () => { rootFirst.render(React.createElement(EntryAmount, { id: 'entry-r4', refreshKey: 1 })); await new Promise(resolve => setTimeout(resolve, 20)); });
+    assert.match(first.textContent, /R\$\s1\.320,00/, 'the first reading arrives');
+
+    // The recalculated row mounts again while its request is still in flight.
+    let release;
+    globalThis.fetch = async () => new Promise(resolve => { release = () => resolve(new Response(JSON.stringify({ amountCents: 132000 }), { status: 200, headers: { 'content-type': 'application/json' } })); });
+    const second = document.createElement('div'); document.body.append(second);
+    const rootSecond = createRoot(second);
+    try {
+      await React.act(async () => { rootSecond.render(React.createElement(EntryAmount, { id: 'entry-r4', refreshKey: 2 })); await new Promise(resolve => setTimeout(resolve, 5)); });
+      assert.doesNotMatch(second.textContent, /^…$/, 'never dots while the value is known');
+      assert.match(second.textContent, /R\$\s1\.320,00/, 'the last amount is still readable');
+      assert.match(second.textContent, /atualizando/, 'and it says it is updating');
+      await React.act(async () => { release(); await new Promise(resolve => setTimeout(resolve, 20)); });
+      assert.match(second.textContent, /R\$\s1\.320,00/);
+      assert.doesNotMatch(second.textContent, /atualizando/, 'the notice leaves once the answer arrives');
+    } finally { await React.act(async () => rootSecond.unmount()); second.remove(); }
+  } finally { await React.act(async () => rootFirst.unmount()); first.remove(); globalThis.fetch = original; }
 });
