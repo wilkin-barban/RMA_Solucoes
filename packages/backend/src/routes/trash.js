@@ -4,6 +4,23 @@ import { z } from 'zod';
 import { backupDatabase } from '../services/backup.js';
 
 export function registerTrash(app, { db, config }) {
+  // Every row that points at a contract dies with it, deepest first: a leftover notification
+  // used to abort the whole purge with a foreign-key error while the panel only said that the
+  // operation could not be completed. Entry and closing children cascade from their parent.
+  const purgeContract = id => {
+    db.prepare('DELETE FROM notifications WHERE contract_id = ?').run(id);
+    db.prepare('DELETE FROM service_entries WHERE contract_id = ?').run(id);
+    db.prepare('DELETE FROM monthly_closings WHERE contract_id = ?').run(id);
+    db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(id);
+    db.prepare('DELETE FROM contracts WHERE id = ?').run(id);
+  };
+  // A client cannot outlive its equipment, parts or notifications either.
+  const purgeClientRows = id => {
+    db.prepare('DELETE FROM notifications WHERE client_id = ?').run(id);
+    db.prepare('DELETE FROM part_photos WHERE part_id IN (SELECT id FROM parts WHERE client_id = ?)').run(id);
+    db.prepare('DELETE FROM parts WHERE client_id = ?').run(id);
+    db.prepare('DELETE FROM equipments WHERE client_id = ?').run(id);
+  };
   app.register(async api => {
     api.addHook('onRequest', app.authenticate);
     api.get('/audit', async (request, reply) => {
@@ -16,8 +33,10 @@ export function registerTrash(app, { db, config }) {
       const parsed = z.strictObject({ kind: z.enum(['clients', 'contracts', 'all']) }).safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
       const { kind } = parsed.data;
+      // A trashed client can only be emptied once it holds no live contract; contracts in the
+      // trash travel with it, because a contract cannot outlive its client.
       const blocked = () => kind !== 'contracts' && db.prepare(`SELECT 1 FROM clients cl JOIN contracts c ON c.client_id = cl.id
-        WHERE cl.deleted_at IS NOT NULL AND (? = 'clients' OR c.deleted_at IS NULL) LIMIT 1`).get(kind);
+        WHERE cl.deleted_at IS NOT NULL AND c.deleted_at IS NULL LIMIT 1`).get();
       if (blocked()) return reply.code(409).send({ error: 'purge_blocked' });
       const pending = kind === 'clients' ? db.prepare('SELECT count(*) AS n FROM clients WHERE deleted_at IS NOT NULL').get().n
         : kind === 'contracts' ? db.prepare('SELECT count(*) AS n FROM contracts WHERE deleted_at IS NOT NULL').get().n
@@ -30,24 +49,36 @@ export function registerTrash(app, { db, config }) {
         const revision = db.prepare('SELECT total_changes() AS changes').get().changes;
         const externalRevision = db.pragma('data_version', { simple: true });
         const backup = await backupDatabase(db, config.backupDir ?? '/app/data/backups');
-        const result = db.transaction(() => {
-          if (revision !== db.prepare('SELECT total_changes() AS changes').get().changes || externalRevision !== db.pragma('data_version', { simple: true })) return 'retry';
-          if (blocked()) return null;
-          const contracts = kind === 'clients' ? [] : db.prepare('SELECT id FROM contracts WHERE deleted_at IS NOT NULL').all();
-          const clients = kind === 'contracts' ? [] : db.prepare('SELECT id FROM clients WHERE deleted_at IS NOT NULL').all();
-          const audit = db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)');
-          const time = new Date().toISOString();
-          for (const { id } of contracts) {
-            db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(id);
-            db.prepare('DELETE FROM contracts WHERE id = ?').run(id);
-            audit.run(randomUUID(), 'contract', id, 'contract.purged', request.user.sub, time);
-          }
-          for (const { id } of clients) {
-            db.prepare('DELETE FROM clients WHERE id = ?').run(id);
-            audit.run(randomUUID(), 'client', id, 'client.purged', request.user.sub, time);
-          }
-          return { clients: clients.length, contracts: contracts.length };
-        }).immediate();
+        let result;
+        try {
+          result = db.transaction(() => {
+            if (revision !== db.prepare('SELECT total_changes() AS changes').get().changes || externalRevision !== db.pragma('data_version', { simple: true })) return 'retry';
+            if (blocked()) return null;
+            const clients = kind === 'contracts' ? [] : db.prepare('SELECT id FROM clients WHERE deleted_at IS NOT NULL').all();
+            // Contracts of a trashed client go with it; `kind: 'contracts'` takes every trashed one.
+            const contracts = kind === 'contracts'
+              ? db.prepare('SELECT id FROM contracts WHERE deleted_at IS NOT NULL').all()
+              : db.prepare(`SELECT c.id FROM contracts c JOIN clients cl ON cl.id = c.client_id
+                  WHERE c.deleted_at IS NOT NULL OR cl.deleted_at IS NOT NULL`).all();
+            const audit = db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+            const time = new Date().toISOString();
+            for (const { id } of contracts) {
+              purgeContract(id);
+              audit.run(randomUUID(), 'contract', id, 'contract.purged', request.user.sub, time);
+            }
+            for (const { id } of clients) {
+              purgeClientRows(id);
+              db.prepare('DELETE FROM clients WHERE id = ?').run(id);
+              audit.run(randomUUID(), 'client', id, 'client.purged', request.user.sub, time);
+            }
+            return { clients: clients.length, contracts: contracts.length };
+          }).immediate();
+        } catch (error) {
+          // The transaction rolled back, so the trash is exactly as it was: say that, and name the
+          // action, instead of the old catch-all that hid the foreign-key failure behind "tente novamente".
+          request.log.error({ err: error }, 'trash purge failed');
+          return reply.code(500).send({ error: 'purge_failed' });
+        }
         if (result === 'retry') { try { unlinkSync(backup); } catch { /* snapshot already gone */ } continue; }
         if (!result) return reply.code(409).send({ error: 'purge_blocked' });
         return { removed: result, backup };

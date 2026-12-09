@@ -542,7 +542,10 @@ export function parameterError(problem) {
     file_too_large: 'A foto excede 10 MB. Escolha um arquivo menor.',
     duplicate_equipment: 'O mesmo equipamento foi selecionado mais de uma vez. Remova a duplicidade e tente novamente.',
     client_trashed: 'O contrato não foi restaurado porque seu cliente está na lixeira. Restaure o cliente primeiro e tente novamente.',
-    purge_blocked: 'Não é possível esvaziar clientes que ainda possuem contratos. Esvazie os contratos primeiro.',
+    purge_blocked: 'Não é possível esvaziar clientes que ainda possuem contratos em uso. Mova os contratos para a lixeira primeiro.',
+    // R4-H04: an unexpected purge failure names the action and what happened to the data, never
+    // the old catch-all that left the operator guessing whether anything had been deleted.
+    purge_failed: 'Não foi possível esvaziar a lixeira. Nada foi removido; tente novamente.',
     session_unreachable: 'O servidor não renovou a sessão agora. Sua sessão continua salva; tente novamente.',
     session_unconfirmed: 'A renovação da sessão não foi confirmada pelo servidor. Entre novamente para continuar.',
     session_superseded: 'Sua sessão mudou durante a operação. Repita a ação para continuar com a sessão atual.',

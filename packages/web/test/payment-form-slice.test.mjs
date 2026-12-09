@@ -1355,3 +1355,37 @@ test('a payment amount with more precision than cents rounds to cents', async ()
     assert.equal(server.posts()[0].body.amountCents, 552517);
   } finally { await server.unmount(); }
 });
+
+// R3-H06, second half: the QA round re-observed the comma defect in the payment amount because it
+// tested the build from before the fix. This pins the exact case on a BILLED closing of R$ 5.526,17:
+// typing the invoice value with the pt-BR comma must show that value and pay it in integer cents,
+// never 552517 nor the float artefact 5525.169921875.
+test('the received amount reads the pt-BR comma of a BILLED closing', async () => {
+  const server = await mountPayment({
+    closing: { ...baseClosing, invoiceTotalCents: 552617 },
+    detail: { ...baseDetail, invoiceTotalCents: 552617 }
+  });
+  const container = server.container;
+  try {
+    assert.match(container.textContent, /5\.526,17/, 'the closing shows its invoice value in pt-BR');
+    const field = container.querySelector('#payment-amount');
+    assert.equal(field.type, 'text', 'the amount is never a native number input, which drops the comma');
+    type(field, '5525,17');
+    assert.equal(field.value, '5.525,17', 'the comma survives and the amount groups like the rest of the panel');
+    assert.doesNotMatch(field.value, /552517|5525\.169921875/, 'never hundreds of thousands and never a float artefact');
+
+    fillPayment(container, { amount: '5525,17', pix: 'PIX-QA-R5-001' });
+    await submit(paymentForm(container));
+    const refused = server.posts();
+    assert.equal(refused.length, 1);
+    // The exact-value rule belongs to the API; what this test owns is the amount that leaves the panel.
+    assert.equal(refused[0].body.amountCents, 552517, 'the divergent value travels as integer cents, not 552517 reais');
+    type(container.querySelector('#payment-amount'), '5526,17');
+    assert.equal(container.querySelector('#payment-amount').value, '5.526,17');
+    await submit(paymentForm(container));
+    const paid = server.posts();
+    assert.equal(paid.length, 2, 'the corrected value is submitted once more');
+    assert.equal(paid[1].body.amountCents, 552617, 'the payload carries integer cents');
+    assert.doesNotMatch(JSON.stringify(paid[1].body), /169921875/);
+  } finally { await server.unmount(); }
+});

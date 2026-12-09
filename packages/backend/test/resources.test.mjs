@@ -71,11 +71,9 @@ test('purge backs up, deletes in dependency order and lists audit actors', async
     db.prepare('DELETE FROM equipments WHERE client_id = ?').run(clientId);
     assert.equal((await app.inject({ method: 'DELETE', url: `/api/contracts/${contractId}`, headers })).statusCode, 204);
     assert.equal((await app.inject({ method: 'DELETE', url: `/api/clients/${clientId}`, headers })).statusCode, 204);
-    const blocked = await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'clients' } });
-    assert.equal(blocked.statusCode, 409);
-    assert.equal(blocked.json().error, 'purge_blocked');
-    assert.ok(db.prepare('SELECT 1 FROM contracts WHERE id = ?').get(contractId));
-    const response = await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'all' } });
+    // R4-H04: with the contract already in the trash, emptying the clients is allowed and takes
+    // the trashed contract with it — a contract cannot outlive its client.
+    const response = await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'clients' } });
     assert.equal(response.statusCode, 200, response.body);
     assert.deepEqual(response.json().removed, { clients: 1, contracts: 1 });
     const snapshot = new Database(response.json().backup, { readonly: true, fileMustExist: true });
