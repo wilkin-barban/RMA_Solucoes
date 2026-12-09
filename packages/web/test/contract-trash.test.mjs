@@ -49,6 +49,10 @@ test('restore and purge require confirmation and refresh only after success', as
   await performTrashAction('all', 'purge', deps);
   assert.match(calls[0], /backup automátic/i); assert.deepEqual(calls.slice(1), ['mutate', 'refresh']);
   calls.length = 0;
+  await performTrashAction('clients', 'purge', deps);
+  assert.match(calls[0], /contratos desses clientes que já estão na lixeira/);
+  assert.deepEqual(calls.slice(1), ['mutate', 'refresh']);
+  calls.length = 0;
   await performTrashAction('a', 'client', deps);
   assert.match(calls[0], /Restaurar este cliente/); assert.deepEqual(calls.slice(1), ['mutate', 'refresh']);
   calls.length = 0; deps.mutate = async () => { throw new Error('failed'); };

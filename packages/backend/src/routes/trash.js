@@ -55,11 +55,12 @@ export function registerTrash(app, { db, config }) {
             if (revision !== db.prepare('SELECT total_changes() AS changes').get().changes || externalRevision !== db.pragma('data_version', { simple: true })) return 'retry';
             if (blocked()) return null;
             const clients = kind === 'contracts' ? [] : db.prepare('SELECT id FROM clients WHERE deleted_at IS NOT NULL').all();
-            // Contracts of a trashed client go with it; `kind: 'contracts'` takes every trashed one.
-            const contracts = kind === 'contracts'
-              ? db.prepare('SELECT id FROM contracts WHERE deleted_at IS NOT NULL').all()
-              : db.prepare(`SELECT c.id FROM contracts c JOIN clients cl ON cl.id = c.client_id
-                  WHERE c.deleted_at IS NOT NULL OR cl.deleted_at IS NOT NULL`).all();
+            // Client-only purges include only trashed contracts that belong to trashed clients.
+            // The other modes empty the contracts section, but none may touch a live contract.
+            const contracts = kind === 'clients'
+              ? db.prepare(`SELECT c.id FROM contracts c JOIN clients cl ON cl.id = c.client_id
+                  WHERE c.deleted_at IS NOT NULL AND cl.deleted_at IS NOT NULL`).all()
+              : db.prepare('SELECT id FROM contracts WHERE deleted_at IS NOT NULL').all();
             const audit = db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)');
             const time = new Date().toISOString();
             for (const { id } of contracts) {
