@@ -24,7 +24,12 @@ const equipment = { id: 'machine', name: 'Forno Ramalhos', category: 'flow' };
 const historyPart = { id: 'part', name: 'Resistência', costCents: 4500, entryDate: '2026-02-03', contractId: 'contract', photos: [{ id: 'photo-before', kind: 'BEFORE' }, { id: 'photo-after', kind: 'AFTER' }] };
 
 async function mount() {
-  const original = globalThis.fetch;
+  const original = { fetch: globalThis.fetch, createImageBitmap: globalThis.createImageBitmap };
+  // The tile now builds a small preview before it renders: a decodable image and a canvas are the
+  // real prerequisites, so the stubs stand in for the browser's decoder (R3-H04).
+  globalThis.createImageBitmap = async () => ({ width: 240, height: 180, close() {} });
+  window.HTMLCanvasElement.prototype.getContext = function () { return { drawImage() {} }; };
+  window.HTMLCanvasElement.prototype.toDataURL = () => 'data:image/jpeg;base64,cHJldmlldw==';
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method ?? 'GET';
     if (url === '/api/equipments' || url.startsWith('/api/equipments?')) return json([equipment]);
@@ -39,7 +44,7 @@ async function mount() {
   const open = [...host.querySelectorAll('button')].find(button => /Ver histórico/.test(button.getAttribute('aria-label') ?? ''));
   assert.ok(open, 'the fleet card offers the history');
   await act(async () => { open.click(); await settle(); });
-  return { host, async close() { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; } };
+  return { host, async close() { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original.fetch; globalThis.createImageBitmap = original.createImageBitmap; } };
 }
 
 test('the equipment history shows labelled, readable thumbnails with the part cost and opens the viewer', async () => {
