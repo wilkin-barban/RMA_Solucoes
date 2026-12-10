@@ -1,4 +1,4 @@
-const margin=8, gap=8, launcher=54;
+const margin=8, gap=8, launcher=68;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 
 export function chatPlacement([x,y], viewport) {

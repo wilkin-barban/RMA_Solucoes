@@ -93,3 +93,6 @@ node --test packages/backend/test/support*.test.mjs packages/web/test/support*.t
 ```
 
 Veja também [operação do módulo](support-module.md) e [especificação e histórico ODD](../odd/tasks/support-mascot.md).
+
+### R8-S22 — Manômetro ilustrado e movimento reduzido
+No painel, confira o manômetro azul-petróleo/cobre em espera, o aceno ao abrir a conversa e as poses ao aguardar ou responder. Uma pergunta ambígua mostra a pose de aviso; um erro de envio mostra a pose preocupada. Ao pedir um botão registrado, confira o gesto e a seta na direção do alvo, sem clique automático. Com movimento reduzido habilitado, a pose e a direção continuam visíveis, sem animação.

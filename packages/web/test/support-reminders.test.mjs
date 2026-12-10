@@ -19,9 +19,9 @@ test('proactive reminders pause outside visible work; idle gestures respect redu
  assert.match(ui,/Fechar aviso/);
  assert.match(ui,/reminderGate.offer\(dedupScope,code\)/);
  assert.match(ui,/!blocked&&!open&&current.pageVisible/);
- assert.match(css,/support-breathe[^}]*infinite/);
- assert.match(css,/support-look[^}]*infinite/);
- assert.match(css,/prefers-reduced-motion:\s*reduce/);
+ assert.match(css,/support-mascot-breathe[^}]*infinite/);
+ assert.match(css,/support-mascot-wave-fade[^}]*infinite/);
+ assert.match(css,/prefers-reduced-motion:\s*reduce\)\{\.support-mascot-art \*\{animation:none!important/);
 });
 
 test('a month reminder does not repeat just because a different visit is selected',async()=>{

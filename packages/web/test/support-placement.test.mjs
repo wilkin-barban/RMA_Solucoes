@@ -13,6 +13,7 @@ test('the mobile chat opens below a top anchor and above a bottom anchor, inside
  const viewport={left:0,top:0,width:390,height:820};
  const top=chatPlacement([8,12],viewport), bottom=chatPlacement([332,745],viewport);
  assert.equal(top.direction,'below');
+ assert.equal(top.top,12+68+8,'the full artwork and a gap fit above the open chat');
  assert.equal(bottom.direction,'above');
  for (const p of [top,bottom]) {
    assert.ok(p.left>=8 && p.left+p.width<=382);
