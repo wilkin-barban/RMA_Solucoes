@@ -15,7 +15,7 @@ A prova de configuração expira em 5 minutos e pertence à sessão que forneceu
 
 ## Limites do piloto
 
-- Perguntas guiadas por tela, em português do Brasil e com resposta gerada pelo modelo. A demonstração visual é uma captura **fictícia**; não há upload livre de arquivos, captura da tela do operador, chat com texto aberto ou armazenamento do histórico. Esses controles evitam enviar dados privados ao provedor.
+- Perguntas guiadas por tela, em português do Brasil e com resposta gerada pelo modelo. A demonstração visual é uma captura **fictícia**; não há upload livre de arquivos, captura da tela do operador ou histórico persistente. Esses controles evitam enviar dados privados ao provedor.
 - A mascote recebe um indicador de avisos pendentes do painel, sem encaminhá-lo à IA. Não atualiza nem descarta avisos, não consulta registros brutos e não tem ferramentas de escrita. Novas consultas precisam de escopo e contrato próprios.
 - Pix fica fora da mascote. Ler um comprovante não comprova liquidação e não muda estado de fechamento.
 - Para introduzir a funcionalidade em produção, confirmar responsável autorizado, revisar visualmente as capturas do PDF e executar prova real de texto e visão com dados fictícios e credencial dedicada. Não usar registros e comprovantes reais para testes. Não publicar ou ativar a IA como parte de um teste local.
@@ -48,6 +48,15 @@ No navegador, em base sintética, confirmar download, ajuda sem IA, configuraç�
 
 ## Como a mascote conversa e recebe um nome
 
-- A saudação usa apenas o primeiro nome do perfil autenticado. Se o perfil não informar um nome utilizável, a mascote diz «Oi!» sem exibir e-mail ou identificador. Ela usa português do Brasil, com tom próximo e orientações sobre a tela atual. As respostas guiadas da IA têm a mesma instrução de idioma e tom; não há chat de texto livre.
+- A saudação usa apenas o primeiro nome do perfil autenticado. Se o perfil não informar um nome utilizável, a mascote diz «Oi!» sem exibir e-mail ou identificador. Ela usa português do Brasil, com tom próximo e orientações sobre a tela atual. As respostas da IA têm a mesma instrução de idioma e tom.
 - Ao abrir a ajuda pela primeira vez, a mascote sem nome pode perguntar «Ainda não tenho nome. Quando quiser, você me dá um?». **Agora não** não bloqueia a ajuda. O convite não aparece sozinho, não compete com o radar nem rouba o foco e só pode voltar sete dias depois. **Me dar um nome** continua ali para quando o operador quiser.
 - **Trocar meu nome** altera apenas a preferência da mascote para aquele operador naquele navegador. O nome não é sincronizado entre dispositivos. Nem o nome do operador nem o da mascote vai para DeepSeek. Não há alteração em clientes, contratos ou demais registros.
+
+## Conversar com a mascote
+
+Clique na própria engrenagem e escreva em **Sua pergunta**. Radar, **Mostre onde**, diagnóstico, consultas rápidas e **Opções da mascote** ficam no mesmo painel. Não é necessário abrir a ajuda geral. O clique direito também abre esse painel com as preferências expandidas. A configuração administrativa de DeepSeek continua em **Soporte**.
+
+- Dúvidas iniciais em **Visão geral**, **Lançamentos** e **Fechamento**: resumo e radar, visitas, fotos de peças, PDF A4, rascunho, conferência, fatura externa e WhatsApp manual. O campo aceita texto livre; a interpretação inicial tem vocabulário limitado em português, espanhol e inglês. Fora desses assuntos, a mascote não adivinha: pede uma pergunta mais específica ou oferece a ajuda local do módulo.
+- Exemplo em **Fechamento**: escreva «¿Cómo saco el PDF?». A resposta é em português. Em seguida, «Sí» ou «Onde fica?» oferece **Mostrar Abrir PDF A4**. O destaque usa o mesmo alvo registrado de **Mostre onde**; não clica e só aparece se o botão válido estiver presente. Quando perguntado o que falta no mês, o servidor consulta diretamente o estado autorizado da seleção, sem IA.
+- Até seis interações ficam visíveis em memória no navegador. Fechar o painel, trocar tela, cliente, contrato, mês, visita ou sessão descarta o contexto anterior. O servidor guarda temporariamente apenas o assunto e o alvo permitido, isolados por sessão/contexto; o encadeamento expira após cinco minutos sem interação.
+- O provedor recebe somente uma pergunta reconstruída de um catálogo fixo e orientações versionadas, nunca texto digitado, nomes, histórico bruto, IDs ou estados privados. Perguntas com dados sensíveis reconhecíveis são recusadas sem mostrá-los na conversa. Consultas de dados continuam locais e de leitura; a mascote não executa mudanças. Com a IA desligada, falha do provedor ou resposta fora das verificações, o painel usa orientação local; não envia arquivos nem Pix.

@@ -203,7 +203,7 @@ function useOperational(scope,revision,paused){
 }
 
 export function SupportMascot({userId,profileName,module,blocked,onHide,onDisable,configEpoch,scope,revision,reminderGate,onOpenClosing,context,radarGate,onOpenRadar,issue}) {
-  const [pos,setPos]=useState(()=>getPosition(userId)), [open,setOpen]=useState(false), [menu,setMenu]=useState(false);
+  const [pos,setPos]=useState(()=>getPosition(userId)), [open,setOpen]=useState(false), [openOptions,setOpenOptions]=useState(0);
   const launcher=useRef(null), start=useRef(null), ignoreClick=useRef(false);
   const advisoryRef=useRef(null), [advisory,setAdvisory]=useState(null);
   const current=useOperational(operationalModules.has(module)?scope:null,revision,blocked);
@@ -215,16 +215,16 @@ export function SupportMascot({userId,profileName,module,blocked,onHide,onDisabl
   const radarKeys=(radar.items??[]).map(radarKey);
   const radarStamp=JSON.stringify(radarKeys);
   const radarItems=radar.items?.filter(item=>radarNotice?.includes(radarKey(item)))??[];
-  const showRadar=module==='overview'&&!blocked&&!open&&!menu&&current.pageVisible&&radarItems.length>0&&!readyGuide;
+  const showRadar=module==='overview'&&!blocked&&!open&&current.pageVisible&&radarItems.length>0&&!readyGuide;
   useEffect(()=>{
-    if(module!=='overview'||blocked||open||menu||!current.pageVisible||readyGuide||radarStamp==='[]'||!radarGate)return;
+    if(module!=='overview'||blocked||open||!current.pageVisible||readyGuide||radarStamp==='[]'||!radarGate)return;
     const settle=setTimeout(()=>{
       if(document.visibilityState==='hidden'||document.querySelector('[aria-modal="true"]'))return;
       const keys=JSON.parse(radarStamp);
       if(radarGate.offer(keys))setRadarNotice(keys);
     },850);
     return ()=>clearTimeout(settle);
-  },[radarStamp,module,blocked,open,menu,current.pageVisible,radarGate,readyGuide]);
+  },[radarStamp,module,blocked,open,current.pageVisible,radarGate,readyGuide]);
   useEffect(()=>{
     if(!showRadar)return;
     const timer=setTimeout(()=>{
@@ -233,9 +233,9 @@ export function SupportMascot({userId,profileName,module,blocked,onHide,onDisabl
     return ()=>clearTimeout(timer);
   },[showRadar,radarNotice]);
   useEffect(()=>{
-    if(module!=='overview'||blocked||open||menu||!current.pageVisible)setRadarNotice(null);
+    if(module!=='overview'||blocked||open||!current.pageVisible)setRadarNotice(null);
     if((guide&&guide.context!==context)||blocked)endGuide();
-  },[module,blocked,open,menu,current.pageVisible,guide,context,endGuide]);
+  },[module,blocked,open,current.pageVisible,guide,context,endGuide]);
   function radarOpen(item){
     setRadarNotice(null);
     if(onOpenRadar?.(item)){
@@ -246,7 +246,7 @@ export function SupportMascot({userId,profileName,module,blocked,onHide,onDisabl
   }
   useEffect(()=>{
     if(!rateGuide)return;
-    if(blocked||open||menu||!current.pageVisible){setRateGuide(null);return;}
+    if(blocked||open||!current.pageVisible){setRateGuide(null);return;}
     const expire=setTimeout(()=>setRateGuide(null),2000);
     const look=setInterval(()=>{
       if(module!=='parameters'||scope?.contractId!==rateGuide.contractId||scope?.clientId!==rateGuide.clientId)return;
@@ -257,22 +257,22 @@ export function SupportMascot({userId,profileName,module,blocked,onHide,onDisabl
       }
     },100);
     return ()=>{clearTimeout(expire);clearInterval(look);};
-  },[rateGuide,blocked,open,menu,current.pageVisible,module,context,scope?.contractId,scope?.clientId]);
+  },[rateGuide,blocked,open,current.pageVisible,module,context,scope?.contractId,scope?.clientId]);
   function showGuide(id){
     launcher.current?.focus();
     setGuide({id,context});setOpen(false);
   }
   const code=current.result?.reminder;
   const dedupScope=reminderScope(scope,code);
-  const nudge=(!showRadar&&!readyGuide&&!blocked&&!open&&!menu&&current.pageVisible&&advisory?.id===current.id&&advisory?.code===code)?advisory:null;
+  const nudge=(!showRadar&&!readyGuide&&!blocked&&!open&&current.pageVisible&&advisory?.id===current.id&&advisory?.code===code)?advisory:null;
   useEffect(()=>{
-    if(showRadar||readyGuide||blocked||open||menu||!current.pageVisible||!code||!current.id)return;
+    if(showRadar||readyGuide||blocked||open||!current.pageVisible||!code||!current.id)return;
     const settle=setTimeout(()=>{
       if(document.visibilityState==='hidden'||document.querySelector('[aria-modal="true"]'))return;
       if(reminderGate.offer(dedupScope,code))setAdvisory({id:current.id,code});
     },950);
     return ()=>clearTimeout(settle);
-  },[blocked,open,menu,current.pageVisible,current.id,code,dedupScope,reminderGate,showRadar,readyGuide]);
+  },[blocked,open,current.pageVisible,current.id,code,dedupScope,reminderGate,showRadar,readyGuide]);
   useEffect(()=>{
     if(!nudge)return;
     const timer=setTimeout(()=>{
@@ -281,25 +281,25 @@ export function SupportMascot({userId,profileName,module,blocked,onHide,onDisabl
     return ()=>clearTimeout(timer);
   },[nudge]);
   useEffect(()=>{
-    if(blocked||!current.pageVisible||open||menu)setAdvisory(null);
-  },[blocked,current.pageVisible,open,menu,current.id]);
+    if(blocked||!current.pageVisible||open)setAdvisory(null);
+  },[blocked,current.pageVisible,open,current.id]);
   useEffect(()=>{
     const move=()=>setPos(p=>bounded(...p));
     window.addEventListener('resize',move);
     return ()=>window.removeEventListener('resize',move);
   },[]);
   useEffect(()=>{
-    if(blocked){setOpen(false);setMenu(false);}
+    if(blocked){setOpen(false);setOpenOptions(0);}
   },[blocked]);
   useEffect(()=>{
-    if(blocked||(!open&&!menu))return;
+    if(blocked||(!open))return;
     const onEscape=event=>{
       if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('[aria-modal="true"]'))return;
-      setOpen(false);setMenu(false);launcher.current?.focus();
+      setOpen(false);setOpenOptions(0);launcher.current?.focus();
     };
     document.addEventListener('keydown',onEscape);
     return ()=>document.removeEventListener('keydown',onEscape);
-  },[blocked,open,menu]);
+  },[blocked,open]);
   function persist(value) {
     setPos(value);
     try{localStorage.setItem('rma.support.position.'+userId,JSON.stringify(value));}catch{}
@@ -330,15 +330,10 @@ export function SupportMascot({userId,profileName,module,blocked,onHide,onDisabl
   return <aside className="rma-mascot" aria-label="Mascote da Central Noturna" style={{left:pos[0],top:pos[1]}} onKeyDown={handleKey}>
     <button type="button" ref={launcher} className="support-launcher" aria-label={open?'Fechar mascote':'Abrir mascote'} aria-expanded={open}
       onPointerDown={down} onPointerMove={e=>at(e,false)} onPointerUp={e=>at(e,true)} onPointerCancel={()=>{start.current=null;ignoreClick.current=false;}}
-      onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}endGuide();setMenu(false);setOpen(v=>!v);}}
-      onContextMenu={e=>{e.preventDefault();endGuide();setOpen(false);setMenu(v=>!v);}}>
+      onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}endGuide();setOpenOptions(0);setOpen(v=>!v);}}
+      onContextMenu={e=>{e.preventDefault();endGuide();setOpenOptions(count=>count+1);setOpen(true);}}>
       <MascotArt mode={pointing&&readyGuide?'pointing':showRadar||nudge?'notice':open?'listening':'idle'} direction={pointing}/>
     </button>
-    <button type="button" className="support-mascot-menu" aria-expanded={menu} aria-label="Opções da mascote" onClick={()=>{endGuide();setOpen(false);setMenu(v=>!v);}}>⋯</button>
-    {menu && <div className="panel support-flyout" aria-label="Opções da mascote">
-      <button className="btn" onClick={onHide}>Ocultar nesta sessão</button>
-      <button className="btn" onClick={onDisable}>Desativar para mim</button>
-    </div>}
     {readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onPoint={setPointing} onDone={endGuide} launcher={launcher}/>}
     {showRadar&&<section className="panel support-nudge" ref={advisoryRef} aria-label="Radar de pendências">
       <strong role="status">Radar de pendências</strong>
@@ -352,13 +347,18 @@ export function SupportMascot({userId,profileName,module,blocked,onHide,onDisabl
         <button className="btn" onClick={()=>{setAdvisory(null);launcher.current?.focus();}}>Fechar aviso</button>
       </div>
     </section>}
-    {open && <MascotChat key={module+':'+configEpoch+':'+current.id} userId={userId} profileName={profileName} module={module} radar={radar} onOpenRadar={radarOpen} radarError={radarError} onGuide={showGuide} issue={issue} operational={current} hasVisit={Boolean(scope?.entryId)} onOpenClosing={()=>{setOpen(false);onOpenClosing();}} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
+    {open && <MascotChat key={context+':'+configEpoch} scope={scope} openOptions={openOptions} onHide={onHide} onDisable={onDisable} userId={userId} profileName={profileName} module={module} radar={radar} onOpenRadar={radarOpen} radarError={radarError} onGuide={showGuide} issue={issue} operational={current} hasVisit={Boolean(scope?.entryId)} onOpenClosing={()=>{setOpen(false);onOpenClosing();}} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
   </aside>;
 }
-function MascotChat({userId,profileName,module,onClose,onOpenClosing,operational,hasVisit,radar,onOpenRadar,radarError,onGuide,issue}) {
+function MascotChat({userId,profileName,module,scope,openOptions,onHide,onDisable,onClose,onOpenClosing,operational,hasVisit,radar,onOpenRadar,radarError,onGuide,issue}) {
   const [settings,setSettings]=useState(null), [notice,setNotice]=useState(false), [guidance,setGuidance]=useState('');
   const [answer,setAnswer]=useState(''), [problem,setProblem]=useState(''), [busy,setBusy]=useState(false);
   const [operation,setOperation]=useState(''),[tool,setTool]=useState('');
+  const [draft,setDraft]=useState(''), [turns,setTurns]=useState([]);
+  const [preferences,setPreferences]=useState(Boolean(openOptions));
+  const thread=useRef(null), transcript=useRef(null), submitting=useRef(false);
+  useEffect(()=>{if(openOptions)setPreferences(true);},[openOptions]);
+  useEffect(()=>{if(transcript.current)transcript.current.scrollTop=transcript.current.scrollHeight;},[turns]);
   const [nickname,setNickname]=useState(()=>readMascotName(browserMascotStorage(),userId));
   const [invitation,setInvitation]=useState(false), [editingName,setEditingName]=useState(false);
   const [nameDraft,setNameDraft]=useState(''), [nameError,setNameError]=useState('');
@@ -391,15 +391,56 @@ function MascotChat({userId,profileName,module,onClose,onOpenClosing,operational
     return ()=>{alive.current=false;};
   },[]);
   async function ask(intent){
-    setBusy(true);setProblem('');setAnswer('');
+    if(submitting.current)return;
+    submitting.current=true;setBusy(true);setProblem('');setAnswer('');
     try{const r=await api.supportChat({module,intent});if(alive.current)setAnswer(r.answer);}
     catch(e){if(alive.current)setProblem(messageFor(e));}
-    finally{if(alive.current)setBusy(false);}
+    finally{submitting.current=false;if(alive.current)setBusy(false);}
+  }
+  async function sendQuestion(event){
+    event.preventDefault();
+    const text=draft.trim();
+    if(!text||submitting.current)return;
+    submitting.current=true;setBusy(true);setProblem('');setAnswer('');
+    try{
+      thread.current??=crypto.randomUUID();
+      const {clientId,contractId,month,entryId}=scope??{};
+      const cleanScope=clientId&&contractId&&month?{clientId,contractId,month,...(entryId?{entryId}:{})}:null;
+      const response=await api.supportConversation({module,thread:thread.current,text,...(cleanScope?{scope:cleanScope}:{})});
+      if(!alive.current)return;
+      setDraft('');
+      setTurns(previous=>[...previous.slice(-5),{...response,question:response.protected?'Pergunta omitida por privacidade.':text}]);
+    }catch(e){if(alive.current)setProblem(messageFor(e));}
+    finally{submitting.current=false;if(alive.current)setBusy(false);}
   }
   const operationCode=operation==='month'?operational.result?.month:operational.result?.visit;
   return <section className="panel support-flyout" aria-labelledby="support-chat-title">
-    <div className="support-chat-head"><MascotArt mode={busy?'thinking':answer?'answer':notice?'notice':'listening'}/><h2 id="support-chat-title">Ajuda da Central Noturna</h2><button ref={close} className="btn" onClick={onClose}>Fechar</button></div>
+    <div className="support-chat-head"><MascotArt mode={busy?'thinking':answer||turns.length?'answer':notice?'notice':'listening'}/><h2 id="support-chat-title">Conversa com a mascote</h2><button ref={close} className="btn" onClick={onClose}>Fechar</button></div>
     <p className="support-greeting">{mascotGreeting(profileName,nickname)}</p>
+    {turns.length>0&&<div className="support-transcript" ref={transcript} role="log" aria-label="Respostas da mascote" tabIndex={0}>
+      {turns.map((turn,index)=><article key={index}>
+        <p className="support-question"><strong>Você:</strong> {turn.question}</p>
+        <div className="support-answer"><p>{guidanceMessage(turn.operation)??turn.answer}</p>
+        {turn.reason==='provider'&&<small>O modelo não respondeu como esperado. Usei a orientação local.</small>}
+        {turn.offerGuide&&<small>Se quiser, pergunte «Onde fica?».</small>}
+        {turn.guide&&guides.some(option=>option.id===turn.guide)&&
+          <button type="button" className="btn" onClick={()=>onGuide(turn.guide)}>Mostrar {guides.find(option=>option.id===turn.guide).label}</button>}
+        </div>
+      </article>)}
+    </div>}
+    <form className="support-form support-conversation" onSubmit={sendQuestion}>
+      <label>Sua pergunta<textarea rows={2} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Ex.: Como abro o PDF do fechamento?"/></label>
+      <small>Use perguntas sem dados de clientes, senhas ou comprovantes.</small>
+      <button type="submit" className="btn btn-primary" disabled={busy||!draft.trim()}>Enviar pergunta</button>
+    </form>
+    <div className="support-actions">
+      <button type="button" className="btn" aria-expanded={preferences} onClick={()=>setPreferences(value=>!value)}>Opções da mascote</button>
+    </div>
+    {preferences&&<div className="support-actions" aria-label="Preferências da mascote">
+      <button type="button" className="btn" onClick={onHide}>Ocultar nesta sessão</button>
+      <button type="button" className="btn" onClick={onDisable}>Desativar para mim</button>
+      {!invitation&&!editingName&&<button type="button" className="btn support-name-action" onClick={beginNaming}>{nickname?'Trocar meu nome':'Me dar um nome'}</button>}
+    </div>}
     {editingName ? <form className="support-form" onSubmit={saveName}>
       <label>Nome da mascote<input ref={nameInput} value={nameDraft} onChange={event=>{setNameDraft(event.target.value);setNameError('');}} maxLength={32} autoComplete="off" aria-invalid={Boolean(nameError)} /></label>
       {nameError&&<p role="alert">{nameError}</p>}
@@ -414,8 +455,7 @@ function MascotChat({userId,profileName,module,onClose,onOpenClosing,operational
           <button type="button" className="btn" onClick={beginNaming}>Escolher nome</button>
           <button type="button" className="btn" onClick={()=>{setInvitation(false);close.current?.focus();}}>Agora não</button>
         </div>
-      </div> :
-      <button type="button" className="btn support-name-action" onClick={beginNaming}>{nickname?'Trocar meu nome':'Me dar um nome'}</button>}
+      </div> : null}
     <div className="support-actions" aria-label="Ferramentas da mascote">
       <button type="button" className="btn" aria-expanded={tool==='radar'} onClick={()=>setTool(tool==='radar'?'':'radar')}>Radar de pendências</button>
       {guides.length>0&&<button type="button" className="btn" aria-expanded={tool==='guide'} onClick={()=>setTool(tool==='guide'?'':'guide')}>Mostre onde</button>}
@@ -441,7 +481,7 @@ function MascotChat({userId,profileName,module,onClose,onOpenClosing,operational
     {settings?.enabled ? <>
       <p>O que você quer entender sobre esta tela?</p>
       <div className="support-actions"><button className="btn" disabled={busy} onClick={()=>ask('workflow')}>Como começo?</button><button className="btn" disabled={busy} onClick={()=>ask('rules')}>O que devo conferir?</button><button className="btn" disabled={busy} onClick={()=>ask('image')}>Ler imagem de demonstração</button></div>
-    </>:<p>{settings?errors.support_unavailable:'Verificando disponibilidade…'}</p>}
+    </>:<p>{settings?'IA desativada ou indisponível. Pergunte sobre o fluxo da tela ou use as ferramentas locais.':'Verificando disponibilidade…'}</p>}
     {busy&&<p role="status">Preparando orientação…</p>}
     {problem&&<p role="alert">{problem}</p>}
     {guidance&&(!settings?.enabled||problem)&&<p className="support-answer">{guidance}</p>}

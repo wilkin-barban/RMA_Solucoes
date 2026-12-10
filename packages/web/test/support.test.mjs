@@ -23,3 +23,14 @@ test('assistant interface provides mobile/keyboard controls and no arbitrary att
  const css=await read('../src/modules/support.css');
  assert.match(css,/prefers-reduced-motion/);
 });
+
+test('clicking the mascot opens one conversation panel with composer, tools and preferences',async()=>{
+ const view=await read('../src/modules/Support.jsx');
+ assert.match(view,/{open && <MascotChat/);
+ assert.match(view,/aria-label="Respostas da mascote"/);
+ assert.match(view,/Sua pergunta<textarea/);
+ assert.match(view,/api\.supportConversation\(\{module,thread:thread\.current,text/);
+ assert.match(view,/Opções da mascote<\/button>/);
+ assert.doesNotMatch(view,/className="support-mascot-menu"/);
+ assert.match(view,/key=\{context\+':'\+configEpoch\}/);
+});
