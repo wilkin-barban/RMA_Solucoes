@@ -560,7 +560,7 @@ export default function App() {
           </> : null)}
         </main>
       </div>
-      {mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} module={active} scope={supportScope} context={supportContext} radarGate={radarGate} onOpenRadar={openRadarItem} issue={supportIssue?.context===supportContext?supportIssue:null} reminderGate={reminderGate} revision={dataRevision} onOpenClosing={() => { if (supportScope?.contractId) openHistoryClosing(supportScope.clientId, supportScope.contractId, supportScope.month); }} blocked={Boolean(extendOpen || dialog?.helpOpen || dialog?.appDialogOpen || paymentBlocked || sessionWarning || refreshBlocked)} onHide={() => hideMascot()} onDisable={() => hideMascot(true)} configEpoch={supportEpoch} />}
+      {mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} profileName={user.name} module={active} scope={supportScope} context={supportContext} radarGate={radarGate} onOpenRadar={openRadarItem} issue={supportIssue?.context===supportContext?supportIssue:null} reminderGate={reminderGate} revision={dataRevision} onOpenClosing={() => { if (supportScope?.contractId) openHistoryClosing(supportScope.clientId, supportScope.contractId, supportScope.month); }} blocked={Boolean(extendOpen || dialog?.helpOpen || dialog?.appDialogOpen || paymentBlocked || sessionWarning || refreshBlocked)} onHide={() => hideMascot()} onDisable={() => hideMascot(true)} configEpoch={supportEpoch} />}
       {extendOpen && (
         <div className="session-extend-backdrop" role="dialog" aria-modal="true" aria-label="Estender sessão">
           <div className="session-extend">

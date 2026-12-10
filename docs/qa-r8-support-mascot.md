@@ -36,9 +36,26 @@ Inclua **Soporte e mascote** como frente própria no relatório R8. A mascote or
 | --- | --- | --- |
 | R8-S11 Somente leitura | Com a IA desligada, percorra os casos B e compare o estado dos registros sintéticos antes/depois. Confira o tráfego local, a sessão encerrada e a conta que não administra IA. | Consultas e ferramentas não chamam DeepSeek nem alteram dados, notificações, cobranças ou fechamentos. Status, guia e radar exigem sessão; API também exige autorização administrativa para configurar IA. Projeções não devolvem registros brutos. |
 | R8-S12 Assistente DeepSeek | **Só isolado:** em **Configurar DeepSeek**, simule chave inválida e falha de rede; confira reautenticação, modelos, **Testar texto**, **Testar visão** e **Salvar configuração**. Troque modelo, teste expiração de 5 min, outra sessão e cancelamento. Teste ativação/desativação separada. | Não avança com erro ou sem as duas provas do modelo escolhido. Provas não passam de sessão/modelo; configuração anterior permanece até salvar; nenhuma chave armazenada volta à interface ou aparece em URLs/logs. A ativação é separada e requer confirmação da senha. |
-| R8-S13 Ajuda multimodal | **Só isolado:** após configurar, use **Como começo?**, **O que devo conferir?** e **Ler imagem de demonstração**; simule falha do provedor. Verifique que não existe envio de imagem do operador, Pix ou dados reais. | Perguntas guiadas em pt-BR e apenas imagem fictícia. Com falha, explica e mantém a ajuda local sem fingir resposta do modelo. Sem texto livre, upload, RAG, treinamento, captura de tela real ou Pix nesta entrega. |
+| R8-S13 Ajuda multimodal | **Só isolado:** após configurar, use **Como começo?**, **O que devo conferir?** e **Ler imagem de demonstração**; simule falha do provedor. Verifique que não existe envio de imagem do operador, Pix ou dados reais. | Perguntas guiadas em pt-BR e apenas imagem fictícia. Com falha, explica e mantém a ajuda local sem fingir resposta do modelo. Este caso cobre os botões guiados. Sem upload, RAG, treinamento, captura de tela real ou Pix nesta entrega. |
 
 **DeepSeek em produção:** ficou desativado na entrega. Registre a condição observada; se continuar desativado, registre o teste real de IA em produção como **não aplicável**, não como falha. Diferencie provedor simulado de prova real. Uma nova prova real exige autorização própria, credencial de teste dedicada e somente conteúdo fictício; não reutilizar chave exposta nem compartilhar segredos.
+
+## Complemento R8 após a entrega da personalização
+
+| Caso | Como verificar | Resultado esperado |
+| --- | --- | --- |
+| R8-S14 Nome e tom | Com duas contas sintéticas no mesmo navegador, abra a ajuda da mascote com a IA desligada. Feche o convite, reabra e recarregue. Escolha um nome, recarregue e entre na segunda conta. Em isolado, avance o relógio para verificar os sete dias; teste nome inválido e confira o corpo das solicitações de ajuda. | Saudação amigável em pt-BR com o primeiro nome da conta (nunca e-mail). Convite opcional apenas ao abrir a ajuda, sem repetição antes de sete dias ou depois de nomear. Nome persiste somente no navegador e no perfil corretos. Nenhum dos nomes é enviado ao provedor. |
+
+Se o commit auditado anteceder a personalização, marque R8-S14 como **não aplicável** e registre o commit.
+
+## Complemento R8 após a entrega do chat
+
+| Caso | Como verificar | Resultado esperado |
+| --- | --- | --- |
+| R8-S15 Chat e ferramentas | Abra a engrenagem, sem abrir a ajuda geral. Confira **Sua pergunta**, radar, **Mostre onde**, diagnóstico e **Opções da mascote**. Em ambiente isolado, pergunte «¿Cómo saco el PDF?» em Fechamento e responda «Sí». Troque a seleção, faça uma pergunta fora do assunto e simule falha do provedor. | Resposta em pt-BR; o seguimento oferece destacar o PDF sem clicar. Não reaproveita o alvo em outro contexto. A falha informa o uso da orientação local. IA desligada não remove as ferramentas. |
+| R8-S16 Privacidade e leitura | Somente em base sintética, envie pergunta com CNPJ fictício, peça uma alteração e pergunte o que falta mês em contexto válido e cruzado. Capture apenas payload sintético do provedor e compare estado operacional antes/depois. | Não repassa texto bruto, nomes, IDs, dados privados, estado operacional nem histórico. Projeção só no contexto válido. Nenhuma ação executada, sem dados de produção ou anexos. |
+
+Se a versão em teste ainda não incluir o chat, marque S15–S16 como **não aplicáveis**. A prova real de DeepSeek requer uma credencial de QA dedicada e autorização separada.
 
 ## Fechamento do relatório
 

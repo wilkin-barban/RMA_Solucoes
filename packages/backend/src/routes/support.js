@@ -1,4 +1,5 @@
 import { operationalGuidance, operationalRadar } from '../services/support-operational.js';
+import { conversationPlan, createConversationMemory, safeConversationMessages, usableConversationAnswer } from '../services/support-conversation.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
@@ -18,13 +19,17 @@ const chatInput=z.strictObject({module:z.enum(Object.keys(guideContent)),intent:
 const operationQuery=z.strictObject({
   clientId:z.uuid(),contractId:z.uuid(),month:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),entryId:z.uuid().optional()
 });
+const conversationInput=z.strictObject({
+  module:z.enum(Object.keys(guideContent)),thread:z.uuid(),
+  text:z.string().trim().min(1).max(600),scope:operationQuery.optional()
+});
 const minute=60000;
 
 export function registerSupport(app,{db,config,fetcher}) {
   const secret=masterKey(config.supportMasterKey);
   const adminIds=new Set(config.supportAdminIds ?? []);
   const provider=deepSeek(fetcher);
-  const candidates=new Map(), attempts=new Map();
+  const candidates=new Map(), attempts=new Map(), conversations=createConversationMemory();
   let concurrent=0, minuteSince=Date.now(), minuteUses=0;
   if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_provider (id INTEGER PRIMARY KEY CHECK(id=1), encrypted TEXT NOT NULL, model TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)');
   const active=()=>secret && db.prepare('SELECT encrypted,model,enabled FROM support_provider WHERE id=1').get();
@@ -174,6 +179,36 @@ export function registerSupport(app,{db,config,fetcher}) {
       candidates.clear();
       return reply.code(204).send();
     });
+    api.post('/conversation',{bodyLimit:8192},async(request,reply)=>{
+      if(!request.user.sid)return fail(reply,401,'unauthorized');
+      const input=conversationInput.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      if(!admit(request.user.sub,'conversation',16))return fail(reply,429,'support_limit');
+      const {module,thread,text,scope}=input.data, user=request.user;
+      const context=JSON.stringify([module,scope?.clientId,scope?.contractId,scope?.month,scope?.entryId]);
+      const plan=conversationPlan(module,text,conversations.read(user,thread,context));
+      if(plan.localOperation){
+        const current=scope?operationalGuidance(db,scope):null;
+        const operation=current?.[plan.localOperation];
+        const guide=module==='closing'?(operation==='create_closing'?'closing-create':operation==='review_draft'?'closing-review':null):null;
+        conversations.write(user,thread,context,guide?{guide}:null);
+        return operation?{source:'local',operation,...(guide?{offerGuide:true}:{})}:
+          {source:'local',answer:plan.localOperation==='visit'?'Abra uma visita em Lançamentos usando Editar ou Peças, e tente novamente.':'Selecione cliente, contrato e mês para eu verificar.'};
+      }
+      conversations.write(user,thread,context,plan.prior);
+      if(plan.reply)return plan.reply;
+      const local=(reason)=>({source:'local',answer:plan.topic.fact,reason,...(plan.topic.guide?{offerGuide:true}:{})});
+      const row=active();
+      if(!row?.enabled)return local('disabled');
+      let key;
+      try{key=decryptKey(row.encrypted,secret,row.model);}catch{return local('provider');}
+      const result=await limited(reply,()=>provider.chat(key,row.model,safeConversationMessages(plan.topic,plan.follow)));
+      if(!result)return;
+      const current=active();
+      if(!current?.enabled||current.encrypted!==row.encrypted)return local('disabled');
+      if(result.error||!usableConversationAnswer(result.answer))return local('provider');
+      return {source:'model',answer:result.answer,...(plan.topic.guide?{offerGuide:true}:{})};
+    });
     api.post('/chat',{bodyLimit:1024},async(request,reply)=>{
       const input=chatInput.safeParse(request.body);
       if(!input.success)return fail(reply,400,'support_input');
@@ -181,7 +216,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!row?.enabled)return fail(reply,503,'support_unavailable');
       if(!admit(request.user.sub,'chat',8))return fail(reply,429,'support_limit');
       const {module,intent}=input.data;
-      const messages=[{role:'system',content:'Responda em português do Brasil. Você explica, nunca executa ações. Não invente registros, valores ou fatos. Use apenas esta orientação do módulo: '+guideContent[module]}];
+      const messages=[{role:'system',content:'Responda sempre em português do Brasil, independentemente do idioma da pergunta. Você é a mascote da Central Noturna e conhece o fluxo descrito abaixo. Fale com leveza e clareza, como quem orienta um colega. Cite os nomes dos controles e dê passos curtos quando ajudarem. Se algo estiver fora da orientação, diga que não consegue confirmar. Você explica, nunca executa ações. Não invente registros, valores ou fatos. Use apenas esta orientação do módulo: '+guideContent[module]}];
       messages.push(intent==='image'?await imageMessage('Leia o aviso desta captura fictícia de Fechamento. Explique o que o operador deve fazer sem tocar em registros.',demo):
         {role:'user',content:intent==='rules'?'O que devo conferir e evitar neste módulo?':'Como começo a usar este módulo? Dê passos curtos.'});
       let key;

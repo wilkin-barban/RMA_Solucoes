@@ -14,7 +14,7 @@ test('guide never highlights absent, ambiguous, disabled, obscured or wrong-modu
  top={};assert.equal(resolveGuideTarget(root,'closing','closing-pdf',true),null);top=target;
  nodes=[target,target];assert.equal(resolveGuideTarget(root,'closing','closing-pdf',true),null);nodes=[];
  assert.equal(resolveGuideTarget(root,'closing','closing-pdf',true),null);
- assert.deepEqual(guideOptions('closing').map(g=>g.id),['closing-pdf','closing-create']);
+ assert.deepEqual(guideOptions('closing').map(g=>g.id),['closing-pdf','closing-create','closing-review']);
 });
 test('diagnostic derives fixed codes and report contains no raw exception or payload',()=>{
  assert.equal(issueCode('pdf',{status:401,payload:{secret:'sensitive'}}),'session');

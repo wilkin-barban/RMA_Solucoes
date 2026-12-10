@@ -1,7 +1,8 @@
 const guides=Object.freeze({
   closing:[
     {id:'closing-pdf',label:'Abrir PDF A4',tip:'Abre o PDF do fechamento selecionado. É preciso ter um fechamento para este mês.'},
-    {id:'closing-create',label:'Criar rascunho',tip:'Prepara um rascunho para o mês, quando ainda não existe fechamento.'}
+    {id:'closing-create',label:'Criar rascunho',tip:'Prepara um rascunho para o mês, quando ainda não existe fechamento.'},
+    {id:'closing-review',label:'Enviar para conferência',tip:'Confira visitas e peças antes de usar esta opção. O destaque não envia nada.'}
   ],
   parameters:[
     {id:'parameters-rates',label:'Tarifas por vigência',tip:'Mostra as tarifas do contrato selecionado e os períodos em que valem.'}
