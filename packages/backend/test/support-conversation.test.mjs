@@ -70,3 +70,12 @@ test('unknown and ambiguous questions ask for clarification without reaching Dee
  assert.equal(conversationPlan('parameters','¿Puedes explicar mejor?').reply.reason,'clarify');
  assert.equal(conversationPlan('parameters','Crea un contrato por mí').topic,undefined);
 });
+
+test('naming an exact control in a direct location request invokes only the registered local guide',()=>{
+ const contract=conversationPlan('parameters','¿Dónde queda el botón para crear un contrato?');
+ assert.equal(contract.topic,undefined);
+ assert.deepEqual([contract.reply.source,contract.reply.guide],['local','parameters-contract']);
+ assert.equal(conversationPlan('parameters','Mostre onde registrar feriado').reply.guide,'parameters-holidays');
+ assert.equal(conversationPlan('overview','Mostre onde registrar feriado').reply.guide,undefined);
+ assert.equal(conversationPlan('parameters','Onde fica o feriado de Cliente Segredo?').reply.guide,undefined);
+});

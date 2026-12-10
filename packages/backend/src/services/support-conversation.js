@@ -66,6 +66,7 @@ const examples = {
   account:'consultar as sessões abertas ou expiradas',
   support:'baixar o guia ou encontrar o contato técnico'
 };
+const directLocation=/^(?:[¿¡]\s*)?(?:(?:onde|donde)\s+(?:fica|esta|queda|encontro|encuentro|se encontra|se encuentra)\b|(?:mostre|mostra|muestra|muestrame|mostrame|me mostre|localize|localiza)\b)/u;
 const screenOverview=/^(?:[¿¡]\s*)?(?:como funciona|como (?:comeco|empiezo)(?: aqui)?|o que (?:faco|posso fazer) (?:aqui|nesta tela)|que (?:hago|puedo hacer) (?:aqui|en esta pantalla)|what can i do (?:here|on this screen))[?!. ]*$/u;
 
 const operationalModules = new Set(['overview','entries','closing']);
@@ -109,7 +110,11 @@ export function conversationPlan(module, text, prior) {
   const explicitOverview=id==='screen'||(!id&&screenOverview.test(q));
   const topic=exact??(explicitOverview&&Object.hasOwn(screenTopics,module)?screenTopics[module]:null);
   if(!topic)return clarify();
-  return {topic, prior:{id:exact?id:'screen',guide:topic.guide}, follow};
+  const remembered={id:exact?id:'screen',guide:topic.guide};
+  if(exact?.guide&&directLocation.test(q)){
+    return {reply:{...local('Vou destacar a opção se ela estiver disponível nesta tela.'),guide:exact.guide},prior:remembered};
+  }
+  return {topic,prior:remembered,follow};
 }
 
 export function safeConversationMessages(topic, follow) {
