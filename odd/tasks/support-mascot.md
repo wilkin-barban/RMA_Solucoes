@@ -94,3 +94,7 @@
 
 
 **L12 — Publicação e próximo passo de QA (10/12/2026):** o [PR #8](https://github.com/wilkin-barban/RMA_Solucoes/pull/8) foi integrado em `e932536`; [CI de main](https://github.com/wilkin-barban/RMA_Solucoes/actions/runs/48604790557) aprovado. Web/API implantadas após validar o backup SQLite e ensaiar a reversão em ambiente isolado. Em produção, foram conferidos saúde, versão dos arquivos servidos, integridade do PDF e rejeição de acesso às rotas de Soporte sem sessão. DeepSeek ficou desativado em produção; a prova real sintética anterior (L7) não equivale a uso em produção. A revalidação autenticada independente tem escopo e evidências definidos no [roteiro R8](../../docs/qa-r8-support-mascot.md).
+
+**L13 — Personalização da mascote:** primeiro nome do perfil autenticado apenas na interface; tom próximo e orientação contextual em pt-BR; apelido opcional por operador e navegador, editável na ajuda. Convite pontual apenas ao abrir a ajuda e com intervalo de sete dias; não interrompe tarefas. Nenhum nome segue para DeepSeek, nenhuma escrita operacional foi adicionada. RED em `06c3d3d`. Ver caso R8-S14 no [roteiro da auditoria](../../docs/qa-r8-support-mascot.md).
+
+**Evidência L13:** Node 22.23.4, build, OpenAPI e 854 testes aprovados sem falhas. Chromium em 1113 px e 390 px (móvel emulado), painel e API em SQLite sintético: convite opcional, validação, apelido após recarga, Escape e separação de perfis. Zero solicitações ao provedor no ensaio de navegador. Sem deploy.

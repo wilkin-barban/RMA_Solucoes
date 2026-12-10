@@ -2,6 +2,7 @@ import { GuideBeacon, RadarItems, SupportDiagnosis, useRadar } from './SupportTo
 import { guideOptions, radarKey, resolveGuideTarget } from './support-assistance.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { browserMascotStorage, claimNamingInvite, mascotGreeting, normalizeMascotName, readMascotName, saveMascotName } from './support-identity.mjs';
 import { canOpenClosing, guidanceMessage, operationalModules, reminderScope } from './support-reminders.mjs';
 
 const pdfName = 'central-noturna-guia-primeiros-passos.pdf';
@@ -201,7 +202,7 @@ function useOperational(scope,revision,paused){
   return {id,result:snapshot?.id===id?snapshot?.result:null,failed:snapshot?.id===id&&snapshot?.failed,pageVisible,reload:()=>setRefresh(n=>n+1)};
 }
 
-export function SupportMascot({userId,module,blocked,onHide,onDisable,configEpoch,scope,revision,reminderGate,onOpenClosing,context,radarGate,onOpenRadar,issue}) {
+export function SupportMascot({userId,profileName,module,blocked,onHide,onDisable,configEpoch,scope,revision,reminderGate,onOpenClosing,context,radarGate,onOpenRadar,issue}) {
   const [pos,setPos]=useState(()=>getPosition(userId)), [open,setOpen]=useState(false), [menu,setMenu]=useState(false);
   const launcher=useRef(null), start=useRef(null), ignoreClick=useRef(false);
   const advisoryRef=useRef(null), [advisory,setAdvisory]=useState(null);
@@ -351,13 +352,34 @@ export function SupportMascot({userId,module,blocked,onHide,onDisable,configEpoc
         <button className="btn" onClick={()=>{setAdvisory(null);launcher.current?.focus();}}>Fechar aviso</button>
       </div>
     </section>}
-    {open && <MascotChat key={module+':'+configEpoch+':'+current.id} module={module} radar={radar} onOpenRadar={radarOpen} radarError={radarError} onGuide={showGuide} issue={issue} operational={current} hasVisit={Boolean(scope?.entryId)} onOpenClosing={()=>{setOpen(false);onOpenClosing();}} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
+    {open && <MascotChat key={module+':'+configEpoch+':'+current.id} userId={userId} profileName={profileName} module={module} radar={radar} onOpenRadar={radarOpen} radarError={radarError} onGuide={showGuide} issue={issue} operational={current} hasVisit={Boolean(scope?.entryId)} onOpenClosing={()=>{setOpen(false);onOpenClosing();}} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
   </aside>;
 }
-function MascotChat({module,onClose,onOpenClosing,operational,hasVisit,radar,onOpenRadar,radarError,onGuide,issue}) {
+function MascotChat({userId,profileName,module,onClose,onOpenClosing,operational,hasVisit,radar,onOpenRadar,radarError,onGuide,issue}) {
   const [settings,setSettings]=useState(null), [notice,setNotice]=useState(false), [guidance,setGuidance]=useState('');
   const [answer,setAnswer]=useState(''), [problem,setProblem]=useState(''), [busy,setBusy]=useState(false);
   const [operation,setOperation]=useState(''),[tool,setTool]=useState('');
+  const [nickname,setNickname]=useState(()=>readMascotName(browserMascotStorage(),userId));
+  const [invitation,setInvitation]=useState(false), [editingName,setEditingName]=useState(false);
+  const [nameDraft,setNameDraft]=useState(''), [nameError,setNameError]=useState('');
+  const nameInput=useRef(null);
+  useEffect(()=>{if(editingName)nameInput.current?.focus();},[editingName]);
+  useEffect(()=>{
+    if(claimNamingInvite(browserMascotStorage(),userId))setInvitation(true);
+  },[userId]);
+  function beginNaming(){
+    setNameDraft(nickname);setNameError('');setEditingName(true);setInvitation(false);
+  }
+  function saveName(event){
+    event.preventDefault();
+    const value=normalizeMascotName(nameDraft);
+    if(!value){setNameError('Escolha um nome de 2 a 32 caracteres, sem símbolos especiais.');return;}
+    if(!saveMascotName(browserMascotStorage(),userId,value)){
+      setNameError('Não consegui guardar o nome neste navegador. Você pode tentar de novo.');return;
+    }
+    setNickname(value);setNameError('');setEditingName(false);
+    close.current?.focus();
+  }
   const guides=guideOptions(module);
   const close=useRef(null), alive=useRef(true);
   useEffect(()=>{
@@ -377,6 +399,23 @@ function MascotChat({module,onClose,onOpenClosing,operational,hasVisit,radar,onO
   const operationCode=operation==='month'?operational.result?.month:operational.result?.visit;
   return <section className="panel support-flyout" aria-labelledby="support-chat-title">
     <div className="support-chat-head"><MascotArt mode={busy?'thinking':answer?'answer':notice?'notice':'listening'}/><h2 id="support-chat-title">Ajuda da Central Noturna</h2><button ref={close} className="btn" onClick={onClose}>Fechar</button></div>
+    <p className="support-greeting">{mascotGreeting(profileName,nickname)}</p>
+    {editingName ? <form className="support-form" onSubmit={saveName}>
+      <label>Nome da mascote<input ref={nameInput} value={nameDraft} onChange={event=>{setNameDraft(event.target.value);setNameError('');}} maxLength={32} autoComplete="off" aria-invalid={Boolean(nameError)} /></label>
+      {nameError&&<p role="alert">{nameError}</p>}
+      <div className="support-actions">
+        <button type="submit" className="btn btn-primary">Guardar nome</button>
+        <button type="button" className="btn" onClick={()=>{setEditingName(false);close.current?.focus();}}>Cancelar</button>
+      </div>
+    </form> : invitation && !nickname ?
+      <div className="support-answer">
+        <p>Ainda não tenho nome. Quando quiser, você me dá um?</p>
+        <div className="support-actions">
+          <button type="button" className="btn" onClick={beginNaming}>Escolher nome</button>
+          <button type="button" className="btn" onClick={()=>{setInvitation(false);close.current?.focus();}}>Agora não</button>
+        </div>
+      </div> :
+      <button type="button" className="btn support-name-action" onClick={beginNaming}>{nickname?'Trocar meu nome':'Me dar um nome'}</button>}
     <div className="support-actions" aria-label="Ferramentas da mascote">
       <button type="button" className="btn" aria-expanded={tool==='radar'} onClick={()=>setTool(tool==='radar'?'':'radar')}>Radar de pendências</button>
       {guides.length>0&&<button type="button" className="btn" aria-expanded={tool==='guide'} onClick={()=>setTool(tool==='guide'?'':'guide')}>Mostre onde</button>}

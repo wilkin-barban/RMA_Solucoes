@@ -40,6 +40,14 @@ Inclua **Soporte e mascote** como frente própria no relatório R8. A mascote or
 
 **DeepSeek em produção:** ficou desativado na entrega. Registre a condição observada; se continuar desativado, registre o teste real de IA em produção como **não aplicável**, não como falha. Diferencie provedor simulado de prova real. Uma nova prova real exige autorização própria, credencial de teste dedicada e somente conteúdo fictício; não reutilizar chave exposta nem compartilhar segredos.
 
+## Complemento R8 após a entrega da personalização
+
+| Caso | Como verificar | Resultado esperado |
+| --- | --- | --- |
+| R8-S14 Nome e tom | Com duas contas sintéticas no mesmo navegador, abra a ajuda da mascote com a IA desligada. Feche o convite, reabra e recarregue. Escolha um nome, recarregue e entre na segunda conta. Em isolado, avance o relógio para verificar os sete dias; teste nome inválido e confira o corpo das solicitações de ajuda. | Saudação amigável em pt-BR com o primeiro nome da conta (nunca e-mail). Convite opcional apenas ao abrir a ajuda, sem repetição antes de sete dias ou depois de nomear. Nome persiste somente no navegador e no perfil corretos. Nenhum dos nomes é enviado ao provedor. |
+
+Se o commit auditado anteceder a personalização, marque R8-S14 como **não aplicável** e registre o commit.
+
 ## Fechamento do relatório
 
 - Para cada ID, anote **aprovado / falhou / bloqueado / não aplicável**, ambiente, commit, navegador, passos, esperado versus observado e evidência anonimizada. Diferencie leitura em produção, execução isolada, inspeção de código e simulação. Registre a causa do bloqueio e o que falta para completar; falta de cobertura não conta como aprovação.

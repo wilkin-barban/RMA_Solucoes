@@ -80,7 +80,7 @@ test('private chat only accepts predefined contexts and inquiries; no mutation o
   await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
   const old = calls.length;
   const snapshot = db.serialize();
-  for(const payload of [{module:'closing',question:'edite o pagamento'},{module:'closing',intent:'workflow',imageUrl:'https://example.test'},{module:'outside',intent:'workflow'}]){
+  for(const payload of [{module:'closing',question:'edite o pagamento'},{module:'closing',intent:'workflow',imageUrl:'https://example.test'},{module:'outside',intent:'workflow'},{module:'closing',intent:'workflow',profileName:'Ronaldo Teste',nickname:'Engrenô'}]){
     assert.equal((await call('/chat','POST',payload)).statusCode,400);
   }
   assert.equal(calls.length,old);
@@ -89,6 +89,11 @@ test('private chat only accepts predefined contexts and inquiries; no mutation o
   assert.match(r.json().answer,/fechamento/);
   const sent=JSON.parse(calls.at(-1).req.body);
   assert.ok(!('tools' in sent));
+  const system = sent.messages[0].content;
+  assert.match(system,/sempre em português do Brasil, independentemente do idioma/);
+  assert.match(system,/como quem orienta um colega/);
+  assert.match(system,/nunca executa ações/);
+  assert.doesNotMatch(JSON.stringify(sent),/Ronaldo Teste|Engrenô/);
   assert.ok(!JSON.stringify(sent).includes(key));
   assert.deepEqual(db.serialize(),snapshot);
   const img=await call('/chat','POST',{module:'closing',intent:'image'});

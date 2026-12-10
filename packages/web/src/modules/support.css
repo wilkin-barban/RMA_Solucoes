@@ -45,3 +45,6 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-gear[data-mode="pointing"]{animation:support-wave .55s ease-out}
 .support-report{margin:.5rem 0;resize:vertical}
 .support-gear[data-mode="pointing"][data-direction="left"] .support-wave-arm{scale:-1 1;translate:-43px 0;transform:rotate(-36deg)}
+
+.support-greeting{overflow-wrap:anywhere}
+.support-name-action{justify-self:start;font-size:.85rem}

@@ -181,7 +181,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!row?.enabled)return fail(reply,503,'support_unavailable');
       if(!admit(request.user.sub,'chat',8))return fail(reply,429,'support_limit');
       const {module,intent}=input.data;
-      const messages=[{role:'system',content:'Responda em português do Brasil. Você explica, nunca executa ações. Não invente registros, valores ou fatos. Use apenas esta orientação do módulo: '+guideContent[module]}];
+      const messages=[{role:'system',content:'Responda sempre em português do Brasil, independentemente do idioma da pergunta. Você é a mascote da Central Noturna e conhece o fluxo descrito abaixo. Fale com leveza e clareza, como quem orienta um colega. Cite os nomes dos controles e dê passos curtos quando ajudarem. Se algo estiver fora da orientação, diga que não consegue confirmar. Você explica, nunca executa ações. Não invente registros, valores ou fatos. Use apenas esta orientação do módulo: '+guideContent[module]}];
       messages.push(intent==='image'?await imageMessage('Leia o aviso desta captura fictícia de Fechamento. Explique o que o operador deve fazer sem tocar em registros.',demo):
         {role:'user',content:intent==='rules'?'O que devo conferir e evitar neste módulo?':'Como começo a usar este módulo? Dê passos curtos.'});
       let key;
