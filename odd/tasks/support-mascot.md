@@ -104,3 +104,7 @@
 **Evidência L14:** build, OpenAPI e 856 testes na suíte sem falhas. Mais três testes focados de interpretação, isolamento e resposta passaram em execução separada. Chromium desktop (1113 px) e móvel emulado (390 px), API e SQLite sintéticos e DeepSeek simulado: conversa, opções reunidas, orientação de rascunho sem acesso externo, troca de contexto, falha do provedor e destaque do PDF sem clique. Nenhuma solicitação externa, ativação ou implantação.
 
 **L15 — Retorno da produção:** o botão de portfólio aponta para a página inicial profissional. A área DeepSeek explica a indisponibilidade da configuração para sessões sem acesso. Provisionar o assistente exclusivamente para o administrador confirmado no servidor, sem gravar chave do provedor nem ativar a IA durante a publicação.
+
+**L16 — Separação do chat e das opções:** a janela de conversa acompanha o arraste e as setas da mascote, com limites da área visível. Nome, visibilidade, radar, diagnose, guia visual e atalhos ficam em Soporte. O seguimento digitado pode apontar um controle registrado sem o clicar. RED em 903f89d. Ver roteiro R8-S17.
+
+**Evidência L16:** build, OpenAPI e 863 testes passaram na repetição da suíte; o teste de restauração da sessão que falhou na primeira execução também passou isoladamente. Chromium 1113 px e 390 px com dados sintéticos: drag, setas, rascunho preservado, ferramentas em Soporte e guia com a mascote oculta. Nenhuma mudança nos dados ou implantação.

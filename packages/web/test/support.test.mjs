@@ -24,15 +24,18 @@ test('assistant interface provides mobile/keyboard controls and no arbitrary att
  assert.match(css,/prefers-reduced-motion/);
 });
 
-test('clicking the mascot opens one conversation panel with composer, tools and preferences',async()=>{
+test('the anchored conversation has its composer and no toolbox or preferences',async()=>{
  const view=await read('../src/modules/Support.jsx');
+ const chat=view.slice(view.indexOf('function MascotChat('),view.indexOf('function MascotPreferences('));
  assert.match(view,/{open && <MascotChat/);
- assert.match(view,/aria-label="Respostas da mascote"/);
- assert.match(view,/Sua pergunta<textarea/);
- assert.match(view,/api\.supportConversation\(\{module,thread:thread\.current,text/);
- assert.match(view,/Opções da mascote<\/button>/);
- assert.doesNotMatch(view,/className="support-mascot-menu"/);
  assert.match(view,/key=\{context\+':'\+configEpoch\}/);
+ assert.match(chat,/chatPlacement\(anchor,viewport\)/);
+ assert.match(chat,/aria-label="Respostas da mascote"/);
+ assert.match(chat,/Sua pergunta<\/label><textarea id="support-question-input"/);
+ assert.match(chat,/api\.supportConversation\(\{module,thread:thread\.current,text/);
+ assert.doesNotMatch(chat,/Radar de pendências|Opções da mascote|Diagnóstico|supportChat\(|onHide|onDisable/);
+ assert.match(view,/<MascotPreferences \{\.\.\.tools\}/);
+ assert.match(view,/<MascotTools key=\{tools\.module\}/);
 });
 test('support links the portfolio home and explains unavailable provider administration',async()=>{
  const view=await read('../src/modules/Support.jsx');
