@@ -23,7 +23,7 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-mascot-art{position:relative;display:inline-block;vertical-align:middle;width:100%;height:100%;pointer-events:none}
 .support-mascot-motion,.support-mascot-pose{position:absolute;inset:0}
 .support-mascot-motion{filter:drop-shadow(0 2px 3px #0007);transform-origin:50% 55%}
-.support-mascot-pose{background:url('./assets/rma-mascot.webp') no-repeat;background-size:300% 300%}
+.support-mascot-pose{display:block;width:100%;height:100%;overflow:hidden}
 .support-mascot-pose[data-mirror="true"]{transform:scaleX(-1)}
 .support-mascot-wave,.support-mascot-pleased{opacity:0}
 .support-mascot-art[data-mode="idle"] .support-mascot-motion{animation:support-mascot-breathe 5s ease-in-out infinite}
@@ -43,6 +43,26 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 @keyframes support-mascot-pleased-fade{0%,75%,83%,100%{opacity:0}76.5%,81.5%{opacity:1}}
 @keyframes support-mascot-greet{0%,100%{transform:rotate(0)}30%{transform:translateY(-2px) rotate(-5deg)}65%{transform:rotate(2deg)}}
 @keyframes support-mascot-think{0%,100%{transform:rotate(0)}50%{transform:rotate(-5deg)}}
+/* The case, wrists, lids and jaw move on separate timelines. */
+.support-mascot-eyelids,.support-mascot-mouth-live{opacity:0}
+.support-mascot-eyelids{animation:support-mascot-blink 7.3s linear infinite}
+.support-mascot-art[data-mode="thinking"] .support-mascot-eyelids{animation-delay:-1.5s}
+.support-mascot-art[data-mode="listening"] .support-mascot-hand{animation:support-mascot-wrist .86s ease-in-out 2}
+.support-mascot-wave .support-mascot-hand{animation:support-mascot-idle-wrist 24s ease-in-out infinite}
+.support-mascot-art[data-mode="pointing"] .support-mascot-hand{animation:support-mascot-point .72s cubic-bezier(.2,.76,.22,1) 2}
+.support-mascot-art[data-mode="success"] .support-mascot-hand{animation:support-mascot-wrist .55s ease-in-out 2}
+.support-mascot-art[data-mode="answer"] .support-mascot-hand{animation:support-mascot-explain .85s ease-in-out 3}
+.support-mascot-art[data-mode="answer"] .support-mascot-mouth-live{animation:support-mascot-mouth-on .44s ease-in-out 5}
+.support-mascot-art[data-mode="answer"] .support-mascot-jaw{animation:support-mascot-syllables .44s ease-in-out 5}
+@keyframes support-mascot-blink{0%,17%,19.8%,57%,60%,100%{opacity:0}18.2%,18.8%,58.3%,58.9%{opacity:1}}
+@keyframes support-mascot-wrist{0%,100%{transform:rotate(0)}22%,72%{transform:rotate(-18deg)}48%{transform:rotate(15deg)}}
+@keyframes support-mascot-idle-wrist{0%,36%,44%,100%{transform:rotate(0)}37%,39%,41%{transform:rotate(-16deg)}38%,40%,42%{transform:rotate(14deg)}}
+@keyframes support-mascot-point{0%,100%{transform:rotate(0)}32%{transform:rotate(-9deg) translateX(1.3px)}65%{transform:rotate(3deg)}}
+@keyframes support-mascot-explain{0%,100%{transform:rotate(0)}30%{transform:rotate(-14deg)}67%{transform:rotate(8deg)}}
+@keyframes support-mascot-mouth-on{0%,100%{opacity:0}18%,84%{opacity:1}}
+@keyframes support-mascot-syllables{0%,100%{transform:scaleY(1)}19%,73%{transform:scaleY(.42)}46%{transform:scaleY(1.06)}}
+.support-mascot-precision{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1;animation:support-mascot-reach .2s .48s ease-out both}
+@keyframes support-mascot-reach{from{opacity:0}to{opacity:1}}
 .support-mascot-chevron{position:absolute;width:1rem;height:1rem;animation:support-mascot-indicate 1.55s ease-in-out infinite}
 .support-mascot-art[data-direction="right"] .support-mascot-chevron{right:0;top:39%}
 .support-mascot-art[data-direction="left"] .support-mascot-chevron{left:0;top:39%;rotate:180deg}
