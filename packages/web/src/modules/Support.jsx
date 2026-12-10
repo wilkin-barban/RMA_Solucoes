@@ -1,3 +1,4 @@
+import { mascotPose } from './support-mascot-art.mjs';
 import { conversationOrigin } from './support-chat-origin.mjs';
 import { allProbesVerified, emptyProbes, probeResult, probeSpecs } from './support-probes.mjs';
 import { GuideBeacon, RadarItems, useRadar } from './SupportTools.jsx';
@@ -184,7 +185,7 @@ function ProbeResult({kind,result}) {
   return <>
     <p className="support-probe-result" data-result={result?.status??'idle'} role="status" aria-atomic="true">
       {!result?'Aguardando teste.':result.status==='pending'?'Testando '+label.toLowerCase()+' no DeepSeek…':
-        result.status==='success'?<><strong>{label}: teste aprovado.</strong> Resposta do modelo: <code>{result.answer}</code>.</>:null}
+        result.status==='success'?<><MascotArt mode="success"/><strong>{label}: teste aprovado.</strong> Resposta do modelo: <code>{result.answer}</code>.</>:null}
     </p>
     {result?.status==='error'&&<p className="support-probe-result" data-result="error" role="alert">
       <strong>{label}: teste não aprovado.</strong> {result.message}
@@ -194,17 +195,20 @@ function ProbeResult({kind,result}) {
 }
 
 function MascotArt({mode,direction}) {
-  return <svg viewBox="0 0 72 72" width="50" height="50" aria-hidden="true" className="support-gear" data-mode={mode} data-direction={direction||undefined}>
-    <g className="support-gear-teeth" fill="#fb923c">
-      {[0,45,90,135,180,225,270,315].map(deg=><rect key={deg} x="29" y="4" width="14" height="13" rx="3" transform={'rotate('+deg+' 36 36)'}/>)}
-      <circle cx="36" cy="36" r="25"/>
-    </g>
-    <circle cx="36" cy="36" r="20" fill="#12384a" stroke="#256280" strokeWidth="2"/>
-    <g className="support-gear-eyes" fill="#eaf8ff"><g className="support-look"><ellipse cx="29" cy="33" rx="3" ry="4"/><ellipse cx="43" cy="33" rx="3" ry="4"/></g></g>
-    {mode==='pointing'&&direction&&<path className="support-point-arm" transform={'rotate('+({right:0,down:90,left:180,up:270}[direction]??0)+' 36 36)'} d="M54 36h12m-4 -4 4 4 -4 4" fill="none" stroke="#fb923c" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>}
-    <path className="support-wave-arm" d="M56 47 q7 2 10 -6" fill="none" stroke="#fb923c" strokeWidth="4" strokeLinecap="round"/>
-    <path d={mode==='thinking'?'M33 44h6':'M30 42q6 8 12 0'} fill="none" stroke="#ffb86e" strokeWidth="2.5" strokeLinecap="round"/>
-  </svg>;
+  const frame = mascotPose(mode,direction);
+  const wave = mode==='idle' ? mascotPose('listening') : null;
+  const pleased = mode==='idle' ? mascotPose('pleased') : null;
+  return <span aria-hidden="true" className="support-mascot-art" data-mode={mode} data-pose={frame.pose} data-direction={frame.direction}>
+    <span className="support-mascot-motion">
+      <span className="support-mascot-pose support-mascot-base" data-mirror={frame.mirror||undefined} style={{backgroundPosition:frame.position}}/>
+      {wave&&<span className="support-mascot-pose support-mascot-wave" style={{backgroundPosition:wave.position}}/>}
+      {pleased&&<span className="support-mascot-pose support-mascot-pleased" style={{backgroundPosition:pleased.position}}/>}
+    </span>
+    {frame.direction&&<svg className="support-mascot-chevron" viewBox="0 0 20 20" focusable="false">
+      <circle cx="10" cy="10" r="9" fill="#12384a" stroke="#ffb86e"/>
+      <path d="M5 10h9m-4-4 4 4-4 4" fill="none" stroke="#ffb86e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>}
+  </span>;
 }
 const bounded = (x,y,w=window.innerWidth,h=window.innerHeight) => [Math.max(8,Math.min(w-76,x)),Math.max(8,Math.min(h-76,y))];
 const defaultPos=()=>bounded(window.innerWidth-76,window.innerHeight-76);
@@ -449,7 +453,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     finally{submitting.current=false;if(alive.current)setBusy(false);}
   }
   return <section className="panel support-flyout" data-direction={direction} style={position} aria-labelledby="support-chat-title">
-    <div className="support-chat-head"><MascotArt mode={busy?'thinking':turns.length?'answer':'listening'}/><h2 id="support-chat-title">Conversa com a mascote</h2><button ref={close} className="btn" onClick={onClose}>Fechar</button></div>
+    <div className="support-chat-head"><MascotArt mode={busy?'thinking':problem?'error':turns.at(-1)?.reason==='clarify'?'notice':turns.length?'answer':'listening'}/><h2 id="support-chat-title">Conversa com a mascote</h2><button ref={close} className="btn" onClick={onClose}>Fechar</button></div>
     <p className="support-greeting">{mascotGreeting(profileName,nickname)}</p>
     {turns.length>0&&<div className="support-transcript" ref={transcript} role="log" aria-label="Respostas da mascote" tabIndex={0}>
       {turns.map((turn,index)=><article key={index}>
