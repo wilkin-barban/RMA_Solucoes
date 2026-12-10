@@ -23,3 +23,12 @@ test('proactive reminders pause outside visible work; idle gestures respect redu
  assert.match(css,/support-look[^}]*infinite/);
  assert.match(css,/prefers-reduced-motion:\s*reduce/);
 });
+
+test('a month reminder does not repeat just because a different visit is selected',async()=>{
+ const {reminderScope}=await import('../src/modules/support-reminders.mjs');
+ const common={clientId:'c',contractId:'t',month:'2026-12'};
+ const a={...common,entryId:'a'}, b={...common,entryId:'b'};
+ assert.equal(reminderScope(a,'review_draft'),reminderScope(b,'review_draft'));
+ assert.equal(reminderScope(a,'month_locked'),reminderScope(b,'month_locked'));
+ assert.notEqual(reminderScope(a,'link_equipment'),reminderScope(b,'link_equipment'));
+});

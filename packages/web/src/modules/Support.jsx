@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { canOpenClosing, guidanceMessage, operationalModules, reminderScope } from './support-reminders.mjs';
 
 const pdfName = 'central-noturna-guia-primeiros-passos.pdf';
 const errors = {
@@ -156,7 +157,8 @@ function MascotArt({mode}) {
       <circle cx="36" cy="36" r="25"/>
     </g>
     <circle cx="36" cy="36" r="20" fill="#12384a" stroke="#256280" strokeWidth="2"/>
-    <g className="support-gear-eyes" fill="#eaf8ff"><ellipse cx="29" cy="33" rx="3" ry="4"/><ellipse cx="43" cy="33" rx="3" ry="4"/></g>
+    <g className="support-gear-eyes" fill="#eaf8ff"><g className="support-look"><ellipse cx="29" cy="33" rx="3" ry="4"/><ellipse cx="43" cy="33" rx="3" ry="4"/></g></g>
+    <path className="support-wave-arm" d="M56 47 q7 2 10 -6" fill="none" stroke="#fb923c" strokeWidth="4" strokeLinecap="round"/>
     <path d={mode==='thinking'?'M33 44h6':'M30 42q6 8 12 0'} fill="none" stroke="#ffb86e" strokeWidth="2.5" strokeLinecap="round"/>
   </svg>;
 }
@@ -169,9 +171,60 @@ function getPosition(id){
   }catch{}
   return defaultPos();
 }
-export function SupportMascot({userId,module,blocked,onHide,onDisable,configEpoch}) {
+function useOperational(scope,revision,paused){
+  const {clientId,contractId,month,entryId}=scope??{};
+  const id=clientId&&contractId&&month?JSON.stringify([clientId,contractId,month,entryId??'']):null;
+  const [pageVisible,setPageVisible]=useState(()=>document.visibilityState!=='hidden');
+  const [snapshot,setSnapshot]=useState(null), [refresh,setRefresh]=useState(0);
+  useEffect(()=>{
+    const update=()=>setPageVisible(document.visibilityState!=='hidden');
+    document.addEventListener('visibilitychange',update);
+    return ()=>document.removeEventListener('visibilitychange',update);
+  },[]);
+  useEffect(()=>{
+    if(!id||paused||!pageVisible)return;
+    let active=true,busy=false;
+    const load=async()=>{
+      if(!active||busy||document.visibilityState==='hidden'||document.querySelector('[aria-modal="true"]'))return;
+      busy=true;
+      try{
+        const result=await api.supportOperational({clientId,contractId,month,...(entryId?{entryId}:{})});
+        if(active && document.visibilityState!=='hidden')setSnapshot({id,result});
+      }catch{if(active)setSnapshot({id,result:null,failed:true});}
+      finally{busy=false;}
+    };
+    const start=setTimeout(load,300), repeat=setInterval(load,60000);
+    return ()=>{active=false;clearTimeout(start);clearInterval(repeat);};
+  },[id,clientId,contractId,month,entryId,revision,paused,pageVisible,refresh]);
+  return {id,result:snapshot?.id===id?snapshot?.result:null,failed:snapshot?.id===id&&snapshot?.failed,pageVisible,reload:()=>setRefresh(n=>n+1)};
+}
+
+export function SupportMascot({userId,module,blocked,onHide,onDisable,configEpoch,scope,revision,reminderGate,onOpenClosing}) {
   const [pos,setPos]=useState(()=>getPosition(userId)), [open,setOpen]=useState(false), [menu,setMenu]=useState(false);
   const launcher=useRef(null), start=useRef(null), ignoreClick=useRef(false);
+  const advisoryRef=useRef(null), [advisory,setAdvisory]=useState(null);
+  const current=useOperational(operationalModules.has(module)?scope:null,revision,blocked);
+  const code=current.result?.reminder;
+  const dedupScope=reminderScope(scope,code);
+  const nudge=(!blocked&&!open&&!menu&&current.pageVisible&&advisory?.id===current.id&&advisory?.code===code)?advisory:null;
+  useEffect(()=>{
+    if(blocked||open||menu||!current.pageVisible||!code||!current.id)return;
+    const settle=setTimeout(()=>{
+      if(document.visibilityState==='hidden'||document.querySelector('[aria-modal="true"]'))return;
+      if(reminderGate.offer(dedupScope,code))setAdvisory({id:current.id,code});
+    },950);
+    return ()=>clearTimeout(settle);
+  },[blocked,open,menu,current.pageVisible,current.id,code,dedupScope,reminderGate]);
+  useEffect(()=>{
+    if(!nudge)return;
+    const timer=setTimeout(()=>{
+      if(!advisoryRef.current?.contains(document.activeElement))setAdvisory(null);
+    },14000);
+    return ()=>clearTimeout(timer);
+  },[nudge]);
+  useEffect(()=>{
+    if(blocked||!current.pageVisible||open||menu)setAdvisory(null);
+  },[blocked,current.pageVisible,open,menu,current.id]);
   useEffect(()=>{
     const move=()=>setPos(p=>bounded(...p));
     window.addEventListener('resize',move);
@@ -221,19 +274,27 @@ export function SupportMascot({userId,module,blocked,onHide,onDisable,configEpoc
       onPointerDown={down} onPointerMove={e=>at(e,false)} onPointerUp={e=>at(e,true)} onPointerCancel={()=>{start.current=null;ignoreClick.current=false;}}
       onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}setMenu(false);setOpen(v=>!v);}}
       onContextMenu={e=>{e.preventDefault();setOpen(false);setMenu(v=>!v);}}>
-      <MascotArt mode={open?'listening':'idle'}/>
+      <MascotArt mode={nudge?'notice':open?'listening':'idle'}/>
     </button>
     <button type="button" className="support-mascot-menu" aria-expanded={menu} aria-label="Opções da mascote" onClick={()=>{setOpen(false);setMenu(v=>!v);}}>⋯</button>
     {menu && <div className="panel support-flyout" aria-label="Opções da mascote">
       <button className="btn" onClick={onHide}>Ocultar nesta sessão</button>
       <button className="btn" onClick={onDisable}>Desativar para mim</button>
     </div>}
-    {open && <MascotChat key={module+':'+configEpoch} module={module} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
+    {nudge && <section className="panel support-nudge" ref={advisoryRef} aria-label="Lembrete da mascote">
+      <p role="status">{guidanceMessage(nudge.code)}</p>
+      <div className="support-actions">
+        {canOpenClosing(nudge.code)&&<button className="btn" onClick={()=>{setAdvisory(null);onOpenClosing();}}>Abrir Fechamento</button>}
+        <button className="btn" onClick={()=>{setAdvisory(null);launcher.current?.focus();}}>Fechar aviso</button>
+      </div>
+    </section>}
+    {open && <MascotChat key={module+':'+configEpoch+':'+current.id} module={module} operational={current} hasVisit={Boolean(scope?.entryId)} onOpenClosing={()=>{setOpen(false);onOpenClosing();}} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
   </aside>;
 }
-function MascotChat({module,onClose}) {
+function MascotChat({module,onClose,onOpenClosing,operational,hasVisit}) {
   const [settings,setSettings]=useState(null), [notice,setNotice]=useState(false), [guidance,setGuidance]=useState('');
   const [answer,setAnswer]=useState(''), [problem,setProblem]=useState(''), [busy,setBusy]=useState(false);
+  const [operation,setOperation]=useState('');
   const close=useRef(null), alive=useRef(true);
   useEffect(()=>{
     alive.current=true;
@@ -249,9 +310,19 @@ function MascotChat({module,onClose}) {
     catch(e){if(alive.current)setProblem(messageFor(e));}
     finally{if(alive.current)setBusy(false);}
   }
+  const operationCode=operation==='month'?operational.result?.month:operational.result?.visit;
   return <section className="panel support-flyout" aria-labelledby="support-chat-title">
     <div className="support-chat-head"><MascotArt mode={busy?'thinking':answer?'answer':notice?'notice':'listening'}/><h2 id="support-chat-title">Ajuda da Central Noturna</h2><button ref={close} className="btn" onClick={onClose}>Fechar</button></div>
     {notice && <p>Há avisos pendentes. Consulte o sino de Notificações no painel.</p>}
+    {operationalModules.has(module) && <div className="support-actions" aria-label="Consultas da operação">
+      <button className="btn" onClick={()=>setOperation('month')}>O que falta neste mês?</button>
+      {module==='entries'&&<button className="btn" onClick={()=>setOperation('visit')}>Por que não consigo editar ou anexar fotos?</button>}
+    </div>}
+    {operation && <div className="support-answer">
+      <p role="status">{guidanceMessage(operationCode)??(!operational.id?'Selecione cliente, contrato e mês.':operation==='visit'&&!hasVisit?'Selecione o lançamento pelos botões Editar ou Peças para verificar a situação.':operational.failed?'Não foi possível verificar este contexto.':'Verificando a situação…')}</p>
+      {canOpenClosing(operationCode)&&<button className="btn" onClick={onOpenClosing}>Abrir Fechamento</button>}
+      {operational.failed&&<button className="btn" onClick={operational.reload}>Tentar novamente</button>}
+    </div>}
     {settings?.enabled ? <>
       <p>O que você quer entender sobre esta tela?</p>
       <div className="support-actions"><button className="btn" disabled={busy} onClick={()=>ask('workflow')}>Como começo?</button><button className="btn" disabled={busy} onClick={()=>ask('rules')}>O que devo conferir?</button><button className="btn" disabled={busy} onClick={()=>ask('image')}>Ler imagem de demonstração</button></div>

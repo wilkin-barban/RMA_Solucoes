@@ -93,6 +93,7 @@ export default function Entries({ shared }) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(null);
   const [selectedEntry, setSelectedEntry] = useState(null);
+  useEffect(() => () => shared.setSupportEntry?.(null), [contractId, month]);
   const [revision, setRevision] = useState(0);
   const summaryStatus = currentSummary && currentSummary.revision === revision && currentSummary.entries === entries
     ? currentSummary.status : 'loading';
@@ -375,7 +376,7 @@ export default function Entries({ shared }) {
                       <td>{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
                       <td className="tabular entry-window">{entry.start && entry.end ? `${entry.start}–${entry.end}` : '—'}{entry.start && entry.end && <EntryDays date={entry.date} start={entry.start} end={entry.end} holidays={holidaysByDate} />}</td>
                       <td className="num"><EntryAmount id={entry.id} refreshKey={revision} /></td>
-                      <td className="actions-cell"><div className="actions-row"><button className="btn text-xs" type="button" onClick={() => setSelectedEntry(current => current === entry.id ? null : entry.id)} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button className="btn text-xs" type="button" onClick={() => startEdit(entry)} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
+                      <td className="actions-cell"><div className="actions-row"><button className="btn text-xs" type="button" onClick={() => { const selected = selectedEntry === entry.id ? null : entry.id; setSelectedEntry(selected); shared.setSupportEntry?.(selected); }} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button className="btn text-xs" type="button" onClick={() => { shared.setSupportEntry?.(entry.id); startEdit(entry); }} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
                     </tr>
                   ))}
                 </tbody>

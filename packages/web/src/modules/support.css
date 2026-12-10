@@ -26,3 +26,13 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 @keyframes support-spin{to{transform:rotate(360deg)}}
 @keyframes support-wave{25%{transform:rotate(-10deg) scale(1.05)}60%{transform:rotate(9deg)}}
 @media(prefers-reduced-motion:reduce){.support-gear,.support-gear *{animation:none!important}}
+
+.support-gear[data-mode="idle"]{animation:support-breathe 3.8s ease-in-out infinite}
+.support-look{animation:support-look 8.1s ease-in-out infinite}
+.support-wave-arm{transform-box:fill-box;transform-origin:left center;animation:support-hello 9.2s ease-in-out infinite}
+.support-gear[data-mode="notice"] .support-wave-arm{animation:support-hello 2.5s ease-in-out infinite}
+.support-nudge{position:fixed;bottom:max(5.2rem,env(safe-area-inset-bottom));right:max(1rem,env(safe-area-inset-right));width:min(22rem,calc(100vw - 2rem));display:grid;gap:.55rem;background:#122b38;border-left:3px solid #fb923c;box-shadow:0 4px 16px #0009;padding:.8rem;font-size:.9rem}
+.support-nudge .btn{font-size:.8rem}
+@keyframes support-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-2px) scale(1.035)}}
+@keyframes support-look{0%,22%,48%,75%,100%{transform:translateX(0)}31%,40%{transform:translateX(2.2px)}62%,69%{transform:translateX(-2.2px)}}
+@keyframes support-hello{0%,66%,91%,100%{transform:rotate(0)}71%,83%{transform:rotate(-27deg)}77%,87%{transform:rotate(8deg)}}

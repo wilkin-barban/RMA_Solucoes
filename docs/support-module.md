@@ -29,3 +29,10 @@ node --test packages/backend/test/support.test.mjs packages/web/test/support.tes
 ```
 
 No navegador, em base sintética, confirmar download, ajuda sem IA, configuração administrativa, texto, visão, Escape, posição, ocultação e acesso móvel. Simular o provedor para testes repetíveis; uma resposta simulada não valida as credenciais nem o comportamento de DeepSeek real.
+
+## Consultas da operação e lembretes
+
+- Em **Visão geral**, **Lançamentos** ou **Fechamento**, **O que falta neste mês?** mostra o próximo passo do cliente, contrato e mês selecionados. O botão **Abrir Fechamento** mantém esse contexto; não envia para conferência e não altera o estado.
+- Em **Lançamentos**, abra **Peças** ou clique em **Editar** na visita para definir o contexto da segunda consulta. A mascote diferencia mês bloqueado, fechamento pago, falta de máquina vinculada e falta de peça para anexar a foto. Quando essas causas não explicam o impedimento, ela pede para conferir o erro do formulário.
+- Os lembretes aparecem no painel como balões discretos, sem áudio, sem roubar foco e sem alterar notificações. A mesma combinação de contexto e estado é avisada uma vez por sessão, com pelo menos 45 segundos entre avisos. O contexto é reavaliado ao mudar de seleção e, enquanto a tela está visível, até uma vez por minuto. Não aparecem com a mascote oculta, em segundo plano ou sobre diálogos de confirmação.
+- As duas consultas e os avisos funcionam sem DeepSeek. O endpoint autenticado devolve somente códigos operacionais e valida o vínculo entre cliente, contrato, mês e lançamento; não retorna nomes, valores, fotos ou outros registros crus.

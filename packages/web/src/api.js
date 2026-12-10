@@ -676,6 +676,7 @@ export const api = {
   supportStatus: () => request('/support/status'),
   supportGuide: () => request('/support/guide', { raw: true }),
   supportHelp: module => request('/support/help/' + encodeURIComponent(module)),
+  supportOperational: scope => request('/support/operational?' + new URLSearchParams(scope)),
   supportNotices: () => request('/support/notices'),
   supportCandidate: body => request('/support/candidate', { method: 'POST', body, retry: false }),
   supportTest: body => request('/support/candidate/test', { method: 'POST', body, retry: false }),

@@ -1,3 +1,4 @@
+import { operationalGuidance } from '../services/support-operational.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
@@ -14,6 +15,9 @@ const model = z.string().regex(/^[A-Za-z0-9._-]{1,100}$/).refine(s=>!/\s/.test(s
 const selection=z.strictObject({model});
 const probe=selection.extend({kind:z.enum(['text','vision'])});
 const chatInput=z.strictObject({module:z.enum(Object.keys(guideContent)),intent:z.enum(['workflow','rules','image'])});
+const operationQuery=z.strictObject({
+  clientId:z.uuid(),contractId:z.uuid(),month:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),entryId:z.uuid().optional()
+});
 const minute=60000;
 
 export function registerSupport(app,{db,config,fetcher}) {
@@ -80,6 +84,12 @@ export function registerSupport(app,{db,config,fetcher}) {
           .header('X-RMA-Guide-Version',createHash('sha256').update(bytes).digest('hex').slice(0,12))
           .header('Content-Disposition','attachment; filename="central-noturna-guia-primeiros-passos.pdf"').send(bytes);
       }catch(error){if(error.code==='ENOENT')return fail(reply,404,'guide_unavailable');throw error;}
+    });
+    api.get('/operational',async(request,reply)=>{
+      const input=operationQuery.safeParse(request.query);
+      if(!input.success)return fail(reply,400,'support_input');
+      const result=operationalGuidance(db,input.data);
+      return result??fail(reply,404,'support_scope');
     });
     api.get('/notices',async()=>{
       const {count}=db.prepare('SELECT count(*) AS count FROM notifications WHERE resolved_at IS NULL AND dismissed_at IS NULL').get();

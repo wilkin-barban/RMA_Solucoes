@@ -15,6 +15,7 @@ import { contractTypeLabel } from './modules/parameters/contractLabel.js';
 import { useDialog } from './components/DialogProvider.jsx';
 import NotificationCenter from './components/NotificationCenter.jsx';
 import Support, { mascotPreference, rememberMascot, SupportMascot } from './modules/Support.jsx';
+import { createReminderGate } from './modules/support-reminders.mjs';
 
 const modules = [
   { id: 'overview', label: 'Visão geral', Icon: IconGrid },
@@ -112,6 +113,8 @@ export default function App() {
   const [restoring, setRestoring] = useState(hasSession());
   const [supportVisibility, setSupportVisibility] = useState(null);
   const [supportEpoch, setSupportEpoch] = useState(0);
+  const [supportVisit, setSupportVisit] = useState(null);
+  const reminderGate = useMemo(() => createReminderGate(), [user?.id, sessionKey]);
   const dialog = useDialog();
   useEffect(() => { if (!user) setSupportVisibility(null); }, [user]);
   const dialogRef = useRef(dialog);
@@ -424,7 +427,13 @@ export default function App() {
     if (item.month) setMonth(item.month);
     navigate(destination);
   };
-  const shared = { openHistoryClosing, clients, contracts, clientId: activeScope.clientId, setClientId: setModuleClient, contractId: activeScope.contractId, setContractId: setModuleContract, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
+  const activeVisitScope = JSON.stringify([sessionKey, activeScope.clientId, activeScope.contractId, month]);
+  const supportScope = scopeResolved && !scopeError ? {
+    clientId: activeScope.clientId, contractId: activeScope.contractId, month,
+    entryId: active === 'entries' && supportVisit?.scope === activeVisitScope ? supportVisit.id : undefined
+  } : null;
+  const setSupportEntry = id => setSupportVisit(current => id ? { id, scope: activeVisitScope } : current?.scope === activeVisitScope ? null : current);
+  const shared = { openHistoryClosing, setSupportEntry, clients, contracts, clientId: activeScope.clientId, setClientId: setModuleClient, contractId: activeScope.contractId, setContractId: setModuleContract, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
   const paymentBlocked = paymentLock && !paymentEscaped;
   const supportIdentity = accountIdentity(user).id;
   const mascotEnabled = Boolean(supportIdentity && (supportVisibility?.owner === supportIdentity ? supportVisibility?.visible : mascotPreference(supportIdentity)));
@@ -522,7 +531,7 @@ export default function App() {
           </> : null)}
         </main>
       </div>
-      {mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} module={active} blocked={Boolean(extendOpen || dialog?.helpOpen || dialog?.appDialogOpen || paymentBlocked || sessionWarning || refreshBlocked)} onHide={() => hideMascot()} onDisable={() => hideMascot(true)} configEpoch={supportEpoch} />}
+      {mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} module={active} scope={supportScope} reminderGate={reminderGate} revision={dataRevision} onOpenClosing={() => { if (supportScope?.contractId) openHistoryClosing(supportScope.clientId, supportScope.contractId, supportScope.month); }} blocked={Boolean(extendOpen || dialog?.helpOpen || dialog?.appDialogOpen || paymentBlocked || sessionWarning || refreshBlocked)} onHide={() => hideMascot()} onDisable={() => hideMascot(true)} configEpoch={supportEpoch} />}
       {extendOpen && (
         <div className="session-extend-backdrop" role="dialog" aria-modal="true" aria-label="Estender sessão">
           <div className="session-extend">
