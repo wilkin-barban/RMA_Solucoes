@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { buildApp } from '../src/app.js';
+import { loadConfig } from '../src/config.js';
+import { openDatabase } from '../src/db.js';
+import { hashPassword } from '../src/auth.js';
+
+const key = 'sk-synthetic-not-a-real-key';
+const password = 'synthetic-password';
+async function setup(t, options = {}) {
+  const db = openDatabase(':memory:');
+  for (const id of ['admin','other']) db.prepare('INSERT INTO users (id,email,name,password_hash,created_at) VALUES (?,?,?,?,?)').run(id,id+'@example.test',id,hashPassword(password),new Date().toISOString());
+  const calls = [];
+  const fetch = async (url, req) => {
+    calls.push({ url: String(url), req });
+    if (options.status) return Response.json({error:{message:key}}, {status:options.status});
+    if (String(url).endsWith('/models')) return Response.json({data:[{id:'deepseek-flash'}]});
+    const body = JSON.parse(req.body);
+    const vision = body.messages.some(m => Array.isArray(m.content));
+    const verify = body.messages.some(m => JSON.stringify(m.content).includes('responda apenas'));
+    return Response.json({choices:[{message:{content: verify ? vision ? options.badVision ? 'ROSA' : 'AZUL' : 'OK' : 'Confira o fechamento no painel.'}}]});
+  };
+  const config = { ...loadConfig({}), supportAdminIds: ['admin'], supportMasterKey: options.noMaster ? '' : Buffer.alloc(32,9).toString('base64') };
+  const app = buildApp({db,config,supportFetch:fetch});
+  t.after(async () => { await app.close(); db.close(); });
+  const call = (path, method = 'GET', payload, user = 'admin', token = '') => app.inject({ method, url:'/api/support'+path, payload, headers:{...(token ? {authorization:'Bearer '+token} : user ? {authorization:'Bearer '+app.jwt.sign({sub:user})} : {})} });
+  await app.ready();
+  const login = async (id = 'admin') => (await app.inject({method:'POST',url:'/api/auth/login',payload:{email:id+'@example.test',password}})).json().accessToken;
+  return {app,db,call,calls,login};
+}
+async function prepare(call, token, apiKey = key) {
+  const start = await call('/candidate','POST',{apiKey,currentPassword:password},'admin',token);
+  assert.equal(start.statusCode,200,start.body);
+  assert.deepEqual(start.json().models,['deepseek-flash']);
+  for(const kind of ['text','vision']) {
+    const result = await call('/candidate/test','POST',{model:'deepseek-flash',kind},'admin',token);
+    assert.equal(result.statusCode,200,result.body);
+  }
+}
+test('official PDF is private and byte-identical, support works without IA',async t=>{
+  const {call} = await setup(t,{noMaster:true});
+  assert.equal((await call('/guide','GET',undefined,null)).statusCode,401);
+  const r=await call('/guide','GET',undefined,'other');
+  assert.equal(r.statusCode,200);
+  assert.match(r.headers['content-type'],/^application\/pdf/);
+  assert.match(r.headers['content-disposition'],/attachment/);
+  assert.deepEqual(r.rawPayload,await readFile(new URL('../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url)));
+  assert.deepEqual((await call('/status','GET',undefined,'other')).json(),{canManage:false,configured:false,enabled:false,model:null});
+});
+test('DeepSeek wizard requires authority, password, same session and both proofs',async t=>{
+  const {call,calls,login} = await setup(t);
+  const token=await login();
+  assert.equal((await call('/candidate','POST',{apiKey:key,currentPassword:password},'other')).statusCode,403);
+  assert.equal((await call('/candidate','POST',{apiKey:key,currentPassword:'wrong'},'admin',token)).statusCode,403);
+  assert.equal((await call('/candidate','POST',{apiKey:key+'\n',currentPassword:password},'admin',token)).statusCode,400);
+  assert.equal(calls.length,0);
+  assert.equal((await call('/candidate','POST',{apiKey:key,currentPassword:password},'admin',token)).statusCode,200);
+  const otherSession = await login();
+  assert.equal((await call('/candidate/test','POST',{model:'deepseek-flash',kind:'text'},'admin',otherSession)).statusCode,409);
+  assert.equal((await call('/candidate/test','POST',{model:'not-listed',kind:'text'},'admin',token)).statusCode,409);
+  assert.equal((await call('/config','PUT',{model:'deepseek-flash'},'admin',token)).statusCode,409);
+  assert.equal((await call('/candidate/test','POST',{model:'deepseek-flash',kind:'text'},'admin',token)).statusCode,200);
+  assert.equal((await call('/config','PUT',{model:'deepseek-flash'},'admin',token)).statusCode,409);
+  assert.equal((await call('/candidate/test','POST',{model:'deepseek-flash',kind:'vision'},'admin',token)).statusCode,200);
+  const saved=await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  assert.equal(saved.statusCode,200);
+  assert.ok(!saved.body.includes(key));
+  assert.equal((await call('/status')).json().enabled,false);
+  const enabled=await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  assert.equal(enabled.statusCode,200);
+  assert.equal((await call('/status')).json().enabled,true);
+  assert.ok(calls.every(x=>x.url.startsWith('https://api.deepseek.com/')&&x.req.redirect==='error'));
+});
+test('private chat only accepts predefined contexts and inquiries; no mutation or record payloads',async t=>{
+  const {call,calls,db,login} = await setup(t);
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const old = calls.length;
+  const snapshot = db.serialize();
+  for(const payload of [{module:'closing',question:'edite o pagamento'},{module:'closing',intent:'workflow',imageUrl:'https://example.test'},{module:'outside',intent:'workflow'}]){
+    assert.equal((await call('/chat','POST',payload)).statusCode,400);
+  }
+  assert.equal(calls.length,old);
+  const r=await call('/chat','POST',{module:'closing',intent:'workflow'});
+  assert.equal(r.statusCode,200);
+  assert.match(r.json().answer,/fechamento/);
+  const sent=JSON.parse(calls.at(-1).req.body);
+  assert.ok(!('tools' in sent));
+  assert.ok(!JSON.stringify(sent).includes(key));
+  assert.deepEqual(db.serialize(),snapshot);
+  const img=await call('/chat','POST',{module:'closing',intent:'image'});
+  assert.equal(img.statusCode,200);
+  assert.ok(JSON.parse(calls.at(-1).req.body).messages.some(m=>Array.isArray(m.content)));
+});
+test('failed rotation or vision test cannot change active config; errors redact provider details',async t=>{
+  const {call,login} = await setup(t,{badVision:true});
+  const token=await login();
+  assert.equal((await call('/candidate','POST',{apiKey:key,currentPassword:password},'admin',token)).statusCode,200);
+  assert.equal((await call('/candidate/test','POST',{model:'deepseek-flash',kind:'text'},'admin',token)).statusCode,200);
+  const response=await call('/candidate/test','POST',{model:'deepseek-flash',kind:'vision'},'admin',token);
+  assert.equal(response.statusCode,422);
+  assert.ok(!response.body.includes(key));
+  assert.equal((await call('/config','PUT',{model:'deepseek-flash'},'admin',token)).statusCode,409);
+  assert.equal((await call('/status')).json().configured,false);
+  assert.equal((await call('/candidate','DELETE',undefined,'admin',token)).statusCode,204);
+});
+test('enabled config stores authenticated encryption, cancellation preserves it, removals disable',async t=>{
+  const {call,db,login}=await setup(t);
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  assert.ok(!db.serialize().includes(Buffer.from(key)));
+  assert.equal((await call('/candidate','POST',{apiKey:'sk-another-synthetic-key',currentPassword:password},'admin',token)).statusCode,200);
+  assert.equal((await call('/candidate','DELETE',undefined,'admin',token)).statusCode,204);
+  assert.equal((await call('/status')).json().configured,true);
+  assert.equal((await call('/config','DELETE',{currentPassword:password},'admin',token)).statusCode,204);
+  assert.equal((await call('/status')).json().configured,false);
+});
+test('provider faults stay actionable, sanitized and distinct from expired session',async t=>{
+  for(const [status,reason] of [[401,'provider_auth'],[402,'provider_balance'],[429,'provider_limit'],[503,'provider_unavailable']]){
+    const {call,login}=await setup(t,{status});
+    const token=await login();
+    const r=await call('/candidate','POST',{apiKey:key,currentPassword:password},'admin',token);
+    assert.equal(r.json().error,reason);
+    assert.ok(!r.body.includes(key));
+    assert.notEqual(r.statusCode,401);
+  }
+});
+
