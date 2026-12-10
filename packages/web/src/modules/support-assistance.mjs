@@ -5,14 +5,17 @@ const guides=Object.freeze({
     {id:'closing-review',label:'Enviar para conferência',tip:'Confira visitas e peças antes de usar esta opção. O destaque não envia nada.'}
   ],
   parameters:[
+    {id:'parameters-contract',label:'Criar contrato',tip:'Cria um contrato para o cliente selecionado quando você enviar o formulário.'},
+    {id:'parameters-holidays',label:'Registrar feriado',tip:'É o botão Registrar em Feriados (globais). Confira data, nome e abrangência antes de usar.'},
     {id:'parameters-rates',label:'Tarifas por vigência',tip:'Mostra as tarifas do contrato selecionado e os períodos em que valem.'}
   ],
+  support:[{id:'support-guide-pdf',label:'Baixar guia em PDF',tip:'Baixa o guia oficial da Central Noturna.'}],
   entries:[
     {id:'entries-new',label:'Novo atendimento',tip:'Localiza o formulário de lançamento. Nada é registrado até você enviar o formulário.'}
   ]
 });
 export const guideOptions=module=>Object.hasOwn(guides,module)?guides[module]:[];
-export function resolveGuideTarget(root,module,id,inViewport=false){
+export function resolveGuideTarget(root,module,id,inViewport=false,mascot=null){
   if(!root||root.dataset.supportScreen!==module||!guideOptions(module).some(g=>g.id===id))return null;
   const nodes=root.querySelectorAll('[data-support-target="'+id+'"]');
   if(nodes.length!==1)return null;
@@ -24,7 +27,9 @@ export function resolveGuideTarget(root,module,id,inViewport=false){
     const {left,right,top,bottom}=node.getBoundingClientRect();
     const x=(left+right)/2,y=(top+bottom)/2;
     if(x<0||y<0||x>=doc.documentElement.clientWidth||y>=doc.documentElement.clientHeight)return null;
-    const hit=doc.elementFromPoint(x,y);
+    const hit=mascot&&typeof doc.elementsFromPoint==='function'
+      ?doc.elementsFromPoint(x,y).find(item=>!mascot.contains(item))
+      :doc.elementFromPoint(x,y);
     if(!hit||(hit!==node&&!node.contains(hit)))return null;
   }
   return node;

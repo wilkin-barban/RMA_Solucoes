@@ -204,8 +204,8 @@ export function registerSupport(app,{db,config,fetcher}) {
         const operation=current?.[plan.localOperation];
         const guide=module==='closing'?(operation==='create_closing'?'closing-create':operation==='review_draft'?'closing-review':null):null;
         conversations.write(user,thread,context,guide?{guide}:null);
-        return operation?{source:'local',operation,...(guide?{offerGuide:true}:{})}:
-          {source:'local',answer:plan.localOperation==='visit'?'Abra uma visita em Lançamentos usando Editar ou Peças, e tente novamente.':'Selecione cliente, contrato e mês para eu verificar.'};
+        return operation?{source:'panel',operation,...(guide?{offerGuide:true}:{})}:
+          {source:'local',reason:'clarify',answer:plan.localOperation==='visit'?'Abra uma visita em Lançamentos usando Editar ou Peças, e tente novamente.':'Selecione cliente, contrato e mês para eu verificar.'};
       }
       conversations.write(user,thread,context,plan.prior);
       if(plan.reply)return plan.reply;

@@ -69,6 +69,12 @@ Se a versão em teste ainda não incluir o chat, marque S15–S16 como **não ap
 
 **R8-S19.** No ambiente isolado, confirme em **3. Testar modelo** que os testes de texto e visão mostram separadamente aguardando, em andamento, aprovado ou não aprovado. Simule aprovação com **OK** e **AZUL**, uma cor incorreta (por exemplo, **ROSA**) e uma recusa HTTP do provedor à imagem. Confira que a aprovação de texto continua visível ao repetir visão, que **Avançar** fica bloqueado até as duas aprovações e que trocar de modelo reinicia os resultados. Nenhum texto livre do provedor, erro interno ou credencial deve aparecer.
 
+## Assunto e fonte da resposta
+
+**R8-S20.** Em base sintética, compare «¿Cómo creo un contrato?» e «¿Cómo registro un feriado?» em **Parâmetros**: precisam produzir orientações diferentes. Pergunte algo ambíguo e verifique que pede detalhes sem chamar o modelo. Responda «El contrato» ao pedido de esclarecimento; deve retomar o assunto correto. Em Fechamento, pergunte «O que falta neste mês?» com e sem seleção válida; somente uma projeção real mostra **Consulta do painel**. Simule falha do provedor e confirme **Guia local** e o aviso de que o modelo não pôde ser usado. Um texto aceito do provedor mostra **DeepSeek**. O tráfego externo não pode conter texto livre, IDs, nomes de clientes ou dados de operação.
+
+**R8-S21.** Em desktop e móvel, peça para localizar um controle visível e registrado, como **Criar contrato**, **Registrar** em **Feriados (globais)** ou **Abrir PDF A4**. Repita com uma pergunta direta que nomeie o controle (por exemplo, «Onde fica o PDF A4?»), sem precisar confirmar de novo. A página rola suavemente quando necessário; a mascote se aproxima pelo espaço livre, aponta para o controle e não o cobre no destino. Verifique que nenhum clique é executado, que o destaque e a viagem terminam ao pressionar Escape, desabilitar o controle, trocar a seleção ou abrir um diálogo e que a posição pessoal é restaurada. Com movimento reduzido, a indicação funciona sem transição de movimento; sem espaço seguro, só fica o destaque. Tente arrastar a mascote durante a indicação para conferir que o controle manual prevalece.
+
 ## Fechamento do relatório
 
 - Para cada ID, anote **aprovado / falhou / bloqueado / não aplicável**, ambiente, commit, navegador, passos, esperado versus observado e evidência anonimizada. Diferencie leitura em produção, execução isolada, inspeção de código e simulação. Registre a causa do bloqueio e o que falta para completar; falta de cobertura não conta como aprovação.

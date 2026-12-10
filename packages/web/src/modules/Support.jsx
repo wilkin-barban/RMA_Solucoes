@@ -1,3 +1,4 @@
+import { conversationOrigin } from './support-chat-origin.mjs';
 import { allProbesVerified, emptyProbes, probeResult, probeSpecs } from './support-probes.mjs';
 import { GuideBeacon, RadarItems, useRadar } from './SupportTools.jsx';
 import { guideOptions, issueMessage, radarKey, resolveGuideTarget } from './support-assistance.mjs';
@@ -63,7 +64,7 @@ export default function Support({ userId, preference, onToggle, settings, onConf
         </section>
         <section className="panel support-card">
           <h2>Guia da Central Noturna</h2><p>Primeiros passos · PDF da versão instalada.{guideVersion && ' Revisão: '+guideVersion}</p>
-          <button className="btn" onClick={downloadGuide} disabled={downloading}>{downloading?'Preparando…':'Baixar guia em PDF'}</button>
+          <button data-support-target="support-guide-pdf" className="btn" onClick={downloadGuide} disabled={downloading}>{downloading?'Preparando…':'Baixar guia em PDF'}</button>
         </section>
         <MascotPreferences key={userId} userId={userId} available={mascotIsAvailable(settings)} visible={preference}
           onToggle={onToggle} configured={settings?.configured} loading={!settings&&!settingsError} unavailable={Boolean(settingsError)} />
@@ -200,6 +201,7 @@ function MascotArt({mode,direction}) {
     </g>
     <circle cx="36" cy="36" r="20" fill="#12384a" stroke="#256280" strokeWidth="2"/>
     <g className="support-gear-eyes" fill="#eaf8ff"><g className="support-look"><ellipse cx="29" cy="33" rx="3" ry="4"/><ellipse cx="43" cy="33" rx="3" ry="4"/></g></g>
+    {mode==='pointing'&&direction&&<path className="support-point-arm" transform={'rotate('+({right:0,down:90,left:180,up:270}[direction]??0)+' 36 36)'} d="M54 36h12m-4 -4 4 4 -4 4" fill="none" stroke="#fb923c" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>}
     <path className="support-wave-arm" d="M56 47 q7 2 10 -6" fill="none" stroke="#fb923c" strokeWidth="4" strokeLinecap="round"/>
     <path d={mode==='thinking'?'M33 44h6':'M30 42q6 8 12 0'} fill="none" stroke="#ffb86e" strokeWidth="2.5" strokeLinecap="round"/>
   </svg>;
@@ -248,9 +250,16 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
   const current=useOperational(operationalModules.has(module)?scope:null,revision,blocked);
   const radar=useRadar(revision,blocked||!current.pageVisible,module);
   const [radarNotice,setRadarNotice]=useState(null);
-  const [guide,setGuide]=useState(null),[pointing,setPointing]=useState(false),[rateGuide,setRateGuide]=useState(null);
-  const endGuide=useCallback(()=>setGuide(null),[]);
+  const [guide,setGuide]=useState(null),[dock,setDock]=useState(null),[rateGuide,setRateGuide]=useState(null);
+  const [manualMotion,setManualMotion]=useState(false);
+  const aimGuide=useCallback(next=>{
+    setDock(prev=>prev?.x===next?.x&&prev?.y===next?.y&&prev?.hidden===next?.hidden&&prev?.direction===next?.direction?prev:next);
+    if(next)setManualMotion(false);
+  },[]);
+  const endGuide=useCallback(()=>{setGuide(null);setDock(null);},[]);
   const readyGuide=guide&&guide.context===context?guide:null;
+  const aim=readyGuide?dock:null;
+  const layout=aim&&!aim.hidden?[aim.x,aim.y]:pos;
   const radarKeys=(radar.items??[]).map(radarKey);
   const radarStamp=JSON.stringify(radarKeys);
   const radarItems=radar.items?.filter(item=>radarNotice?.includes(radarKey(item)))??[];
@@ -297,9 +306,9 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
     },100);
     return ()=>{clearTimeout(expire);clearInterval(look);};
   },[rateGuide,blocked,open,current.pageVisible,module,context,scope?.contractId,scope?.clientId]);
-  function showGuide(id){
+  function showGuide(id,source){
     launcher.current?.focus();
-    setGuide({id,context});setOpen(false);
+    setGuide({id,context,source});setOpen(false);
   }
   const code=current.result?.reminder;
   const dedupScope=reminderScope(scope,code);
@@ -346,7 +355,9 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
   function down(event) {
     if(event.button!==0)return;
     ignoreClick.current=false;
-    start.current={x:event.clientX,y:event.clientY,pos,id:event.pointerId,moved:false};
+    const rect=event.currentTarget.getBoundingClientRect();
+    start.current={x:event.clientX,y:event.clientY,pos:[rect.left,rect.top],id:event.pointerId,moved:false};
+    setManualMotion(true);endGuide();
     event.currentTarget.setPointerCapture?.(event.pointerId);
   }
   function at(event,finish) {
@@ -362,18 +373,20 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
   function handleKey(event){
     const steps={ArrowUp:[0,-16],ArrowDown:[0,16],ArrowLeft:[-16,0],ArrowRight:[16,0]};
     if(event.target===launcher.current&&Object.hasOwn(steps,event.key)){
-      event.preventDefault();const [x,y]=steps[event.key];persist(bounded(pos[0]+x,pos[1]+y));
+      event.preventDefault();const [x,y]=steps[event.key], rect=launcher.current.getBoundingClientRect();
+      setManualMotion(true);endGuide();persist(bounded(rect.left+x,rect.top+y));
     }
   }
   if(blocked)return null;
-  return <aside className="rma-mascot" aria-label="Mascote da Central Noturna" style={{left:pos[0],top:pos[1]}} onKeyDown={handleKey}>
+  return <aside className="rma-mascot" aria-label="Mascote da Central Noturna" style={{left:layout[0],top:layout[1]}} data-guide-travel={readyGuide&&!manualMotion?'true':undefined}
+    data-manual-motion={manualMotion?'true':undefined} data-guide-no-room={aim?.hidden?'true':undefined} onKeyDown={handleKey}>
     <button type="button" ref={launcher} className="support-launcher" aria-label={open?'Fechar mascote':'Abrir mascote'} aria-expanded={open}
       onPointerDown={down} onPointerMove={e=>at(e,false)} onPointerUp={e=>at(e,true)} onPointerCancel={()=>{start.current=null;ignoreClick.current=false;}}
-      onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}endGuide();setOpen(v=>!v);}}
+      onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}setManualMotion(true);endGuide();setOpen(v=>!v);}}
       onContextMenu={e=>{e.preventDefault();endGuide();setOpen(false);onOpenSupport();}}>
-      <MascotArt mode={pointing&&readyGuide?'pointing':showRadar||nudge?'notice':open?'listening':'idle'} direction={pointing}/>
+      <MascotArt mode={aim?.direction?'pointing':showRadar||nudge?'notice':open?'listening':'idle'} direction={aim?.direction}/>
     </button>
-    {readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onPoint={setPointing} onDone={endGuide} launcher={launcher}/>}
+    {readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onDock={aimGuide} onDone={endGuide} launcher={launcher}/>}
     {showRadar&&<section className="panel support-nudge" ref={advisoryRef} aria-label="Radar de pendências">
       <strong role="status">Radar de pendências</strong>
       <RadarItems items={radarItems} onOpen={radarOpen}/>
@@ -429,7 +442,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       const response=await api.supportConversation({module,thread:thread.current,text,...(cleanScope?{scope:cleanScope}:{})});
       if(!alive.current)return;
       setDraft('');
-      if(response.guide&&guideOptions(module).some(option=>option.id===response.guide)){onGuide(response.guide);return;}
+      if(response.guide&&guideOptions(module).some(option=>option.id===response.guide)){onGuide(response.guide,response.source);return;}
       const detail=response.diagnostic&&response.diagnostic===issue?.kind?issueMessage(issue.code):null;
       setTurns(previous=>[...previous.slice(-5),{...response,detail,question:response.protected?'Pergunta omitida por privacidade.':text}]);
     }catch(e){if(alive.current){setProblem(messageFor(e));if(e?.payload?.error==='support_unavailable')void onUnavailable();}}
@@ -441,9 +454,11 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     {turns.length>0&&<div className="support-transcript" ref={transcript} role="log" aria-label="Respostas da mascote" tabIndex={0}>
       {turns.map((turn,index)=><article key={index}>
         <p className="support-question"><strong>Você:</strong> {turn.question}</p>
-        <div className="support-answer"><p>{guidanceMessage(turn.operation)??turn.answer}</p>
-        {turn.detail&&<p>{turn.detail}</p>}
-        {turn.reason==='provider'&&<small>O modelo não respondeu como esperado. Usei a orientação local.</small>}
+        <div className="support-answer">
+        {conversationOrigin(turn.source)&&<small className="support-origin">Fonte: {conversationOrigin(turn.source)}</small>}
+        <p>{guidanceMessage(turn.operation)??turn.answer}</p>
+        {turn.detail&&<p><small className="support-origin">Guia local: </small>{turn.detail}</p>}
+        {turn.reason==='provider'&&<small>Não foi possível usar a resposta do DeepSeek nesta pergunta.</small>}
         {turn.offerGuide&&<small>Se quiser, pergunte «Onde fica?».</small>}
         </div>
       </article>)}
