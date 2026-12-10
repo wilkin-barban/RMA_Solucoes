@@ -64,3 +64,10 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-card fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .support-card fieldset:disabled { opacity: .65; }
 .support-card fieldset .support-form { margin-top: .65rem; }
+
+.support-probes{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}
+.support-probe{border:1px solid #426678;border-radius:.65rem;padding:.8rem;display:grid;gap:.45rem;align-content:start;justify-items:start}
+.support-probe h4{font-weight:700}
+.support-probe-result[data-result=success]{color:#a7f3d0}
+.support-probe-result[data-result=error]{color:#fecaca}
+.support-probe-result:empty{display:none}

@@ -19,8 +19,9 @@ async function setup(t, options = {}) {
     const body = JSON.parse(req.body);
     const vision = body.messages.some(m => Array.isArray(m.content));
     const verify = body.messages.some(m => JSON.stringify(m.content).includes('responda apenas'));
+    if (verify && vision && options.visionStatus) return Response.json({error:{message:'PROVIDER DETAIL '+key}}, {status:options.visionStatus});
     if(!verify) await options.onConversation?.();
-    return Response.json({choices:[{message:{content: verify ? vision ? options.badVision ? 'ROSA' : 'AZUL' : 'OK' : 'Confira o fechamento no painel.'}}]});
+    return Response.json({choices:[{message:{content: verify ? vision ? options.visionAnswer ?? (options.badVision ? 'ROSA' : 'AZUL') : 'OK' : 'Confira o fechamento no painel.'}}]});
   };
   const config = { ...loadConfig({}), supportAdminIds: ['admin'], supportMasterKey: options.noMaster ? '' : Buffer.alloc(32,9).toString('base64') };
   const app = buildApp({db,config,supportFetch:fetch});
@@ -37,6 +38,7 @@ async function prepare(call, token, apiKey = key) {
   for(const kind of ['text','vision']) {
     const result = await call('/candidate/test','POST',{model:'deepseek-flash',kind},'admin',token);
     assert.equal(result.statusCode,200,result.body);
+    assert.deepEqual(result.json(),{verified:true,kind,answer:kind==='text'?'OK':'AZUL'});
   }
 }
 test('official PDF is private and byte-identical, support works without IA',async t=>{
@@ -111,6 +113,7 @@ test('failed rotation or vision test cannot change active config; errors redact 
   assert.equal((await call('/candidate/test','POST',{model:'deepseek-flash',kind:'text'},'admin',token)).statusCode,200);
   const response=await call('/candidate/test','POST',{model:'deepseek-flash',kind:'vision'},'admin',token);
   assert.equal(response.statusCode,422);
+  assert.deepEqual(response.json(),{error:'support_probe',answer:'ROSA'});
   assert.ok(!response.body.includes(key));
   assert.equal((await call('/config','PUT',{model:'deepseek-flash'},'admin',token)).statusCode,409);
   assert.equal((await call('/status')).json().configured,false);
@@ -219,4 +222,21 @@ test('disabling DeepSeek while an answer is pending discards that answer',{timeo
   const result=await waiting;
   assert.equal(result.statusCode,503);
   assert.deepEqual(result.json(),{error:'support_unavailable'});
+});
+
+test('probe feedback hides arbitrary upstream text and distinguishes rejection of the synthetic request',async t=>{
+  const options={visionAnswer:'DO NOT EXPOSE PROVIDER FREE TEXT'};
+  const {call,login}=await setup(t,options);
+  const token=await login();
+  const model='deepseek-flash';
+  await call('/candidate','POST',{apiKey:key,currentPassword:password},'admin',token);
+  const ask=()=>call('/candidate/test','POST',{model,kind:'vision'},'admin',token);
+  const unexpected=await ask();
+  assert.equal(unexpected.statusCode,422);
+  assert.deepEqual(unexpected.json(),{error:'support_probe',answer:null});
+  options.visionStatus=400;
+  const rejected=await ask();
+  assert.deepEqual(rejected.json(),{error:'provider_request'});
+  assert.doesNotMatch(rejected.body,/PROVIDER DETAIL|sk-/);
+  assert.equal((await call('/config','PUT',{model},'admin',token)).statusCode,409);
 });

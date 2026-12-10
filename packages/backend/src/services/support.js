@@ -44,7 +44,7 @@ async function boundedJson(response) {
   } finally { await stream.cancel().catch(() => {}); }
 }
 export function deepSeek(fetcher) {
-  const send = async (path,key,body) => {
+  const send = async (path,key,body,probe=false) => {
     let response;
     try {
       response = await fetcher(origin+path,{
@@ -54,7 +54,7 @@ export function deepSeek(fetcher) {
       });
       if (!response.ok) {
         await response.body?.cancel().catch(()=>{});
-        return {error:errors[response.status] ?? 'provider_unavailable'};
+        return {error:probe && [400,415,422].includes(response.status) ? 'provider_request' : errors[response.status] ?? 'provider_unavailable'};
       }
       return {body:await boundedJson(response)};
     } catch (error) { return {error:error?.name === 'TimeoutError' ? 'provider_timeout':'provider_unavailable'}; }
@@ -67,7 +67,7 @@ export function deepSeek(fetcher) {
       return {models:[...new Set(result.body.data.map(x=>x?.id).filter(x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,100}$/.test(x)))].slice(0,50)};
     },
     async chat(key,model,messages,probe=false) {
-      const result=await send('/chat/completions',key,{model,messages,max_tokens:probe?32:350,thinking:{type:'disabled'}});
+      const result=await send('/chat/completions',key,{model,messages,max_tokens:probe?32:350,thinking:{type:'disabled'}},probe);
       if(result.error) return result;
       const message=result.body?.choices?.[0]?.message;
       if (typeof message?.content!=='string'||!message.content.trim()) return {error:'provider_unavailable'};

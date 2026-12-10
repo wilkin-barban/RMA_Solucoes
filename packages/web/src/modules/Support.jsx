@@ -1,3 +1,4 @@
+import { allProbesVerified, emptyProbes, probeResult, probeSpecs } from './support-probes.mjs';
 import { GuideBeacon, RadarItems, useRadar } from './SupportTools.jsx';
 import { guideOptions, issueMessage, radarKey, resolveGuideTarget } from './support-assistance.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,6 +19,7 @@ const errors = {
   support_limit:'Muitas tentativas. Aguarde e tente novamente.',
   provider_auth:'O provedor não aceitou a chave.',
   provider_balance:'O provedor informou saldo insuficiente.',
+  provider_request:'O DeepSeek recusou o formato desta solicitação.',
   provider_limit:'O provedor está limitando as tentativas.',
   provider_timeout:'O provedor demorou demais para responder.',
   provider_unavailable:'O provedor não respondeu como esperado.',
@@ -79,21 +81,34 @@ export default function Support({ userId, preference, onToggle, settings, onConf
 function SupportWizard({settings,onChanged}) {
   const [step,setStep]=useState(0), [model,setModel]=useState(''), [models,setModels]=useState([]);
   const [working,setWorking]=useState(false), [error,setError]=useState(''), [action,setAction]=useState('');
-  const [proofs,setProofs]=useState({text:false,vision:false});
+  const [proofs,setProofs]=useState(emptyProbes);
   async function run(fn){
     setWorking(true);setError('');
     try{await fn();}catch(e){setError(messageFor(e));}finally{setWorking(false);}
   }
-  function reset(){setStep(0);setProofs({text:false,vision:false});setModels([]);setModel('');setAction('');}
+  function reset(){setStep(0);setProofs(emptyProbes());setModels([]);setModel('');setAction('');}
   function submitSecret(event){
     event.preventDefault();const form=event.currentTarget, values=new FormData(form);
     const body={apiKey:values.get('key'),currentPassword:values.get('password')};
     form.reset();
-    run(async()=>{const data=await api.supportCandidate(body);setModels(data.models);setModel(data.models[0]??'');setProofs({text:false,vision:false});setStep(1);});
+    run(async()=>{const data=await api.supportCandidate(body);setModels(data.models);setModel(data.models[0]??'');setProofs(emptyProbes());setStep(1);});
   }
-  function test(kind){
-    setProofs(prev=>({...prev,[kind]:false}));
-    run(async()=>{await api.supportTest({model,kind});setProofs(prev=>({...prev,[kind]:true}));});
+  async function test(kind){
+    if(working)return;
+    setWorking(true);setError('');
+    setProofs(prev=>({...prev,[kind]:{status:'pending'}}));
+    try{
+      const payload=await api.supportTest({model,kind});
+      const result=probeResult(kind,payload);
+      setProofs(prev=>({...prev,[kind]:result.status==='success'?result:{...result,message:'O servidor não confirmou o resultado. Tente novamente.'}}));
+    }catch(e){
+      const result=probeResult(kind,e?.payload);
+      const code=e?.payload?.error;
+      const message=code==='provider_request'&&kind==='vision'?'O DeepSeek recusou a solicitação com imagem. Confira se o modelo selecionado aceita imagens.':
+        code==='support_probe'&&!result.answer?'O modelo respondeu, mas a resposta não foi reconhecida neste teste.':messageFor(e);
+      // A lost or expired candidate invalidates both proofs, not just the last button.
+      setProofs(prev=>({...((code==='support_candidate'||code==='support_forbidden')?emptyProbes():prev),[kind]:{...result,message}}));
+    }finally{setWorking(false);}
   }
   function configAction(event){
     event.preventDefault();
@@ -123,16 +138,29 @@ function SupportWizard({settings,onChanged}) {
       </form>}
       {step===1 && <div className="support-form">
         <h3>2. Conexão e modelos</h3><p>Conexão verificada pelo provedor.</p>
-        <label>Modelo<select value={model} disabled={working} onChange={e=>{setModel(e.target.value);setProofs({text:false,vision:false});}}>{models.map(id=><option key={id}>{id}</option>)}</select></label>
+        <label>Modelo<select value={model} disabled={working} onChange={e=>{setModel(e.target.value);setProofs(emptyProbes());}}>{models.map(id=><option key={id}>{id}</option>)}</select></label>
         <button className="btn btn-primary" disabled={!model||working} onClick={()=>setStep(2)}>Avançar</button>
       </div>}
       {step===2 && <div className="support-form">
-        <h3>3. Testar modelo</h3><p>Os testes usam conteúdo fictício. A visão é necessária para salvar.</p>
+        <h3>3. Testar modelo</h3>
+        <p>Modelo: <strong>{model}</strong>. Os dois testes usam dados fictícios e precisam ser aprovados para avançar.</p>
+        <div className="support-probes">
+          <section className="support-probe" aria-labelledby="support-probe-text">
+            <h4 id="support-probe-text">Texto</h4>
+            <p>O modelo recebe uma pergunta simples. Resposta esperada: <strong>OK</strong>.</p>
+            <button type="button" className="btn" disabled={working} onClick={()=>test('text')}>{proofs.text?'Testar texto novamente':'Testar texto'}</button>
+            <ProbeResult kind="text" result={proofs.text} />
+          </section>
+          <section className="support-probe" aria-labelledby="support-probe-vision">
+            <h4 id="support-probe-vision">Visão</h4>
+            <p>O modelo recebe uma imagem de teste e identifica o quadrado central. Resposta esperada: <strong>AZUL</strong>.</p>
+            <button type="button" className="btn" disabled={working} onClick={()=>test('vision')}>{proofs.vision?'Testar visão novamente':'Testar visão'}</button>
+            <ProbeResult kind="vision" result={proofs.vision} />
+          </section>
+        </div>
         <div className="support-actions">
-          <button className="btn" disabled={working} onClick={()=>test('text')}>{proofs.text?'Texto verificado':'Testar texto'}</button>
-          <button className="btn" disabled={working} onClick={()=>test('vision')}>{proofs.vision?'Visão verificada':'Testar visão'}</button>
-          <button className="btn" disabled={working} onClick={()=>setStep(1)}>Voltar</button>
-          <button className="btn btn-primary" disabled={working||!proofs.text||!proofs.vision} onClick={()=>setStep(3)}>Avançar</button>
+          <button type="button" className="btn" disabled={working} onClick={()=>setStep(1)}>Voltar</button>
+          <button type="button" className="btn btn-primary" disabled={working||!allProbesVerified(proofs)} onClick={()=>setStep(3)}>Avançar</button>
         </div>
       </div>}
       {step===3 && <div className="support-form">
@@ -145,9 +173,23 @@ function SupportWizard({settings,onChanged}) {
         <button className="btn btn-primary" disabled={working}>Confirmar</button>
       </form>}
       {(step!==0||action) && <button className="btn" disabled={working} onClick={()=>run(async()=>{if(step!==0)await api.supportCancel();reset();})}>Cancelar</button>}
-      {working && <p role="status">Aguarde…</p>}{error && <p role="alert">{error}</p>}
+      {working && step!==2 && <p role="status">Aguarde…</p>}{error && <p role="alert">{error}</p>}
     </section>
   );
+}
+
+function ProbeResult({kind,result}) {
+  const label=probeSpecs[kind].label;
+  return <>
+    <p className="support-probe-result" data-result={result?.status??'idle'} role="status" aria-atomic="true">
+      {!result?'Aguardando teste.':result.status==='pending'?'Testando '+label.toLowerCase()+' no DeepSeek…':
+        result.status==='success'?<><strong>{label}: teste aprovado.</strong> Resposta do modelo: <code>{result.answer}</code>.</>:null}
+    </p>
+    {result?.status==='error'&&<p className="support-probe-result" data-result="error" role="alert">
+      <strong>{label}: teste não aprovado.</strong> {result.message}
+      {result.answer&&<> Resposta do modelo: <code>{result.answer}</code>.</>}
+    </p>}
+  </>;
 }
 
 function MascotArt({mode,direction}) {
