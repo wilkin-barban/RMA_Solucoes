@@ -308,7 +308,7 @@ export default function Equipment({ shared }) {
       {filtered.length > 0 && <div className="equipment-grid">
         {filtered.map(item => {
           const usage = usageOf(item);
-          return <article key={item.id} className={`panel equipment-card${selectedId === item.id ? ' is-selected' : ''}`}>
+          return <article key={item.id} data-support-active-row={selectedId===item.id?'true':undefined} className={`panel equipment-card${selectedId === item.id ? ' is-selected' : ''}`}>
             <div className="equipment-card-main">
               <span className={`equipment-category equipment-category--${item.category}`}><CategoryIcon category={item.category} /></span>
               <div className="equipment-card-copy">

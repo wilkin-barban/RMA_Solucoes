@@ -16,3 +16,17 @@ export function guideDock(target, launcher, viewport) {
   const dock=options.sort((a,b)=>distance(a)-distance(b))[0];
   return dock?{...dock,x:clamp(Math.round(dock.x),minX,maxX),y:clamp(Math.round(dock.y),minY,maxY)}:null;
 }
+
+// Touch the near edge of the registered control, just inside its outline.
+export function guideTip(target,dock,viewport) {
+  const left=Math.max(target.left,viewport.left), top=Math.max(target.top,viewport.top);
+  const right=Math.min(target.right,viewport.left+viewport.width);
+  const bottom=Math.min(target.bottom,viewport.top+viewport.height);
+  if(right<=left||bottom<=top)return null;
+  const midX=(left+right)/2, midY=(top+bottom)/2;
+  const insetX=Math.min(2,(right-left)/2), insetY=Math.min(2,(bottom-top)/2);
+  const points={right:[left+insetX,midY],left:[right-insetX,midY],down:[midX,top+insetY],up:[midX,bottom-insetY]};
+  if(!Object.hasOwn(points,dock.direction))return null;
+  const [pointX,pointY]=points[dock.direction];
+  return {pointX,pointY};
+}

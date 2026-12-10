@@ -1,29 +1,43 @@
-const guides=Object.freeze({
-  closing:[
-    {id:'closing-pdf',label:'Abrir PDF A4',tip:'Abre o PDF do fechamento selecionado. É preciso ter um fechamento para este mês.'},
-    {id:'closing-create',label:'Criar rascunho',tip:'Prepara um rascunho para o mês, quando ainda não existe fechamento.'},
-    {id:'closing-review',label:'Enviar para conferência',tip:'Confira visitas e peças antes de usar esta opção. O destaque não envia nada.'}
-  ],
-  parameters:[
-    {id:'parameters-contract',label:'Criar contrato',tip:'Cria um contrato para o cliente selecionado quando você enviar o formulário.'},
-    {id:'parameters-holidays',label:'Registrar feriado',tip:'É o botão Registrar em Feriados (globais). Confira data, nome e abrangência antes de usar.'},
-    {id:'parameters-rates',label:'Tarifas por vigência',tip:'Mostra as tarifas do contrato selecionado e os períodos em que valem.'}
-  ],
-  support:[{id:'support-guide-pdf',label:'Baixar guia em PDF',tip:'Baixa o guia oficial da Central Noturna.'}],
-  entries:[
-    {id:'entries-new',label:'Novo atendimento',tip:'Localiza o formulário de lançamento. Nada é registrado até você enviar o formulário.'}
-  ]
-});
-export const guideOptions=module=>Object.hasOwn(guides,module)?guides[module]:[];
-export function resolveGuideTarget(root,module,id,inViewport=false,mascot=null){
-  if(!root||root.dataset.supportScreen!==module||!guideOptions(module).some(g=>g.id===id))return null;
-  const nodes=root.querySelectorAll('[data-support-target="'+id+'"]');
-  if(nodes.length!==1)return null;
-  const node=nodes[0],doc=root.ownerDocument;
-  if(node.disabled||node.matches(':disabled')||node.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"]')||!node.getClientRects().length)return null;
+import {guideEntry,guideOptions} from './support-controls.mjs';
+export {guideOptions};
+
+const actions='button, a.btn, summary, select, input, [role="button"]';
+const metadata=(node,name)=>node.getAttribute?.(name)?.trim()??'';
+const staticLabel=value=>value?.replace(/\s+/g,' ').trim()??'';
+function rendered(node,doc){
+  if(node.closest('[hidden],[inert],[aria-hidden="true"],[aria-modal="true"]')||!node.getClientRects().length)return false;
   const style=doc.defaultView.getComputedStyle(node);
-  if(style.visibility!=='visible'||style.pointerEvents==='none'||style.opacity==='0')return null;
-  if(inViewport){
+  return style.visibility==='visible'&&style.opacity!=='0';
+}
+export function inspectGuideTarget(root,module,id){
+ const entry=guideEntry(module,id);
+ if(!root||root.dataset.supportScreen!==module||!entry||entry.explainOnly)return {status:'missing'};
+ const scope=entry.global?root.closest('[data-support-app]'):root;
+ if(!scope)return {status:'missing'};
+ const bound=[...scope.querySelectorAll('[data-support-target="'+entry.id+'"]')];
+ const hasMetadata=entry.labels?.length||entry.titles?.length||entry.ids?.length||entry.selectors?.length;
+ const candidates=bound.length||!hasMetadata?bound:[...scope.querySelectorAll(actions)].filter(node=>{
+   // Compare to reviewed labels locally; never return a DOM label, value or record.
+   const names=[metadata(node,'aria-label'),node.matches('input, select')?'':staticLabel(node.textContent)];
+   return entry.labels?.some(label=>names.includes(label))||entry.titles?.includes(metadata(node,'title'))||
+     entry.ids?.includes(node.id)||entry.selectors?.some(selector=>node.matches(selector));
+ });
+ const doc=root.ownerDocument??scope.ownerDocument??candidates[0]?.ownerDocument;
+ let visible=candidates.filter(node=>rendered(node,doc));
+ if(visible.length>1&&entry.requiresRecord&&!entry.sensitive){
+   const selected=visible.filter(node=>node.closest('[data-support-active-row="true"]'));
+   if(selected.length===1)visible=selected;
+ }
+ if(visible.length!==1)return {status:visible.length?'ambiguous':'missing'};
+ const node=visible[0],style=doc.defaultView.getComputedStyle(node);
+ if(node.disabled||node.matches(':disabled')||node.closest('[aria-disabled="true"]')||style.pointerEvents==='none')return {status:'disabled'};
+ return {status:'ready',node};
+}
+export function resolveGuideTarget(root,module,id,inViewport=false,mascot=null){
+ const result=inspectGuideTarget(root,module,id);
+ if(result.status!=='ready')return null;
+ const node=result.node,doc=root.ownerDocument??node.ownerDocument;
+ if(inViewport){
     const {left,right,top,bottom}=node.getBoundingClientRect();
     const x=(left+right)/2,y=(top+bottom)/2;
     if(x<0||y<0||x>=doc.documentElement.clientWidth||y>=doc.documentElement.clientHeight)return null;
@@ -31,8 +45,8 @@ export function resolveGuideTarget(root,module,id,inViewport=false,mascot=null){
       ?doc.elementsFromPoint(x,y).find(item=>!mascot.contains(item))
       :doc.elementFromPoint(x,y);
     if(!hit||(hit!==node&&!node.contains(hit)))return null;
-  }
-  return node;
+ }
+ return node;
 }
 const advice={
  session:'Sua sessão terminou. Entre novamente e volte ao módulo.',

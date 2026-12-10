@@ -1,7 +1,7 @@
 import { conversationOrigin } from './support-chat-origin.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { guideDock } from './support-guide-dock.mjs';
+import { guideDock, guideTip } from './support-guide-dock.mjs';
 import { guideOptions, radarKey, radarLabel, resolveGuideTarget } from './support-assistance.mjs';
 
 export function useRadar(revision,paused,module){
@@ -69,8 +69,9 @@ export function GuideBeacon({request,module,onDone,onDock,launcher}){
     function escape(event){if(event.key==='Escape')cancel();}
     function dock(){
       if(!home)return;
-      const rect=target.getBoundingClientRect(), position=guideDock(rect,home,viewport());
-      onDock(position??{hidden:true});
+      const rect=target.getBoundingClientRect(), v=viewport(), position=guideDock(rect,home,v);
+      const tip=position?guideTip(rect,position,v):null;
+      onDock(tip?{...position,...tip,width:home.width,height:home.height}:{hidden:true});
     }
     function mark(){
       target.setAttribute('data-support-marked','true');

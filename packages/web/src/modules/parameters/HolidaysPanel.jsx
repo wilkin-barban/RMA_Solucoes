@@ -130,6 +130,7 @@ export default function HolidaysPanel({
                 <button
                   className="btn text-xs"
                   type="button"
+                  data-support-target="parameters-edit-holiday"
                   aria-label={`Editar feriado ${item.name}`}
                   disabled={pending(item.date) || savingHoliday}
                   onClick={() => onStartEdit(item)}

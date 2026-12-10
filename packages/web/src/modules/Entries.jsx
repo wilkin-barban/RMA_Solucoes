@@ -343,7 +343,7 @@ export default function Entries({ shared }) {
               </div>
             </fieldset>
             <label className="text-xs text-[#9FB3BF] sm:col-span-2">Observação<textarea className="field mt-1" rows={2} maxLength={2000} value={form.note} onChange={event => update('note', event.target.value)} /></label>
-            <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" type="submit" disabled={busy || monthClosed}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
+            <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" data-support-target="entries-save" type="submit" disabled={busy || monthClosed}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
             </fieldset>
           </form>
           {previewError && <p className="mt-4 text-sm text-[#E6B78B]" role="status">{previewError}
@@ -372,7 +372,7 @@ export default function Entries({ shared }) {
                 <thead><tr><th>Data e máquina</th><th>Tipo</th><th>Horário</th><th className="num">Valor</th><th className="actions-head">Ações</th></tr></thead>
                 <tbody>
                   {entries.map(entry => (
-                    <tr key={`${entry.id}:${entry.date}:${entry.start}:${entry.end}:${entry.attendance}:${entry.lunch}:${entry.dinner}:${entry.holiday}`}>
+                    <tr data-support-active-row={selectedEntry===entry.id?'true':undefined} key={`${entry.id}:${entry.date}:${entry.start}:${entry.end}:${entry.attendance}:${entry.lunch}:${entry.dinner}:${entry.holiday}`}>
                       <td><span className="tabular entry-date">{dateBR(entry.date)}</span><span className="entry-equipment-names">{entry.equipmentIds?.length ? entry.equipmentIds.map(id => equipments.find(item => item.id === id)?.name ?? id.slice(0, 8)).join(', ') : 'Sem máquina vinculada'}</span></td>
                       <td>{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
                       <td className="tabular entry-window">{entry.start && entry.end ? `${entry.start}–${entry.end}` : '—'}{entry.start && entry.end && <EntryDays date={entry.date} start={entry.start} end={entry.end} holidays={holidaysByDate} />}</td>

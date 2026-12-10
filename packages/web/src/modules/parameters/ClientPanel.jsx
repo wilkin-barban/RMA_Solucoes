@@ -48,6 +48,7 @@ export default function ClientPanel({
         {clients?.map(client => (
           <li
             key={client.id}
+            data-support-active-row={client.id===clientId?'true':undefined}
             className={`rounded-lg border p-2.5 transition-colors ${
               client.id === clientId
                 ? 'border-[#3C8A6A] bg-[#122A26]'
@@ -117,6 +118,7 @@ export default function ClientPanel({
                     type="button"
                     disabled={saving}
                     aria-label={`Editar ${client.name}`}
+                    data-support-target="parameters-edit-client"
                     onClick={() => onStartEdit(client)}
                   >
                     Editar

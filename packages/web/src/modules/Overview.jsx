@@ -200,7 +200,7 @@ export default function Overview({ shared }) {
           ['client', 'Novo cliente e contrato', 'Cadastre cliente, contrato e vigência inicial.'],
           ['entry', 'Novo lançamento', 'Registre um atendimento e confira a prévia.'],
           ['closing', 'Fechamento assistido', 'Revise o mês e avance o fechamento.']
-        ].map(([id, title, description]) => <button key={id} type="button" className="wizard-card" onClick={() => setWizard(id)}><strong>{title}</strong><span>{description}</span></button>)}
+        ].map(([id, title, description]) => <button key={id} type="button" data-support-target={'overview-'+id+'-wizard'} className="wizard-card" onClick={() => setWizard(id)}><strong>{title}</strong><span>{description}</span></button>)}
       </div>
       <div className="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
         <div>

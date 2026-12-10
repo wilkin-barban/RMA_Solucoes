@@ -96,3 +96,12 @@ Veja também [operação do módulo](support-module.md) e [especificação e his
 
 ### R8-S22 — Manômetro ilustrado e movimento reduzido
 No painel, confira o manômetro azul-petróleo/cobre em espera, o aceno ao abrir a conversa e as poses ao aguardar ou responder. Uma pergunta ambígua mostra a pose de aviso; um erro de envio mostra a pose preocupada. Ao pedir um botão registrado, confira o gesto e a seta na direção do alvo, sem clique automático. Com movimento reduzido habilitado, a pose e a direção continuam visíveis, sem animação.
+
+### R8-S23 — Gestos articulados
+Abra a conversa: o pulso acena independentemente da carcaça. Em espera, os olhos piscam; durante uma resposta, a boca e a mão se animam por alguns instantes, depois voltam ao repouso. Peça um controle registrado para conferir o gesto de indicação, sem clique. Com movimento reduzido todas as partes permanecem estáticas; a pose e a seta de direção continuam visíveis.
+
+### R8-S24 — Dedo alinhado com o controle
+Peça um botão registrado e aguarde a chegada: o indicador termina na borda mais próxima do botão destacado, nas quatro direções. A carcaça fica afastada e o gesto não captura cliques. Com a tela estreita ou ampliada, confira o alinhamento com a parte visível do controle; se não houver espaço, fica apenas o destaque. Pressione Escape para voltar.
+
+### R8-S25 — Catálogo contextual de controles
+Nos nove módulos, peça em espanhol para explicar ou localizar um controle e confira resposta em português. Em Parâmetros, pergunte para que serve Registrar feriado e depois onde fica. Em Histórico, localize Limpar filtros e confira que não dispara o evento. Em Lixeira, confirme que Esvaziar toda a lixeira é explicado como irreversível e nunca recebe destaque. Com linhas duplicadas ou controle indisponível, não deve haver indicação arbitrária.
