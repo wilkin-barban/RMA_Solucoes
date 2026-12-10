@@ -153,4 +153,3 @@ test('pending notice projection is boolean and never refreshes or mutates notifi
   assert.deepEqual(db.serialize(),before);
   assert.equal(calls.length,0);
 });
-

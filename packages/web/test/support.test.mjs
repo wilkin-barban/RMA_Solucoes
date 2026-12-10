@@ -23,4 +23,3 @@ test('assistant interface provides mobile/keyboard controls and no arbitrary att
  const css=await read('../src/modules/support.css');
  assert.match(css,/prefers-reduced-motion/);
 });
-
