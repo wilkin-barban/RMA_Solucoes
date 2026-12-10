@@ -318,8 +318,8 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .rate-create-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: .6rem; }
 .rate-create-head h3 { color: #cfe0e9; font-size: .75rem; font-weight: 600; }
 .rate-create-head span { color: #9fb3bf; font-size: .68rem; }
-.rate-create-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; align-items: end; }
-.rate-price-fields { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; align-items: end; min-width: 0; }
+.rate-create-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; align-items: start; }
+.rate-price-fields { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; align-items: start; min-width: 0; }
 .rate-price-fields > *, .rate-create-fields > * { min-width: 0; }
 @media (min-width: 901px) {
   .rate-create-fields { grid-template-columns: repeat(5, minmax(0, 1fr)); }
