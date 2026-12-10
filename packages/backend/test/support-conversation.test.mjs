@@ -30,3 +30,21 @@ test('unusable model language and unsafe output fall back to fixed local guidanc
  assert.equal(usableConversationAnswer('Para abrir o PDF, use a opção Abrir PDF A4 em Fechamento.'),true);
  for(const x of ['Primero, selecciona el cierre.', 'Click on the screen to open your PDF.', 'Use o painel e confira https://example.test', '<b>Abra o painel e confira</b>'])assert.equal(usableConversationAnswer(x),false);
 });
+
+test('safe screen context reaches DeepSeek throughout the panel',()=>{
+ for(const [module,text,label] of [
+   ['parameters','¿Dónde configuro las tarifas?','Parâmetros'],
+   ['equipment','¿Cómo empiezo aquí?','Equipamentos'],
+   ['history','¿Qué hago en esta pantalla?','Histórico'],
+   ['trash','¿Cómo funciona?','Lixeira'],
+   ['account','¿Cómo funciona?','Minha conta'],
+   ['support','¿Cómo funciona?','Soporte']
+ ]){
+   const plan=conversationPlan(module,text+' Empresa Ficticia Verde');
+   assert.ok(plan.topic,module);
+   const sent=JSON.stringify(safeConversationMessages(plan.topic,plan.follow));
+   assert.ok(sent.includes(label),module);
+   assert.doesNotMatch(sent,/Empresa Ficticia Verde/);
+ }
+ assert.equal(conversationPlan('parameters','¿Dónde configuro las tarifas?').prior.guide,'parameters-rates');
+});

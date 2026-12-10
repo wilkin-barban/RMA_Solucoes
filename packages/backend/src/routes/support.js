@@ -30,6 +30,7 @@ export function registerSupport(app,{db,config,fetcher}) {
   const adminIds=new Set(config.supportAdminIds ?? []);
   const provider=deepSeek(fetcher);
   const candidates=new Map(), attempts=new Map(), conversations=createConversationMemory();
+  let providerRevision=0;
   let concurrent=0, minuteSince=Date.now(), minuteUses=0;
   if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_provider (id INTEGER PRIMARY KEY CHECK(id=1), encrypted TEXT NOT NULL, model TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)');
   const active=()=>secret && db.prepare('SELECT encrypted,model,enabled FROM support_provider WHERE id=1').get();
@@ -157,6 +158,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!c||c.testing||c.selected!==input.data.model||!c.proofs.has('text')||!c.proofs.has('vision'))return fail(reply,409,'support_candidate');
       const enabled=Number(active()?.enabled??0);
       db.prepare('INSERT INTO support_provider VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET encrypted=excluded.encrypted, model=excluded.model').run(encryptKey(c.key,secret,c.selected),c.selected,enabled);
+      providerRevision++;
       candidates.clear();
       return status(request.user);
     });
@@ -167,6 +169,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!reauth(request,reply,input.data.currentPassword))return;
       if(!active())return fail(reply,409,'support_unconfigured');
       db.prepare('UPDATE support_provider SET enabled=? WHERE id=1').run(Number(input.data.enabled));
+      providerRevision++;
       if(!input.data.enabled)candidates.clear();
       return status(request.user);
     });
@@ -176,6 +179,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!input.success)return fail(reply,400,'support_input');
       if(!reauth(request,reply,input.data.currentPassword))return;
       db.prepare('DELETE FROM support_provider WHERE id=1').run();
+      providerRevision++;
       candidates.clear();
       return reply.code(204).send();
     });
@@ -183,6 +187,10 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!request.user.sid)return fail(reply,401,'unauthorized');
       const input=conversationInput.safeParse(request.body);
       if(!input.success)return fail(reply,400,'support_input');
+      const row=active(), revision=providerRevision;
+      if(!row?.enabled)return fail(reply,503,'support_unavailable');
+      let key;
+      try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
       if(!admit(request.user.sub,'conversation',16))return fail(reply,429,'support_limit');
       const {module,thread,text,scope}=input.data, user=request.user;
       const context=JSON.stringify([module,scope?.clientId,scope?.contractId,scope?.month,scope?.entryId]);
@@ -197,17 +205,14 @@ export function registerSupport(app,{db,config,fetcher}) {
       }
       conversations.write(user,thread,context,plan.prior);
       if(plan.reply)return plan.reply;
-      const local=(reason)=>({source:'local',answer:plan.topic.fact,reason,...(plan.topic.guide?{offerGuide:true}:{})});
-      const row=active();
-      if(!row?.enabled)return local('disabled');
-      let key;
-      try{key=decryptKey(row.encrypted,secret,row.model);}catch{return local('provider');}
+      const extra={...(plan.topic.guide?{offerGuide:true}:{}),...(plan.topic.diagnostic?{diagnostic:plan.topic.diagnostic}:{})};
+      const local=()=>({source:'local',answer:plan.topic.fact,reason:'provider',...extra});
       const result=await limited(reply,()=>provider.chat(key,row.model,safeConversationMessages(plan.topic,plan.follow)));
       if(!result)return;
       const current=active();
-      if(!current?.enabled||current.encrypted!==row.encrypted)return local('disabled');
-      if(result.error||!usableConversationAnswer(result.answer))return local('provider');
-      return {source:'model',answer:result.answer,...(plan.topic.guide?{offerGuide:true}:{})};
+      if(revision!==providerRevision||!current?.enabled||current.encrypted!==row.encrypted)return fail(reply,503,'support_unavailable');
+      if(result.error||!usableConversationAnswer(result.answer))return local();
+      return {source:'model',answer:result.answer,...extra};
     });
     api.post('/chat',{bodyLimit:1024},async(request,reply)=>{
       const input=chatInput.safeParse(request.body);

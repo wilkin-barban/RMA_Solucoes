@@ -17,8 +17,8 @@ test('proactive reminders pause outside visible work; idle gestures respect redu
  const css=await readFile(new URL('../src/modules/support.css',import.meta.url),'utf8');
  assert.match(ui,/visibilitychange/);
  assert.match(ui,/Fechar aviso/);
- assert.match(ui,/O que falta neste mês/);
- assert.match(ui,/Por que não consigo editar ou anexar fotos/);
+ assert.match(ui,/reminderGate.offer\(dedupScope,code\)/);
+ assert.match(ui,/!blocked&&!open&&current.pageVisible/);
  assert.match(css,/support-breathe[^}]*infinite/);
  assert.match(css,/support-look[^}]*infinite/);
  assert.match(css,/prefers-reduced-motion:\s*reduce/);

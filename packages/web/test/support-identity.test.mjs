@@ -46,6 +46,7 @@ test('the authenticated profile is consumed only in the UI and not in the DeepSe
   const read = file => readFile(new URL(file,import.meta.url), 'utf8');
   const [app, component] = await Promise.all([read('../src/App.jsx'),read('../src/modules/Support.jsx')]);
   assert.match(app, /<SupportMascot\b[^>]*profileName=\{user\.name\}/);
-  assert.match(component, /api\.supportChat\(\{module,intent\}\)/);
+  const call = component.split('\n').find(line=>line.includes('await api.supportConversation('));
+  assert.equal(call?.trim(),'const response=await api.supportConversation({module,thread:thread.current,text,...(cleanScope?{scope:cleanScope}:{})});');
   assert.match(component, /claimNamingInvite\(browserMascotStorage\(\),userId\)/);
 });

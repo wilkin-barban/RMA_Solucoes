@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { diagnosticReport, guideOptions, issueMessage, radarKey, radarLabel, resolveGuideTarget } from './support-assistance.mjs';
+import { guideOptions, radarKey, radarLabel, resolveGuideTarget } from './support-assistance.mjs';
 
 export function useRadar(revision,paused,module){
   const [result,setResult]=useState(null),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
@@ -77,21 +77,4 @@ export function GuideBeacon({request,module,onDone,onPoint,launcher}){
   return <p className="support-guide-status" role="status">{marked?
     <>Opção destacada: <strong>{option.label}</strong>. {option.tip}</>:
     <>Se <strong>{option.label}</strong> não estiver visível e disponível nesta tela, não será destacada. {option.tip}</>}</p>;
-}
-
-export function SupportDiagnosis({issue}){
-  const [copy,setCopy]=useState('');
-  const report=diagnosticReport(issue), field=useRef(null);
-  async function copyReport(){
-    try{await navigator.clipboard.writeText(report);setCopy('Resumo copiado. Nenhum dado foi enviado.');}
-    catch{field.current?.focus();field.current?.select();setCopy('O navegador não permitiu copiar. O texto está selecionado para cópia manual.');}
-  }
-  return <div className="support-answer">
-    {report?<>
-      <p>{issueMessage(issue.code)}</p>
-      <label>Resumo para revisar antes de compartilhar<textarea className="field support-report" ref={field} value={report} readOnly rows={5}/></label>
-      <button type="button" className="btn" onClick={copyReport}>Copiar resumo</button>
-      {copy&&<p role="status">{copy}</p>}
-    </>:<p>Nenhuma falha recente de PDF ou foto foi detectada neste contexto. Repita a ação que falhou e volte aqui se precisar de ajuda. Para fotos, use JPEG ou PNG de até 10 MB.</p>}
-  </div>;
 }
