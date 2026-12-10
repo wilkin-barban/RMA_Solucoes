@@ -1,5 +1,7 @@
 # Soporte e Mascota
 
+**Auditoria R8:** use o [roteiro de testes de Soporte e da mascote](qa-r8-support-mascot.md) para validar o módulo sem alterar dados de produção.
+
 O módulo está no painel autenticado da Central Noturna. O site público não foi alterado. O contato técnico mostra o e-mail público e aponta para o portfólio profissional de Wilkin, separado do contato comercial. O guia vem de `docs/central-noturna-guia-primeiros-passos.pdf`: a API responde com o arquivo, não com a página da SPA. Após a transferência, o painel mostra os primeiros 12 caracteres do SHA-256 como revisão do arquivo.
 
 ## Habilitação

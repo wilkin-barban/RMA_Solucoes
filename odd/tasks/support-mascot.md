@@ -56,7 +56,7 @@
 - [x] T3 [S3,S6] — Configuração administrativa, segredo e testes independentes de texto/visão; rota: backend + UI administrativa; commit: ver L4.
 - [x] T4 [S4,S6] — Chat multimodal com contexto versionado, entradas limitadas e fallback local; rota: integração + testes de comportamento; commit: ver L4.
 - [x] T5 [S5,S6] — Delimitar primeiras consultas e avisos, revisar os campos e implementar apenas o subconjunto validado; rota: backend somente leitura + UI; commit: ver L4.
-- [ ] T6 [S1–S6] — Rodar `npm run check`, testes de autorização/segredo com provedor simulado, navegador desktop/móvel e prova real sintética do provedor; piloto isolado, revisão e autorização separada antes de qualquer publicação; rota: integração/QA; commit: pendente.
+- [x] T6 [S1–S6] — Rodar `npm run check`, testes de autorização/segredo com provedor simulado, navegador desktop/móvel e prova real sintética do provedor; piloto isolado, revisão e autorização separada antes de qualquer publicação; rota: integração/QA; entrega: ver L12.
 
 ## Log
 
@@ -91,3 +91,6 @@
 - **TDD:** `6bf6789` registrou a regressão RED: a API do radar não existia e os testes de localização/diagnóstico aguardavam o módulo correspondente. Os cenários incluem escopo de leitura, ordenação/limite, tarifas com sucessora, recusa de alvos ambíguos, dados privados e deduplicação.
 
 **L11 — Evidência de aceitação:** implementação `a4e09e4`. Node 22.23.4: build, verificação OpenAPI e **850 testes aprovados**, zero falhas na execução final (mesma suíte, concorrência 2). A primeira corrida paralela teve uma falha de temporização na restauração de perfil; o teste passou isoladamente e na suíte final. Chrome a 1113 px e 390 px (emulação móvel), aplicativo e API reais com base SQLite em memória: radar espontâneo, seleção de outro contrato, navegação e destaque de tarifa, botão PDF correto mesmo com vizinho de nome igual, recusa sem rascunho disponível e Escape. Diagnóstico com erro HTTP 503 de PDF simulado e arquivo de foto de formato inválido: relatório revisável sem dados privados e não reaproveitado ao trocar cliente. As ferramentas não chamaram DeepSeek nem alteraram registros do negócio. Servidores e túneis de teste encerrados. Sem push, fusão ou implantação.
+
+
+**L12 — Publicação e próximo passo de QA (10/12/2026):** o [PR #8](https://github.com/wilkin-barban/RMA_Solucoes/pull/8) foi integrado em `e932536`; [CI de main](https://github.com/wilkin-barban/RMA_Solucoes/actions/runs/48604790557) aprovado. Web/API implantadas após validar o backup SQLite e ensaiar a reversão em ambiente isolado. Em produção, foram conferidos saúde, versão dos arquivos servidos, integridade do PDF e rejeição de acesso às rotas de Soporte sem sessão. DeepSeek ficou desativado em produção; a prova real sintética anterior (L7) não equivale a uso em produção. A revalidação autenticada independente tem escopo e evidências definidos no [roteiro R8](../../docs/qa-r8-support-mascot.md).

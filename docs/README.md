@@ -15,3 +15,5 @@ Core reference documents for the **RMA_Solucoes** initiative.
 | [Digital Roadmap](digital-roadmap.md) | 4-phase plan covering branding, online visibility, Excel replacement, and Web + Android apps | Product & Engineering |
 | [Brand Guidelines](../branding/README.md) | Naming rationale, palette, typography, logo concepts, and trademark check steps | Design & Marketing |
 | [Spreadsheets Intake](../inputs/spreadsheets/README.md) | Instructions for submitting the Excel file used for calculations and accounting | Operations & Engineering |
+| [Support module and mascot](support-module.md) | Operator setup, read-only tools, and DeepSeek limits | Operations & Engineering |
+| [R8: Soporte e mascote](qa-r8-support-mascot.md) | Roteiro de auditoria, evidências esperadas e limites em produção | QA & Engineering |
