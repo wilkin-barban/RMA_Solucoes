@@ -34,3 +34,10 @@ test('clicking the mascot opens one conversation panel with composer, tools and 
  assert.doesNotMatch(view,/className="support-mascot-menu"/);
  assert.match(view,/key=\{context\+':'\+configEpoch\}/);
 });
+test('support links the portfolio home and explains unavailable provider administration',async()=>{
+ const view=await read('../src/modules/Support.jsx');
+ assert.match(view,/href="https:\/\/wilkinbarban\.duckdns\.org\/"/);
+ assert.doesNotMatch(view,/massas-launch#contact/);
+ assert.match(view,/settings\.canManage\s*\?\s*<SupportWizard/);
+ assert.match(view,/Configuração do DeepSeek indisponível para esta sessão/);
+});
