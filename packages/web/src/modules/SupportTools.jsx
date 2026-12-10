@@ -36,13 +36,13 @@ export function GuideBeacon({request,module,onDone,onPoint,launcher}){
   useEffect(()=>{
     if(!option)return;
     const root=document.querySelector('main[data-support-screen]');
-    const target=resolveGuideTarget(root,module,request.id);
-    let timer,frame,expires;
+    let target, timer, frame, expires, waitTimer;
+    const deadline=Date.now()+1600;
     // Validate before and after bringing this exact control into view. Never substitute a
     // nearby button or allow the language model to supply a selector.
     function clear(){
       target?.removeAttribute('data-support-marked');
-      onPoint(false);cancelAnimationFrame(frame);clearInterval(timer);clearTimeout(expires);
+      onPoint(false);cancelAnimationFrame(frame);clearInterval(timer);clearTimeout(expires);clearTimeout(waitTimer);
       document.removeEventListener('visibilitychange',cancel);
       document.removeEventListener('keydown',escape);
     }
@@ -54,16 +54,21 @@ export function GuideBeacon({request,module,onDone,onPoint,launcher}){
       const anchor=launcher.current?.getBoundingClientRect(),rect=target.getBoundingClientRect();
       if(anchor)onPoint((rect.left+rect.right)<(anchor.left+anchor.right)?'left':'right');
     };
-    if(target){
-      target.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
-      frame=requestAnimationFrame(()=>{
-        if(!valid()){expires=setTimeout(cancel,6000);return;}
-        target.setAttribute('data-support-marked','true');
-        setMarked(true);point();
-        timer=setInterval(()=>{if(!valid())cancel();else point();},120);
-        expires=setTimeout(cancel,8000);
-      });
-    }else expires=setTimeout(cancel,6000);
+    function locate(){
+      target=resolveGuideTarget(root,module,request.id);
+      if(!target&&request.wait&&Date.now()<deadline){waitTimer=setTimeout(locate,100);return;}
+      if(target){
+        target.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+        frame=requestAnimationFrame(()=>{
+          if(!valid()){expires=setTimeout(cancel,6000);return;}
+          target.setAttribute('data-support-marked','true');
+          setMarked(true);point();
+          timer=setInterval(()=>{if(!valid())cancel();else point();},120);
+          expires=setTimeout(cancel,8000);
+        });
+      }else expires=setTimeout(cancel,6000);
+    }
+    locate();
     document.addEventListener('keydown',escape);
     document.addEventListener('visibilitychange',cancel);
     return clear;

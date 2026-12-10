@@ -2,6 +2,7 @@ import { GuideBeacon, RadarItems, SupportDiagnosis, useRadar } from './SupportTo
 import { guideOptions, radarKey, resolveGuideTarget } from './support-assistance.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { chatPlacement } from './support-placement.mjs';
 import { browserMascotStorage, claimNamingInvite, mascotGreeting, normalizeMascotName, readMascotName, saveMascotName } from './support-identity.mjs';
 import { canOpenClosing, guidanceMessage, operationalModules, reminderScope } from './support-reminders.mjs';
 
@@ -30,7 +31,7 @@ export function mascotPreference(userId) {
 export function rememberMascot(userId, on) {
   try { localStorage.setItem('rma.support.mascot.'+userId,on?'on':'off'); } catch {}
 }
-export default function Support({ preference, onShow, onConfigChanged }) {
+export default function Support({ preference, onShow, onConfigChanged, tools }) {
   const [settings,setSettings]=useState(null), [error,setError]=useState(''), [downloading,download]=useState(false);
   const [refresh,setRefresh]=useState(0), [guideVersion,setGuideVersion]=useState('');
   useEffect(()=>{
@@ -74,6 +75,8 @@ export default function Support({ preference, onShow, onConfigChanged }) {
           <button type="button" className="btn" onClick={onShow}>{preference?'Mostrar mascote':'Reativar mascote'}</button>
         </section>
       </div>
+      {tools && <MascotPreferences {...tools} visible={preference} />}
+      {tools && <MascotTools key={tools.module} {...tools} settings={settings} />}
       {error && <p role="alert">{error} <button className="btn" onClick={()=>{setError('');setRefresh(n=>n+1);}}>Tentar novamente</button></p>}
       {settings && (settings.canManage ? <SupportWizard settings={settings} onChanged={changed}/> :
         <section className="panel support-card" aria-labelledby="support-config-unavailable">
@@ -206,13 +209,13 @@ function useOperational(scope,revision,paused){
   return {id,result:snapshot?.id===id?snapshot?.result:null,failed:snapshot?.id===id&&snapshot?.failed,pageVisible,reload:()=>setRefresh(n=>n+1)};
 }
 
-export function SupportMascot({userId,profileName,module,blocked,onHide,onDisable,configEpoch,scope,revision,reminderGate,onOpenClosing,context,radarGate,onOpenRadar,issue}) {
-  const [pos,setPos]=useState(()=>getPosition(userId)), [open,setOpen]=useState(false), [openOptions,setOpenOptions]=useState(0);
+export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,configEpoch,scope,revision,reminderGate,onOpenClosing,context,radarGate,onOpenRadar}) {
+  const [pos,setPos]=useState(()=>getPosition(userId)), [open,setOpen]=useState(false);
   const launcher=useRef(null), start=useRef(null), ignoreClick=useRef(false);
   const advisoryRef=useRef(null), [advisory,setAdvisory]=useState(null);
   const current=useOperational(operationalModules.has(module)?scope:null,revision,blocked);
   const radar=useRadar(revision,blocked||!current.pageVisible,module);
-  const [radarNotice,setRadarNotice]=useState(null),[radarError,setRadarError]=useState(false);
+  const [radarNotice,setRadarNotice]=useState(null);
   const [guide,setGuide]=useState(null),[pointing,setPointing]=useState(false),[rateGuide,setRateGuide]=useState(null);
   const endGuide=useCallback(()=>setGuide(null),[]);
   const readyGuide=guide&&guide.context===context?guide:null;
@@ -243,10 +246,10 @@ export function SupportMascot({userId,profileName,module,blocked,onHide,onDisabl
   function radarOpen(item){
     setRadarNotice(null);
     if(onOpenRadar?.(item)){
-      setOpen(false);setRadarError(false);
+      setOpen(false);
       setRateGuide(item.code==='rate_expiring'?item:null);
     }
-    else {setOpen(true);setRadarError(true);radar.reload();}
+    else radar.reload();
   }
   useEffect(()=>{
     if(!rateGuide)return;
@@ -293,13 +296,13 @@ export function SupportMascot({userId,profileName,module,blocked,onHide,onDisabl
     return ()=>window.removeEventListener('resize',move);
   },[]);
   useEffect(()=>{
-    if(blocked){setOpen(false);setOpenOptions(0);}
+    if(blocked){setOpen(false);}
   },[blocked]);
   useEffect(()=>{
     if(blocked||(!open))return;
     const onEscape=event=>{
       if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('[aria-modal="true"]'))return;
-      setOpen(false);setOpenOptions(0);launcher.current?.focus();
+      setOpen(false);launcher.current?.focus();
     };
     document.addEventListener('keydown',onEscape);
     return ()=>document.removeEventListener('keydown',onEscape);
@@ -334,8 +337,8 @@ export function SupportMascot({userId,profileName,module,blocked,onHide,onDisabl
   return <aside className="rma-mascot" aria-label="Mascote da Central Noturna" style={{left:pos[0],top:pos[1]}} onKeyDown={handleKey}>
     <button type="button" ref={launcher} className="support-launcher" aria-label={open?'Fechar mascote':'Abrir mascote'} aria-expanded={open}
       onPointerDown={down} onPointerMove={e=>at(e,false)} onPointerUp={e=>at(e,true)} onPointerCancel={()=>{start.current=null;ignoreClick.current=false;}}
-      onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}endGuide();setOpenOptions(0);setOpen(v=>!v);}}
-      onContextMenu={e=>{e.preventDefault();endGuide();setOpenOptions(count=>count+1);setOpen(true);}}>
+      onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}endGuide();setOpen(v=>!v);}}
+      onContextMenu={e=>{e.preventDefault();endGuide();setOpen(false);onOpenSupport();}}>
       <MascotArt mode={pointing&&readyGuide?'pointing':showRadar||nudge?'notice':open?'listening':'idle'} direction={pointing}/>
     </button>
     {readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onPoint={setPointing} onDone={endGuide} launcher={launcher}/>}
@@ -351,18 +354,78 @@ export function SupportMascot({userId,profileName,module,blocked,onHide,onDisabl
         <button className="btn" onClick={()=>{setAdvisory(null);launcher.current?.focus();}}>Fechar aviso</button>
       </div>
     </section>}
-    {open && <MascotChat key={context+':'+configEpoch} scope={scope} openOptions={openOptions} onHide={onHide} onDisable={onDisable} userId={userId} profileName={profileName} module={module} radar={radar} onOpenRadar={radarOpen} radarError={radarError} onGuide={showGuide} issue={issue} operational={current} hasVisit={Boolean(scope?.entryId)} onOpenClosing={()=>{setOpen(false);onOpenClosing();}} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
+    {open && <MascotChat key={context+':'+configEpoch} scope={scope} anchor={pos} userId={userId} profileName={profileName} module={module} onGuide={showGuide} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
   </aside>;
 }
-function MascotChat({userId,profileName,module,scope,openOptions,onHide,onDisable,onClose,onOpenClosing,operational,hasVisit,radar,onOpenRadar,radarError,onGuide,issue}) {
-  const [settings,setSettings]=useState(null), [notice,setNotice]=useState(false), [guidance,setGuidance]=useState('');
-  const [answer,setAnswer]=useState(''), [problem,setProblem]=useState(''), [busy,setBusy]=useState(false);
-  const [operation,setOperation]=useState(''),[tool,setTool]=useState('');
+function visibleViewport() {
+  const v=window.visualViewport;
+  return v ? {left:v.offsetLeft,top:v.offsetTop,width:v.width,height:v.height}
+    : {left:0,top:0,width:window.innerWidth,height:window.innerHeight};
+}
+
+function MascotChat({userId,profileName,module,scope,anchor,onClose,onGuide}) {
+  const [problem,setProblem]=useState(''), [busy,setBusy]=useState(false);
   const [draft,setDraft]=useState(''), [turns,setTurns]=useState([]);
-  const [preferences,setPreferences]=useState(Boolean(openOptions));
+  const [viewport,setViewport]=useState(visibleViewport);
   const thread=useRef(null), transcript=useRef(null), submitting=useRef(false);
-  useEffect(()=>{if(openOptions)setPreferences(true);},[openOptions]);
+  const close=useRef(null), alive=useRef(true);
+  const nickname=readMascotName(browserMascotStorage(),userId);
+  const {direction,...position}=chatPlacement(anchor,viewport);
+  useEffect(()=>{
+    alive.current=true;
+    close.current?.focus();
+    return ()=>{alive.current=false;};
+  },[]);
+  useEffect(()=>{
+    const v=window.visualViewport;
+    const update=()=>setViewport(visibleViewport());
+    window.addEventListener('resize',update);
+    v?.addEventListener('resize',update);
+    v?.addEventListener('scroll',update);
+    return ()=>{window.removeEventListener('resize',update);v?.removeEventListener('resize',update);v?.removeEventListener('scroll',update);};
+  },[]);
   useEffect(()=>{if(transcript.current)transcript.current.scrollTop=transcript.current.scrollHeight;},[turns]);
+  async function sendQuestion(event){
+    event.preventDefault();
+    const text=draft.trim();
+    if(!text||submitting.current)return;
+    submitting.current=true;setBusy(true);setProblem('');
+    try{
+      thread.current??=crypto.randomUUID();
+      const {clientId,contractId,month,entryId}=scope??{};
+      const cleanScope=clientId&&contractId&&month?{clientId,contractId,month,...(entryId?{entryId}:{})}:null;
+      const response=await api.supportConversation({module,thread:thread.current,text,...(cleanScope?{scope:cleanScope}:{})});
+      if(!alive.current)return;
+      setDraft('');
+      if(response.guide&&guideOptions(module).some(option=>option.id===response.guide)){onGuide(response.guide);return;}
+      setTurns(previous=>[...previous.slice(-5),{...response,question:response.protected?'Pergunta omitida por privacidade.':text}]);
+    }catch(e){if(alive.current)setProblem(messageFor(e));}
+    finally{submitting.current=false;if(alive.current)setBusy(false);}
+  }
+  return <section className="panel support-flyout" data-direction={direction} style={position} aria-labelledby="support-chat-title">
+    <div className="support-chat-head"><MascotArt mode={busy?'thinking':turns.length?'answer':'listening'}/><h2 id="support-chat-title">Conversa com a mascote</h2><button ref={close} className="btn" onClick={onClose}>Fechar</button></div>
+    <p className="support-greeting">{mascotGreeting(profileName,nickname)}</p>
+    {turns.length>0&&<div className="support-transcript" ref={transcript} role="log" aria-label="Respostas da mascote" tabIndex={0}>
+      {turns.map((turn,index)=><article key={index}>
+        <p className="support-question"><strong>Você:</strong> {turn.question}</p>
+        <div className="support-answer"><p>{guidanceMessage(turn.operation)??turn.answer}</p>
+        {turn.reason==='provider'&&<small>O modelo não respondeu como esperado. Usei a orientação local.</small>}
+        {turn.offerGuide&&<small>Se quiser, pergunte «Onde fica?».</small>}
+        </div>
+      </article>)}
+    </div>}
+    <form className="support-form support-conversation" onSubmit={sendQuestion}>
+      <div className="support-question-field"><label htmlFor="support-question-input">Sua pergunta</label><textarea id="support-question-input" rows={2} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Ex.: Como abro o PDF do fechamento?"/></div>
+      <small>Use perguntas sem dados de clientes, senhas ou comprovantes.</small>
+      <button type="submit" className="btn btn-primary" disabled={busy||!draft.trim()}>Enviar pergunta</button>
+    </form>
+    {busy&&<p role="status">Preparando orientação…</p>}
+    {problem&&<p role="alert">{problem}</p>}
+  </section>;
+}
+
+function MascotPreferences({userId,visible,onHide,onDisable}) {
+  const heading=useRef(null);
   const [nickname,setNickname]=useState(()=>readMascotName(browserMascotStorage(),userId));
   const [invitation,setInvitation]=useState(false), [editingName,setEditingName]=useState(false);
   const [nameDraft,setNameDraft]=useState(''), [nameError,setNameError]=useState('');
@@ -382,95 +445,75 @@ function MascotChat({userId,profileName,module,scope,openOptions,onHide,onDisabl
       setNameError('Não consegui guardar o nome neste navegador. Você pode tentar de novo.');return;
     }
     setNickname(value);setNameError('');setEditingName(false);
-    close.current?.focus();
+    heading.current?.focus();
   }
-  const guides=guideOptions(module);
-  const close=useRef(null), alive=useRef(true);
-  useEffect(()=>{
-    alive.current=true;
-    close.current?.focus();
-    api.supportStatus().then(s=>{if(alive.current)setSettings(s);}).catch(e=>{if(alive.current)setProblem(messageFor(e));});
-    api.supportHelp(module).then(r=>{if(alive.current)setGuidance(r.guidance);}).catch(()=>{});
-    api.supportNotices().then(n=>{if(alive.current)setNotice(n.hasPending);}).catch(()=>{});
-    return ()=>{alive.current=false;};
-  },[]);
-  async function ask(intent){
-    if(submitting.current)return;
-    submitting.current=true;setBusy(true);setProblem('');setAnswer('');
-    try{const r=await api.supportChat({module,intent});if(alive.current)setAnswer(r.answer);}
-    catch(e){if(alive.current)setProblem(messageFor(e));}
-    finally{submitting.current=false;if(alive.current)setBusy(false);}
-  }
-  async function sendQuestion(event){
-    event.preventDefault();
-    const text=draft.trim();
-    if(!text||submitting.current)return;
-    submitting.current=true;setBusy(true);setProblem('');setAnswer('');
-    try{
-      thread.current??=crypto.randomUUID();
-      const {clientId,contractId,month,entryId}=scope??{};
-      const cleanScope=clientId&&contractId&&month?{clientId,contractId,month,...(entryId?{entryId}:{})}:null;
-      const response=await api.supportConversation({module,thread:thread.current,text,...(cleanScope?{scope:cleanScope}:{})});
-      if(!alive.current)return;
-      setDraft('');
-      setTurns(previous=>[...previous.slice(-5),{...response,question:response.protected?'Pergunta omitida por privacidade.':text}]);
-    }catch(e){if(alive.current)setProblem(messageFor(e));}
-    finally{submitting.current=false;if(alive.current)setBusy(false);}
-  }
-  const operationCode=operation==='month'?operational.result?.month:operational.result?.visit;
-  return <section className="panel support-flyout" aria-labelledby="support-chat-title">
-    <div className="support-chat-head"><MascotArt mode={busy?'thinking':answer||turns.length?'answer':notice?'notice':'listening'}/><h2 id="support-chat-title">Conversa com a mascote</h2><button ref={close} className="btn" onClick={onClose}>Fechar</button></div>
-    <p className="support-greeting">{mascotGreeting(profileName,nickname)}</p>
-    {turns.length>0&&<div className="support-transcript" ref={transcript} role="log" aria-label="Respostas da mascote" tabIndex={0}>
-      {turns.map((turn,index)=><article key={index}>
-        <p className="support-question"><strong>Você:</strong> {turn.question}</p>
-        <div className="support-answer"><p>{guidanceMessage(turn.operation)??turn.answer}</p>
-        {turn.reason==='provider'&&<small>O modelo não respondeu como esperado. Usei a orientação local.</small>}
-        {turn.offerGuide&&<small>Se quiser, pergunte «Onde fica?».</small>}
-        {turn.guide&&guides.some(option=>option.id===turn.guide)&&
-          <button type="button" className="btn" onClick={()=>onGuide(turn.guide)}>Mostrar {guides.find(option=>option.id===turn.guide).label}</button>}
-        </div>
-      </article>)}
-    </div>}
-    <form className="support-form support-conversation" onSubmit={sendQuestion}>
-      <label>Sua pergunta<textarea rows={2} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Ex.: Como abro o PDF do fechamento?"/></label>
-      <small>Use perguntas sem dados de clientes, senhas ou comprovantes.</small>
-      <button type="submit" className="btn btn-primary" disabled={busy||!draft.trim()}>Enviar pergunta</button>
-    </form>
-    <div className="support-actions">
-      <button type="button" className="btn" aria-expanded={preferences} onClick={()=>setPreferences(value=>!value)}>Opções da mascote</button>
-    </div>
-    {preferences&&<div className="support-actions" aria-label="Preferências da mascote">
-      <button type="button" className="btn" onClick={onHide}>Ocultar nesta sessão</button>
+  return <section className="panel support-card" aria-labelledby="mascot-preferences">
+    <h2 id="mascot-preferences" ref={heading} tabIndex={-1}>Opções da mascote</h2>
+    <div className="support-actions" aria-label="Preferências da mascote">
+      <button type="button" className="btn" disabled={!visible} onClick={onHide}>Ocultar nesta sessão</button>
       <button type="button" className="btn" onClick={onDisable}>Desativar para mim</button>
-      {!invitation&&!editingName&&<button type="button" className="btn support-name-action" onClick={beginNaming}>{nickname?'Trocar meu nome':'Me dar um nome'}</button>}
-    </div>}
+    </div>
     {editingName ? <form className="support-form" onSubmit={saveName}>
       <label>Nome da mascote<input ref={nameInput} value={nameDraft} onChange={event=>{setNameDraft(event.target.value);setNameError('');}} maxLength={32} autoComplete="off" aria-invalid={Boolean(nameError)} /></label>
       {nameError&&<p role="alert">{nameError}</p>}
       <div className="support-actions">
         <button type="submit" className="btn btn-primary">Guardar nome</button>
-        <button type="button" className="btn" onClick={()=>{setEditingName(false);close.current?.focus();}}>Cancelar</button>
+        <button type="button" className="btn" onClick={()=>{setEditingName(false);heading.current?.focus();}}>Cancelar</button>
       </div>
     </form> : invitation && !nickname ?
       <div className="support-answer">
         <p>Ainda não tenho nome. Quando quiser, você me dá um?</p>
         <div className="support-actions">
           <button type="button" className="btn" onClick={beginNaming}>Escolher nome</button>
-          <button type="button" className="btn" onClick={()=>{setInvitation(false);close.current?.focus();}}>Agora não</button>
+          <button type="button" className="btn" onClick={()=>{setInvitation(false);heading.current?.focus();}}>Agora não</button>
         </div>
-      </div> : null}
+      </div> : <button className="btn support-name-action" type="button" onClick={beginNaming}>{nickname?'Trocar nome':'Escolher nome'}</button>}
+  </section>;
+}
+
+function MascotTools({module,onModule,scope,revision,issue,onOpenRadar,onGuide,onOpenClosing,settings}) {
+  const [tool,setTool]=useState(''),[operation,setOperation]=useState(''),[radarError,setRadarError]=useState(false);
+  const [answer,setAnswer]=useState(''),[problem,setProblem]=useState(''),[busy,setBusy]=useState(false);
+  const [guidance,setGuidance]=useState(''), [notice,setNotice]=useState(false);
+  const alive=useRef(true);
+  useEffect(()=>{
+    alive.current=true;
+    api.supportHelp(module).then(result=>{if(alive.current)setGuidance(result.guidance);}).catch(()=>{});
+    api.supportNotices().then(result=>{if(alive.current)setNotice(result.hasPending);}).catch(()=>{});
+    return ()=>{alive.current=false;};
+  },[module]);
+  const operational=useOperational(operationalModules.has(module)?scope:null,revision,!operation);
+  const radar=useRadar(revision,tool!=='radar',module);
+  const hasVisit=Boolean(scope?.entryId);
+  const guides=guideOptions(module);
+  function openRadar(item){
+    if(!onOpenRadar(item)){setRadarError(true);radar.reload();}
+  }
+  async function ask(intent){
+    if(busy)return;
+    setBusy(true);setProblem('');setAnswer('');
+    try{const result=await api.supportChat({module,intent});if(alive.current)setAnswer(result.answer);}
+    catch(e){if(alive.current)setProblem(messageFor(e));}
+    finally{if(alive.current)setBusy(false);}
+  }
+  const operationCode=operation==='month'?operational.result?.month:operational.result?.visit;
+  return <section className="panel support-card" aria-labelledby="mascot-tools">
+    <h2 id="mascot-tools">Ferramentas da mascote</h2>
+    <label>Tela de referência <select className="field" value={module} onChange={event=>onModule(event.target.value)}>
+      <option value="overview">Visão geral</option><option value="entries">Lançamentos</option>
+      <option value="closing">Fechamento</option><option value="parameters">Parâmetros</option>
+    </select></label>
     <div className="support-actions" aria-label="Ferramentas da mascote">
       <button type="button" className="btn" aria-expanded={tool==='radar'} onClick={()=>setTool(tool==='radar'?'':'radar')}>Radar de pendências</button>
       {guides.length>0&&<button type="button" className="btn" aria-expanded={tool==='guide'} onClick={()=>setTool(tool==='guide'?'':'guide')}>Mostre onde</button>}
       <button type="button" className="btn" aria-expanded={tool==='diagnosis'} onClick={()=>setTool(tool==='diagnosis'?'':'diagnosis')}>Diagnóstico de PDF e fotos</button>
     </div>
-    {(tool==='radar'||radarError)&&<div className="support-answer">
+    {tool==='radar'&&<div className="support-answer">
       {radarError&&<p role="status">Este contexto já não está disponível. Confira a lista atualizada.</p>}
       {radar.failed?<><p>Não foi possível consultar o radar.</p><button type="button" className="btn" onClick={radar.reload}>Tentar novamente</button></>:
-        !radar.items?<p role="status">Verificando pendências…</p>:radar.items.length?<RadarItems items={radar.items} onOpen={onOpenRadar}/>:<p>Nenhuma pendência detectada pelo radar.</p>}
+        !radar.items?<p role="status">Verificando pendências…</p>:radar.items.length?<RadarItems items={radar.items} onOpen={openRadar}/>:<p>Nenhuma pendência detectada pelo radar.</p>}
     </div>}
-    {tool==='guide'&&<div className="support-actions">{guides.map(option=><button type="button" className="btn" key={option.id} onClick={()=>onGuide(option.id)}>Localizar «{option.label}»</button>)}</div>}
+    {tool==='guide'&&<div className="support-actions">{guides.map(option=><button type="button" className="btn" key={option.id} onClick={()=>onGuide(module,option.id)}>Localizar «{option.label}»</button>)}</div>}
     {tool==='diagnosis'&&<SupportDiagnosis key={issue?.at??'empty'} issue={issue}/>}
     {notice && <p>Há avisos pendentes. Consulte o sino de Notificações no painel.</p>}
     {operationalModules.has(module) && <div className="support-actions" aria-label="Consultas da operação">
@@ -485,7 +528,7 @@ function MascotChat({userId,profileName,module,scope,openOptions,onHide,onDisabl
     {settings?.enabled ? <>
       <p>O que você quer entender sobre esta tela?</p>
       <div className="support-actions"><button className="btn" disabled={busy} onClick={()=>ask('workflow')}>Como começo?</button><button className="btn" disabled={busy} onClick={()=>ask('rules')}>O que devo conferir?</button><button className="btn" disabled={busy} onClick={()=>ask('image')}>Ler imagem de demonstração</button></div>
-    </>:<p>{settings?'IA desativada ou indisponível. Pergunte sobre o fluxo da tela ou use as ferramentas locais.':'Verificando disponibilidade…'}</p>}
+    </>:<p>{settings?'IA desativada ou indisponível. As ferramentas locais continuam disponíveis.':'Verificando disponibilidade…'}</p>}
     {busy&&<p role="status">Preparando orientação…</p>}
     {problem&&<p role="alert">{problem}</p>}
     {guidance&&(!settings?.enabled||problem)&&<p className="support-answer">{guidance}</p>}

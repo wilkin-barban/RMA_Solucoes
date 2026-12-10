@@ -16,7 +16,10 @@ import { useDialog } from './components/DialogProvider.jsx';
 import NotificationCenter from './components/NotificationCenter.jsx';
 import Support, { mascotPreference, rememberMascot, SupportMascot } from './modules/Support.jsx';
 import { createReminderGate } from './modules/support-reminders.mjs';
-import { createRadarGate, issueMessage } from './modules/support-assistance.mjs';
+import { createRadarGate, guideOptions, issueMessage } from './modules/support-assistance.mjs';
+import { GuideBeacon } from './modules/SupportTools.jsx';
+
+const noGuidePoint = () => {};
 
 const modules = [
   { id: 'overview', label: 'Visão geral', Icon: IconGrid },
@@ -116,11 +119,28 @@ export default function App() {
   const [supportEpoch, setSupportEpoch] = useState(0);
   const [supportVisit, setSupportVisit] = useState(null);
   const [supportIssue, setSupportIssue] = useState(null);
+  const [supportToolModule, setSupportToolModule] = useState('overview');
+  const [supportGuide, setSupportGuide] = useState(null);
+  const guideAnchor = useRef(null);
+  const clearSupportGuide = useCallback(() => setSupportGuide(null), []);
+  useEffect(() => {
+    if (['overview','entries','closing','parameters'].includes(active)) setSupportToolModule(active);
+  }, [active]);
+  useEffect(() => {
+    setSupportGuide(request => {
+      if (request?.module!==active || request.session!==sessionKey) return null;
+      const scope=scopeFor(active,moduleScopes,{clientId,contractId},contracts);
+      return request.selection===JSON.stringify([scope.clientId,scope.contractId,month])?request:null;
+    });
+  }, [active,sessionKey,moduleScopes,clientId,contractId,contracts,month]);
   const issueContextRef = useRef(null);
   const radarGate = useMemo(() => createRadarGate(), [user?.id, sessionKey]);
   const reminderGate = useMemo(() => createReminderGate(), [user?.id, sessionKey]);
   const dialog = useDialog();
-  useEffect(() => { if (!user) { setSupportVisibility(null); setSupportIssue(null); } }, [user]);
+  useEffect(() => {
+    if (paymentLock || dialog?.helpOpen || dialog?.appDialogOpen || refreshBlocked || sessionWarning || extendOpen) clearSupportGuide();
+  }, [paymentLock,dialog?.helpOpen,dialog?.appDialogOpen,refreshBlocked,sessionWarning,extendOpen,clearSupportGuide]);
+  useEffect(() => { if (!user) { setSupportVisibility(null); setSupportIssue(null); setSupportGuide(null); } }, [user]);
   useEffect(() => {
     if (!supportIssue) return;
     const timer=setTimeout(() => setSupportIssue(current=>current===supportIssue?null:current),Math.max(0,supportIssue.at+900000-Date.now()));
@@ -462,9 +482,26 @@ export default function App() {
     } else openHistoryClosing(item.clientId,item.contractId,item.month);
     return true;
   };
+  const scopeForTools = target => {
+    const selection=scopeFor(target,moduleScopes,fallbackScope,contracts);
+    const visitScope=JSON.stringify([sessionKey,selection.clientId,selection.contractId,month]);
+    return {...selection,month,entryId:target==='entries'&&supportVisit?.scope===visitScope?supportVisit.id:undefined};
+  };
+  const toolScope = scopeResolved && !scopeError ? scopeForTools(supportToolModule) : null;
+  const issueScope = supportIssue && scopeForTools(supportIssue.module);
+  const toolIssue = issueScope && supportIssue.context===JSON.stringify([sessionKey,supportIssue.module,issueScope.clientId,issueScope.contractId,month,issueScope.entryId??'']) ? supportIssue : null;
+  const showGuideFromSupport=(target,id)=>{
+    if(paymentLockRef.current&&!paymentEscapedRef.current || !guideOptions(target).some(option=>option.id===id))return;
+    const selection=scopeForTools(target);
+    setSupportGuide({id,module:target,session:sessionKey,selection:JSON.stringify([selection.clientId,selection.contractId,month]),wait:true});
+    navigate(target);
+  };
   const shared = { openHistoryClosing, setSupportEntry, recordSupportIssue, clients, contracts, clientId: activeScope.clientId, setClientId: setModuleClient, contractId: activeScope.contractId, setContractId: setModuleContract, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
   const paymentBlocked = paymentLock && !paymentEscaped;
   const supportIdentity = accountIdentity(user).id;
+  const supportBlocked = Boolean(extendOpen||dialog?.helpOpen||dialog?.appDialogOpen||paymentBlocked||sessionWarning||refreshBlocked);
+  const supportGuideVisible = supportGuide?.module===active && supportGuide.session===sessionKey && scopeResolved && !scopeError &&
+    supportGuide.selection===JSON.stringify([activeScope.clientId,activeScope.contractId,month]) && !supportBlocked;
   const mascotEnabled = Boolean(supportIdentity && (supportVisibility?.owner === supportIdentity ? supportVisibility?.visible : mascotPreference(supportIdentity)));
   const showMascot = () => { if (supportIdentity) { rememberMascot(supportIdentity, true); setSupportVisibility({ owner: supportIdentity, visible: true }); } };
   const hideMascot = (persist = false) => {
@@ -547,7 +584,10 @@ export default function App() {
             </div>
           )}
           {scopeError && <button className="btn mb-4" type="button" onClick={() => refreshScope()}>Tentar atualizar clientes e contratos novamente</button>}
-          {active === 'support' && <Support key={user.id} preference={mascotEnabled} onShow={showMascot} onConfigChanged={() => setSupportEpoch(n => n+1)} />}
+          {active === 'support' && <Support key={user.id} preference={mascotEnabled} onShow={showMascot} onConfigChanged={() => setSupportEpoch(n => n+1)}
+            tools={{userId:supportIdentity,module:supportToolModule,onModule:setSupportToolModule,scope:toolScope,revision:dataRevision,
+              issue:toolIssue,onHide:()=>hideMascot(),onDisable:()=>hideMascot(true),onOpenRadar:openRadarItem,onGuide:showGuideFromSupport,
+              onOpenClosing:()=>{if(toolScope?.contractId)openHistoryClosing(toolScope.clientId,toolScope.contractId,toolScope.month);}}} />}
           {active !== 'support' && (scopeLoading ? <p role="status">Carregando clientes e contratos…</p> : scopeResolved ? <>
           {active === 'overview' && <Overview shared={shared} />}
           {active === 'entries' && <Entries shared={shared} />}
@@ -560,7 +600,8 @@ export default function App() {
           </> : null)}
         </main>
       </div>
-      {mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} profileName={user.name} module={active} scope={supportScope} context={supportContext} radarGate={radarGate} onOpenRadar={openRadarItem} issue={supportIssue?.context===supportContext?supportIssue:null} reminderGate={reminderGate} revision={dataRevision} onOpenClosing={() => { if (supportScope?.contractId) openHistoryClosing(supportScope.clientId, supportScope.contractId, supportScope.month); }} blocked={Boolean(extendOpen || dialog?.helpOpen || dialog?.appDialogOpen || paymentBlocked || sessionWarning || refreshBlocked)} onHide={() => hideMascot()} onDisable={() => hideMascot(true)} configEpoch={supportEpoch} />}
+      {supportGuideVisible && <GuideBeacon request={supportGuide} module={active} onPoint={noGuidePoint} onDone={clearSupportGuide} launcher={guideAnchor} />}
+      {mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} profileName={user.name} module={active} scope={supportScope} context={supportContext} radarGate={radarGate} onOpenRadar={openRadarItem} reminderGate={reminderGate} revision={dataRevision} onOpenClosing={() => { if (supportScope?.contractId) openHistoryClosing(supportScope.clientId, supportScope.contractId, supportScope.month); }} blocked={supportBlocked} onOpenSupport={()=>navigate('support')} configEpoch={supportEpoch} />}
       {extendOpen && (
         <div className="session-extend-backdrop" role="dialog" aria-modal="true" aria-label="Estender sessão">
           <div className="session-extend">
