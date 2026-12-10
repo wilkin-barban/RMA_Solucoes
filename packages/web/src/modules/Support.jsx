@@ -1,8 +1,9 @@
+import { controlReply, guideEntry, interpretControlQuestion, operationalControl } from './support-controls.mjs';
 import { MascotArt } from './SupportMascotArt.jsx';
 import { conversationOrigin } from './support-chat-origin.mjs';
 import { allProbesVerified, emptyProbes, probeResult, probeSpecs } from './support-probes.mjs';
 import { GuideBeacon, RadarItems, useRadar } from './SupportTools.jsx';
-import { guideOptions, issueMessage, radarKey, resolveGuideTarget } from './support-assistance.mjs';
+import { guideOptions, inspectGuideTarget, issueMessage, radarKey, resolveGuideTarget } from './support-assistance.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { chatPlacement } from './support-placement.mjs';
@@ -400,7 +401,7 @@ function visibleViewport() {
 function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,onClose,onGuide,onGesture}) {
   const [problem,setProblem]=useState(''), [busy,setBusy]=useState(false);
   const [draft,setDraft]=useState(''), [turns,setTurns]=useState([]);
-  const speech=useRef(0);
+  const speech=useRef(0), lastControl=useRef(null);
   const mode=busy?'thinking':problem?'error':turns.at(-1)?.reason==='clarify'?'notice':turns.length?'answer':'listening';
   const gestureKey=turns.at(-1)?.serial;
   useEffect(()=>{
@@ -430,6 +431,19 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     event.preventDefault();
     const text=draft.trim();
     if(!text||submitting.current)return;
+    const root=document.querySelector('main[data-support-screen]');
+    const inspect=id=>inspectGuideTarget(root,module,id);
+    const matched=interpretControlQuestion(text,module,lastControl.current);
+    if(matched){
+      const answer=controlReply(matched,module,inspect);
+      setDraft('');setProblem('');
+      lastControl.current=answer.control??null;
+      if(answer.guide){onGuide(answer.guide,'local');return;}
+      const serial=++speech.current;
+      setTurns(previous=>[...previous.slice(-5),{...answer,source:'local',serial}]);
+      return;
+    }
+    lastControl.current=null;
     submitting.current=true;setBusy(true);setProblem('');
     try{
       thread.current??=crypto.randomUUID();
@@ -440,8 +454,11 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       setDraft('');
       if(response.guide&&guideOptions(module).some(option=>option.id===response.guide)){onGuide(response.guide,response.source);return;}
       const detail=response.diagnostic&&response.diagnostic===issue?.kind?issueMessage(issue.code):null;
+      const next=Object.hasOwn(operationalControl,response.operation)?operationalControl[response.operation]:null;
+      const control=next&&guideEntry(module,next)&&inspect(next).status==='ready'?next:null;
+      lastControl.current=control;
       const serial=++speech.current;
-      setTurns(previous=>[...previous.slice(-5),{...response,detail,serial,question:response.protected?'Pergunta omitida por privacidade.':text}]);
+      setTurns(previous=>[...previous.slice(-5),{...response,detail,control,serial,question:response.protected?'Pergunta omitida por privacidade.':text}]);
     }catch(e){if(alive.current){setProblem(messageFor(e));if(e?.payload?.error==='support_unavailable')void onUnavailable();}}
     finally{submitting.current=false;if(alive.current)setBusy(false);}
   }
@@ -456,7 +473,12 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
         <p>{guidanceMessage(turn.operation)??turn.answer}</p>
         {turn.detail&&<p><small className="support-origin">Guia local: </small>{turn.detail}</p>}
         {turn.reason==='provider'&&<small>Não foi possível usar a resposta do DeepSeek nesta pergunta.</small>}
-        {turn.offerGuide&&<small>Se quiser, pergunte «Onde fica?».</small>}
+        {turn.control&&<button type="button" className="btn text-xs"
+          onClick={()=>{
+            if(inspectGuideTarget(document.querySelector('main[data-support-screen]'),module,turn.control).status==='ready')onGuide(turn.control,'local');
+            else setProblem('Esse controle não está disponível nesta vista agora. Confira a seleção e o estado do registro.');
+          }}>Mostrar {guideEntry(module,turn.control)?.label}</button>}
+        {!turn.control&&turn.offerGuide&&<small>Se quiser, pergunte «Onde fica?».</small>}
         </div>
       </article>)}
     </div>}

@@ -356,7 +356,7 @@ export function HelpButton({ moduleId, className = '' }) {
 
   return (
     <>
-      <button
+      <button data-support-target="global-help"
         type="button"
         className={`btn text-xs font-medium ${className}`}
         aria-haspopup="dialog"

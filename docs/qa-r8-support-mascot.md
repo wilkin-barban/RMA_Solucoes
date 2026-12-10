@@ -102,3 +102,6 @@ Abra a conversa: o pulso acena independentemente da carcaça. Em espera, os olho
 
 ### R8-S24 — Dedo alinhado com o controle
 Peça um botão registrado e aguarde a chegada: o indicador termina na borda mais próxima do botão destacado, nas quatro direções. A carcaça fica afastada e o gesto não captura cliques. Com a tela estreita ou ampliada, confira o alinhamento com a parte visível do controle; se não houver espaço, fica apenas o destaque. Pressione Escape para voltar.
+
+### R8-S25 — Catálogo contextual de controles
+Nos nove módulos, peça em espanhol para explicar ou localizar um controle e confira resposta em português. Em Parâmetros, pergunte para que serve Registrar feriado e depois onde fica. Em Histórico, localize Limpar filtros e confira que não dispara o evento. Em Lixeira, confirme que Esvaziar toda a lixeira é explicado como irreversível e nunca recebe destaque. Com linhas duplicadas ou controle indisponível, não deve haver indicação arbitrária.

@@ -253,7 +253,7 @@ export default function Closing({ shared }) {
             {invoiceDiverges && <p className="mt-4 text-sm text-[#E6B78B]" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               {!closing && <button className="btn btn-primary" type="button" data-support-target="closing-create" onClick={create} disabled={busy || paymentLocked}>Criar rascunho</button>}
-              {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':undefined} onClick={advance} disabled={busy || paymentLocked}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
+              {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':closing.state==='SENT'?'closing-bill':undefined} onClick={advance} disabled={busy || paymentLocked}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
               {closing && <button className="btn" type="button" data-support-target="closing-pdf" onClick={openPdf}>Abrir PDF A4</button>}
               {message && <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" title="Abre o WhatsApp com o resumo do mês para você revisar antes de enviar">Resumo para WhatsApp</a>}
             </div>

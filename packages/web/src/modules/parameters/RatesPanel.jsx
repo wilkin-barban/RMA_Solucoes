@@ -85,6 +85,7 @@ export default function RatesPanel({
                       <button
                         className="btn text-xs"
                         type="button"
+                        data-support-target="parameters-edit-rate"
                         aria-label={`Editar vigência de ${dateBR(item.effectiveFrom)}`}
                         onClick={() => onStartEdit(item)}
                       >

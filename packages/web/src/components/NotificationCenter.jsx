@@ -72,7 +72,7 @@ export default function NotificationCenter({ onOpenClosing }) {
 
   const count = items?.length ?? 0;
   return <div className="relative" ref={boxRef}>
-    <button type="button" className="notification-trigger" aria-label={count ? `Notificações (${count} não lidas)` : 'Notificações'} aria-expanded={open} onClick={() => { setOpen(!open); if (!open) load(); }}>
+    <button type="button" className="notification-trigger" data-support-target="global-notifications" aria-label={count ? `Notificações (${count} não lidas)` : 'Notificações'} aria-expanded={open} onClick={() => { setOpen(!open); if (!open) load(); }}>
       <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.2a4.3 4.3 0 00-4.3 4.3v3L3.2 12h11.6l-1.5-2.5v-3A4.3 4.3 0 009 2.2zM7.4 14.2a1.7 1.7 0 003.2 0" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
       {count > 0 && <span className="ml-1 rounded-full bg-[#F59E0B] px-1.5 text-[10px] font-semibold text-[#0B1F2A]" aria-hidden="true">{count}</span>}
     </button>

@@ -518,7 +518,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-full min-h-screen flex-col">
+    <div className="flex h-full min-h-screen flex-col" data-support-app>
       <header className="flex items-center justify-between gap-4 border-b border-[#1E3D4B] bg-[color:var(--color-header)] px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <img src={`${import.meta.env.BASE_URL}favicon-192.png`} width="32" height="32" alt="" aria-hidden="true" className="rounded-[9px]" />
@@ -532,13 +532,13 @@ export default function App() {
           <button type="button" className="account-trigger" onClick={() => navigate('account')} aria-label="Abrir minha conta" aria-disabled={paymentBlocked || undefined}>
             <IconUser /><span className="hidden sm:inline">{user.name}</span>
           </button>
-          <button type="button" className="btn" onClick={logoutFromUi} aria-disabled={paymentBlocked || undefined}>Sair</button>
+          <button type="button" className="btn" data-support-target="global-logout" onClick={logoutFromUi} aria-disabled={paymentBlocked || undefined}>Sair</button>
         </div>
       </header>
       <div className="flex flex-1 flex-col md:flex-row">
         <nav aria-label="Módulos" className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-[#1E3D4B] bg-[color:var(--color-rail)] p-2 md:w-60 md:flex-col md:border-b-0 md:border-r md:p-3">
           {modules.map(({ id, label, Icon }) => (
-            <button key={id} type="button" className="rail-link whitespace-nowrap" aria-current={active === id ? 'page' : undefined} aria-disabled={paymentBlocked || undefined} onClick={() => navigate(id)}>
+            <button key={id} data-support-target={'nav-'+id} type="button" className="rail-link whitespace-nowrap" aria-current={active === id ? 'page' : undefined} aria-disabled={paymentBlocked || undefined} onClick={() => navigate(id)}>
               <Icon /><span>{label}</span>
             </button>
           ))}
