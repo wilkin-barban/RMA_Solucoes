@@ -1,3 +1,4 @@
+import { issueCode } from './support-assistance.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, closedMonthMessage, parameterError } from '../api.js';
 import { buildPhotoPreview } from '../photoPreview.js';
@@ -93,6 +94,7 @@ export default function Entries({ shared }) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(null);
   const [selectedEntry, setSelectedEntry] = useState(null);
+  useEffect(() => () => shared.setSupportEntry?.(null), [contractId, month]);
   const [revision, setRevision] = useState(0);
   const summaryStatus = currentSummary && currentSummary.revision === revision && currentSummary.entries === entries
     ? currentSummary.status : 'loading';
@@ -306,7 +308,7 @@ export default function Entries({ shared }) {
       <Scope shared={shared} />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
         <div className="panel p-4">
-          <h2 className="mb-3 text-sm font-semibold">{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
+          <h2 className="mb-3 text-sm font-semibold" data-support-target={editing ? undefined : "entries-new"}>{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
           {monthClosed && <p className="mb-3 text-sm text-[#E6B78B]" role="status">{ENTRIES_CLOSED}</p>}
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
             <fieldset className="contents" disabled={monthClosed || !month}>
@@ -375,14 +377,14 @@ export default function Entries({ shared }) {
                       <td>{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
                       <td className="tabular entry-window">{entry.start && entry.end ? `${entry.start}–${entry.end}` : '—'}{entry.start && entry.end && <EntryDays date={entry.date} start={entry.start} end={entry.end} holidays={holidaysByDate} />}</td>
                       <td className="num"><EntryAmount id={entry.id} refreshKey={revision} /></td>
-                      <td className="actions-cell"><div className="actions-row"><button className="btn text-xs" type="button" onClick={() => setSelectedEntry(current => current === entry.id ? null : entry.id)} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button className="btn text-xs" type="button" onClick={() => startEdit(entry)} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
+                      <td className="actions-cell"><div className="actions-row"><button className="btn text-xs" type="button" onClick={() => { const selected = selectedEntry === entry.id ? null : entry.id; setSelectedEntry(selected); shared.setSupportEntry?.(selected); }} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button className="btn text-xs" type="button" onClick={() => { shared.setSupportEntry?.(entry.id); startEdit(entry); }} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-          {entries?.find(entry => entry.id === selectedEntry) && <PartsPanel key={`${contractId}:${month}:${selectedEntry}`} entry={entries.find(entry => entry.id === selectedEntry)} equipments={equipments} contractId={contractId} month={month} onChanged={load} onEditEntry={() => startEdit(entries.find(entry => entry.id === selectedEntry))} />}
+          {entries?.find(entry => entry.id === selectedEntry) && <PartsPanel key={`${contractId}:${month}:${selectedEntry}`} entry={entries.find(entry => entry.id === selectedEntry)} equipments={equipments} contractId={contractId} month={month} onChanged={load} reportIssue={shared.recordSupportIssue} onEditEntry={() => startEdit(entries.find(entry => entry.id === selectedEntry))} />}
         </div>
       </div>
     </section>
@@ -432,7 +434,7 @@ export function EntryAmount({ id, refreshKey }) {
   </span>;
 }
 
-function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEntry }) {
+function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEntry, reportIssue }) {
   const [parts, setParts] = useState(null);
   const [writable, setWritable] = useState(false);
   const [checkingClosing, setCheckingClosing] = useState(true);
@@ -509,7 +511,7 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
           <button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => remove(part)}>Excluir peça</button>
         </div>
       </div>
-      <PartPhotos partId={part.id} partName={part.name} writable={writable} busy={busy} mutate={mutate} />
+      <PartPhotos partId={part.id} partName={part.name} writable={writable} busy={busy} mutate={mutate} reportIssue={reportIssue} />
     </article>)}
     <form onSubmit={save} className="mt-3 grid gap-2" aria-label={editing ? 'Editar peça' : 'Adicionar peça'}>
       <h4>{editing ? 'Editar peça' : 'Adicionar peça'}</h4>
@@ -526,7 +528,7 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
   </section>;
 }
 
-function PartPhotos({ partId, partName, writable, busy, mutate }) {
+function PartPhotos({ partId, partName, writable, busy, mutate, reportIssue }) {
   const [photos, setPhotos] = useState(null);
   const [error, setError] = useState('');
   // H22: the counter is server-confirmed only. While a change is in flight the last confirmed
@@ -537,7 +539,7 @@ function PartPhotos({ partId, partName, writable, busy, mutate }) {
   // tell which photo is about to disappear.
   const dialog = useDialog();
   const reload = async () => setPhotos(await api.partPhotos(partId));
-  useEffect(() => { let active = true; api.partPhotos(partId).then(data => { if (active) setPhotos(data); }).catch(problem => { if (active) setError(parameterError(problem)); }); return () => { active = false; }; }, [partId]);
+  useEffect(() => { let active = true; api.partPhotos(partId).then(data => { if (active) setPhotos(data); }).catch(problem => { if (active) { reportIssue?.('photo',issueCode('photo',problem)); setError(parameterError(problem)); } }); return () => { active = false; }; }, [partId]);
   async function change(kind, actionName, action) {
     setPending({ kind, action: actionName });
     // A rejected change reports its own reason; failing here must leave the panel usable.
@@ -547,10 +549,14 @@ function PartPhotos({ partId, partName, writable, busy, mutate }) {
   async function upload(kind, event) {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
-    if (!['image/jpeg', 'image/png'].includes(file.type)) { setError('Escolha uma foto JPEG ou PNG.'); return; }
-    if (file.size > 10 * 1024 * 1024) { setError('A foto excede 10 MB. Escolha um arquivo menor.'); return; }
+    reportIssue?.('photo',null);
+    if (!['image/jpeg', 'image/png'].includes(file.type)) { reportIssue?.('photo','format'); setError('Escolha uma foto JPEG ou PNG.'); return; }
+    if (file.size > 10 * 1024 * 1024) { reportIssue?.('photo','size'); setError('A foto excede 10 MB. Escolha um arquivo menor.'); return; }
     setError('');
-    await change(kind, 'upload', async () => { await api.uploadPartPhoto(partId, kind, file); await reload(); });
+    await change(kind, 'upload', async () => {
+      try { await api.uploadPartPhoto(partId, kind, file); await reload(); }
+      catch (problem) { reportIssue?.('photo',issueCode('photo',problem)); throw problem; }
+    });
   }
   async function remove(kind, photo) {
     const label = kind === 'BEFORE' ? 'antes' : 'depois';
@@ -572,7 +578,7 @@ function PartPhotos({ partId, partName, writable, busy, mutate }) {
           {columnPending && <p role="status" className="text-xs">{columnPending === 'upload' ? 'Enviando foto' : 'Excluindo foto'} {label.toLowerCase()}…</p>}
           {list.length > 0 && <ul className="photo-grid">
             {list.map(photo => <li key={photo.id} className="photo-item">
-              <PhotoThumbnail partId={partId} photo={photo} />
+              <PhotoThumbnail partId={partId} photo={photo} reportIssue={reportIssue} />
               <button type="button" className="btn text-xs" disabled={!writable || busy || Boolean(pending)} onClick={() => remove(kind, photo)}>Excluir {label.toLowerCase()}</button>
             </li>)}
           </ul>}
@@ -589,7 +595,7 @@ function PartPhotos({ partId, partName, writable, busy, mutate }) {
 /** A grid thumbnail for one stored photo. A large capture is decoded once into a small bitmap for the
  * grid while the viewer keeps the full object URL, and every failure is stated with a retry instead
  * of leaving the placeholder loading forever (R3-H04). */
-export function PhotoThumbnail({ partId, photo, previewTimeoutMs }) {
+export function PhotoThumbnail({ partId, photo, previewTimeoutMs, reportIssue }) {
   const [url, setUrl] = useState('');
   const [thumb, setThumb] = useState('');
   const [error, setError] = useState(false);
@@ -608,7 +614,7 @@ export function PhotoThumbnail({ partId, photo, previewTimeoutMs }) {
       objectUrl = URL.createObjectURL(blob);
       setThumb(preview);
       setUrl(objectUrl);
-    }).catch(() => { if (active) setError(true); });
+    }).catch(problem => { if (active) { reportIssue?.('photo',issueCode('photo',problem)); setError(true); } });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [partId, photo.id, attempt, previewTimeoutMs]);
   if (error) return <span className="photo-thumb-placeholder" role="status">Não foi possível carregar a foto. <button type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button></span>;

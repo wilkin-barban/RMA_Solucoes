@@ -1,0 +1,79 @@
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+
+const origin = 'https://api.deepseek.com';
+const errors = { 401:'provider_auth', 402:'provider_balance', 429:'provider_limit', 503:'provider_unavailable' };
+export const guideContent = Object.freeze({
+  overview: 'Visão geral: confira cliente, contrato e mês antes de interpretar o resumo.',
+  entries: 'Lançamentos: use Novo atendimento; revise os campos e clique em Salvar lançamento. Se o mês estiver bloqueado, não force a alteração; confira o fechamento com o responsável.',
+  equipment: 'Equipamentos: selecione o cliente antes de consultar a frota ou cadastrar uma máquina.',
+  parameters: 'Parâmetros: selecione o cliente; confira contratos, datas de vigência e feriados. Não altere histórico para substituir uma regra nova.',
+  closing: 'Fechamento: Rascunho permite revisão. Enviar para conferência muda o estado interno e bloqueia os lançamentos; não envia mensagem ao cliente. Resumo para WhatsApp abre um texto para revisão e envio manual. Confirme o crédito no banco antes de registrar pagamento.',
+  history: 'Histórico: filtre cliente, contrato e mês para conferir fechamentos. Não reabra um mês pago por conta própria; procure suporte.',
+  trash: 'Lixeira: confira o que foi removido. Para restaurar um contrato cujo cliente também foi removido, restaure o cliente primeiro. Não esvazie a lixeira sem orientação.',
+  account: 'Minha conta: atualize dados e revise segurança e sessões. Nunca compartilhe sua senha ou um código de recuperação.',
+  support: 'Soporte: baixe o guia oficial da Central Noturna ou consulte o portfólio do suporte técnico.'
+});
+export const masterKey = raw => typeof raw === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(raw) && Buffer.from(raw,'base64').length === 32 ? Buffer.from(raw,'base64') : null;
+const aad = model => Buffer.from('rma-support-deepseek-v1:'+model);
+export function encryptKey(key, secret, model) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm',secret,iv);
+  cipher.setAAD(aad(model));
+  return Buffer.concat([iv,cipher.update(key,'utf8'),cipher.final(),cipher.getAuthTag()]).toString('base64');
+}
+export function decryptKey(encoded, secret, model) {
+  const all = Buffer.from(encoded,'base64'), cipher = createDecipheriv('aes-256-gcm',secret,all.subarray(0,12));
+  cipher.setAAD(aad(model));
+  cipher.setAuthTag(all.subarray(-16));
+  return Buffer.concat([cipher.update(all.subarray(12,-16)),cipher.final()]).toString('utf8');
+}
+async function boundedJson(response) {
+  const stream = response.body?.getReader();
+  if (!stream) throw new Error('empty response');
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const {value,done} = await stream.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 131072) throw new Error('oversized response');
+      chunks.push(Buffer.from(value));
+    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } finally { await stream.cancel().catch(() => {}); }
+}
+export function deepSeek(fetcher) {
+  const send = async (path,key,body) => {
+    let response;
+    try {
+      response = await fetcher(origin+path,{
+        method:body ? 'POST':'GET', redirect:'error', signal:AbortSignal.timeout(12000),
+        headers:{Authorization:'Bearer '+key,...(body ? {'Content-Type':'application/json'}:{})},
+        ...(body ? {body:JSON.stringify(body)}:{})
+      });
+      if (!response.ok) {
+        await response.body?.cancel().catch(()=>{});
+        return {error:errors[response.status] ?? 'provider_unavailable'};
+      }
+      return {body:await boundedJson(response)};
+    } catch (error) { return {error:error?.name === 'TimeoutError' ? 'provider_timeout':'provider_unavailable'}; }
+  };
+  return {
+    async models(key) {
+      const result=await send('/models',key);
+      if (result.error) return result;
+      if (!Array.isArray(result.body?.data)) return {error:'provider_unavailable'};
+      return {models:[...new Set(result.body.data.map(x=>x?.id).filter(x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,100}$/.test(x)))].slice(0,50)};
+    },
+    async chat(key,model,messages,probe=false) {
+      const result=await send('/chat/completions',key,{model,messages,max_tokens:probe?32:350,thinking:{type:'disabled'}});
+      if(result.error) return result;
+      const message=result.body?.choices?.[0]?.message;
+      if (typeof message?.content!=='string'||!message.content.trim()) return {error:'provider_unavailable'};
+      const answer=message.content.trim().slice(0,1600);
+      if(answer.includes(key)) return {error:'provider_unavailable'};
+      return {answer};
+    }
+  };
+}

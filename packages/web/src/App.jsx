@@ -14,6 +14,9 @@ import { currentMonth } from './format.js';
 import { contractTypeLabel } from './modules/parameters/contractLabel.js';
 import { useDialog } from './components/DialogProvider.jsx';
 import NotificationCenter from './components/NotificationCenter.jsx';
+import Support, { mascotPreference, rememberMascot, SupportMascot } from './modules/Support.jsx';
+import { createReminderGate } from './modules/support-reminders.mjs';
+import { createRadarGate, issueMessage } from './modules/support-assistance.mjs';
 
 const modules = [
   { id: 'overview', label: 'Visão geral', Icon: IconGrid },
@@ -23,7 +26,8 @@ const modules = [
   { id: 'closing', label: 'Fechamento', Icon: IconFile },
   { id: 'history', label: 'Histórico', Icon: IconHistory },
   { id: 'trash', label: 'Lixeira', Icon: IconTrash },
-  { id: 'account', label: 'Minha conta', Icon: IconUser }
+  { id: 'account', label: 'Minha conta', Icon: IconUser },
+  { id: 'support', label: 'Soporte', Icon: IconFile }
 ];
 
 // A session ends eight hours after the login, whatever happens in between, and the server enforces
@@ -108,7 +112,20 @@ export default function App() {
   const [extendOpen, setExtendOpen] = useState(false);
   const [loginNotice, setLoginNotice] = useState('');
   const [restoring, setRestoring] = useState(hasSession());
+  const [supportVisibility, setSupportVisibility] = useState(null);
+  const [supportEpoch, setSupportEpoch] = useState(0);
+  const [supportVisit, setSupportVisit] = useState(null);
+  const [supportIssue, setSupportIssue] = useState(null);
+  const issueContextRef = useRef(null);
+  const radarGate = useMemo(() => createRadarGate(), [user?.id, sessionKey]);
+  const reminderGate = useMemo(() => createReminderGate(), [user?.id, sessionKey]);
   const dialog = useDialog();
+  useEffect(() => { if (!user) { setSupportVisibility(null); setSupportIssue(null); } }, [user]);
+  useEffect(() => {
+    if (!supportIssue) return;
+    const timer=setTimeout(() => setSupportIssue(current=>current===supportIssue?null:current),Math.max(0,supportIssue.at+900000-Date.now()));
+    return () => clearTimeout(timer);
+  }, [supportIssue]);
   const dialogRef = useRef(dialog);
   dialogRef.current = dialog;
   const clearContractOnRefresh = useRef(false);
@@ -353,6 +370,7 @@ export default function App() {
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [user, sessionExpiresAt, expireAtCap]);
 
+  if (!user || restoring) issueContextRef.current=null;
   if (restoring) return <main className="grid min-h-screen place-items-center p-6"><p role="status" className="text-sm text-[#9FB3BF]">Restaurando sessão…</p></main>;
   if (!user && refreshBlocked) {
     return <main className="grid min-h-screen place-items-center p-4">
@@ -377,7 +395,7 @@ export default function App() {
   const fallbackScope = { clientId, contractId };
   const activeScope = scopeFor(active, moduleScopes, fallbackScope, contracts);
   // Lixeira and Minha conta do not display a contract.
-  const footerContract = active === 'trash' || active === 'account'
+  const footerContract = active === 'trash' || active === 'account' || active === 'support'
     ? null : contracts.find(contract => contract.id === activeScope.contractId);
   const footerModule = modules.find(module => module.id === active)?.label;
   const footerType = contractTypeLabel(footerContract);
@@ -419,8 +437,41 @@ export default function App() {
     if (item.month) setMonth(item.month);
     navigate(destination);
   };
-  const shared = { openHistoryClosing, clients, contracts, clientId: activeScope.clientId, setClientId: setModuleClient, contractId: activeScope.contractId, setContractId: setModuleContract, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
+  const activeVisitScope = JSON.stringify([sessionKey, activeScope.clientId, activeScope.contractId, month]);
+  const supportScope = scopeResolved && !scopeError ? {
+    clientId: activeScope.clientId, contractId: activeScope.contractId, month,
+    entryId: active === 'entries' && supportVisit?.scope === activeVisitScope ? supportVisit.id : undefined
+  } : null;
+  const setSupportEntry = id => setSupportVisit(current => id ? { id, scope: activeVisitScope } : current?.scope === activeVisitScope ? null : current);
+  const supportContext = JSON.stringify([sessionKey,active,activeScope.clientId,activeScope.contractId,month,supportScope?.entryId??'']);
+  issueContextRef.current = supportContext;
+  const recordSupportIssue = (kind,code) => {
+    if (issueContextRef.current!==supportContext || !['pdf','photo'].includes(kind) || (code && !issueMessage(code))) return;
+    setSupportIssue(previous => code ? {kind,code,module:active,context:supportContext,at:Date.now()}
+      : previous?.context===supportContext&&previous?.kind===kind ? null : previous);
+  };
+  const openRadarItem = item => {
+    if (paymentLockRef.current && !paymentEscapedRef.current) return false;
+    if (!contracts.some(contract => contract.id===item.contractId&&contract.clientId===item.clientId)) {
+      refreshScope();
+      return false;
+    }
+    if(item.code==='rate_expiring'){
+      selectScope(item.clientId,item.contractId,'parameters');
+      navigate('parameters');
+    } else openHistoryClosing(item.clientId,item.contractId,item.month);
+    return true;
+  };
+  const shared = { openHistoryClosing, setSupportEntry, recordSupportIssue, clients, contracts, clientId: activeScope.clientId, setClientId: setModuleClient, contractId: activeScope.contractId, setContractId: setModuleContract, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
   const paymentBlocked = paymentLock && !paymentEscaped;
+  const supportIdentity = accountIdentity(user).id;
+  const mascotEnabled = Boolean(supportIdentity && (supportVisibility?.owner === supportIdentity ? supportVisibility?.visible : mascotPreference(supportIdentity)));
+  const showMascot = () => { if (supportIdentity) { rememberMascot(supportIdentity, true); setSupportVisibility({ owner: supportIdentity, visible: true }); } };
+  const hideMascot = (persist = false) => {
+    if (!supportIdentity) return;
+    if (persist) rememberMascot(supportIdentity, false);
+    setSupportVisibility({ owner: supportIdentity, visible: false });
+  };
 
   return (
     <div className="flex h-full min-h-screen flex-col">
@@ -461,7 +512,7 @@ export default function App() {
                 : <p>Nenhum contrato cadastrado</p>}
           </section>
         </nav>
-        <main className="min-w-0 flex-1 p-4 sm:p-6">
+        <main className="min-w-0 flex-1 p-4 sm:p-6" data-support-screen={active}>
           {sessionWarning && (
             <div className="session-notice session-notice--warning mb-4" role="status" aria-live="polite">
               <p>Sua sessão termina às {clockLabel(sessionWarning.endsAt)} ({remainingLabel(sessionWarning.remainingMs)}), pelo limite de segurança de 8 horas.</p>
@@ -496,7 +547,8 @@ export default function App() {
             </div>
           )}
           {scopeError && <button className="btn mb-4" type="button" onClick={() => refreshScope()}>Tentar atualizar clientes e contratos novamente</button>}
-          {scopeLoading ? <p role="status">Carregando clientes e contratos…</p> : scopeResolved ? <>
+          {active === 'support' && <Support key={user.id} preference={mascotEnabled} onShow={showMascot} onConfigChanged={() => setSupportEpoch(n => n+1)} />}
+          {active !== 'support' && (scopeLoading ? <p role="status">Carregando clientes e contratos…</p> : scopeResolved ? <>
           {active === 'overview' && <Overview shared={shared} />}
           {active === 'entries' && <Entries shared={shared} />}
           {active === 'equipment' && <Equipment shared={shared} />}
@@ -505,9 +557,10 @@ export default function App() {
           {active === 'history' && <History shared={shared} />}
           {active === 'trash' && <Trash shared={shared} />}
           {active === 'account' && <Account shared={shared} />}
-          </> : null}
+          </> : null)}
         </main>
       </div>
+      {mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} module={active} scope={supportScope} context={supportContext} radarGate={radarGate} onOpenRadar={openRadarItem} issue={supportIssue?.context===supportContext?supportIssue:null} reminderGate={reminderGate} revision={dataRevision} onOpenClosing={() => { if (supportScope?.contractId) openHistoryClosing(supportScope.clientId, supportScope.contractId, supportScope.month); }} blocked={Boolean(extendOpen || dialog?.helpOpen || dialog?.appDialogOpen || paymentBlocked || sessionWarning || refreshBlocked)} onHide={() => hideMascot()} onDisable={() => hideMascot(true)} configEpoch={supportEpoch} />}
       {extendOpen && (
         <div className="session-extend-backdrop" role="dialog" aria-modal="true" aria-label="Estender sessão">
           <div className="session-extend">

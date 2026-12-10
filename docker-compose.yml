@@ -31,6 +31,8 @@ services:
       DATABASE_PATH: /app/data/rma.db
       PHOTOS_DIR: /app/data/photos
       AUDIT_DIR: /app/audit
+      SUPPORT_ADMIN_IDS: "${SUPPORT_ADMIN_IDS:-}"
+      SUPPORT_MASTER_KEY: "${SUPPORT_MASTER_KEY:-}"
     volumes:
       - rma-data:/app/data
       - rma-audit:/app/audit

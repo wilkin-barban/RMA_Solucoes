@@ -1,0 +1,197 @@
+import { operationalGuidance, operationalRadar } from '../services/support-operational.js';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { z } from 'zod';
+import { verifyPassword } from '../auth.js';
+import { deepSeek, decryptKey, encryptKey, guideContent, masterKey } from '../services/support.js';
+
+const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
+const sample = new URL('../services/support-sample.png', import.meta.url);
+const demo = new URL('../services/support-demo.png', import.meta.url);
+const password = z.string().min(1).max(200);
+const pass = z.strictObject({currentPassword:password});
+const candidateInput = pass.extend({apiKey:z.string().regex(/^[A-Za-z0-9_-]{12,200}$/).refine(s=>!/\s/.test(s))});
+const model = z.string().regex(/^[A-Za-z0-9._-]{1,100}$/).refine(s=>!/\s/.test(s));
+const selection=z.strictObject({model});
+const probe=selection.extend({kind:z.enum(['text','vision'])});
+const chatInput=z.strictObject({module:z.enum(Object.keys(guideContent)),intent:z.enum(['workflow','rules','image'])});
+const operationQuery=z.strictObject({
+  clientId:z.uuid(),contractId:z.uuid(),month:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),entryId:z.uuid().optional()
+});
+const minute=60000;
+
+export function registerSupport(app,{db,config,fetcher}) {
+  const secret=masterKey(config.supportMasterKey);
+  const adminIds=new Set(config.supportAdminIds ?? []);
+  const provider=deepSeek(fetcher);
+  const candidates=new Map(), attempts=new Map();
+  let concurrent=0, minuteSince=Date.now(), minuteUses=0;
+  if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_provider (id INTEGER PRIMARY KEY CHECK(id=1), encrypted TEXT NOT NULL, model TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)');
+  const active=()=>secret && db.prepare('SELECT encrypted,model,enabled FROM support_provider WHERE id=1').get();
+  const status=user=>{
+    const row=active();
+    return {canManage:Boolean(secret&&user.sid&&adminIds.has(user.sub)),configured:Boolean(row),enabled:Boolean(row?.enabled),model:row?.model??null};
+  };
+  const fail=(reply,status,error)=>reply.code(status).send({error});
+  const upstream=(reply,error)=>fail(reply,error==='provider_auth'?422:error==='provider_timeout'?504:error==='provider_limit'?429:502,error);
+  const admit=(id,kind,limit,window=minute)=>{
+    const now=Date.now();
+    for(const [k,v] of attempts) if(v.until<=now) attempts.delete(k);
+    const k=kind+':'+id, old=attempts.get(k);
+    if(old && old.n>=limit || !old&&attempts.size>=512) return false;
+    attempts.set(k,old?{...old,n:old.n+1}:{until:now+window,n:1});
+    return true;
+  };
+  const authorize=(request,reply)=>{
+    if(!status(request.user).canManage){fail(reply,403,'support_forbidden');return false;}
+    return true;
+  };
+  const reauth=(request,reply,currentPassword)=>{
+    if(!admit(request.user.sub,'password',12,5*minute)){fail(reply,429,'support_limit');return false;}
+    const user=db.prepare('SELECT password_hash FROM users WHERE id=?').get(request.user.sub);
+    if(!user||!verifyPassword(currentPassword,user.password_hash)){fail(reply,403,'support_reauth');return false;}
+    return true;
+  };
+  const limited=async(reply,task)=>{
+    const now=Date.now();
+    if(now-minuteSince>=minute){minuteSince=now;minuteUses=0;}
+    if(concurrent>=2||minuteUses>=30){fail(reply,429,'support_limit');return null;}
+    concurrent++;minuteUses++;
+    try{return await task();}finally{concurrent--;}
+  };
+  const candidateFor=request=>{
+    const item=candidates.get(request.user.sid);
+    if(!item||item.user!==request.user.sub||item.expires<=Date.now()){candidates.delete(request.user.sid);return null;}
+    return item;
+  };
+  const imageMessage=async(text,file=sample)=>({role:'user',content:[
+    {type:'text',text},{type:'image_url',image_url:{url:'data:image/png;base64,'+(await readFile(file)).toString('base64')}}
+  ]});
+  app.register(async api=>{
+    api.addHook('onRequest',app.authenticate);
+    api.addHook('onRequest',async(_request,reply)=>{reply.header('Cache-Control','no-store');});
+    api.get('/status',async request=>status(request.user));
+    api.get('/help/:module',async(request,reply)=>{
+      const name=request.params.module;
+      if(!Object.hasOwn(guideContent,name))return fail(reply,404,'support_module');
+      return {guidance:guideContent[name]};
+    });
+    api.get('/guide',async(_request,reply)=>{
+      try{
+        const bytes=await readFile(guide);
+        if(bytes.subarray(0,5).toString()!=='%PDF-') return fail(reply,404,'guide_unavailable');
+        return reply.type('application/pdf').header('X-Content-Type-Options','nosniff')
+          .header('X-RMA-Guide-Version',createHash('sha256').update(bytes).digest('hex').slice(0,12))
+          .header('Content-Disposition','attachment; filename="central-noturna-guia-primeiros-passos.pdf"').send(bytes);
+      }catch(error){if(error.code==='ENOENT')return fail(reply,404,'guide_unavailable');throw error;}
+    });
+    api.get('/operational',async(request,reply)=>{
+      const input=operationQuery.safeParse(request.query);
+      if(!input.success)return fail(reply,400,'support_input');
+      const result=operationalGuidance(db,input.data);
+      return result??fail(reply,404,'support_scope');
+    });
+    api.get('/radar',async()=>operationalRadar(db));
+    api.get('/notices',async()=>{
+      const {count}=db.prepare('SELECT count(*) AS count FROM notifications WHERE resolved_at IS NULL AND dismissed_at IS NULL').get();
+      return {hasPending:count>0};
+    });
+    api.post('/candidate',{bodyLimit:4096},async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const sid=request.user.sid;
+      // Beginning a new attempt invalidates any older proof, in-flight or complete.
+      candidates.delete(sid);
+      const input=candidateInput.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      if(!reauth(request,reply,input.data.currentPassword))return;
+      for(const [id,c] of candidates) if(c.expires<=Date.now())candidates.delete(id);
+      if(candidates.size>=32)return fail(reply,429,'support_limit');
+      const item={user:request.user.sub,key:input.data.apiKey,expires:Date.now()+5*minute,models:[],selected:null,proofs:new Set()};
+      candidates.set(sid,item);
+      const result=await limited(reply,()=>provider.models(item.key));
+      if(candidateFor(request)!==item)return fail(reply,409,'support_candidate');
+      if(!result||result.error||!result.models.length){
+        candidates.delete(sid);
+        if(!result)return;
+        return upstream(reply,result.error??'provider_unavailable');
+      }
+      item.models=result.models;
+      return {models:item.models};
+    });
+    api.post('/candidate/test',{bodyLimit:1024},async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const input=probe.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      const c=candidateFor(request);
+      if(!c||!c.models.includes(input.data.model)||c.testing)return fail(reply,409,'support_candidate');
+      const choice=input.data.model, kind=input.data.kind;
+      if(c.selected!==choice){c.proofs.clear();c.selected=choice;}
+      c.proofs.delete(kind);
+      c.testing=true;
+      try{
+        const messages=[kind==='text'?{role:'user',content:'Em pt-BR, responda apenas OK.'}:await imageMessage('Qual é a cor do quadrado central? Em pt-BR, responda apenas o nome da cor.')];
+        const result=await limited(reply,()=>provider.chat(c.key,choice,messages,true));
+        if(!result)return;
+        if(candidateFor(request)!==c)return fail(reply,409,'support_candidate');
+        if(result.error)return upstream(reply,result.error);
+        if(result.answer.toUpperCase().replace(/[.!]$/,'')!==(kind==='text'?'OK':'AZUL'))return fail(reply,422,'support_probe');
+        c.proofs.add(kind);
+        return {verified:true,kind};
+      }finally{c.testing=false;}
+    });
+    api.delete('/candidate',async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      candidates.delete(request.user.sid);
+      return reply.code(204).send();
+    });
+    api.put('/config',{bodyLimit:1024},async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const input=selection.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      const c=candidateFor(request);
+      if(!c||c.testing||c.selected!==input.data.model||!c.proofs.has('text')||!c.proofs.has('vision'))return fail(reply,409,'support_candidate');
+      const enabled=Number(active()?.enabled??0);
+      db.prepare('INSERT INTO support_provider VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET encrypted=excluded.encrypted, model=excluded.model').run(encryptKey(c.key,secret,c.selected),c.selected,enabled);
+      candidates.clear();
+      return status(request.user);
+    });
+    api.put('/enabled',{bodyLimit:2048},async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const input=pass.extend({enabled:z.boolean()}).safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      if(!reauth(request,reply,input.data.currentPassword))return;
+      if(!active())return fail(reply,409,'support_unconfigured');
+      db.prepare('UPDATE support_provider SET enabled=? WHERE id=1').run(Number(input.data.enabled));
+      if(!input.data.enabled)candidates.clear();
+      return status(request.user);
+    });
+    api.delete('/config',{bodyLimit:2048},async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const input=pass.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      if(!reauth(request,reply,input.data.currentPassword))return;
+      db.prepare('DELETE FROM support_provider WHERE id=1').run();
+      candidates.clear();
+      return reply.code(204).send();
+    });
+    api.post('/chat',{bodyLimit:1024},async(request,reply)=>{
+      const input=chatInput.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      const row=active();
+      if(!row?.enabled)return fail(reply,503,'support_unavailable');
+      if(!admit(request.user.sub,'chat',8))return fail(reply,429,'support_limit');
+      const {module,intent}=input.data;
+      const messages=[{role:'system',content:'Responda em português do Brasil. Você explica, nunca executa ações. Não invente registros, valores ou fatos. Use apenas esta orientação do módulo: '+guideContent[module]}];
+      messages.push(intent==='image'?await imageMessage('Leia o aviso desta captura fictícia de Fechamento. Explique o que o operador deve fazer sem tocar em registros.',demo):
+        {role:'user',content:intent==='rules'?'O que devo conferir e evitar neste módulo?':'Como começo a usar este módulo? Dê passos curtos.'});
+      let key;
+      try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
+      const result=await limited(reply,()=>provider.chat(key,row.model,messages));
+      if(!result)return;
+      if(result.error)return upstream(reply,result.error);
+      const current=active();
+      if(!current?.enabled||current.encrypted!==row.encrypted)return fail(reply,503,'support_unavailable');
+      return {answer:result.answer};
+    });
+  },{prefix:'/api/support'});
+}

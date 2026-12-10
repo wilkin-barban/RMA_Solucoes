@@ -11,8 +11,9 @@ import { registerAttachments } from './routes/attachments.js';
 import { registerParts } from './routes/parts.js';
 import { registerNotifications } from './routes/notifications.js';
 import { registerTrash } from './routes/trash.js';
+import { registerSupport } from './routes/support.js';
 
-export function buildApp({ config = loadConfig(), db, audit } = {}) {
+export function buildApp({ config = loadConfig(), db, audit, supportFetch = globalThis.fetch } = {}) {
   const database = db ?? openDatabase(config.databasePath);
   // The body limit must cover the largest upload the API accepts (a 10 MB part photo plus its
   // multipart envelope). A smaller global limit silently overrides the route-level one.
@@ -100,5 +101,6 @@ export function buildApp({ config = loadConfig(), db, audit } = {}) {
   registerAttachments(app, { db: database, config });
   registerParts(app, { db: database, config });
   registerNotifications(app, { db: database });
+  registerSupport(app, { db: database, config, fetcher: supportFetch });
   return app;
 }
