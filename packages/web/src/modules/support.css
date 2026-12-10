@@ -9,6 +9,9 @@
 .support-form input,.support-form select{width:100%;min-height:2.75rem;border:1px solid #426678;border-radius:.5rem;padding:.5rem;background:#0f2632;color:#eef9ff}
 .rma-mascot{position:fixed;z-index:15;display:flex;align-items:end;gap:.15rem}
 body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
+.rma-mascot:not([data-manual-motion="true"]){transition:left 460ms cubic-bezier(.22,.7,.24,1),top 460ms cubic-bezier(.22,.7,.24,1)}
+.rma-mascot[data-guide-no-room="true"] .support-launcher{opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.rma-mascot:not([data-manual-motion="true"]){transition:none}}
 .support-launcher{touch-action:none;cursor:grab;background:#112833;border:1px solid #526d7e;border-radius:50%;box-shadow:0 5px 18px #0008;display:grid;place-items:center;width:3.3rem;height:3.3rem}
 .support-launcher:active{cursor:grabbing}
 .support-launcher:focus-visible{outline:2px solid #ffb86e;outline-offset:3px}
@@ -40,10 +43,11 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-radar-items small{opacity:.85}
 [data-support-marked="true"]{outline:3px solid #ffb86e!important;outline-offset:4px;scroll-margin:1rem}
 .support-guide-status{position:fixed;left:50%;transform:translateX(-50%);bottom:max(.75rem,env(safe-area-inset-bottom));width:max-content;max-width:min(32rem,calc(100vw - 7rem));padding:.6rem .85rem;color:#eef9ff;background:#102531;border:1px solid #ffb86e;border-radius:.7rem;pointer-events:none;font-size:.82rem}
-.support-gear[data-mode="pointing"] .support-wave-arm{animation:none;transform:rotate(-36deg)}
-.support-gear[data-mode="pointing"]{animation:support-wave .55s ease-out}
+.support-gear[data-mode="pointing"] .support-wave-arm{display:none}
+.support-point-arm{animation:support-point-pulse 1.55s ease-in-out infinite}
+@keyframes support-point-pulse{0%,100%{opacity:1}52%{opacity:.55}}
 .support-report{margin:.5rem 0;resize:vertical}
-.support-gear[data-mode="pointing"][data-direction="left"] .support-wave-arm{scale:-1 1;translate:-43px 0;transform:rotate(-36deg)}
+
 
 .support-greeting{overflow-wrap:anywhere}
 .support-name-action{justify-self:start;font-size:.85rem}

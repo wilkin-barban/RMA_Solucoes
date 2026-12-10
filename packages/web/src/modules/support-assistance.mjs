@@ -15,7 +15,7 @@ const guides=Object.freeze({
   ]
 });
 export const guideOptions=module=>Object.hasOwn(guides,module)?guides[module]:[];
-export function resolveGuideTarget(root,module,id,inViewport=false){
+export function resolveGuideTarget(root,module,id,inViewport=false,mascot=null){
   if(!root||root.dataset.supportScreen!==module||!guideOptions(module).some(g=>g.id===id))return null;
   const nodes=root.querySelectorAll('[data-support-target="'+id+'"]');
   if(nodes.length!==1)return null;
@@ -27,7 +27,9 @@ export function resolveGuideTarget(root,module,id,inViewport=false){
     const {left,right,top,bottom}=node.getBoundingClientRect();
     const x=(left+right)/2,y=(top+bottom)/2;
     if(x<0||y<0||x>=doc.documentElement.clientWidth||y>=doc.documentElement.clientHeight)return null;
-    const hit=doc.elementFromPoint(x,y);
+    const hit=mascot&&typeof doc.elementsFromPoint==='function'
+      ?doc.elementsFromPoint(x,y).find(item=>!mascot.contains(item))
+      :doc.elementFromPoint(x,y);
     if(!hit||(hit!==node&&!node.contains(hit)))return null;
   }
   return node;

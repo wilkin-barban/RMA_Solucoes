@@ -1,6 +1,7 @@
 import { conversationOrigin } from './support-chat-origin.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { guideDock } from './support-guide-dock.mjs';
 import { guideOptions, radarKey, radarLabel, resolveGuideTarget } from './support-assistance.mjs';
 
 export function useRadar(revision,paused,module){
@@ -31,49 +32,83 @@ export function RadarItems({items,onOpen}){
   </li>)}</ul>;
 }
 
-export function GuideBeacon({request,module,onDone,onPoint,launcher}){
+export function GuideBeacon({request,module,onDone,onDock,launcher}){
   const [marked,setMarked]=useState(false);
   const option=guideOptions(module).find(g=>g.id===request.id);
   useEffect(()=>{
     if(!option)return;
     const root=document.querySelector('main[data-support-screen]');
-    let target, timer, frame, expires, waitTimer;
+    const anchor=launcher.current, mascot=anchor?.closest('.rma-mascot');
+    const home=anchor?.getBoundingClientRect();
+    let target, timer, frame, expires, waitTimer, stopped=false;
     const deadline=Date.now()+1600;
-    // Validate before and after bringing this exact control into view. Never substitute a
-    // nearby button or allow the language model to supply a selector.
+    const viewport=()=> {
+      const v=window.visualViewport;
+      return v?{left:v.offsetLeft,top:v.offsetTop,width:v.width,height:v.height}
+        :{left:0,top:0,width:document.documentElement.clientWidth,height:document.documentElement.clientHeight};
+    };
+    // The only accepted destination is an exact, visible registered control; the mascot
+    // itself can transiently cross it, but never ignore a modal or any other obstruction.
+    const blocked=()=>document.visibilityState==='hidden'||document.querySelector('[aria-modal="true"]');
+    const valid=()=>{
+      if(!target||blocked()||resolveGuideTarget(root,module,request.id,true,mascot)!==target)return false;
+      const box=target.getBoundingClientRect(), v=viewport();
+      const x=(box.left+box.right)/2,y=(box.top+box.bottom)/2;
+      return x>=v.left&&x<v.left+v.width&&y>=v.top&&y<v.top+v.height;
+    };
     function clear(){
+      stopped=true;
       target?.removeAttribute('data-support-marked');
-      onPoint(false);cancelAnimationFrame(frame);clearInterval(timer);clearTimeout(expires);clearTimeout(waitTimer);
+      onDock(null);cancelAnimationFrame(frame);clearInterval(timer);clearTimeout(expires);clearTimeout(waitTimer);
       document.removeEventListener('visibilitychange',cancel);
       document.removeEventListener('keydown',escape);
+      window.removeEventListener('wheel',cancel);
+      window.removeEventListener('touchstart',cancel);
     }
-    function cancel(){clear();onDone();}
+    function cancel(){if(stopped)return;clear();onDone();}
     function escape(event){if(event.key==='Escape')cancel();}
-    const valid=()=>document.visibilityState!=='hidden'&&!document.querySelector('[aria-modal="true"]')&&
-      resolveGuideTarget(root,module,request.id,true)===target;
-    const point=()=>{
-      const anchor=launcher.current?.getBoundingClientRect(),rect=target.getBoundingClientRect();
-      if(anchor)onPoint((rect.left+rect.right)<(anchor.left+anchor.right)?'left':'right');
-    };
+    function dock(){
+      if(!home)return;
+      const rect=target.getBoundingClientRect(), position=guideDock(rect,home,viewport());
+      onDock(position??{hidden:true});
+    }
+    function mark(){
+      target.setAttribute('data-support-marked','true');
+      setMarked(true);dock();
+      timer=setInterval(()=>{if(!valid())cancel();else dock();},120);
+      expires=setTimeout(cancel,8000);
+    }
     function locate(){
+      if(blocked()){cancel();return;}
       target=resolveGuideTarget(root,module,request.id);
       if(!target&&request.wait&&Date.now()<deadline){waitTimer=setTimeout(locate,100);return;}
-      if(target){
-        target.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
-        frame=requestAnimationFrame(()=>{
-          if(!valid()){expires=setTimeout(cancel,6000);return;}
-          target.setAttribute('data-support-marked','true');
-          setMarked(true);point();
-          timer=setInterval(()=>{if(!valid())cancel();else point();},120);
-          expires=setTimeout(cancel,8000);
-        });
-      }else expires=setTimeout(cancel,6000);
+      if(!target){expires=setTimeout(cancel,6000);return;}
+      const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const v=viewport(), rect=target.getBoundingClientRect();
+      if(valid()&&rect.top>=v.top+10&&rect.bottom<=v.top+v.height-10){mark();return;}
+      target.scrollIntoView({block:'center',inline:'nearest',behavior:reduced?'instant':'smooth'});
+      let previous=null, stableSince=performance.now();
+      const until=stableSince+1400;
+      function settled(now){
+        if(stopped)return;
+        if(blocked()||resolveGuideTarget(root,module,request.id)!==target){cancel();return;}
+        const box=target.getBoundingClientRect();
+        if(!previous||Math.abs(previous.top-box.top)>.5||Math.abs(previous.left-box.left)>.5){
+          previous=box;stableSince=now;
+        }
+        if(valid()&&(reduced||now-stableSince>=100)){mark();return;}
+        if(now<until)frame=requestAnimationFrame(settled);
+        else expires=setTimeout(cancel,6000);
+      }
+      frame=requestAnimationFrame(settled);
     }
-    locate();
     document.addEventListener('keydown',escape);
     document.addEventListener('visibilitychange',cancel);
+    window.addEventListener('wheel',cancel,{passive:true});
+    window.addEventListener('touchstart',cancel,{passive:true});
+    locate();
     return clear;
-  },[request,module,onDone,onPoint,launcher,option]);
+  },[request,module,onDone,onDock,launcher,option]);
   if(!option)return null;
   return <p className="support-guide-status" role="status">{conversationOrigin(request.source)&&<small className="support-origin">Fonte: {conversationOrigin(request.source)} · </small>}{marked?
     <>Opção destacada: <strong>{option.label}</strong>. {option.tip}</>:

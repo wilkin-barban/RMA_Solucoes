@@ -12,6 +12,11 @@ test('guide never highlights absent, ambiguous, disabled, obscured or wrong-modu
  assert.equal(resolveGuideTarget(root,'closing','closing-create',true),target);
  target.disabled=true;assert.equal(resolveGuideTarget(root,'closing','closing-pdf',true),null);target.disabled=false;
  top={};assert.equal(resolveGuideTarget(root,'closing','closing-pdf',true),null);top=target;
+ const self={};const mascot={contains:item=>item===self};
+ root.ownerDocument.elementsFromPoint=()=>[self,target];
+ assert.equal(resolveGuideTarget(root,'closing','closing-pdf',true,mascot),target);
+ root.ownerDocument.elementsFromPoint=()=>[self,{},target];
+ assert.equal(resolveGuideTarget(root,'closing','closing-pdf',true,mascot),null);
  nodes=[target,target];assert.equal(resolveGuideTarget(root,'closing','closing-pdf',true),null);nodes=[];
  assert.equal(resolveGuideTarget(root,'closing','closing-pdf',true),null);
  assert.deepEqual(guideOptions('closing').map(g=>g.id),['closing-pdf','closing-create','closing-review']);
