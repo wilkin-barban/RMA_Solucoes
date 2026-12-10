@@ -39,7 +39,7 @@ export function registerSupport(app,{db,config,fetcher}) {
     return {canManage:Boolean(secret&&user.sid&&adminIds.has(user.sub)),configured:Boolean(row),enabled:Boolean(row?.enabled),model:row?.model??null};
   };
   const fail=(reply,status,error)=>reply.code(status).send({error});
-  const upstream=(reply,error)=>fail(reply,error==='provider_auth'?422:error==='provider_timeout'?504:error==='provider_limit'?429:502,error);
+  const upstream=(reply,error)=>fail(reply,['provider_auth','provider_request'].includes(error)?422:error==='provider_timeout'?504:error==='provider_limit'?429:502,error);
   const admit=(id,kind,limit,window=minute)=>{
     const now=Date.now();
     for(const [k,v] of attempts) if(v.until<=now) attempts.delete(k);
@@ -140,9 +140,13 @@ export function registerSupport(app,{db,config,fetcher}) {
         if(!result)return;
         if(candidateFor(request)!==c)return fail(reply,409,'support_candidate');
         if(result.error)return upstream(reply,result.error);
-        if(result.answer.toUpperCase().replace(/[.!]$/,'')!==(kind==='text'?'OK':'AZUL'))return fail(reply,422,'support_probe');
+        const recognized=result.answer.toUpperCase().replace(/[.!]$/,'');
+        const expected=kind==='text'?'OK':'AZUL';
+        // Return only fixed tokens from this synthetic test, never free-form provider output.
+        const colors=['AZUL','VERDE','VERMELHO','ROSA','AMARELO','BRANCO','PRETO','LARANJA','ROXO','CINZA','MARROM'];
+        if(recognized!==expected)return reply.code(422).send({error:'support_probe',answer:kind==='vision'&&colors.includes(recognized)?recognized:null});
         c.proofs.add(kind);
-        return {verified:true,kind};
+        return {verified:true,kind,answer:expected};
       }finally{c.testing=false;}
     });
     api.delete('/candidate',async(request,reply)=>{

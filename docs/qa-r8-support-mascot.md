@@ -65,6 +65,10 @@ Se a versão em teste ainda não incluir o chat, marque S15–S16 como **não ap
 
 **R8-S18.** Parta de ambiente sem provedor. Confirme contato/PDF acessíveis, controle e nome desabilitados e ausência da engrenagem em todos os módulos. Valide e salve a chave sintética sem ativar a IA; nada muda. Ative no assistente, verifique o interruptor, recarregue e desative a IA ou remova a chave com uma conversa aberta. A conversa fica indisponível também pela API, sem entregar uma resposta pendente após a desativação.
 
+## Resultado das provas no assistente
+
+**R8-S19.** No ambiente isolado, confirme em **3. Testar modelo** que os testes de texto e visão mostram separadamente aguardando, em andamento, aprovado ou não aprovado. Simule aprovação com **OK** e **AZUL**, uma cor incorreta (por exemplo, **ROSA**) e uma recusa HTTP do provedor à imagem. Confira que a aprovação de texto continua visível ao repetir visão, que **Avançar** fica bloqueado até as duas aprovações e que trocar de modelo reinicia os resultados. Nenhum texto livre do provedor, erro interno ou credencial deve aparecer.
+
 ## Fechamento do relatório
 
 - Para cada ID, anote **aprovado / falhou / bloqueado / não aplicável**, ambiente, commit, navegador, passos, esperado versus observado e evidência anonimizada. Diferencie leitura em produção, execução isolada, inspeção de código e simulação. Registre a causa do bloqueio e o que falta para completar; falta de cobertura não conta como aprovação.

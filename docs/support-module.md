@@ -15,6 +15,8 @@ Se o acesso administrativo ainda não estiver provisionado ou se a sessão não 
 
 A prova de configuração expira em 5 minutos e pertence à sessão que forneceu a chave. Após expiração ou reinício do processo, é preciso testar novamente. A chave do provedor é cifrada com AES-256-GCM; o serviço não precisa abrir quaisquer registros operacionais para gerar respostas.
 
+Em **3. Testar modelo**, acompanhe o resultado no cartão de cada prova. A interface mostra se está em andamento, se passou e qual resposta reconheceu (**OK** ou **AZUL**); em caso de falha indica o motivo conhecido. Uma cor incorreta reconhecida aparece como resposta, mas não aprova a prova. A interface não mostra texto livre do provedor nem detalhes internos. Se a solicitação de imagem for recusada, confira a compatibilidade do modelo selecionado. Os dois testes continuam obrigatórios.
+
 ## Limites do piloto
 
 - Perguntas guiadas por tela, em português do Brasil e com resposta gerada pelo modelo. A demonstração visual é uma captura **fictícia**; não há upload livre de arquivos, captura da tela do operador ou histórico persistente. Esses controles evitam enviar dados privados ao provedor.

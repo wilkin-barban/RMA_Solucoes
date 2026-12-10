@@ -55,3 +55,18 @@ test('mascot settings and launcher fail closed until DeepSeek is configured and 
  for(const row of [null,{}, {configured:false,enabled:true},{configured:true,enabled:false}]) assert.equal(mascotIsAvailable(row),false);
  assert.equal(mascotIsAvailable({configured:true,enabled:true}),true);
 });
+
+test('DeepSeek wizard shows and preserves distinct accessible probe results',async()=>{
+ const view=await read('../src/modules/Support.jsx');
+ assert.match(view,/<ProbeResult kind="text" result=\{proofs.text\}/);
+ assert.match(view,/<ProbeResult kind="vision" result=\{proofs.vision\}/);
+ assert.match(view,/status:'pending'/);
+ assert.match(view,/!allProbesVerified\(proofs\)/);
+ const {probeResult,allProbesVerified}=await import('../src/modules/support-probes.mjs');
+ const text=probeResult('text',{verified:true,kind:'text',answer:'OK'});
+ assert.deepEqual(text,{status:'success',answer:'OK'});
+ const vision=probeResult('vision',{verified:true,kind:'text',answer:'untrusted'});
+ assert.deepEqual(vision,{status:'error',answer:null});
+ assert.equal(allProbesVerified({text,vision}),false);
+ assert.equal(allProbesVerified({text,vision:probeResult('vision',{verified:true,kind:'vision',answer:'AZUL'})}),true);
+});
