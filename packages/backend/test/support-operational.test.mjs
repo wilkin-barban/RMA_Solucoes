@@ -23,7 +23,8 @@ async function fixture(t) {
   };
   const equip=()=>{db.prepare('INSERT INTO equipments(id,client_id,name,created_at) VALUES(?,?,?,?)').run(equipmentId,clientId,'Never projected equipment',now);
     db.prepare('INSERT INTO entry_equipments(entry_id,equipment_id) VALUES(?,?)').run(entryId,equipmentId);};
-  return {request,close,db,clientId,contractId,entryId,otherClient,otherContract,otherEntry,equip};
+  const radar=(auth=true)=>app.inject({method:'GET',url:'/api/support/radar',headers:auth?{authorization:'Bearer '+token}:{}});
+  return {radar,request,close,db,clientId,contractId,entryId,otherClient,otherContract,otherEntry,equip};
 }
 test('month next-step projection follows closing and invoice states without disclosing or writing',async t=>{
  const f=await fixture(t);
@@ -54,4 +55,32 @@ test('operational guidance requires authentication and matching active client, c
  assert.equal((await f.request({month:'2026-11',entryId:f.entryId})).statusCode,404);
  f.db.prepare('UPDATE clients SET deleted_at=? WHERE id=?').run(now,f.clientId);
  assert.equal((await f.request()).statusCode,404);
+});
+
+test('radar returns only three actionable pointers, ordered and private, without touching the DB',async t=>{
+ const f=await fixture(t);
+ const date=new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
+ const month=date.slice(0,7);
+ const add=(contract,month,state)=>f.db.prepare('INSERT INTO monthly_closings(id,contract_id,month,state,created_at,updated_at) VALUES(?,?,?,?,?,?)').run(randomUUID(),contract,month,state,now,now);
+ const rate=(contract,from,to)=>f.db.prepare("INSERT INTO rate_schedules(id,contract_id,effective_from,effective_to,normal_start,normal_end,extra_end,normal_rate_cents,extra_rate_cents,special_rate_cents,created_at) VALUES(?,?,?,?,'08:00','18:00','22:00',100,200,300,?)").run(randomUUID(),contract,from,to,now);
+ const next=new Date(date+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);
+ rate(f.otherContract,date,date);
+ add(f.contractId,'2000-01','PAID');add(f.contractId,'2000-02','DRAFT');add(f.contractId,'2000-03','BILLED');add(f.otherContract,'2000-04','SENT');
+ add(f.otherContract,'9999-12','SENT');
+ const before=f.db.serialize();
+ assert.equal((await f.radar(false)).statusCode,401);
+ const result=await f.radar();assert.equal(result.statusCode,200);
+ assert.equal(result.headers['cache-control'],'no-store');
+ assert.deepEqual(result.json().items,[
+   {code:'review_sent',clientId:f.otherClient,contractId:f.otherContract,month:'2000-04'},
+   {code:'rate_expiring',clientId:f.otherClient,contractId:f.otherContract,month,until:date},
+   {code:'review_billed',clientId:f.clientId,contractId:f.contractId,month:'2000-03'}
+ ]);
+ assert.doesNotMatch(result.body,/Never projected|Other client|invoice|amount/);
+ assert.deepEqual(f.db.serialize(),before);
+ rate(f.otherContract,next.toISOString().slice(0,10),null);
+ assert.deepEqual((await f.radar()).json().items.map(x=>x.code),['review_sent','review_billed','review_draft']);
+ f.db.prepare('UPDATE contracts SET active=0 WHERE id=?').run(f.contractId);
+ f.db.prepare('UPDATE clients SET deleted_at=? WHERE id=?').run(now,f.otherClient);
+ assert.deepEqual((await f.radar()).json(),{items:[]});
 });
