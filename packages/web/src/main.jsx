@@ -3,5 +3,6 @@ import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import { DialogProvider } from './components/DialogProvider.jsx';
 import './styles.css';
+import './modules/support.css';
 
 createRoot(document.getElementById('root')).render(<StrictMode><DialogProvider><App /></DialogProvider></StrictMode>);

@@ -93,7 +93,10 @@ test('private chat only accepts predefined contexts and inquiries; no mutation o
   assert.deepEqual(db.serialize(),snapshot);
   const img=await call('/chat','POST',{module:'closing',intent:'image'});
   assert.equal(img.statusCode,200);
-  assert.ok(JSON.parse(calls.at(-1).req.body).messages.some(m=>Array.isArray(m.content)));
+  const demo=JSON.parse(calls.at(-1).req.body).messages.find(m=>Array.isArray(m.content)).content;
+  assert.match(demo[0].text,/captura fictícia de Fechamento/);
+  const probe=JSON.parse(calls.find(x=>x.req.body?.includes('quadrado central')).req.body).messages[0].content;
+  assert.notEqual(demo[1].image_url.url,probe[1].image_url.url);
 });
 test('failed rotation or vision test cannot change active config; errors redact provider details',async t=>{
   const {call,login} = await setup(t,{badVision:true});
@@ -128,5 +131,26 @@ test('provider faults stay actionable, sanitized and distinct from expired sessi
     assert.ok(!r.body.includes(key));
     assert.notEqual(r.statusCode,401);
   }
+});
+
+
+test('local help and guide version work without an LLM or private fields',async t=>{
+  const {call,calls}=await setup(t,{noMaster:true});
+  const help=await call('/help/closing');
+  assert.equal(help.statusCode,200);
+  assert.match(help.json().guidance,/não envia mensagem/);
+  assert.deepEqual(Object.keys(help.json()),['guidance']);
+  assert.equal((await call('/help/unsupported')).statusCode,404);
+  assert.equal((await call('/help/closing','GET',undefined,null)).statusCode,401);
+  assert.match((await call('/guide')).headers['x-rma-guide-version'],/^[a-f0-9]{12}$/);
+  assert.equal((await call('/chat','POST',{module:'closing',intent:'workflow'})).statusCode,503);
+  assert.equal(calls.length,0);
+});
+test('pending notice projection is boolean and never refreshes or mutates notifications',async t=>{
+  const {call,db,calls}=await setup(t);
+  const before=db.serialize();
+  assert.deepEqual((await call('/notices')).json(),{hasPending:false});
+  assert.deepEqual(db.serialize(),before);
+  assert.equal(calls.length,0);
 });
 

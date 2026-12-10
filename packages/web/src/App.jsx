@@ -14,6 +14,7 @@ import { currentMonth } from './format.js';
 import { contractTypeLabel } from './modules/parameters/contractLabel.js';
 import { useDialog } from './components/DialogProvider.jsx';
 import NotificationCenter from './components/NotificationCenter.jsx';
+import Support, { mascotPreference, rememberMascot, SupportMascot } from './modules/Support.jsx';
 
 const modules = [
   { id: 'overview', label: 'Visão geral', Icon: IconGrid },
@@ -23,7 +24,8 @@ const modules = [
   { id: 'closing', label: 'Fechamento', Icon: IconFile },
   { id: 'history', label: 'Histórico', Icon: IconHistory },
   { id: 'trash', label: 'Lixeira', Icon: IconTrash },
-  { id: 'account', label: 'Minha conta', Icon: IconUser }
+  { id: 'account', label: 'Minha conta', Icon: IconUser },
+  { id: 'support', label: 'Soporte', Icon: IconFile }
 ];
 
 // A session ends eight hours after the login, whatever happens in between, and the server enforces
@@ -108,7 +110,10 @@ export default function App() {
   const [extendOpen, setExtendOpen] = useState(false);
   const [loginNotice, setLoginNotice] = useState('');
   const [restoring, setRestoring] = useState(hasSession());
+  const [supportVisibility, setSupportVisibility] = useState(null);
+  const [supportEpoch, setSupportEpoch] = useState(0);
   const dialog = useDialog();
+  useEffect(() => { if (!user) setSupportVisibility(null); }, [user]);
   const dialogRef = useRef(dialog);
   dialogRef.current = dialog;
   const clearContractOnRefresh = useRef(false);
@@ -377,7 +382,7 @@ export default function App() {
   const fallbackScope = { clientId, contractId };
   const activeScope = scopeFor(active, moduleScopes, fallbackScope, contracts);
   // Lixeira and Minha conta do not display a contract.
-  const footerContract = active === 'trash' || active === 'account'
+  const footerContract = active === 'trash' || active === 'account' || active === 'support'
     ? null : contracts.find(contract => contract.id === activeScope.contractId);
   const footerModule = modules.find(module => module.id === active)?.label;
   const footerType = contractTypeLabel(footerContract);
@@ -421,6 +426,14 @@ export default function App() {
   };
   const shared = { openHistoryClosing, clients, contracts, clientId: activeScope.clientId, setClientId: setModuleClient, contractId: activeScope.contractId, setContractId: setModuleContract, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
   const paymentBlocked = paymentLock && !paymentEscaped;
+  const supportIdentity = accountIdentity(user).id;
+  const mascotEnabled = Boolean(supportIdentity && (supportVisibility?.owner === supportIdentity ? supportVisibility?.visible : mascotPreference(supportIdentity)));
+  const showMascot = () => { if (supportIdentity) { rememberMascot(supportIdentity, true); setSupportVisibility({ owner: supportIdentity, visible: true }); } };
+  const hideMascot = (persist = false) => {
+    if (!supportIdentity) return;
+    if (persist) rememberMascot(supportIdentity, false);
+    setSupportVisibility({ owner: supportIdentity, visible: false });
+  };
 
   return (
     <div className="flex h-full min-h-screen flex-col">
@@ -496,7 +509,8 @@ export default function App() {
             </div>
           )}
           {scopeError && <button className="btn mb-4" type="button" onClick={() => refreshScope()}>Tentar atualizar clientes e contratos novamente</button>}
-          {scopeLoading ? <p role="status">Carregando clientes e contratos…</p> : scopeResolved ? <>
+          {active === 'support' && <Support key={user.id} preference={mascotEnabled} onShow={showMascot} onConfigChanged={() => setSupportEpoch(n => n+1)} />}
+          {active !== 'support' && (scopeLoading ? <p role="status">Carregando clientes e contratos…</p> : scopeResolved ? <>
           {active === 'overview' && <Overview shared={shared} />}
           {active === 'entries' && <Entries shared={shared} />}
           {active === 'equipment' && <Equipment shared={shared} />}
@@ -505,9 +519,10 @@ export default function App() {
           {active === 'history' && <History shared={shared} />}
           {active === 'trash' && <Trash shared={shared} />}
           {active === 'account' && <Account shared={shared} />}
-          </> : null}
+          </> : null)}
         </main>
       </div>
+      {mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} module={active} blocked={Boolean(extendOpen || dialog?.helpOpen || dialog?.appDialogOpen || paymentBlocked || sessionWarning || refreshBlocked)} onHide={() => hideMascot()} onDisable={() => hideMascot(true)} configEpoch={supportEpoch} />}
       {extendOpen && (
         <div className="session-extend-backdrop" role="dialog" aria-modal="true" aria-label="Estender sessão">
           <div className="session-extend">

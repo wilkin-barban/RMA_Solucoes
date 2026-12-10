@@ -6,12 +6,14 @@ test('support uses authenticated panel navigation and is independent of scope lo
  const app=await read('../src/App.jsx');
  assert.match(app,/id: 'support', label: 'Soporte'/);
  assert.match(app,/active === 'support' && <Support/);
- assert.ok(app.indexOf("active === 'support' && <Support")<app.indexOf('{scopeLoading ? <p role="status">Carregando clientes'));
+ assert.ok(app.indexOf("active === 'support' && <Support")<app.indexOf('scopeLoading ? <p role="status">Carregando clientes'));
  assert.match(app,/<SupportMascot /);
+ assert.match(app,/const supportIdentity = accountIdentity\(user\)\.id;/);
 });
 test('assistant interface provides mobile/keyboard controls and no arbitrary attachment or script inputs',async()=>{
  const view=await read('../src/modules/Support.jsx');
  assert.match(view,/Baixar guia em PDF/);
+ assert.match(view,/mailto:wilkin\.barban@gmail\.com/);
  assert.match(view,/Ocultar nesta sessão/);
  assert.match(view,/Desativar para mim/);
  assert.match(view,/onContextMenu=/);

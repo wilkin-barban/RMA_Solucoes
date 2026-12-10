@@ -2,7 +2,7 @@
 
 **Objetivo:** permitir que Ronaldo encontre o suporte, baixe o guia e receba orientação contextual em português do Brasil por uma mascote animada com IA multimodal, sem dar ao modelo autoridade sobre os dados ou as operações da RMA.
 
-**Estado:** especificação criada; implementação, publicação e ativação não autorizadas neste passo. **Risco:** segredo de provedor, saída de dados, autorização, acessibilidade do painel e regressão financeira. **Referência da descoberta:** `main@199faf5a00a5a3e67aa74c25596f15b862afb623`; confirmar o `origin/main` atual antes de implementar. **Próximo passo:** quando Wilkin autorizar, iniciar T1 e manter os demais itens pendentes.
+**Estado:** implementação em ramo local isolado; publicação e ativação em produção não autorizadas neste passo. **Risco:** segredo de provedor, saída de dados, autorização, acessibilidade do painel e regressão financeira. **Referência da descoberta:** `main@199faf5a00a5a3e67aa74c25596f15b862afb623`; confirmar o `origin/main` atual antes de implementar. **Próximo passo:** revisar o ramo local e concluir a prova real do provedor com credencial dedicada antes de qualquer publicação.
 
 ## Specs
 
@@ -51,11 +51,11 @@
 
 ## Tasks
 
-- [ ] T1 [S1,S6] — Suporte estático, fonte de contato e entrega do PDF; rota: responsável pelo painel/build; commit: pendente.
-- [ ] T2 [S2,S6] — Mascote original, shell, preferências e acessibilidade; rota: frontend/UX; commit: pendente.
-- [ ] T3 [S3,S6] — Configuração administrativa, segredo e testes independentes de texto/visão; rota: backend + UI administrativa; commit: pendente.
-- [ ] T4 [S4,S6] — Chat multimodal com contexto versionado, entradas limitadas e fallback local; rota: integração + testes de comportamento; commit: pendente.
-- [ ] T5 [S5,S6] — Delimitar primeiras consultas e avisos, revisar os campos e implementar apenas o subconjunto validado; rota: backend somente leitura + UI; commit: pendente.
+- [x] T1 [S1,S6] — Suporte estático, fonte de contato e entrega do PDF; rota: responsável pelo painel/build; commit: ver L4.
+- [x] T2 [S2,S6] — Mascote original, shell, preferências e acessibilidade; rota: frontend/UX; commit: ver L4.
+- [x] T3 [S3,S6] — Configuração administrativa, segredo e testes independentes de texto/visão; rota: backend + UI administrativa; commit: ver L4.
+- [x] T4 [S4,S6] — Chat multimodal com contexto versionado, entradas limitadas e fallback local; rota: integração + testes de comportamento; commit: ver L4.
+- [x] T5 [S5,S6] — Delimitar primeiras consultas e avisos, revisar os campos e implementar apenas o subconjunto validado; rota: backend somente leitura + UI; commit: ver L4.
 - [ ] T6 [S1–S6] — Rodar `npm run check`, testes de autorização/segredo com provedor simulado, navegador desktop/móvel e prova real sintética do provedor; piloto isolado, revisão e autorização separada antes de qualquer publicação; rota: integração/QA; commit: pendente.
 
 ## Log
@@ -70,3 +70,7 @@
 **L2 — Decisões da conversa anterior:** “lo de pedir permiso para realizar cambios no va”; “si necessito que tenga un LLM la mascota”; “necesito un modelo que lea imagem y realice otras funciones”. Visão faz parte da primeira entrega do assistente, sem usar comprovantes reais; treinamento inicial não é necessário, e pode ser reavaliado por evidência. PDF e inventário aberto confirmados em L1.
 
 **L3 — Evidência de descoberta:** `App.jsx` oferece shell autenticado; `NotificationCenter.jsx` e `packages/backend/src/routes/notifications.js` distinguem leitura de atualização/descarte; `docker/Dockerfile.web` empacota as duas superfícies web; `docker/nginx.conf` tem fallback SPA; o PDF existe no Git. Formato conferido em [Gentle AI — Intended Usage](https://github.com/Gentleman-Programming/gentle-ai/blob/main/docs/intended-usage.md) e [Usage](https://github.com/Gentleman-Programming/gentle-ai/blob/main/docs/usage.md). Ver também [DeepSeek Models](https://api-docs.deepseek.com/api/list-models/) e [Vision](https://api-docs.deepseek.com/guides/vision/). Nenhum desses pontos constitui evidência de implementação. Ao retomar, reconciliar com a cópia Engram associada a `odd/support-mascot/tasks` antes de editar código; registrar a evidência nova no fim deste log.
+
+**L4 — Implementação em TDD:** `722176b` registra o primeiro RED, com 8 testes falhando contra o produto sem Soporte. RED adicionais cobriram fallback e versão, imagem de Fechamento separada da prova de cor, identidade estável e e-mail profissional. A implementação tem assistente versionado, módulo autenticado, PDF original, ajuda em pt-BR, mascote SVG, configuração. O fluxo completo foi verificado em Chrome a 1113 px e 390 px, com Playwright, dados sintéticos e provedor simulado. A configuração administrativa usa IDs explícitos no servidor, não uma atribuição de papel geral. Ver [operação e validação](../../docs/support-module.md).
+
+**L5 — Escopo concluído e limites:** T5 implementa apenas a projeção booleana de avisos existentes, sem chamar atualização/descarte, sem enviar dados ao modelo e sem abrir outras consultas. Texto livre e upload do operador não foram incluídos no piloto; as perguntas guiadas e a captura fictícia passam pelo provedor configurado. Não há RAG, treinamento, memória persistente de chat, acesso a fotos reais nem mudanças em pagamentos. O teste real de DeepSeek e a revisão de publicação permanecem em T6. Não houve push, deploy, credencial real ou mudança em produção.

@@ -673,6 +673,17 @@ export function reconcileScope(clients, contracts, clientId, contractId) {
 }
 
 export const api = {
+  supportStatus: () => request('/support/status'),
+  supportGuide: () => request('/support/guide', { raw: true }),
+  supportHelp: module => request('/support/help/' + encodeURIComponent(module)),
+  supportNotices: () => request('/support/notices'),
+  supportCandidate: body => request('/support/candidate', { method: 'POST', body, retry: false }),
+  supportTest: body => request('/support/candidate/test', { method: 'POST', body, retry: false }),
+  supportCancel: () => request('/support/candidate', { method: 'DELETE', retry: false }),
+  supportSave: body => request('/support/config', { method: 'PUT', body, retry: false }),
+  supportRemove: body => request('/support/config', { method: 'DELETE', body, retry: false }),
+  supportEnabled: body => request('/support/enabled', { method: 'PUT', body, retry: false }),
+  supportChat: body => request('/support/chat', { method: 'POST', body, retry: false }),
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password }, retry: false }),
   // The sign-out closes the session this tab holds, so it is never renewed: `retry: false` keeps the
   // 401 path from rotating a credential the caller has already discarded locally (R3-001).
