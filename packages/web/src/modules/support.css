@@ -71,3 +71,6 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-probe-result[data-result=success]{color:#a7f3d0}
 .support-probe-result[data-result=error]{color:#fecaca}
 .support-probe-result:empty{display:none}
+
+.support-origin{display:inline-block;color:#b8d4e4;font-size:.75rem;font-weight:650}
+.support-answer > .support-origin{margin-bottom:.3rem}

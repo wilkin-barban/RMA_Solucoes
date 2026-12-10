@@ -32,19 +32,41 @@ test('unusable model language and unsafe output fall back to fixed local guidanc
 });
 
 test('safe screen context reaches DeepSeek throughout the panel',()=>{
- for(const [module,text,label] of [
-   ['parameters','¿Dónde configuro las tarifas?','Parâmetros'],
-   ['equipment','¿Cómo empiezo aquí?','Equipamentos'],
-   ['history','¿Qué hago en esta pantalla?','Histórico'],
-   ['trash','¿Cómo funciona?','Lixeira'],
-   ['account','¿Cómo funciona?','Minha conta'],
-   ['support','¿Cómo funciona?','Soporte']
+ for(const [module,text,label,id] of [
+   ['parameters','¿Dónde configuro las tarifas?','Parâmetros','rates'],
+   ['parameters','¿Cómo creo un contrato?','Parâmetros','contract'],
+   ['parameters','¿Cómo registro un feriado?','Parâmetros','holiday'],
+   ['overview','¿Cómo registro un nuevo cliente?','Visão geral','client'],
+   ['equipment','¿Cómo agrego una máquina?','Equipamentos','equipment-add'],
+   ['equipment','¿Dónde veo el historial de una máquina?','Equipamentos','equipment-history'],
+   ['history','¿Cómo filtro los cierres pagados?','Histórico','history-filter'],
+   ['trash','¿Cómo recupero un cliente?','Lixeira','restore'],
+   ['account','¿Dónde veo las sesiones vencidas?','Minha conta','sessions'],
+   ['support','¿Cómo bajo el PDF de la guía?','Soporte','manual']
  ]){
    const plan=conversationPlan(module,text+' Empresa Ficticia Verde');
+   assert.equal(plan.prior?.id,id,text);
    assert.ok(plan.topic,module);
    const sent=JSON.stringify(safeConversationMessages(plan.topic,plan.follow));
    assert.ok(sent.includes(label),module);
    assert.doesNotMatch(sent,/Empresa Ficticia Verde/);
  }
  assert.equal(conversationPlan('parameters','¿Dónde configuro las tarifas?').prior.guide,'parameters-rates');
+ assert.equal(conversationPlan('parameters','¿Cómo creo un contrato?').prior.guide,'parameters-contract');
+ assert.equal(conversationPlan('parameters','¿Cómo registro un feriado?').prior.guide,'parameters-holidays');
+ assert.equal(conversationPlan('support','¿Cómo bajo el PDF de la guía?').prior.guide,'support-guide-pdf');
+});
+
+test('unknown and ambiguous questions ask for clarification without reaching DeepSeek',()=>{
+ for (const question of ['¿Por qué esto se ve raro?','¿Cómo funciona este portal en Marte?','Contrato o feriado?']){
+   const plan=conversationPlan('parameters',question);
+   assert.equal(plan.topic,undefined,question);
+   assert.equal(plan.reply.source,'local');
+   assert.equal(plan.reply.reason,'clarify');
+   assert.match(plan.reply.answer,/contrato.*feriado/i);
+ }
+ assert.equal(conversationPlan('parameters','¿Qué puedo hacer en esta pantalla?').prior.id,'screen');
+ assert.equal(conversationPlan('parameters','El contrato').prior.id,'contract');
+ assert.equal(conversationPlan('parameters','¿Puedes explicar mejor?').reply.reason,'clarify');
+ assert.equal(conversationPlan('parameters','Crea un contrato por mí').topic,undefined);
 });

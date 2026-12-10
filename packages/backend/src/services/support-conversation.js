@@ -11,6 +11,18 @@ const topics = {
   entry:{modules:['entries'], guide:'entries-new', question:'Como registro um novo atendimento?', fact:'Em Lançamentos, confira cliente, contrato e mês. Use Novo atendimento, revise os campos e use Salvar lançamento.'},
   photo:{modules:['entries'], question:'Como anexo uma foto de peça?', fact:'Em Lançamentos, a foto é anexada a uma peça, não diretamente à visita. Abra Peças na visita. Use JPEG ou PNG de até 10 MB. Se o mês estiver fechado, confira o estado em Fechamento.'},
   rates:{modules:['parameters'],guide:'parameters-rates',question:'Onde confiro as tarifas por vigência?',fact:'Em Parâmetros, selecione cliente e contrato e abra Tarifas por vigência. Para uma nova regra, cadastre uma nova vigência. Não altere a vigência anterior para substituir a regra.'},
+  contract:{modules:['parameters'],guide:'parameters-contract',question:'Como crio um contrato para um cliente cadastrado?',fact:'Em Parâmetros, selecione o cliente. No painel de contratos, confira a modalidade e os campos e use Criar contrato. Se for um cliente novo, o assistente Novo cliente e contrato fica na Visão geral.'},
+  holiday:{modules:['parameters'],guide:'parameters-holidays',question:'Como cadastro ou consulto um feriado?',fact:'Em Parâmetros, abra Feriados (globais). Preencha data, nome e abrangência e use Registrar. Feriados ativos valem para todos os contratos e classificam as horas como especiais. Em um feriado já salvo, a data não pode ser alterada.'},
+  client:{modules:['overview'],question:'Como cadastro um novo cliente e seu contrato inicial?',fact:'Na Visão geral, use Novo cliente e contrato. O assistente cadastra o cliente, a modalidade do contrato e a primeira vigência. Revise os dados antes de concluir.'},
+  'equipment-add':{modules:['equipment'],question:'Como adiciono um equipamento à frota?',fact:'Em Equipamentos, selecione o cliente. Em Adicionar equipamento, informe nome e categoria e use Adicionar à frota. O equipamento pertence ao cliente, não a um único contrato.'},
+  'equipment-history':{modules:['equipment'],question:'Onde vejo o histórico de visitas e peças de um equipamento?',fact:'Em Equipamentos, selecione o cliente e use Ver histórico no equipamento. A ficha exibe Histórico de visitas e Histórico de peças; Abrir Lançamentos leva à tela correspondente.'},
+  'history-filter':{modules:['history'],question:'Como filtro fechamentos no Histórico?',fact:'Em Histórico, filtre por cliente, ano, contrato, mês, tipo de contrato ou Pagamento. Use Limpar filtros para recomeçar e Abrir mês para consultar um resultado em Fechamento.'},
+  'history-pdf':{modules:['history'],question:'Onde encontro o PDF de um fechamento anterior?',fact:'Em Histórico, filtre cliente, contrato e mês e localize o fechamento. Use o PDF quando disponível ou Abrir mês para consultar o fechamento correspondente.'},
+  restore:{modules:['trash'],question:'Como recupero um cliente ou contrato da Lixeira?',fact:'Em Lixeira, localize o registro em Clientes ou Contratos e confira o botão Restaurar. Se o cliente do contrato também foi removido, restaure o cliente primeiro. Restaurar não é esvaziar a lixeira.'},
+  audit:{modules:['trash'],question:'Onde consulto o histórico de auditoria da Lixeira?',fact:'Em Lixeira, confira Histórico de auditoria. Use Carregar mais se houver outros eventos; consultar o histórico não modifica registros.'},
+  sessions:{modules:['account'],question:'Como identifico as sessões abertas e expiradas?',fact:'Em Minha conta, confira a lista de sessões e os horários. Uma sessão vencida aparece como Expirada, sem botão Encerrar. Na sessão atual, Encerrar e sair encerra seu próprio acesso. A mascote não encerra sessões.'},
+  manual:{modules:['support'],guide:'support-guide-pdf',question:'Como baixo o guia oficial da Central Noturna?',fact:'Em Soporte, abra Guia da Central Noturna e use Baixar guia em PDF. O botão fica no painel autenticado.'},
+  supportContact:{modules:['support'],question:'Onde encontro o contato do suporte técnico?',fact:'Em Soporte, consulte Suporte técnico. Os botões Enviar e-mail ao suporte e Abrir portfólio profissional são os canais do desenvolvedor. A mascote não envia mensagens.'},
   pdfProblem:{modules:['closing'],diagnostic:'pdf',question:'O que conferir quando não consigo abrir o PDF A4?',fact:'Em Fechamento, confirme cliente, contrato e mês. A opção Abrir PDF A4 precisa de um fechamento existente. Se a opção estiver disponível, verifique a sessão e a conexão; não recrie nem reabra o fechamento para tentar abrir o PDF.'},
   photoProblem:{modules:['entries'],diagnostic:'photo',question:'O que conferir quando a foto de uma peça falha?',fact:'Em Lançamentos, abra Peças na visita e confirme a peça, a sessão e a conexão. Use JPEG ou PNG de até 10 MB. Confira o estado do mês antes de alterar um lançamento.'},
   overview:{modules:['overview'], question:'Como interpreto o resumo da Visão geral?', fact:'Confira cliente, contrato e mês antes de interpretar o resumo. Use o Radar de pendências para consultar os próximos passos, sem alterar registros.'}
@@ -18,6 +30,44 @@ const topics = {
 const screenTopics = Object.fromEntries(Object.entries(guideContent).map(([module,fact])=>[module,{
   modules:[module],fact,question:'O que posso fazer nesta tela? Explique como começar e, se faltar contexto, peça uma dúvida mais específica.'
 }]));
+const perModuleTopics = {
+  overview:[['client',/\b(?:(?:novo|nuevo|new) cliente|cadastr\w* (?:um )?cliente|registr\w* (?:un |um )?cliente|cri\w* (?:um )?cliente)\b/u]],
+  parameters:[
+    ['rates',/\b(?:tarifas?|vigencias?|taxas?|rates?)\b/u],
+    ['holiday',/\b(?:feriados?|festivos?|dias? festivos?|holidays?)\b/u],
+    ['contract',/\b(?:crio|criar|criar um|crear|creo|crea|cadastro|cadastrar|registro|registrar|adiciono|adicionar|agrego|agregar|novo|nuevo|new|create|abrir)\s+(?:(?:um|un|o|el|a)\s+)?contratos?\b|^(?:(?:el|o|um|un)\s+)?contratos?[?!. ]*$/u]
+  ],
+  equipment:[
+    ['equipment-add',/\b(?:adicion\w*|agreg\w*|cadastr\w*|registr\w*|nov[oa]|nuev[oa]|add)\s+(?:(?:uma?|un|una|a)\s+)?(?:equipamentos?|equipos?|maquinas?|equipment)\b/u],
+    ['equipment-history',/\b(?:historico|historial|history)\b/u]
+  ],
+  history:[
+    ['history-pdf',/\bpdf\b/u],
+    ['history-filter',/\b(?:filtr\w*|busc\w*|pagos?|paid)\b/u]
+  ],
+  trash:[
+    ['restore',/\b(?:restaur\w*|recuper\w*|restore)\b/u],
+    ['audit',/\b(?:auditoria|eventos?|audit)\b/u]
+  ],
+  account:[['sessions',/\b(?:sessao|sessoes|sesion|sesiones|sessions?)\b/u]],
+  support:[
+    ['manual',/\b(?:pdf|guia|manual|tutorial)\b/u],
+    ['supportContact',/\b(?:contato|contacto|suporte tecnico|soporte tecnico|portfolio|portafolio|desenvolvedor|desarrollador)\b/u]
+  ]
+};
+const examples = {
+  overview:'o resumo, o radar ou o cadastro de um novo cliente',
+  entries:'um atendimento, a edição de uma visita ou uma foto de peça',
+  equipment:'adicionar um equipamento ou consultar seu histórico',
+  parameters:'criar um contrato, cadastrar um feriado ou configurar tarifas',
+  closing:'o PDF, o rascunho, a conferência ou uma fatura',
+  history:'filtrar fechamentos ou localizar um PDF antigo',
+  trash:'restaurar um registro ou conferir o histórico de auditoria',
+  account:'consultar as sessões abertas ou expiradas',
+  support:'baixar o guia ou encontrar o contato técnico'
+};
+const screenOverview=/^(?:[¿¡]\s*)?(?:como funciona|como (?:comeco|empiezo)(?: aqui)?|o que (?:faco|posso fazer) (?:aqui|nesta tela)|que (?:hago|puedo hacer) (?:aqui|en esta pantalla)|what can i do (?:here|on this screen))[?!. ]*$/u;
+
 const operationalModules = new Set(['overview','entries','closing']);
 const normalize = value => value.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().trim();
 const local = answer => ({source:'local',answer});
@@ -33,13 +83,18 @@ export function conversationPlan(module, text, prior) {
   const yes = /^(?:[¿¡]\s*)?(?:sim|si|yes|pode mostrar|pode ser|mostre|muestra|claro|onde|donde|where|onde (?:fica|esta)(?: isso)?|donde (?:queda|esta)(?: eso)?)[?!. ]*$/u.test(q);
   const follow = /^(?:[¿¡]\s*)?(?:e (?:depois|agora)|y (?:despues|ahora)|and then|pode explicar melhor|puedes explicar mejor|explain more)[?!. ]*$/u.test(q);
   if(yes&&prior?.guide)return {reply:{...local('Posso te mostrar onde fica. Nada será executado.'),guide:prior.guide},prior};
-  if(yes&&!prior?.guide)return {reply:local('Qual opção você quer localizar? Diga o nome da opção sem incluir dados do cliente.')};
+  const clarify=()=>({reply:{...local('Não identifiquei o que você quer fazer. Você pode dizer qual ação ou opção procura? Nesta tela, posso ajudar com '+(examples[module]??'as opções do painel')+'.'),reason:'clarify'}});
+  if(yes&&!prior?.guide)return clarify();
+  if(module==='parameters'&&/\b(?:contratos?|feriados?|tarifas?)\s+(?:ou|o|or)\s+(?:contratos?|feriados?|tarifas?)\b/u.test(q))return clarify();
+  const candidates=(perModuleTopics[module]??[]).filter(([,match])=>match.test(q));
+  if(candidates.length>1&&module==='history'&&candidates[0][0]==='history-pdf')candidates.length=1;
   let id;
   if(follow&&prior?.id&&(Object.hasOwn(topics,prior.id)||prior.id==='screen'))id=prior.id;
-  else if(module==='parameters'&&/\b(?:tarifa|tarifas|vigencia|vigencias|taxa|rates)\b/u.test(q))id='rates';
+  else if(candidates.length>1)return clarify();
+  else if(candidates.length===1)id=candidates[0][0];
   else if(module==='closing'&&/\bpdf\b/u.test(q)&&/\b(?:falha|falhou|erro|error|falla|nao abre|no abre|nao consigo|no puedo)\b/u.test(q))id='pdfProblem';
   else if(module==='entries'&&/\b(?:foto|fotos|photo|photos)\b/u.test(q)&&/\b(?:falha|falhou|erro|error|falla)\b/u.test(q))id='photoProblem';
-  else if(operationalModules.has(module)&&/\b(?:falta|pendencia|pendiente|faltando|next step)\b/u.test(q)&&/\b(?:mes|month|revisar|revisao|fechamento|cierre|passo|paso)\b/u.test(q))return {localOperation:'month'};
+  else if(operationalModules.has(module)&&/\b(?:falta|pendencias?|pendientes?|faltando|next step)\b/u.test(q)&&/\b(?:mes|month|revisar|revisao|fechamento|cierre|passo|paso)\b/u.test(q))return {localOperation:'month'};
   else if(module==='entries'&&/\b(?:nao consigo|no puedo|bloque|locked|impede|impedimento|blocked)\w*/u.test(q)&&/\b(?:editar|foto|fotos|anexar|adjuntar|attach)\b/u.test(q))return {localOperation:'visit'};
   else if(/\bpdf\b/u.test(q))id='pdf';
   else if(/\b(?:rascunho|borrador|draft)\b/u.test(q))id='draft';
@@ -51,8 +106,9 @@ export function conversationPlan(module, text, prior) {
   else if(/\b(?:resumo|resumen|visao geral|overview|summary|radar)\b/u.test(q)&&module==='overview')id='overview';
   else if(/\b(?:como|how)\b/u.test(q)&&/\b(?:comecar|comeco|empiezo|empezar|start)\b/u.test(q))id={overview:'overview',entries:'entry',closing:'review'}[module];
   const exact=id&&topics[id]?.modules.includes(module)?topics[id]:null;
-  const topic=exact??(Object.hasOwn(screenTopics,module)?screenTopics[module]:null);
-  if(!topic)return {reply:local(fallback)};
+  const explicitOverview=id==='screen'||(!id&&screenOverview.test(q));
+  const topic=exact??(explicitOverview&&Object.hasOwn(screenTopics,module)?screenTopics[module]:null);
+  if(!topic)return clarify();
   return {topic, prior:{id:exact?id:'screen',guide:topic.guide}, follow};
 }
 
@@ -62,7 +118,7 @@ export function safeConversationMessages(topic, follow) {
     {role:'user',content:follow?'Explique um pouco melhor esta dúvida, sem sair dos fatos: '+topic.question:topic.question}
   ];
 }
-const pt = /\b(?:voce|nao|selecione|confira|fechamento|pecas|lan[cç]amentos|opcao|clique|use|seu|mes|rascunho|conferencia|antes|para|painel|visao|pode|botao|aguarde|esta|estao|escolha)\b/gu;
+const pt = /\b(?:voce|nao|selecione|confira|fechamento|pecas|lan[cç]amentos|opcao|clique|use|seu|mes|rascunho|conferencia|antes|para|painel|visao|pode|botao|aguarde|esta|estao|escolha|cadastre|informe|abra|revise|consulte|permite|exibe)\b/gu;
 export function usableConversationAnswer(answer){
   return typeof answer==='string' && answer.length<=1000 && !/[@<>{}]|https?:|www\.|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(answer) &&
     !/\b(?:puedes|puede|usted|debes|debe|haga|selecciona|cierre|primero|despues|boton|click on|you|your|select the|to open|the screen)\b/u.test(normalize(answer)) &&

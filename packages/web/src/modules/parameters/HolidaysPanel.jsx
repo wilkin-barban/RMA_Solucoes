@@ -182,7 +182,7 @@ export default function HolidaysPanel({
             ))}
           </select>
         </label>
-        <button className="btn btn-primary" type="submit" disabled={creatingHoliday}>
+        <button data-support-target="parameters-holidays" className="btn btn-primary" type="submit" disabled={creatingHoliday}>
           Registrar
         </button>
       </form>

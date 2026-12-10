@@ -1,3 +1,4 @@
+import { conversationOrigin } from './support-chat-origin.mjs';
 import { allProbesVerified, emptyProbes, probeResult, probeSpecs } from './support-probes.mjs';
 import { GuideBeacon, RadarItems, useRadar } from './SupportTools.jsx';
 import { guideOptions, issueMessage, radarKey, resolveGuideTarget } from './support-assistance.mjs';
@@ -63,7 +64,7 @@ export default function Support({ userId, preference, onToggle, settings, onConf
         </section>
         <section className="panel support-card">
           <h2>Guia da Central Noturna</h2><p>Primeiros passos · PDF da versão instalada.{guideVersion && ' Revisão: '+guideVersion}</p>
-          <button className="btn" onClick={downloadGuide} disabled={downloading}>{downloading?'Preparando…':'Baixar guia em PDF'}</button>
+          <button data-support-target="support-guide-pdf" className="btn" onClick={downloadGuide} disabled={downloading}>{downloading?'Preparando…':'Baixar guia em PDF'}</button>
         </section>
         <MascotPreferences key={userId} userId={userId} available={mascotIsAvailable(settings)} visible={preference}
           onToggle={onToggle} configured={settings?.configured} loading={!settings&&!settingsError} unavailable={Boolean(settingsError)} />
@@ -297,9 +298,9 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
     },100);
     return ()=>{clearTimeout(expire);clearInterval(look);};
   },[rateGuide,blocked,open,current.pageVisible,module,context,scope?.contractId,scope?.clientId]);
-  function showGuide(id){
+  function showGuide(id,source){
     launcher.current?.focus();
-    setGuide({id,context});setOpen(false);
+    setGuide({id,context,source});setOpen(false);
   }
   const code=current.result?.reminder;
   const dedupScope=reminderScope(scope,code);
@@ -429,7 +430,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       const response=await api.supportConversation({module,thread:thread.current,text,...(cleanScope?{scope:cleanScope}:{})});
       if(!alive.current)return;
       setDraft('');
-      if(response.guide&&guideOptions(module).some(option=>option.id===response.guide)){onGuide(response.guide);return;}
+      if(response.guide&&guideOptions(module).some(option=>option.id===response.guide)){onGuide(response.guide,response.source);return;}
       const detail=response.diagnostic&&response.diagnostic===issue?.kind?issueMessage(issue.code):null;
       setTurns(previous=>[...previous.slice(-5),{...response,detail,question:response.protected?'Pergunta omitida por privacidade.':text}]);
     }catch(e){if(alive.current){setProblem(messageFor(e));if(e?.payload?.error==='support_unavailable')void onUnavailable();}}
@@ -441,9 +442,11 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     {turns.length>0&&<div className="support-transcript" ref={transcript} role="log" aria-label="Respostas da mascote" tabIndex={0}>
       {turns.map((turn,index)=><article key={index}>
         <p className="support-question"><strong>Você:</strong> {turn.question}</p>
-        <div className="support-answer"><p>{guidanceMessage(turn.operation)??turn.answer}</p>
-        {turn.detail&&<p>{turn.detail}</p>}
-        {turn.reason==='provider'&&<small>O modelo não respondeu como esperado. Usei a orientação local.</small>}
+        <div className="support-answer">
+        {conversationOrigin(turn.source)&&<small className="support-origin">Fonte: {conversationOrigin(turn.source)}</small>}
+        <p>{guidanceMessage(turn.operation)??turn.answer}</p>
+        {turn.detail&&<p><small className="support-origin">Guia local: </small>{turn.detail}</p>}
+        {turn.reason==='provider'&&<small>Não foi possível usar a resposta do DeepSeek nesta pergunta.</small>}
         {turn.offerGuide&&<small>Se quiser, pergunte «Onde fica?».</small>}
         </div>
       </article>)}

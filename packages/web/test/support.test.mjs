@@ -70,3 +70,13 @@ test('DeepSeek wizard shows and preserves distinct accessible probe results',asy
  assert.equal(allProbesVerified({text,vision}),false);
  assert.equal(allProbesVerified({text,vision:probeResult('vision',{verified:true,kind:'vision',answer:'AZUL'})}),true);
 });
+
+test('transcript labels verified answer provenance',async()=>{
+ const view=await read('../src/modules/Support.jsx');
+ const {conversationOrigin}=await import('../src/modules/support-chat-origin.mjs');
+ assert.match(view,/conversationOrigin\(turn.source\)/);
+ assert.equal(conversationOrigin('model'),'DeepSeek');
+ assert.equal(conversationOrigin('panel'),'Consulta do painel');
+ assert.equal(conversationOrigin('local'),'Guia local');
+ assert.equal(conversationOrigin('untrusted'),null);
+});

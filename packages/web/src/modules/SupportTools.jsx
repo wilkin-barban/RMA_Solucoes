@@ -1,3 +1,4 @@
+import { conversationOrigin } from './support-chat-origin.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { guideOptions, radarKey, radarLabel, resolveGuideTarget } from './support-assistance.mjs';
@@ -74,7 +75,7 @@ export function GuideBeacon({request,module,onDone,onPoint,launcher}){
     return clear;
   },[request,module,onDone,onPoint,launcher,option]);
   if(!option)return null;
-  return <p className="support-guide-status" role="status">{marked?
+  return <p className="support-guide-status" role="status">{conversationOrigin(request.source)&&<small className="support-origin">Fonte: {conversationOrigin(request.source)} · </small>}{marked?
     <>Opção destacada: <strong>{option.label}</strong>. {option.tip}</>:
     <>Se <strong>{option.label}</strong> não estiver visível e disponível nesta tela, não será destacada. {option.tip}</>}</p>;
 }

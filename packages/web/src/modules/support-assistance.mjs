@@ -5,8 +5,11 @@ const guides=Object.freeze({
     {id:'closing-review',label:'Enviar para conferência',tip:'Confira visitas e peças antes de usar esta opção. O destaque não envia nada.'}
   ],
   parameters:[
+    {id:'parameters-contract',label:'Criar contrato',tip:'Cria um contrato para o cliente selecionado quando você enviar o formulário.'},
+    {id:'parameters-holidays',label:'Registrar feriado',tip:'É o botão Registrar em Feriados (globais). Confira data, nome e abrangência antes de usar.'},
     {id:'parameters-rates',label:'Tarifas por vigência',tip:'Mostra as tarifas do contrato selecionado e os períodos em que valem.'}
   ],
+  support:[{id:'support-guide-pdf',label:'Baixar guia em PDF',tip:'Baixa o guia oficial da Central Noturna.'}],
   entries:[
     {id:'entries-new',label:'Novo atendimento',tip:'Localiza o formulário de lançamento. Nada é registrado até você enviar o formulário.'}
   ]
