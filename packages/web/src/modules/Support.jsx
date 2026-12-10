@@ -63,7 +63,7 @@ export default function Support({ preference, onShow, onConfigChanged }) {
         <section className="panel support-card">
           <h2>Suporte técnico</h2><p>Wilkin Barbán Rosabal · Desenvolvedor da Central Noturna</p>
           <a className="btn" href="mailto:wilkin.barban@gmail.com">Enviar e-mail ao suporte</a>
-          <a className="btn" href="https://wilkinbarban.duckdns.org/massas-launch#contact" target="_blank" rel="noopener noreferrer">Abrir portfólio profissional</a>
+          <a className="btn" href="https://wilkinbarban.duckdns.org/" target="_blank" rel="noopener noreferrer">Abrir portfólio profissional</a>
         </section>
         <section className="panel support-card">
           <h2>Guia da Central Noturna</h2><p>Primeiros passos · PDF da versão instalada.{guideVersion && ' Revisão: '+guideVersion}</p>
@@ -75,7 +75,11 @@ export default function Support({ preference, onShow, onConfigChanged }) {
         </section>
       </div>
       {error && <p role="alert">{error} <button className="btn" onClick={()=>{setError('');setRefresh(n=>n+1);}}>Tentar novamente</button></p>}
-      {settings?.canManage && <SupportWizard settings={settings} onChanged={changed}/>}
+      {settings && (settings.canManage ? <SupportWizard settings={settings} onChanged={changed}/> :
+        <section className="panel support-card" aria-labelledby="support-config-unavailable">
+          <h2 id="support-config-unavailable">DeepSeek</h2>
+          <p>Configuração do DeepSeek indisponível para esta sessão. Se você administra o painel, entre de novo e, se continuar indisponível, fale com o suporte técnico.</p>
+        </section>)}
     </div>
   );
 }

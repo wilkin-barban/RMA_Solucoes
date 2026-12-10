@@ -2,7 +2,7 @@
 
 **Auditoria R8:** use o [roteiro de testes de Soporte e da mascote](qa-r8-support-mascot.md) para validar o módulo sem alterar dados de produção.
 
-O módulo está no painel autenticado da Central Noturna. O site público não foi alterado. O contato técnico mostra o e-mail público e aponta para o portfólio profissional de Wilkin, separado do contato comercial. O guia vem de `docs/central-noturna-guia-primeiros-passos.pdf`: a API responde com o arquivo, não com a página da SPA. Após a transferência, o painel mostra os primeiros 12 caracteres do SHA-256 como revisão do arquivo.
+O módulo está no painel autenticado da Central Noturna. O site público não foi alterado. O contato técnico mostra o e-mail público e aponta para a [página inicial do portfólio profissional de Wilkin](https://wilkinbarban.duckdns.org/), separado do contato comercial. O guia vem de `docs/central-noturna-guia-primeiros-passos.pdf`: a API responde com o arquivo, não com a página da SPA. Após a transferência, o painel mostra os primeiros 12 caracteres do SHA-256 como revisão do arquivo.
 
 ## Habilitação
 
@@ -10,6 +10,8 @@ O módulo está no painel autenticado da Central Noturna. O site público não f
 2. O operador da infraestrutura define `SUPPORT_ADMIN_IDS` com IDs reais de usuários autorizados, separados por vírgula, e `SUPPORT_MASTER_KEY` com **32 bytes aleatórios codificados em Base64**, mantidos fora da base, do repositório e dos logs. Não reutilizar o JWT secret. A configuração fica invisível para os outros usuários.
 3. Numa sessão nova do administrador, em **Soporte → Configurar DeepSeek**, confirmar a senha atual e apresentar a chave. O servidor valida o provedor e lista modelos, testa texto com uma pergunta fixa e visão com uma imagem sintética. Depois de salvar, **Ativar IA** é uma ação separada, com confirmação de senha. Nenhuma chave é lida de volta.
 4. Para desativar, usar **Desativar IA**. Para revogar o segredo local, **Remover chave** e revogar a chave na conta DeepSeek quando aplicável. Uma troca de chave abortada não afeta a configuração anterior. Uma troca da chave mestra requer nova configuração antes de reativar o acesso. Não imprimir a configuração interpolada do Compose nem anexar arquivos de segredos a diagnósticos.
+
+Se o acesso administrativo ainda não estiver provisionado ou se a sessão não tiver permissão, a seção **DeepSeek** informa que a configuração não está disponível. Habilitar o assistente para um administrador não ativa a IA nem instala uma credencial de provedor.
 
 A prova de configuração expira em 5 minutos e pertence à sessão que forneceu a chave. Após expiração ou reinício do processo, é preciso testar novamente. A chave do provedor é cifrada com AES-256-GCM; o serviço não precisa abrir quaisquer registros operacionais para gerar respostas.
 
