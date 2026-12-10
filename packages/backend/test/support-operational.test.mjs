@@ -74,11 +74,12 @@ test('radar returns only three actionable pointers, ordered and private, without
  assert.deepEqual(result.json().items,[
    {code:'review_sent',clientId:f.otherClient,contractId:f.otherContract,month:'2000-04'},
    {code:'rate_expiring',clientId:f.otherClient,contractId:f.otherContract,month,until:date},
-   {code:'review_billed',clientId:f.clientId,contractId:f.contractId,month:'2000-03'}
+   {code:'complete_invoice',clientId:f.clientId,contractId:f.contractId,month:'2000-03'}
  ]);
- assert.doesNotMatch(result.body,/Never projected|Other client|invoice|amount/);
+ assert.doesNotMatch(result.body,/Never projected|Other client|"invoice[^"]*":|"amount[^"]*":/);
  assert.deepEqual(f.db.serialize(),before);
  rate(f.otherContract,next.toISOString().slice(0,10),null);
+ f.db.prepare("UPDATE monthly_closings SET invoice_number='SENSITIVE',invoice_total_cents=15000 WHERE contract_id=? AND month='2000-03'").run(f.contractId);
  assert.deepEqual((await f.radar()).json().items.map(x=>x.code),['review_sent','review_billed','review_draft']);
  f.db.prepare('UPDATE contracts SET active=0 WHERE id=?').run(f.contractId);
  f.db.prepare('UPDATE clients SET deleted_at=? WHERE id=?').run(now,f.otherClient);

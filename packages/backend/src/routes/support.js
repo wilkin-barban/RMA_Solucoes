@@ -1,4 +1,4 @@
-import { operationalGuidance } from '../services/support-operational.js';
+import { operationalGuidance, operationalRadar } from '../services/support-operational.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
@@ -91,6 +91,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       const result=operationalGuidance(db,input.data);
       return result??fail(reply,404,'support_scope');
     });
+    api.get('/radar',async()=>operationalRadar(db));
     api.get('/notices',async()=>{
       const {count}=db.prepare('SELECT count(*) AS count FROM notifications WHERE resolved_at IS NULL AND dismissed_at IS NULL').get();
       return {hasPending:count>0};

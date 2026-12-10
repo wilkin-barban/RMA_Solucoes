@@ -21,7 +21,7 @@ export default function RatesPanel({
   return (
     <div className="panel min-w-0 p-4">
       <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-[#E6EEF3]">Tarifas por vigência</h3>
+        <h3 data-support-target="parameters-rates" className="text-sm font-semibold text-[#E6EEF3]">Tarifas por vigência</h3>
       </div>
       <p className="mb-3 text-xs leading-relaxed text-[#99B3BF]">
         Estas tarifas valem só para este contrato. Outros clientes e contratos têm as suas próprias vigências.

@@ -36,3 +36,12 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 @keyframes support-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-2px) scale(1.035)}}
 @keyframes support-look{0%,22%,48%,75%,100%{transform:translateX(0)}31%,40%{transform:translateX(2.2px)}62%,69%{transform:translateX(-2.2px)}}
 @keyframes support-hello{0%,66%,91%,100%{transform:rotate(0)}71%,83%{transform:rotate(-27deg)}77%,87%{transform:rotate(8deg)}}
+.support-radar-items{display:grid;gap:.35rem;margin:.15rem 0;list-style:none;padding:0}
+.support-radar-items .btn{text-align:left;width:100%}
+.support-radar-items small{opacity:.85}
+[data-support-marked="true"]{outline:3px solid #ffb86e!important;outline-offset:4px;scroll-margin:1rem}
+.support-guide-status{position:fixed;left:50%;transform:translateX(-50%);bottom:max(.75rem,env(safe-area-inset-bottom));width:max-content;max-width:min(32rem,calc(100vw - 7rem));padding:.6rem .85rem;color:#eef9ff;background:#102531;border:1px solid #ffb86e;border-radius:.7rem;pointer-events:none;font-size:.82rem}
+.support-gear[data-mode="pointing"] .support-wave-arm{animation:none;transform:rotate(-36deg)}
+.support-gear[data-mode="pointing"]{animation:support-wave .55s ease-out}
+.support-report{margin:.5rem 0;resize:vertical}
+.support-gear[data-mode="pointing"][data-direction="left"] .support-wave-arm{scale:-1 1;translate:-43px 0;transform:rotate(-36deg)}

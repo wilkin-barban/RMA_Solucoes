@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { GuideBeacon, RadarItems, SupportDiagnosis, useRadar } from './SupportTools.jsx';
+import { guideOptions, radarKey, resolveGuideTarget } from './support-assistance.mjs';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { canOpenClosing, guidanceMessage, operationalModules, reminderScope } from './support-reminders.mjs';
 
@@ -150,8 +152,8 @@ function SupportWizard({settings,onChanged}) {
   );
 }
 
-function MascotArt({mode}) {
-  return <svg viewBox="0 0 72 72" width="50" height="50" aria-hidden="true" className="support-gear" data-mode={mode}>
+function MascotArt({mode,direction}) {
+  return <svg viewBox="0 0 72 72" width="50" height="50" aria-hidden="true" className="support-gear" data-mode={mode} data-direction={direction||undefined}>
     <g className="support-gear-teeth" fill="#fb923c">
       {[0,45,90,135,180,225,270,315].map(deg=><rect key={deg} x="29" y="4" width="14" height="13" rx="3" transform={'rotate('+deg+' 36 36)'}/>)}
       <circle cx="36" cy="36" r="25"/>
@@ -199,22 +201,77 @@ function useOperational(scope,revision,paused){
   return {id,result:snapshot?.id===id?snapshot?.result:null,failed:snapshot?.id===id&&snapshot?.failed,pageVisible,reload:()=>setRefresh(n=>n+1)};
 }
 
-export function SupportMascot({userId,module,blocked,onHide,onDisable,configEpoch,scope,revision,reminderGate,onOpenClosing}) {
+export function SupportMascot({userId,module,blocked,onHide,onDisable,configEpoch,scope,revision,reminderGate,onOpenClosing,context,radarGate,onOpenRadar,issue}) {
   const [pos,setPos]=useState(()=>getPosition(userId)), [open,setOpen]=useState(false), [menu,setMenu]=useState(false);
   const launcher=useRef(null), start=useRef(null), ignoreClick=useRef(false);
   const advisoryRef=useRef(null), [advisory,setAdvisory]=useState(null);
   const current=useOperational(operationalModules.has(module)?scope:null,revision,blocked);
+  const radar=useRadar(revision,blocked||!current.pageVisible,module);
+  const [radarNotice,setRadarNotice]=useState(null),[radarError,setRadarError]=useState(false);
+  const [guide,setGuide]=useState(null),[pointing,setPointing]=useState(false),[rateGuide,setRateGuide]=useState(null);
+  const endGuide=useCallback(()=>setGuide(null),[]);
+  const readyGuide=guide&&guide.context===context?guide:null;
+  const radarKeys=(radar.items??[]).map(radarKey);
+  const radarStamp=JSON.stringify(radarKeys);
+  const radarItems=radar.items?.filter(item=>radarNotice?.includes(radarKey(item)))??[];
+  const showRadar=module==='overview'&&!blocked&&!open&&!menu&&current.pageVisible&&radarItems.length>0&&!readyGuide;
+  useEffect(()=>{
+    if(module!=='overview'||blocked||open||menu||!current.pageVisible||readyGuide||radarStamp==='[]'||!radarGate)return;
+    const settle=setTimeout(()=>{
+      if(document.visibilityState==='hidden'||document.querySelector('[aria-modal="true"]'))return;
+      const keys=JSON.parse(radarStamp);
+      if(radarGate.offer(keys))setRadarNotice(keys);
+    },850);
+    return ()=>clearTimeout(settle);
+  },[radarStamp,module,blocked,open,menu,current.pageVisible,radarGate,readyGuide]);
+  useEffect(()=>{
+    if(!showRadar)return;
+    const timer=setTimeout(()=>{
+      if(!advisoryRef.current?.contains(document.activeElement))setRadarNotice(null);
+    },18000);
+    return ()=>clearTimeout(timer);
+  },[showRadar,radarNotice]);
+  useEffect(()=>{
+    if(module!=='overview'||blocked||open||menu||!current.pageVisible)setRadarNotice(null);
+    if((guide&&guide.context!==context)||blocked)endGuide();
+  },[module,blocked,open,menu,current.pageVisible,guide,context,endGuide]);
+  function radarOpen(item){
+    setRadarNotice(null);
+    if(onOpenRadar?.(item)){
+      setOpen(false);setRadarError(false);
+      setRateGuide(item.code==='rate_expiring'?item:null);
+    }
+    else {setOpen(true);setRadarError(true);radar.reload();}
+  }
+  useEffect(()=>{
+    if(!rateGuide)return;
+    if(blocked||open||menu||!current.pageVisible){setRateGuide(null);return;}
+    const expire=setTimeout(()=>setRateGuide(null),2000);
+    const look=setInterval(()=>{
+      if(module!=='parameters'||scope?.contractId!==rateGuide.contractId||scope?.clientId!==rateGuide.clientId)return;
+      if(document.querySelector('[aria-modal="true"]')){setRateGuide(null);return;}
+      const id='parameters-rates';
+      if(resolveGuideTarget(document.querySelector('main[data-support-screen]'),module,id)){
+        setRateGuide(null);setGuide({id,context});
+      }
+    },100);
+    return ()=>{clearTimeout(expire);clearInterval(look);};
+  },[rateGuide,blocked,open,menu,current.pageVisible,module,context,scope?.contractId,scope?.clientId]);
+  function showGuide(id){
+    launcher.current?.focus();
+    setGuide({id,context});setOpen(false);
+  }
   const code=current.result?.reminder;
   const dedupScope=reminderScope(scope,code);
-  const nudge=(!blocked&&!open&&!menu&&current.pageVisible&&advisory?.id===current.id&&advisory?.code===code)?advisory:null;
+  const nudge=(!showRadar&&!readyGuide&&!blocked&&!open&&!menu&&current.pageVisible&&advisory?.id===current.id&&advisory?.code===code)?advisory:null;
   useEffect(()=>{
-    if(blocked||open||menu||!current.pageVisible||!code||!current.id)return;
+    if(showRadar||readyGuide||blocked||open||menu||!current.pageVisible||!code||!current.id)return;
     const settle=setTimeout(()=>{
       if(document.visibilityState==='hidden'||document.querySelector('[aria-modal="true"]'))return;
       if(reminderGate.offer(dedupScope,code))setAdvisory({id:current.id,code});
     },950);
     return ()=>clearTimeout(settle);
-  },[blocked,open,menu,current.pageVisible,current.id,code,dedupScope,reminderGate]);
+  },[blocked,open,menu,current.pageVisible,current.id,code,dedupScope,reminderGate,showRadar,readyGuide]);
   useEffect(()=>{
     if(!nudge)return;
     const timer=setTimeout(()=>{
@@ -272,15 +329,21 @@ export function SupportMascot({userId,module,blocked,onHide,onDisable,configEpoc
   return <aside className="rma-mascot" aria-label="Mascote da Central Noturna" style={{left:pos[0],top:pos[1]}} onKeyDown={handleKey}>
     <button type="button" ref={launcher} className="support-launcher" aria-label={open?'Fechar mascote':'Abrir mascote'} aria-expanded={open}
       onPointerDown={down} onPointerMove={e=>at(e,false)} onPointerUp={e=>at(e,true)} onPointerCancel={()=>{start.current=null;ignoreClick.current=false;}}
-      onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}setMenu(false);setOpen(v=>!v);}}
-      onContextMenu={e=>{e.preventDefault();setOpen(false);setMenu(v=>!v);}}>
-      <MascotArt mode={nudge?'notice':open?'listening':'idle'}/>
+      onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}endGuide();setMenu(false);setOpen(v=>!v);}}
+      onContextMenu={e=>{e.preventDefault();endGuide();setOpen(false);setMenu(v=>!v);}}>
+      <MascotArt mode={pointing&&readyGuide?'pointing':showRadar||nudge?'notice':open?'listening':'idle'} direction={pointing}/>
     </button>
-    <button type="button" className="support-mascot-menu" aria-expanded={menu} aria-label="Opções da mascote" onClick={()=>{setOpen(false);setMenu(v=>!v);}}>⋯</button>
+    <button type="button" className="support-mascot-menu" aria-expanded={menu} aria-label="Opções da mascote" onClick={()=>{endGuide();setOpen(false);setMenu(v=>!v);}}>⋯</button>
     {menu && <div className="panel support-flyout" aria-label="Opções da mascote">
       <button className="btn" onClick={onHide}>Ocultar nesta sessão</button>
       <button className="btn" onClick={onDisable}>Desativar para mim</button>
     </div>}
+    {readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onPoint={setPointing} onDone={endGuide} launcher={launcher}/>}
+    {showRadar&&<section className="panel support-nudge" ref={advisoryRef} aria-label="Radar de pendências">
+      <strong role="status">Radar de pendências</strong>
+      <RadarItems items={radarItems} onOpen={radarOpen}/>
+      <button type="button" className="btn" onClick={()=>{setRadarNotice(null);launcher.current?.focus();}}>Fechar radar</button>
+    </section>}
     {nudge && <section className="panel support-nudge" ref={advisoryRef} aria-label="Lembrete da mascote">
       <p role="status">{guidanceMessage(nudge.code)}</p>
       <div className="support-actions">
@@ -288,13 +351,14 @@ export function SupportMascot({userId,module,blocked,onHide,onDisable,configEpoc
         <button className="btn" onClick={()=>{setAdvisory(null);launcher.current?.focus();}}>Fechar aviso</button>
       </div>
     </section>}
-    {open && <MascotChat key={module+':'+configEpoch+':'+current.id} module={module} operational={current} hasVisit={Boolean(scope?.entryId)} onOpenClosing={()=>{setOpen(false);onOpenClosing();}} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
+    {open && <MascotChat key={module+':'+configEpoch+':'+current.id} module={module} radar={radar} onOpenRadar={radarOpen} radarError={radarError} onGuide={showGuide} issue={issue} operational={current} hasVisit={Boolean(scope?.entryId)} onOpenClosing={()=>{setOpen(false);onOpenClosing();}} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
   </aside>;
 }
-function MascotChat({module,onClose,onOpenClosing,operational,hasVisit}) {
+function MascotChat({module,onClose,onOpenClosing,operational,hasVisit,radar,onOpenRadar,radarError,onGuide,issue}) {
   const [settings,setSettings]=useState(null), [notice,setNotice]=useState(false), [guidance,setGuidance]=useState('');
   const [answer,setAnswer]=useState(''), [problem,setProblem]=useState(''), [busy,setBusy]=useState(false);
-  const [operation,setOperation]=useState('');
+  const [operation,setOperation]=useState(''),[tool,setTool]=useState('');
+  const guides=guideOptions(module);
   const close=useRef(null), alive=useRef(true);
   useEffect(()=>{
     alive.current=true;
@@ -313,6 +377,18 @@ function MascotChat({module,onClose,onOpenClosing,operational,hasVisit}) {
   const operationCode=operation==='month'?operational.result?.month:operational.result?.visit;
   return <section className="panel support-flyout" aria-labelledby="support-chat-title">
     <div className="support-chat-head"><MascotArt mode={busy?'thinking':answer?'answer':notice?'notice':'listening'}/><h2 id="support-chat-title">Ajuda da Central Noturna</h2><button ref={close} className="btn" onClick={onClose}>Fechar</button></div>
+    <div className="support-actions" aria-label="Ferramentas da mascote">
+      <button type="button" className="btn" aria-expanded={tool==='radar'} onClick={()=>setTool(tool==='radar'?'':'radar')}>Radar de pendências</button>
+      {guides.length>0&&<button type="button" className="btn" aria-expanded={tool==='guide'} onClick={()=>setTool(tool==='guide'?'':'guide')}>Mostre onde</button>}
+      <button type="button" className="btn" aria-expanded={tool==='diagnosis'} onClick={()=>setTool(tool==='diagnosis'?'':'diagnosis')}>Diagnóstico de PDF e fotos</button>
+    </div>
+    {(tool==='radar'||radarError)&&<div className="support-answer">
+      {radarError&&<p role="status">Este contexto já não está disponível. Confira a lista atualizada.</p>}
+      {radar.failed?<><p>Não foi possível consultar o radar.</p><button type="button" className="btn" onClick={radar.reload}>Tentar novamente</button></>:
+        !radar.items?<p role="status">Verificando pendências…</p>:radar.items.length?<RadarItems items={radar.items} onOpen={onOpenRadar}/>:<p>Nenhuma pendência detectada pelo radar.</p>}
+    </div>}
+    {tool==='guide'&&<div className="support-actions">{guides.map(option=><button type="button" className="btn" key={option.id} onClick={()=>onGuide(option.id)}>Localizar «{option.label}»</button>)}</div>}
+    {tool==='diagnosis'&&<SupportDiagnosis key={issue?.at??'empty'} issue={issue}/>}
     {notice && <p>Há avisos pendentes. Consulte o sino de Notificações no painel.</p>}
     {operationalModules.has(module) && <div className="support-actions" aria-label="Consultas da operação">
       <button className="btn" onClick={()=>setOperation('month')}>O que falta neste mês?</button>

@@ -1,3 +1,4 @@
+import { issueCode } from './support-assistance.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../api.js';
 import { ownsClosing as ownsClosingIdentity } from './closingIdentity.js';
@@ -165,11 +166,12 @@ export default function Closing({ shared }) {
     try { await api.reopen(closing.id, reason); setReason(''); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); }
   }
   async function openPdf() {
+    shared.recordSupportIssue?.('pdf',null);
     try {
       const response = await api.closingPdf(closing.id);
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
-        throw { payload, message: payload?.detail ?? payload?.message ?? 'Falha ao gerar PDF' };
+        throw { status:response.status, payload, message: payload?.detail ?? payload?.message ?? 'Falha ao gerar PDF' };
       }
       // The button opens the document in a viewer, which is what "Abrir PDF A4" says; the download
       // lives in Histórico ("Baixar PDF interno"). A viewer may read the object URL after this call
@@ -177,7 +179,7 @@ export default function Closing({ shared }) {
       const url = URL.createObjectURL(await response.blob());
       window.open(url, '_blank', 'noopener');
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (problem) { setError(problem?.payload?.detail ?? parameterError(problem)); }
+    } catch (problem) { shared.recordSupportIssue?.('pdf',issueCode('pdf',problem)); setError(problem?.payload?.detail ?? parameterError(problem)); }
   }
 
   const clientName = activeClient?.name ?? '';
@@ -250,9 +252,9 @@ export default function Closing({ shared }) {
             <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={closing?.state ?? summary.state} onOpenEntries={() => shared.openModule('entries')} navigationLocked={paymentLocked} embedded />
             {invoiceDiverges && <p className="mt-4 text-sm text-[#E6B78B]" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
             <div className="mt-4 flex flex-wrap gap-2">
-              {!closing && <button className="btn btn-primary" type="button" onClick={create} disabled={busy || paymentLocked}>Criar rascunho</button>}
+              {!closing && <button className="btn btn-primary" type="button" data-support-target="closing-create" onClick={create} disabled={busy || paymentLocked}>Criar rascunho</button>}
               {closing && next[closing.state] && <button className="btn btn-primary" type="button" onClick={advance} disabled={busy || paymentLocked}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
-              {closing && <button className="btn" type="button" onClick={openPdf}>Abrir PDF A4</button>}
+              {closing && <button className="btn" type="button" data-support-target="closing-pdf" onClick={openPdf}>Abrir PDF A4</button>}
               {message && <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" title="Abre o WhatsApp com o resumo do mês para você revisar antes de enviar">Resumo para WhatsApp</a>}
             </div>
             {closing && closing.state !== 'DRAFT' && (

@@ -26,3 +26,43 @@ export function operationalGuidance(db,{clientId,contractId,month,entryId}) {
     (!close&&!hasVisits)?null:next;
   return {month:next,visit,reminder};
 }
+
+// Same authenticated read scope as the current panel. No free text, financial
+// amounts or customer identities are projected, only navigation identifiers.
+const dateInBrazil = new Intl.DateTimeFormat('en-CA', {
+  timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'
+});
+export function operationalRadar(db, now=new Date()){
+  const today=dateInBrazil.format(now);
+  const month=today.slice(0,7);
+  const items=db.prepare(`
+    WITH live AS (
+      SELECT c.id, c.client_id, c.contract_type FROM contracts c JOIN clients u ON u.id=c.client_id
+      WHERE c.active=1 AND c.deleted_at IS NULL AND u.deleted_at IS NULL
+    ), ranked_rates AS (
+      SELECT r.contract_id, r.effective_to,
+        row_number() OVER (PARTITION BY r.contract_id ORDER BY r.effective_from DESC, r.created_at DESC, r.id DESC) AS rank
+      FROM rate_schedules r JOIN live c ON c.id=r.contract_id
+      WHERE c.contract_type='VARIABLE' AND r.effective_from<=@today AND (r.effective_to IS NULL OR r.effective_to>=@today)
+    ), tasks AS (
+      SELECT CASE m.state WHEN 'SENT' THEN 'review_sent' WHEN 'BILLED' THEN
+          CASE WHEN length(trim(m.invoice_number))>0 AND m.invoice_total_cents IS NOT NULL THEN 'review_billed' ELSE 'complete_invoice' END
+          ELSE 'review_draft' END AS code,
+        c.client_id AS clientId,c.id AS contractId,m.month AS month,NULL AS until,
+        CASE m.state WHEN 'SENT' THEN 1 WHEN 'BILLED' THEN 3 ELSE 4 END AS priority
+      FROM monthly_closings m JOIN live c ON c.id=m.contract_id
+      WHERE m.state IN ('SENT','BILLED','DRAFT') AND m.month<=@month
+      UNION ALL
+      SELECT 'rate_expiring',c.client_id,c.id,@month,r.effective_to,2
+      FROM ranked_rates r JOIN live c ON c.id=r.contract_id
+      WHERE r.rank=1 AND r.effective_to<=date(@today,'+7 days') AND NOT EXISTS (
+        SELECT 1 FROM rate_schedules s WHERE s.contract_id=c.id
+         AND s.effective_from<=date(r.effective_to,'+1 day')
+         AND (s.effective_to IS NULL OR s.effective_to>r.effective_to)
+      )
+    )
+    SELECT code,clientId,contractId,month,until FROM tasks
+    ORDER BY priority,coalesce(until,month),contractId LIMIT 3
+  `).all({today,month});
+  return {items:items.map(({until,...item})=>until?{...item,until}:item)};
+}
