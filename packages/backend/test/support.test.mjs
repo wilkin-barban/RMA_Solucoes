@@ -19,6 +19,7 @@ async function setup(t, options = {}) {
     const body = JSON.parse(req.body);
     const vision = body.messages.some(m => Array.isArray(m.content));
     const verify = body.messages.some(m => JSON.stringify(m.content).includes('responda apenas'));
+    if(!verify) await options.onConversation?.();
     return Response.json({choices:[{message:{content: verify ? vision ? options.badVision ? 'ROSA' : 'AZUL' : 'OK' : 'Confira o fechamento no painel.'}}]});
   };
   const config = { ...loadConfig({}), supportAdminIds: ['admin'], supportMasterKey: options.noMaster ? '' : Buffer.alloc(32,9).toString('base64') };
@@ -166,12 +167,12 @@ test('typed conversation reconstructs only safe questions, remembers follow-ups 
   const ask=(text,module='closing',auth=token,scope)=>call('/conversation','POST',{module,thread,text,...(scope?{scope}:{})},'admin',auth);
   assert.equal((await call('/conversation','POST',{module:'closing',thread,text:'¿Cómo saco el PDF?'},null)).statusCode,401);
   const off=await ask('¿Cómo saco el PDF?');
-  assert.equal(off.statusCode,200);
-  assert.equal(off.json().source,'local');
-  assert.match(off.json().answer,/PDF A4/);
+  assert.equal(off.statusCode,503);
+  assert.equal(off.json().error,'support_unavailable');
   assert.equal(calls.length,0);
   await prepare(call,token);
   await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  assert.equal((await ask('¿Cómo saco el PDF?')).statusCode,503,'saving alone does not enable the mascot');
   await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
   const otherToken=await login('other');
   const state=db.serialize();
@@ -198,4 +199,24 @@ test('typed conversation reconstructs only safe questions, remembers follow-ups 
   const otherModule=await ask('¿Dónde queda?','overview');
   assert.equal(otherModule.json().guide,undefined);
   assert.deepEqual(db.serialize(),state);
+});
+
+test('disabling DeepSeek while an answer is pending discards that answer',{timeout:10000},async t=>{
+  let release, started;
+  const entered=new Promise(resolve=>{started=resolve;});
+  const {call,login}=await setup(t,{onConversation:()=>{
+    started();
+    return new Promise(resolve=>{release=resolve;});
+  }});
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const waiting=call('/conversation','POST',{module:'closing',thread:'9edb119e-9114-4d24-8139-143d069bad90',text:'Como abro o PDF?'},'admin',token);
+  await entered;
+  try{assert.equal((await call('/enabled','PUT',{enabled:false,currentPassword:password},'admin',token)).statusCode,200);}
+  finally{release();}
+  const result=await waiting;
+  assert.equal(result.statusCode,503);
+  assert.deepEqual(result.json(),{error:'support_unavailable'});
 });

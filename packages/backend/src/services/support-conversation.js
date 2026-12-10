@@ -10,9 +10,15 @@ const topics = {
   whatsapp:{modules:['closing'], question:'Como funciona o resumo para WhatsApp?', fact:'Resumo para WhatsApp abre um texto para revisão e envio manual. Enviar para conferência só muda o estado interno.'},
   entry:{modules:['entries'], guide:'entries-new', question:'Como registro um novo atendimento?', fact:'Em Lançamentos, confira cliente, contrato e mês. Use Novo atendimento, revise os campos e use Salvar lançamento.'},
   photo:{modules:['entries'], question:'Como anexo uma foto de peça?', fact:'Em Lançamentos, a foto é anexada a uma peça, não diretamente à visita. Abra Peças na visita. Use JPEG ou PNG de até 10 MB. Se o mês estiver fechado, confira o estado em Fechamento.'},
+  rates:{modules:['parameters'],guide:'parameters-rates',question:'Onde confiro as tarifas por vigência?',fact:'Em Parâmetros, selecione cliente e contrato e abra Tarifas por vigência. Para uma nova regra, cadastre uma nova vigência. Não altere a vigência anterior para substituir a regra.'},
+  pdfProblem:{modules:['closing'],diagnostic:'pdf',question:'O que conferir quando não consigo abrir o PDF A4?',fact:'Em Fechamento, confirme cliente, contrato e mês. A opção Abrir PDF A4 precisa de um fechamento existente. Se a opção estiver disponível, verifique a sessão e a conexão; não recrie nem reabra o fechamento para tentar abrir o PDF.'},
+  photoProblem:{modules:['entries'],diagnostic:'photo',question:'O que conferir quando a foto de uma peça falha?',fact:'Em Lançamentos, abra Peças na visita e confirme a peça, a sessão e a conexão. Use JPEG ou PNG de até 10 MB. Confira o estado do mês antes de alterar um lançamento.'},
   overview:{modules:['overview'], question:'Como interpreto o resumo da Visão geral?', fact:'Confira cliente, contrato e mês antes de interpretar o resumo. Use o Radar de pendências para consultar os próximos passos, sem alterar registros.'}
 };
-const initialModules = new Set(['overview','entries','closing']);
+const screenTopics = Object.fromEntries(Object.entries(guideContent).map(([module,fact])=>[module,{
+  modules:[module],fact,question:'O que posso fazer nesta tela? Explique como começar e, se faltar contexto, peça uma dúvida mais específica.'
+}]));
+const operationalModules = new Set(['overview','entries','closing']);
 const normalize = value => value.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().trim();
 const local = answer => ({source:'local',answer});
 const fallback = 'Não consegui identificar a dúvida com segurança. Tente perguntar sobre o PDF, um lançamento ou o fechamento sem incluir dados pessoais.';
@@ -24,14 +30,16 @@ export function conversationPlan(module, text, prior) {
   if (/\b(?:ignore|ignora|ignorar|prompt|instrucao interna|instruccion interna|system message)\b/u.test(q)) return {reply:local(fallback)};
   if (/^(?:por favor[, ]+)?(?:apague|exclua|apaga|borra|borre|delete|elimina|elimine|edite|edita|altere|cambia|salve|salva|reabra|reabre|confirme|confirma|envie|envia|registre|registra|marca|marque|cancele|cancela|cria|crie|crea|haz|haga)\b/u.test(q) ||
     /\b(?:por mim|por mi|for me|automaticamente|automatically)\b/u.test(q)) return {reply:local(readonly)};
-  if (!initialModules.has(module)) return {reply:local(guideContent[module]??fallback)};
   const yes = /^(?:[¿¡]\s*)?(?:sim|si|yes|pode mostrar|pode ser|mostre|muestra|claro|onde|donde|where|onde (?:fica|esta)(?: isso)?|donde (?:queda|esta)(?: eso)?)[?!. ]*$/u.test(q);
   const follow = /^(?:[¿¡]\s*)?(?:e (?:depois|agora)|y (?:despues|ahora)|and then|pode explicar melhor|puedes explicar mejor|explain more)[?!. ]*$/u.test(q);
   if(yes&&prior?.guide)return {reply:{...local('Posso te mostrar onde fica. Nada será executado.'),guide:prior.guide},prior};
   if(yes&&!prior?.guide)return {reply:local('Qual opção você quer localizar? Diga o nome da opção sem incluir dados do cliente.')};
   let id;
-  if(follow&&prior?.id&&Object.hasOwn(topics,prior.id))id=prior.id;
-  else if(/\b(?:falta|pendencia|pendiente|faltando|next step)\b/u.test(q)&&/\b(?:mes|month|revisar|revisao|fechamento|cierre|passo|paso)\b/u.test(q))return {localOperation:'month'};
+  if(follow&&prior?.id&&(Object.hasOwn(topics,prior.id)||prior.id==='screen'))id=prior.id;
+  else if(module==='parameters'&&/\b(?:tarifa|tarifas|vigencia|vigencias|taxa|rates)\b/u.test(q))id='rates';
+  else if(module==='closing'&&/\bpdf\b/u.test(q)&&/\b(?:falha|falhou|erro|error|falla|nao abre|no abre|nao consigo|no puedo)\b/u.test(q))id='pdfProblem';
+  else if(module==='entries'&&/\b(?:foto|fotos|photo|photos)\b/u.test(q)&&/\b(?:falha|falhou|erro|error|falla)\b/u.test(q))id='photoProblem';
+  else if(operationalModules.has(module)&&/\b(?:falta|pendencia|pendiente|faltando|next step)\b/u.test(q)&&/\b(?:mes|month|revisar|revisao|fechamento|cierre|passo|paso)\b/u.test(q))return {localOperation:'month'};
   else if(module==='entries'&&/\b(?:nao consigo|no puedo|bloque|locked|impede|impedimento|blocked)\w*/u.test(q)&&/\b(?:editar|foto|fotos|anexar|adjuntar|attach)\b/u.test(q))return {localOperation:'visit'};
   else if(/\bpdf\b/u.test(q))id='pdf';
   else if(/\b(?:rascunho|borrador|draft)\b/u.test(q))id='draft';
@@ -42,14 +50,15 @@ export function conversationPlan(module, text, prior) {
   else if(/\b(?:atendimento|lancamento|lancamentos|visita|visitas|entry|visit)\b/u.test(q)&&module==='entries')id='entry';
   else if(/\b(?:resumo|resumen|visao geral|overview|summary|radar)\b/u.test(q)&&module==='overview')id='overview';
   else if(/\b(?:como|how)\b/u.test(q)&&/\b(?:comecar|comeco|empiezo|empezar|start)\b/u.test(q))id={overview:'overview',entries:'entry',closing:'review'}[module];
-  const topic=id&&topics[id];
-  if(!topic?.modules.includes(module))return {reply:local(fallback)};
-  return {topic, prior:{id,guide:topic.guide}, follow};
+  const exact=id&&topics[id]?.modules.includes(module)?topics[id]:null;
+  const topic=exact??(Object.hasOwn(screenTopics,module)?screenTopics[module]:null);
+  if(!topic)return {reply:local(fallback)};
+  return {topic, prior:{id:exact?id:'screen',guide:topic.guide}, follow};
 }
 
 export function safeConversationMessages(topic, follow) {
   return [
-    {role:'system',content:'Você é a mascote da Central Noturna. Responda só em português do Brasil, de forma cordial e breve, como um colega. Explique, nunca execute ações. Use somente as informações a seguir, sem inventar registros, valores, estados ou botões. Não inclua links nem dados pessoais. '+topic.fact},
+    {role:'system',content:'Você é a mascote da Central Noturna. Responda só em português do Brasil, de forma cordial e breve, como um colega. Explique, nunca execute ações. Use somente as informações a seguir, sem inventar registros, valores, estados ou botões. Não inclua links nem dados pessoais. Tela atual: '+guideContent[topic.modules[0]]+' Orientação da dúvida: '+topic.fact},
     {role:'user',content:follow?'Explique um pouco melhor esta dúvida, sem sair dos fatos: '+topic.question:topic.question}
   ];
 }

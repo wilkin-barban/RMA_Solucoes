@@ -14,8 +14,9 @@ test('assistant interface provides mobile/keyboard controls and no arbitrary att
  const view=await read('../src/modules/Support.jsx');
  assert.match(view,/Baixar guia em PDF/);
  assert.match(view,/mailto:wilkin\.barban@gmail\.com/);
- assert.match(view,/Ocultar nesta sessão/);
- assert.match(view,/Desativar para mim/);
+ assert.match(view,/type="checkbox" role="switch" checked=\{visible && available\}/);
+ assert.match(view,/<fieldset disabled=\{!available\}>/);
+ assert.doesNotMatch(view,/Ocultar nesta sessão|Desativar para mim|Mostrar mascote|Ferramentas da mascote|Opções da mascote/);
  assert.match(view,/onContextMenu=/);
  assert.match(view,/onPointerDown=/);
  assert.match(view,/Escape/);
@@ -34,8 +35,7 @@ test('the anchored conversation has its composer and no toolbox or preferences',
  assert.match(chat,/Sua pergunta<\/label><textarea id="support-question-input"/);
  assert.match(chat,/api\.supportConversation\(\{module,thread:thread\.current,text/);
  assert.doesNotMatch(chat,/Radar de pendências|Opções da mascote|Diagnóstico|supportChat\(|onHide|onDisable/);
- assert.match(view,/<MascotPreferences \{\.\.\.tools\}/);
- assert.match(view,/<MascotTools key=\{tools\.module\}/);
+ assert.doesNotMatch(view,/MascotTools|Tela de referência/);
 });
 test('support links the portfolio home and explains unavailable provider administration',async()=>{
  const view=await read('../src/modules/Support.jsx');
@@ -43,4 +43,15 @@ test('support links the portfolio home and explains unavailable provider adminis
  assert.doesNotMatch(view,/massas-launch#contact/);
  assert.match(view,/settings\.canManage\s*\?\s*<SupportWizard/);
  assert.match(view,/Configuração do DeepSeek indisponível para esta sessão/);
+});
+
+test('mascot settings and launcher fail closed until DeepSeek is configured and enabled',async()=>{
+ const app=await read('../src/App.jsx');
+ const view=await read('../src/modules/Support.jsx');
+ assert.match(app,/const mascotAvailable = mascotIsAvailable\(supportSettings\)/);
+ assert.match(app,/\{mascotAvailable && mascotEnabled && <SupportMascot/);
+ assert.match(view,/available=\{mascotIsAvailable\(settings\)\}/);
+ const {mascotIsAvailable}=await import('../src/modules/support-identity.mjs');
+ for(const row of [null,{}, {configured:false,enabled:true},{configured:true,enabled:false}]) assert.equal(mascotIsAvailable(row),false);
+ assert.equal(mascotIsAvailable({configured:true,enabled:true}),true);
 });

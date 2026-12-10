@@ -47,3 +47,7 @@ export function claimNamingInvite(storage, id, now = Date.now()) {
     return true;
   } catch { return false; }
 }
+
+export function mascotIsAvailable(settings) {
+  return settings?.configured === true && settings?.enabled === true;
+}
