@@ -190,10 +190,10 @@ test('typed conversation reconstructs only safe questions, remembers follow-ups 
   assert.equal(calls.length,before);
   const reply=await ask('¿Cómo saco el PDF?');
   assert.equal(reply.statusCode,200,reply.body);
-  assert.equal(reply.json().source,'model');
-  const sent=JSON.parse(calls.at(-1).req.body);
-  assert.doesNotMatch(JSON.stringify(sent),/Cómo saco|Cliente Segredo|qa-|9edb119e/);
-  assert.match(JSON.stringify(sent),/PDF A4/);
+  // The catalogued fact is what the operator reads, and asking it costs no provider call.
+  assert.equal(reply.json().source,'local');
+  assert.match(reply.json().answer,/PDF A4/);
+  assert.equal(calls.length,before,'the chat never reaches the provider');
   const follow=await ask('Sí');
   assert.equal(follow.json().guide,'closing-pdf');
   const foreign=await ask('Sí','closing',otherToken);
@@ -205,24 +205,23 @@ test('typed conversation reconstructs only safe questions, remembers follow-ups 
   assert.deepEqual(db.serialize(),state);
 });
 
-test('disabling DeepSeek while an answer is pending discards that answer',{timeout:10000},async t=>{
-  let release, started;
-  const entered=new Promise(resolve=>{started=resolve;});
-  const {call,login}=await setup(t,{onConversation:()=>{
-    started();
-    return new Promise(resolve=>{release=resolve;});
-  }});
+// The chat answers from the reviewed local facts, so disabling the assistant must simply close it: no
+// provider round trip exists to discard, and nothing is left half-answered.
+test('disabling the assistant closes the chat instead of leaving an answer pending',{timeout:10000},async t=>{
+  const {call,calls,login}=await setup(t);
   const token=await login();
   await prepare(call,token);
   await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
   await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
-  const waiting=call('/conversation','POST',{module:'closing',thread:'9edb119e-9114-4d24-8139-143d069bad90',text:'Como abro o PDF?'},'admin',token);
-  await entered;
-  try{assert.equal((await call('/enabled','PUT',{enabled:false,currentPassword:password},'admin',token)).statusCode,200);}
-  finally{release();}
-  const result=await waiting;
-  assert.equal(result.statusCode,503);
-  assert.deepEqual(result.json(),{error:'support_unavailable'});
+  const answered=await call('/conversation','POST',{module:'closing',thread:'9edb119e-9114-4d24-8139-143d069bad90',text:'Como abro o PDF?'},'admin',token);
+  assert.equal(answered.statusCode,200);
+  assert.equal(answered.json().source,'local');
+  const before=calls.length;
+  assert.equal((await call('/enabled','PUT',{enabled:false,currentPassword:password},'admin',token)).statusCode,200);
+  const closed=await call('/conversation','POST',{module:'closing',thread:'9edb119e-9114-4d24-8139-143d069bad90',text:'Como abro o PDF?'},'admin',token);
+  assert.equal(closed.statusCode,503);
+  assert.deepEqual(closed.json(),{error:'support_unavailable'});
+  assert.equal(calls.length,before,'no provider call on either side');
 });
 
 test('probe feedback hides arbitrary upstream text and distinguishes rejection of the synthetic request',async t=>{
@@ -266,20 +265,19 @@ test('chat distinguishes model, panel and local guide without exporting business
  assert.equal(absent.source,'local');
  assert.equal(absent.reason,'clarify');
  assert.equal(calls.length,before);
+ const providerBefore=calls.length;
  const contract=(await ask('parameters','¿Cómo creo un contrato? Nome privado fictício')).json();
- assert.equal(contract.source,'model');
- const messageA=calls.at(-1).req.body;
- assert.match(messageA,/Criar contrato/);
- assert.doesNotMatch(messageA,/Nome privado/i);
- const holiday=(await ask('parameters','¿Cómo registro un feriado?')).json();
- assert.equal(holiday.source,'model');
- assert.notEqual(messageA,calls.at(-1).req.body);
- assert.match(calls.at(-1).req.body,/Feriados/);
+ assert.equal(contract.source,'local');
+ assert.doesNotMatch(JSON.stringify(contract),/Nome privado/i,'the typed text never comes back');
+ const holiday=(await ask('parameters','¿Cómo registro um feriado?')).json();
+ assert.equal(holiday.source,'local');
+ assert.match(holiday.answer,/Feriado/);
+ assert.equal(calls.length,providerBefore,'the chat never reaches the provider');
  options.conversationStatus=500;
  const fallback=(await ask('parameters','¿Cómo registro un feriado?')).json();
  assert.equal(fallback.source,'local');
- assert.equal(fallback.reason,'provider');
- assert.match(fallback.answer,/Feriados/);
+ assert.equal(fallback.reason,undefined,'there is no provider round trip to report');
+ assert.match(fallback.answer,/Feriado/,'a broken provider cannot change what the panel says');
  assert.deepEqual(db.serialize(),snapshot);
 });
 

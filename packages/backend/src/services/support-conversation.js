@@ -147,25 +147,8 @@ export function safeConversationMessages(topic, follow) {
     {role:'user',content:follow?'Explique um pouco melhor esta dúvida, sem sair dos fatos: '+topic.question:topic.question}
   ];
 }
-// Three review rounds proved that a lexical list cannot separate Portuguese from Spanish or English
-// when the vocabulary is shared ("use", "visita", "valor", "documento" exist in both). The lists below
-// keep only tokens that are genuinely exclusive, and they are deliberately short: when a reply does not
-// carry one, the panel shows its own local text instead of the model's, which is safe but less fluent.
-// That trade-off is the point: a false rejection only costs fluency, a false acceptance misleads the
-// operator in another language (review R2-001, R2-002, R3-001, R3-002).
-const ptOnly = /\b(?:o|os|um|uma|do|da|dos|das|no|na|nos|nas|em|voce|nao|seu|sua|seus|suas|com|tambem|quando|onde|fechamento|pecas|opcao|mes|rascunho|conferencia|botao|visao)\b/u;
-const ptLetters = /[ãõçâêô]/iu;
-// Articles and particles that Portuguese does not use, plus clear English signals. Only words that are
-// *not* Portuguese: "documento" and "visita" belong to both languages and must never appear here.
-const foreign = /\b(?:el|la|los|las|un|una|unos|unas|del|al|y|es|son|sus|pero|tambien|usted|puedes|puede|debes|debe|haga|selecciona|cierre|primero|despues|boton|muy|sin|hasta|con|cuando|donde|hay|hace|tiene|tienes|sesion|sesiones|click on|you|your|select the|to open|the screen|the form)\b/u;
-export function usableConversationAnswer(answer){
-  if (typeof answer!=='string' || answer.length>1000 || !/\p{L}/u.test(answer)) return false;
-  if (/[@<>{}]|https?:|www\.|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(answer)) return false;
-  const flat=normalize(answer);
-  if (foreign.test(flat)) return false;
-  return ptLetters.test(answer) || ptOnly.test(flat);
-}
-
+// The model's prose is no longer served by the panel's chat (see routes/support.js), so the answer
+// filter, its word lists and the language heuristic that four CRITICAL findings attacked are gone.
 export function createConversationMemory(now=Date.now) {
   const threads=new Map(), ttl=5*60_000;
   const key=(user,thread)=>JSON.stringify([user.sub,user.sid,thread]);

@@ -43,7 +43,7 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 - T3 | S3 | Test de resolución sobre módulos renderizados (incremento 1: `entries`) | worker | commit: ver L12
 - T3b | S3b | Arpón de apuntado en navegador real con Playwright | inline | pending
 - T4 | S5 | Ventana de aparición y detección de modal real | inline | commit: ver L9
-- T5 | S2 | Aceptar respuestas cortas seguras | inline | commit: ver L8
+- T5 | S2 | **Revertido por decisión del dueño**: el chat no usa el texto del modelo | inline | commit: ver L17
 - T6 | S4 | Componentes del cálculo de una visita | worker + inline | commit: ver L11
 - T7 | S7 | Sustituir pins estructurales por comportamiento | inline | pending
 - T8 | S6b | Una sola fuente para recordatorios y tokens de prueba | inline | pending
@@ -196,3 +196,15 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   más «Abra sesión.». Suite completa **972/972** con build y `check:openapi`.
   Estado honesto del tramo: dos revisiones nativas, ninguna aprobada; el candidato queda sin dictamen
   favorable. Una tercera revisión exige consentimiento nuevo del dueño.
+
+- L17. Decisión del dueño tras la tercera revisión: opción 1, eliminar el uso del texto del modelo.
+  Consecuencia técnica: `conversationPlan` sigue enrutando, pero `/conversation` devuelve siempre el
+  hecho catalogado en pt-BR (`source:'local'`) y **no llama al proveedor**. Por eso desaparece la función
+  que clasificaba el idioma de la respuesta, con sus listas `ptOnly`/`ptLetters`/`foreign` y la clase de
+  defecto que produjo seis CRITICAL en tres rondas (R2-001, R2-002, R3-001, R3-002): ya no hay prosa del
+  modelo que validar. El proveedor queda detrás de la demostración guiada del administrador (`/chat`,
+  con la captura ficticia). Tests adaptados: el chat responde `local`, no hay llamada al proveedor, un
+  proveedor caído no cambia lo que el panel dice (sin `reason:'provider'`), y apagar el asistente cierra
+  el chat con 503 sin dejar respuestas a medias. Suite completa **970/970** con build y `check:openapi`.
+  Costo asumido y dicho: las respuestas del chat dejan de tener la fluidez del modelo; se gana que nada
+  pueda llegar en otro idioma.

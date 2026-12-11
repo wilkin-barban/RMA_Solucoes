@@ -1,5 +1,5 @@
 import { operationalGuidance, operationalRadar, visitBreakdown } from '../services/support-operational.js';
-import { conversationPlan, createConversationMemory, safeConversationMessages, usableConversationAnswer } from '../services/support-conversation.js';
+import { conversationPlan, createConversationMemory } from '../services/support-conversation.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
@@ -219,13 +219,12 @@ export function registerSupport(app,{db,config,fetcher}) {
       conversations.write(user,thread,context,plan.prior);
       if(plan.reply)return plan.reply;
       const extra={...(plan.topic.guide?{offerGuide:true}:{}),...(plan.topic.diagnostic?{diagnostic:plan.topic.diagnostic}:{})};
-      const local=()=>({source:'local',answer:plan.topic.fact,reason:'provider',...extra});
-      const result=await limited(reply,()=>provider.chat(key,row.model,safeConversationMessages(plan.topic,plan.follow)));
-      if(!result)return;
-      const current=active();
-      if(revision!==providerRevision||!current?.enabled||current.encrypted!==row.encrypted)return fail(reply,503,'support_unavailable');
-      if(result.error||!usableConversationAnswer(result.answer))return local();
-      return {source:'model',answer:result.answer,...extra};
+      // The catalogued answer is served as the panel wrote it. Three review rounds showed that deciding
+      // whether the provider's prose is really Portuguese cannot be done reliably with a word list
+      // (review R2-001, R2-002, R3-001, R3-002), so the model's text is not used here at all: the
+      // provider stays behind the administrator's guided demo and this chat answers from the reviewed
+      // local facts. Nothing is sent to the provider on this path.
+      return {source:'local',answer:plan.topic.fact,...extra};
     });
     api.post('/chat',{bodyLimit:1024},async(request,reply)=>{
       const input=chatInput.safeParse(request.body);
