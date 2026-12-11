@@ -140,11 +140,13 @@ export function safeConversationMessages(topic, follow) {
     {role:'user',content:follow?'Explique um pouco melhor esta dúvida, sem sair dos fatos: '+topic.question:topic.question}
   ];
 }
-const pt = /\b(?:voce|nao|selecione|confira|fechamento|pecas|lan[cç]amentos|opcao|clique|use|seu|mes|rascunho|conferencia|antes|para|painel|visao|pode|botao|aguarde|esta|estao|escolha|cadastre|informe|abra|revise|consulte|permite|exibe)\b/gu;
+const pt = /\b(?:voce|nao|selecione|confira|fechamento|pecas|lan[cç]amentos|opcao|clique|use|seu|mes|rascunho|conferencia|antes|para|painel|visao|pode|botao|aguarde|esta|estao|escolha|cadastre|informe|abra|revise|consulte|permite|exibe|veja|olhe|hora|horas|dia|dias|visita|visitas|valor|valores|total|campo|campos|abrir|fechar)\b/gu;
 // Spanish words that are not Portuguese words. Counting Portuguese markers alone cannot tell the two
 // languages apart: "Abra el documento." shares "abra" and passed a one-marker rule (R8 review R2-001,
 // R3-001). Each entry here is absent from Portuguese, so its presence is evidence, not a heuristic.
-const foreign = /\b(?:el|los|las|del|es|son|sus|pero|tambien|usted|puedes|puede|debes|debe|haga|selecciona|cierre|primero|despues|boton|muy|sin|hasta|con|cuando|donde|hay|hace|tiene|tienes|click on|you|your|select the|to open|the screen)\b/u;
+// Articles, particles and inflections that Portuguese does not use. "la", "una", "un", "y" and "al"
+// were missing from the first list, so "Abra la puerta." slipped through (review validator).
+const foreign = /\b(?:el|la|los|las|un|una|unos|unas|del|al|y|es|son|sus|pero|tambien|usted|puedes|puede|debes|debe|haga|selecciona|cierre|primero|despues|boton|muy|sin|hasta|con|cuando|donde|hay|hace|tiene|tienes|click on|you|your|select the|to open|the screen)\b/u;
 // Portuguese-only letters survive only in the raw answer, so that check reads it before normalising.
 const ptLetters = /[ãõáâéêíóôúç]/iu;
 // A valid, safe answer short enough to carry a single marker must not be discarded (R8-I4), and a

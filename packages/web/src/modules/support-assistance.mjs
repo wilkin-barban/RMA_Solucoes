@@ -15,7 +15,13 @@ export const GUIDE_APPEAR_WINDOW_MS=4000;
  *  dialog and used to abort the highlight from another part of the tree (R8-P5). */
 export function modalOpen(doc){
   const nodes=doc?.querySelectorAll?.('[aria-modal="true"]')??[];
-  return [...nodes].some(node=>(node.getClientRects?.().length??0)>0&&!node.closest?.('[hidden],[inert]'));
+  const view=doc?.defaultView;
+  return [...nodes].some(node=>{
+    if((node.getClientRects?.().length??0)===0||node.closest?.('[hidden],[inert]'))return false;
+    // CSS-hidden elements keep their rectangles, so visibility and opacity decide too (review R3-002).
+    const style=view?.getComputedStyle?.(node);
+    return !style||(style.visibility!=='hidden'&&style.opacity!=='0'&&style.display!=='none');
+  });
 }
 export function inspectGuideTarget(root,module,id){
  const entry=guideEntry(module,id);

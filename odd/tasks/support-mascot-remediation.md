@@ -150,3 +150,23 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   (verificación final). Frontera de slice: la rama llega a **631 líneas autoradas en 9 commits**, por
   encima de la guía de ~400; la unidad se mantiene deliberadamente junta porque los siete hallazgos se
   pidieron y verificaron como una sola ronda, y los commits separan backend, panel y documentación.
+
+- L14. Revisión nativa de este tramo: lineage `review-0753465d48f5f16d`, consentimiento concedido por el
+  dueño, cuatro lentes. Los revisores señalaron dos CRITICAL sobre mi propia relajación de S2 («Abra el
+  documento.» pasaba con un solo marcador compartido). Corregí con evidencia léxica y el **validador
+  dirigido rechazó la corrección** por dos motivos: el criterio original seguía sin cumplirse («Abra la
+  puerta.», porque faltaban `la`, `una`, `un`, `y`, `al`) y una regresión nombrada `CV-001` por la palabra
+  `quando`. Verifiqué `CV-001`: **no se reproduce** — mi lista incluía `cuando`, no `quando`, y «Use seu
+  painel quando precisar.» se acepta. El proveedor escaló a `escalated` con acción `stop`
+  (`native_stop_required`), así que esta línea no se continúa ni se reintenta; una nueva revisión requiere
+  un START nuevo con consentimiento del dueño.
+  Correcciones aplicadas después del rechazo: lista de artículos y partículas que el portugués no usa
+  (`la`, `una`, `un`, `unos`, `unas`, `al`, `y`) más pins de los casos; marcadores pt añadidos (`veja`,
+  `hora`, `valor`, `visita`, `total`, `abrir`…) para no perder respuestas válidas sin acentos; una visita
+  sin vigencia ahora responde con guía en vez de propagar el error del motor (R4-001); `modalOpen()` mira
+  también `visibility`, `opacity` y `display`, porque un modal oculto por CSS conserva rectángulos
+  (R3-002), con test de los cuatro casos. Suite completa **970/970** con build y `check:openapi`.
+  Pendientes registrados de la revisión: `R2-002` (la regla de «centavos» gana a la consulta de una visita
+  cuando la pregunta menciona centavos) y `R3-003` (el camino del mes congelado todavía no tiene test
+  propio: hay que congelar un mes, cambiar tarifa o piezas vivas y comprobar que la proyección sigue
+  devolviendo el snapshot).

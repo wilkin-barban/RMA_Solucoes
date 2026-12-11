@@ -102,12 +102,19 @@ test('a short safe answer is accepted, while language and safety guards still re
     'Use el botón Guardar.',
     'Selecciona el cierre del mes.',
     'Confira el total de la visita.',
+    'Abra la puerta.',
+    'Confira una visita por vez.',
     'Veja https://exemplo.test',                      // link
     '<b>Abra</b> o PDF',                              // markup
     'Abra\u0007 o PDF',                               // control character
     'X'.repeat(1001)                                  // over the size limit
   ]) {
     assert.equal(usableConversationAnswer(answer), false, answer);
+  }
+  // Ordinary Portuguese words that resemble Spanish ones must still pass: the guard looks for words
+  // Portuguese does not have, so "quando", "como" and "quanta" are safe.
+  for (const answer of ['Use seu painel quando precisar.', 'Confira como está o mês.', 'Veja quanta hora foi cobrada.']) {
+    assert.equal(usableConversationAnswer(answer), true, answer);
   }
   // An empty or punctuation-only answer is never usable.
   assert.equal(usableConversationAnswer(''), false);

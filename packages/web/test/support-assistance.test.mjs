@@ -60,3 +60,13 @@ test('a hidden aria-modal node does not block the guide, a visible one does', as
   // A month load can take longer than the old 1,6 s window; keep a real allowance and pin it.
   assert.ok(GUIDE_APPEAR_WINDOW_MS >= 4000, 'the control may appear after the data arrives');
 });
+
+test('a CSS-hidden aria-modal does not block the guide either', async () => {
+  const { modalOpen } = await import('../src/modules/support-assistance.mjs');
+  const styled = style => ({ getClientRects: () => [1], closest: () => null });
+  const docWith = style => ({ querySelectorAll: () => [styled(style)], defaultView: { getComputedStyle: () => style } });
+  assert.equal(modalOpen(docWith({ visibility: 'hidden', opacity: '1', display: 'block' })), false, 'visibility hidden');
+  assert.equal(modalOpen(docWith({ visibility: 'visible', opacity: '0', display: 'block' })), false, 'transparent');
+  assert.equal(modalOpen(docWith({ visibility: 'visible', opacity: '1', display: 'none' })), false, 'not displayed');
+  assert.equal(modalOpen(docWith({ visibility: 'visible', opacity: '1', display: 'flex' })), true, 'a real modal blocks');
+});
