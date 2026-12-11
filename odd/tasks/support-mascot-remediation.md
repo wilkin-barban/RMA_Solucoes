@@ -266,3 +266,18 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   backend puede emitir tiene etiqueta y ninguna etiqueta sobrevive sin código. Además se endureció un
   flake preexistente de `history-module`: esperaba cuatro ticks y bajo carga fallaba; ahora espera al
   elemento con un límite. Suite completa **973/973** en tres corridas.
+
+## Estado final del tramo
+
+- Cerrados: S1 (pack de cálculo), S3 (cobertura renderizada de `entries`), S3b (arpón en navegador real),
+  S4 (desglose de una visita), S5 (ventana y modal real), S6 (estado y nombre), S6b (fuente única), y los
+  seis hallazgos no bloqueantes de la revisión aprobada. S2 quedó **eliminado** por decisión del dueño.
+- Pendiente: S7 (sustituir los pins que comparan regex contra el código fuente por aserciones de
+  comportamiento) y S8 (verificación final y decisión de entrega, que es del dueño).
+- Verificación al cerrar este tramo: `npm run check` **973/973** con build de Astro y `check:openapi`;
+  `npm run test:e2e` 1/1 en tres corridas consecutivas.
+- Frontera de slice: 1.127 líneas autoradas en 20 commits, muy por encima de la guía de ~400. La unidad se
+  mantiene junta porque los hallazgos se pidieron y revisaron como una sola ronda, las revisiones nativas
+  ya aprobaron **este** candidato y volver a partirlo invalidaría esa aprobación; los commits separan
+  cálculo, panel, documentación, pruebas y el arnés de navegador para que la revisión humana sea posible.
+- Nada publicado ni desplegado.
