@@ -39,7 +39,7 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 ## Tasks
 
 - T1 | S1 | Pack de cálculo en la base local de Soporte | inline | commit: ver L6
-- T2 | S6 | Estado real en la documentación y nombre unificado del módulo | inline | pending
+- T2 | S6 | Estado real en la documentación y nombre unificado del módulo | inline | commit: ver L7
 - T3 | S3 | Marcado de filas repetidas y test de resolución sobre módulos renderizados | inline | pending
 - T3b | S3b | Arpón de apuntado en navegador real con Playwright | inline | pending
 - T4 | S5 | Ventana de aparición y detección de modal real | inline | pending
@@ -81,3 +81,14 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   `holiday-policy`, el lado de cálculo exige un marcador explícito (cálculo, valor, especial, clasific,
   muda) y el lado operativo conserva su regla. RED: las ocho devolvían `null`; GREEN: 4/4 en el archivo y
   64/64 en el conjunto de Soporte (backend + web).
+
+- L7. T2. `odd/tasks/support-mascot.md` gana L18: producción tiene `support_provider.enabled=1` con
+  `deepseek-flash` y la imagen `20261211T004431Z` sirve Suporte, así que la afirmación de L12 («DeepSeek
+  ficou desativado em produção») ya no vale; el dueño decidió mantenerlo activo durante la remediación.
+  El módulo pasa a llamarse **Suporte** en los tres puntos visibles (`App.jsx` rail, `Support.jsx`
+  cabecera, `panelLabels`), en la línea de guía del backend y en `docs/support-module.md`; los alias del
+  catálogo conservan «soporte» para que una pregunta en español siga resolviendo. El ejemplo del
+  documento pasa a pt-BR («Como tiro o PDF?»). Dos pins que afirmaban la forma anterior se actualizaron
+  (`support.test.mjs` para la etiqueta, `support-conversation.test.mjs` para la línea de guía enviada al
+  modelo). El roteiro R8 queda con su redacción original por ser artefacto datado de auditoría. 64/64 en
+  el conjunto de Soporte.
