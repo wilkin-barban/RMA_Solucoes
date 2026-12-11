@@ -208,3 +208,16 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   el chat con 503 sin dejar respuestas a medias. Suite completa **970/970** con build y `check:openapi`.
   Costo asumido y dicho: las respuestas del chat dejan de tener la fluidez del modelo; se gana que nada
   pueda llegar en otro idioma.
+
+- L18. **Defecto de la fachada, reproducible.** El slot `review.capture-validation` (validador dirigido) no
+  se puede enviar: tres intentos con el binding exacto recién emitido por STATUS, en dos lineages
+  (`review-0753465d48f5f16d` y `review-30d4fce8d6df26d3`) y con dos revisiones distintas, devuelven
+  `capture-binding-rejected` / "collectBinding is missing or stale for current STATUS". Los slots de
+  revisores y del refuter funcionaron siempre con el mismo procedimiento, así que el problema es
+  específico del validador. Consecuencia: ninguna corrección puede validarse y ninguna línea puede
+  cerrarse aprobada. No se reintenta más ni se inventan bindings; el diagnóstico queda acá para que el
+  mantenedor lo inspeccione.
+- L19. Estado tras la decisión "opción 1": `3767906` elimina el uso del texto del modelo en el chat, con
+  lo que desaparecen la función de clasificación de idioma y las seis CRITICAL que atacaban. Suite
+  **970/970** con build y `check:openapi`. La revisión nativa queda sin dictamen favorable por el defecto
+  de L18; el candidato, en cambio, ya no contiene la clase de defecto que tres rondas señalaron.
