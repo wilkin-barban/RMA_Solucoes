@@ -202,9 +202,16 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(plan.localOperation){
         if(plan.localOperation==='calculation'){
           conversations.write(user,thread,context,null);
-          let breakdown=null;
+          let breakdown=null, failure=null;
           try{breakdown=scope?.entryId?visitBreakdown(db,scope):null;}
-          catch{breakdown=null;}
+          catch(problem){failure=problem;}
+          // Only the known missing-vigência condition sends the operator to the tariffs. Anything else
+          // (a broken snapshot, a database read) is logged and reported as what it is, without pointing
+          // at tariffs that may be fine (review R2-002, R4-001).
+          if(failure&&failure.code!=='missing_rate_schedule'){
+            request.log.error({err:failure},'support visit breakdown failed');
+            return {source:'local',reason:'clarify',answer:'Não consegui ler o cálculo desta visita agora. Tente novamente em instantes; se persistir, avise o suporte técnico.'};
+          }
           if(scope?.entryId&&!breakdown)return {source:'local',reason:'clarify',answer:'Não consegui ler o cálculo desta visita. Confira a vigência de tarifas que cobre a data em Parâmetros › Tarifas por vigência e tente novamente.'};
           return breakdown?{source:'panel',answer:'Componentes do cálculo da visita:',breakdown}:
             {source:'local',reason:'clarify',answer:'Selecione uma visita em Lançamentos e tente novamente.'};

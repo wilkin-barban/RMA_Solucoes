@@ -417,3 +417,38 @@ test('the visit breakdown reads the frozen snapshot after the month leaves draft
   assert.equal(body.breakdown.minutes.normal, 240);
   assert.equal(calls.length, providerCalls, 'no provider call for a frozen answer');
 });
+
+// R2-002 / R4-001 from the approved review: the breakdown catch turned every failure into "check the
+// tariffs". Only the known missing-vigência condition may point there; anything else is logged and
+// reported without blaming tariff data that may be fine.
+test('an unexpected breakdown failure is not reported as a missing vigência', async t => {
+  const { app, call, calls, db, login } = await setup(t);
+  const token = await login();
+  await prepare(call, token);
+  await call('/config', 'PUT', { model: 'deepseek-flash' }, 'admin', token);
+  await call('/enabled', 'PUT', { enabled: true, currentPassword: password }, 'admin', token);
+
+  const now = new Date().toISOString();
+  const clientId = 'dddddddd-0000-4000-8000-000000000001', contractId = 'dddddddd-0000-4000-8000-000000000002';
+  db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run(clientId, 'Falha Sintética', now);
+  db.prepare('INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES(?,?,?,?)').run(contractId, clientId, 'HOURLY_FROM_FIRST_VISIT', now);
+  db.prepare('INSERT INTO service_entries(id,client_uuid,contract_id,date,attendance,start_time,end_time,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run('dddddddd-0000-4000-8000-000000000003', 'dddddddd-0000-4000-8000-0000000000f1', contractId, '2026-12-01', 'BILLED', '08:00', '12:00', now, now);
+  // A frozen month whose snapshot cannot be parsed is the unexpected case, not a missing vigência.
+  db.prepare('INSERT INTO monthly_closings(id,contract_id,month,state,snapshot_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .run('dddddddd-0000-4000-8000-000000000004', contractId, '2026-12', 'SENT', '{not json', now, now);
+
+  const ask = () => call('/conversation', 'POST', {
+    module: 'entries', thread: 'dddddddd-0000-4000-8000-0000000000f2',
+    text: 'Por que esta visita deu R$ 800,00?',
+    scope: { clientId, contractId, month: '2026-12', entryId: 'dddddddd-0000-4000-8000-000000000003' }
+  }, 'admin', token);
+  const before = calls.length;
+  const answer = await ask();
+  assert.equal(answer.statusCode, 200, answer.body);
+  const body = answer.json();
+  assert.equal(body.source, 'local');
+  assert.doesNotMatch(body.answer, /vigência de tarifas/u, 'a broken snapshot never sends the operator to the tariffs');
+  assert.match(body.answer, /avise o suporte técnico/u);
+  assert.equal(calls.length, before, 'still no provider call');
+});

@@ -70,3 +70,18 @@ test('a CSS-hidden aria-modal does not block the guide either', async () => {
   assert.equal(modalOpen(docWith({ visibility: 'visible', opacity: '1', display: 'none' })), false, 'not displayed');
   assert.equal(modalOpen(docWith({ visibility: 'visible', opacity: '1', display: 'flex' })), true, 'a real modal blocks');
 });
+
+// R3-001 from the approved review: opacity is not inherited in the computed value, so a modal inside a
+// transparent ancestor reported opacity 1 and kept blocking the guide.
+test('a modal made invisible by an ancestor opacity does not block the guide', async () => {
+  const { modalOpen } = await import('../src/modules/support-assistance.mjs');
+  const cascading = (styles) => {
+    const parent = { parentElement: null };
+    const node = { getClientRects: () => [1], closest: () => null, parentElement: parent };
+    return { doc: { querySelectorAll: () => [node], defaultView: { getComputedStyle: target => target === parent ? styles : { display: 'block', visibility: 'visible', opacity: '1' } } } };
+  };
+  assert.equal(modalOpen(cascading({ display: 'block', visibility: 'visible', opacity: '0' }).doc), false, 'transparent ancestor');
+  assert.equal(modalOpen(cascading({ display: 'none', visibility: 'visible', opacity: '1' }).doc), false, 'ancestor not displayed');
+  assert.equal(modalOpen(cascading({ display: 'block', visibility: 'hidden', opacity: '1' }).doc), false, 'ancestor hidden');
+  assert.equal(modalOpen(cascading({ display: 'block', visibility: 'visible', opacity: '1' }).doc), true, 'a visible ancestor keeps the modal real');
+});

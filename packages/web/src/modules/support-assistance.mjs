@@ -16,11 +16,19 @@ export const GUIDE_APPEAR_WINDOW_MS=4000;
 export function modalOpen(doc){
   const nodes=doc?.querySelectorAll?.('[aria-modal="true"]')??[];
   const view=doc?.defaultView;
+  // Visibility and opacity are inherited in effect but not in computed value: a parent with opacity 0
+  // makes the modal invisible while the modal itself still reports opacity 1 (review R3-001). Walk up.
+  const hiddenByStyle=node=>{
+    if(!view?.getComputedStyle)return false;
+    for(let current=node;current;current=current.parentElement){
+      const style=view.getComputedStyle(current);
+      if(style.display==='none'||style.visibility==='hidden'||Number(style.opacity)===0)return true;
+    }
+    return false;
+  };
   return [...nodes].some(node=>{
     if((node.getClientRects?.().length??0)===0||node.closest?.('[hidden],[inert]'))return false;
-    // CSS-hidden elements keep their rectangles, so visibility and opacity decide too (review R3-002).
-    const style=view?.getComputedStyle?.(node);
-    return !style||(style.visibility!=='hidden'&&style.opacity!=='0'&&style.display!=='none');
+    return !hiddenByStyle(node);
   });
 }
 export function inspectGuideTarget(root,module,id){
