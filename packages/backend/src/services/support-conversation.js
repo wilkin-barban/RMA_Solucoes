@@ -147,24 +147,21 @@ export function safeConversationMessages(topic, follow) {
     {role:'user',content:follow?'Explique um pouco melhor esta dúvida, sem sair dos fatos: '+topic.question:topic.question}
   ];
 }
-const pt = /\b(?:voce|nao|selecione|confira|fechamento|pecas|lan[cç]amentos|opcao|clique|use|seu|mes|rascunho|conferencia|antes|para|painel|visao|pode|botao|aguarde|esta|estao|escolha|cadastre|informe|abra|revise|consulte|permite|exibe|veja|olhe|hora|horas|dia|dias|visita|visitas|valor|valores|total|campo|campos|abrir|fechar)\b/gu;
-// Spanish words that are not Portuguese words. Counting Portuguese markers alone cannot tell the two
-// languages apart: "Abra el documento." shares "abra" and passed a one-marker rule (R8 review R2-001,
-// R3-001). Each entry here is absent from Portuguese, so its presence is evidence, not a heuristic.
-// Articles, particles and inflections that Portuguese does not use. "la", "una", "un", "y" and "al"
-// were missing from the first list, so "Abra la puerta." slipped through (review validator).
-const foreign = /\b(?:el|la|los|las|un|una|unos|unas|del|al|y|es|son|sus|pero|tambien|usted|puedes|puede|debes|debe|haga|selecciona|cierre|primero|despues|boton|muy|sin|hasta|con|cuando|donde|hay|hace|tiene|tienes|click on|you|your|select the|to open|the screen)\b/u;
-// Portuguese-only letters survive only in the raw answer, so that check reads it before normalising.
-const ptLetters = /[ãõáâéêíóôúç]/iu;
-// A valid, safe answer short enough to carry a single marker must not be discarded (R8-I4), and a
-// reply already written in Portuguese — accented letters or a marker — is accepted unless it shows
-// Spanish evidence.
+// Words that exist only in Portuguese. The shared ones ("abra", "use", "confira") cannot prove the
+// language, which is how "Abra sesión." still passed: Spanish uses á é í ó ú too, so accented letters
+// are not a Portuguese signal either. Acceptance now needs one of these, or the letters only
+// Portuguese spells (ã õ ç â ê ô).
+// Spanish articles, particles and inflections that Portuguese does not use, plus English signals.
+// Their presence is evidence of another language; the absence proves nothing on its own.
+const foreign = /\b(?:el|la|los|las|un|una|unos|unas|del|al|y|es|son|sus|pero|tambien|usted|puedes|puede|debes|debe|haga|selecciona|cierre|primero|despues|boton|muy|sin|hasta|con|cuando|donde|hay|hace|tiene|tienes|sesion|sesiones|documento|click on|you|your|select the|to open|the screen)\b/u;
+const ptOnly = /\b(?:o|os|um|uma|do|da|dos|das|no|na|nos|nas|em|voce|nao|seu|sua|seus|suas|com|tambem|quando|onde|porque|visita|visitas|fechamento|pecas|opcao|mes|rascunho|conferencia|botao|visao|painel|campo|campos|hora|horas|valor|valores|total|abrir|fechar|clique|selecione|confira|use|cadastre|informe|consulte|revise|veja|olhe)\b/u;
+const ptLetters = /[ãõçâêô]/iu;
 export function usableConversationAnswer(answer){
   if (typeof answer!=='string' || answer.length>1000 || !/\p{L}/u.test(answer)) return false;
   if (/[@<>{}]|https?:|www\.|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(answer)) return false;
   const flat=normalize(answer);
   if (foreign.test(flat)) return false;
-  return ptLetters.test(answer) || new Set(flat.match(pt)??[]).size>=1;
+  return ptLetters.test(answer) || ptOnly.test(flat);
 }
 
 export function createConversationMemory(now=Date.now) {

@@ -104,6 +104,8 @@ test('a short safe answer is accepted, while language and safety guards still re
     'Confira el total de la visita.',
     'Abra la puerta.',
     'Confira una visita por vez.',
+    // Spanish also spells á é í ó ú, so an accented word proves nothing on its own (review refuter).
+    'Abra sesión.',
     'Veja https://exemplo.test',                      // link
     '<b>Abra</b> o PDF',                              // markup
     'Abra\u0007 o PDF',                               // control character

@@ -179,3 +179,20 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   agrega una pieza posterior, y comprueba que la proyección sigue devolviendo el importe congelado
   (R$ 800,00), la tarifa congelada (200,00/h), las piezas del snapshot (ninguna) y cero llamadas al
   proveedor. Suite completa **972/972** con build y `check:openapi`.
+
+- L16. Segunda revisión nativa del candidato completo: lineage `review-d564bc791e92a24b`, consentimiento
+  del dueño, cuatro lentes, refuter. Resultado: **escalada** (`escalated`), no aprobada. El refuter
+  **corroboró R2-001** con un caso que mi guarda no cubría: «Abra sesión.» pasaba, porque mi lista de
+  letras exclusivas del portugués incluía `á é í ó ú`, que el castellano también usa. La causa R3-001
+  quedó con causalidad desconocida, y el proveedor cerró la línea con acción de mantenedor (informativa,
+  sin corrección posible dentro de esa autoridad).
+  Corrección de raíz aplicada después: la aceptación ya no depende de marcadores compartidos ni de
+  vocales acentuadas. Solo se acepta una respuesta que traiga letras que el castellano no escribe
+  (ã õ ç â ê ô) o una palabra que existe únicamente en portugués (o, os, um, do, da, em, você, não, seu,
+  com, visita, fechamento, peças, opção, mês, painel, hora, valor, total, abrir, fechar, clique…), y se
+  rechaza si aparece cualquier artículo, partícula o inflexión que el portugués no usa (`el`, `la`, `un`,
+  `al`, `y`, `sesión`, `documento`, señales inglesas). Dieciséis casos verificados a mano —nueve en
+  portugués aceptados, siete en castellano o inglés rechazados— y pins de los cuatro casos compartidos
+  más «Abra sesión.». Suite completa **972/972** con build y `check:openapi`.
+  Estado honesto del tramo: dos revisiones nativas, ninguna aprobada; el candidato queda sin dictamen
+  favorable. Una tercera revisión exige consentimiento nuevo del dueño.
