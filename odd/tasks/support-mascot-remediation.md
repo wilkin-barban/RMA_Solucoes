@@ -38,7 +38,7 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 
 ## Tasks
 
-- T1 | S1 | Pack de cálculo en la base local de Soporte | inline + worker | pending
+- T1 | S1 | Pack de cálculo en la base local de Soporte | inline | commit: ver L6
 - T2 | S6 | Estado real en la documentación y nombre unificado del módulo | inline | pending
 - T3 | S3 | Marcado de filas repetidas y test de resolución sobre módulos renderizados | inline | pending
 - T3b | S3b | Arpón de apuntado en navegador real con Playwright | inline | pending
@@ -66,3 +66,18 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   aceptar respuestas cortas seguras; cualquier cambio de esa frontera exige una decisión nueva del dueño.
 - L5. Consecuencia de la decisión 4: DeepSeek sigue activo en producción durante la remediación. La
   documentación se corrige (T2) para que no afirme lo contrario.
+
+- L6. T1. Ocho entradas nuevas en `support-business.js` y sus reglas de enrutado, todas derivadas del
+  código real del motor (`packages/contracts/src/hours.ts`, `services/calculation.js`): sábado entero es
+  Extra en cualquier horario; domingo y feriado activo son Especial todo el día; el almuerzo se descuenta
+  primero de los minutos Normales y la cena de los Extras, con respaldo en minutos no útiles si el día no
+  tuvo minutos de esa banda; una visita que cruza la medianoche se clasifica día por día pero se tarifa
+  con la vigencia de su fecha de inicio; el abono incluye por orden de mes entre visitas con cobro y una
+  visita sin cobro no consume posición; cada visita se redondea una vez (medio centavo hacia arriba) y las
+  bandas una vez por mes, por eso la suma de bandas puede diferir unos centavos del total; el total del
+  mes suma visitas, piezas y mensalidad o abono; y sin vigencia que cubra la fecha el cálculo se rechaza.
+  Las ocho reglas se evaluaron **sin** el gate `general` (que exige fórmulas como «como funciona»), porque
+  una pregunta de cálculo puede empezar con «como o painel decide»; para no dejar muerta la entrada
+  `holiday-policy`, el lado de cálculo exige un marcador explícito (cálculo, valor, especial, clasific,
+  muda) y el lado operativo conserva su regla. RED: las ocho devolvían `null`; GREEN: 4/4 en el archivo y
+  64/64 en el conjunto de Soporte (backend + web).
