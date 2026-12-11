@@ -170,3 +170,12 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   cuando la pregunta menciona centavos) y `R3-003` (el camino del mes congelado todavía no tiene test
   propio: hay que congelar un mes, cambiar tarifa o piezas vivas y comprobar que la proyección sigue
   devolviendo el snapshot).
+
+- L15. Los dos pendientes que nombró la revisión quedan cerrados con test propio. **R2-002**: la consulta
+  de una visita concreta gana a la regla del redondeo, porque la referencia deíctica al registro («esta
+  visita», «deste atendimento») separa una consulta de datos de una regla general; «por que o valor da
+  visita tem centavos?» sigue recibiendo la explicación de redondeo. **R3-003**: el test congela un mes
+  (snapshot real creado por el producto y transición a SENT), después sube la tarifa viva a 999,00/h y
+  agrega una pieza posterior, y comprueba que la proyección sigue devolviendo el importe congelado
+  (R$ 800,00), la tarifa congelada (200,00/h), las piezas del snapshot (ninguna) y cero llamadas al
+  proveedor. Suite completa **972/972** con build y `check:openapi`.

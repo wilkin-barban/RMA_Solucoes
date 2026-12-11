@@ -368,3 +368,54 @@ test('the visit breakdown is served locally, scoped and without a provider call'
   assert.match(missing.json().answer, /Selecione uma visita/);
   assert.equal(calls.length, before, 'the whole test never reaches the provider');
 });
+
+// R3-003 from the native review: the frozen-month path of the visit breakdown had no test of its own.
+// A month that left DRAFT must answer with its snapshot even after the live rates and parts change.
+test('the visit breakdown reads the frozen snapshot after the month leaves draft', async t => {
+  const { app, call, calls, db, login } = await setup(t);
+  const token = await login();
+  await prepare(call, token);
+  await call('/config', 'PUT', { model: 'deepseek-flash' }, 'admin', token);
+  await call('/enabled', 'PUT', { enabled: true, currentPassword: password }, 'admin', token);
+
+  const now = new Date().toISOString();
+  const clientId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', contractId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run(clientId, 'Cliente Congelado', now);
+  db.prepare('INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES(?,?,?,?)').run(contractId, clientId, 'HOURLY_FROM_FIRST_VISIT', now);
+  db.prepare(`INSERT INTO rate_schedules(id,contract_id,effective_from,normal_start,normal_end,extra_end,normal_rate_cents,extra_rate_cents,special_rate_cents,lunch_minutes,dinner_minutes,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', contractId, '2026-01-01', '08:00', '18:00', '22:00', 20000, 28600, 33000, 60, 60, now);
+  db.prepare('INSERT INTO service_entries(id,client_uuid,contract_id,date,attendance,start_time,end_time,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run('ffffffff-ffff-4fff-8fff-ffffffffffff', '99999999-0000-4000-8000-000000000001', contractId, '2026-12-01', 'BILLED', '08:00', '12:00', now, now);
+
+  const headers = { authorization: `Bearer ${app.jwt.sign({ sub: 'admin' })}` };
+  const closing = db.prepare("INSERT INTO monthly_closings(id,contract_id,month,state,created_at,updated_at) VALUES(?,?,?,?,?,?)");
+  closing.run('aaaaaaaa-0000-4000-8000-0000000000c1', contractId, '2026-12', 'DRAFT', now, now);
+  // Freeze the month the way the product does, then move it out of DRAFT.
+  const sent = await app.inject({ method: 'POST', url: `/api/closings/aaaaaaaa-0000-4000-8000-0000000000c1/transition`, headers, payload: { to: 'SENT' } });
+  assert.equal(sent.statusCode, 200, sent.body);
+  const frozen = db.prepare('SELECT snapshot_json FROM monthly_closings WHERE id = ?').get('aaaaaaaa-0000-4000-8000-0000000000c1').snapshot_json;
+  assert.ok(frozen, 'the month has a snapshot');
+  assert.equal(JSON.parse(frozen).entries[0].amountCents, 80000, 'four normal hours at 200,00/h');
+
+  // Live data changes after the freeze: a dearer rate and a new part on the same visit.
+  db.prepare('UPDATE rate_schedules SET normal_rate_cents = 99900 WHERE id = ?').run('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee');
+  db.prepare('INSERT INTO equipments(id,client_id,name,category,created_at) VALUES(?,?,?,?,?)').run('bbbbbbbb-0000-4000-8000-0000000000e1', clientId, 'Máquina', 'seca', now);
+  db.prepare('INSERT INTO parts(id,entry_id,client_id,equipment_id,name,cost_cents,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)')
+    .run('bbbbbbbb-0000-4000-8000-0000000000p1', 'ffffffff-ffff-4fff-8fff-ffffffffffff', clientId, 'bbbbbbbb-0000-4000-8000-0000000000e1', 'Peça posterior', 50000, now, now);
+
+  const ask = () => call('/conversation', 'POST', {
+    module: 'entries', thread: 'cccccccc-0000-4000-8000-0000000000ab',
+    text: 'Por que esta visita deu R$ 800,00?',
+    scope: { clientId, contractId, month: '2026-12', entryId: 'ffffffff-ffff-4fff-8fff-ffffffffffff' }
+  }, 'admin', token);
+  const providerCalls = calls.length; // prepare() already ran its own probes
+  const answer = await ask();
+  assert.equal(answer.statusCode, 200, answer.body);
+  const body = answer.json();
+  assert.equal(body.source, 'panel');
+  assert.equal(body.breakdown.amountCents, 80000, 'the frozen amount, not the 999,00 rate that replaced it');
+  assert.equal(body.breakdown.rates.normal, 20000, 'the frozen rate');
+  assert.deepEqual(body.breakdown.parts, [], 'a part created after the freeze is not in the snapshot');
+  assert.equal(body.breakdown.minutes.normal, 240);
+  assert.equal(calls.length, providerCalls, 'no provider call for a frozen answer');
+});

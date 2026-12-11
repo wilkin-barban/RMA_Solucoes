@@ -120,3 +120,22 @@ test('a short safe answer is accepted, while language and safety guards still re
   assert.equal(usableConversationAnswer(''), false);
   assert.equal(usableConversationAnswer('...'), false);
 });
+
+// R2-002 from the native review: the broad "centavos" rule answered before the selected-visit query, so
+// "Por que esta visita deu 50 centavos?" received the rounding explanation instead of the breakdown.
+test('a question about this visit wins over the rounding rule', async () => {
+  const { conversationPlan } = await import('../src/services/support-conversation.js');
+  for (const text of [
+    'Por que esta visita deu 50 centavos?',
+    'Por que este atendimento deu R$ 800,00?',
+    'De onde vem o valor desta visita?'
+  ]) {
+    assert.equal(conversationPlan('entries', text, null).localOperation, 'calculation', text);
+  }
+  // The general rule keeps its own answer: no record is named.
+  for (const text of ['Por que o valor da visita tem centavos?', 'Por que o valor da visita tem centavos no total do mês?']) {
+    const plan = conversationPlan('entries', text, null);
+    assert.equal(plan.localOperation, undefined, text);
+    assert.ok(plan.reply?.answer, text);
+  }
+});

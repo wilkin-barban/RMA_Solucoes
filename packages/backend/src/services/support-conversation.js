@@ -95,6 +95,13 @@ export function conversationPlan(module, text, prior) {
     /\b(?:por mim|por mi|for me|automaticamente|automatically)\b/u.test(q)) return {reply:local(readonly)};
   const yes = /^(?:[¿¡]\s*)?(?:sim|si|yes|pode mostrar|pode ser|mostre|muestra|claro|onde|donde|where|onde (?:fica|esta)(?: isso)?|donde (?:queda|esta)(?: eso)?)[?!. ]*$/u.test(q);
   const follow = /^(?:[¿¡]\s*)?(?:e (?:depois|agora)|y (?:despues|ahora)|and then|pode explicar melhor|puedes explicar mejor|explain more)[?!. ]*$/u.test(q);
+  // A question about *this* visit is a data query, not a rule: "Por que esta visita deu 50 centavos?"
+  // must show the visit's components, while "por que o valor tem centavos?" stays the rounding rule
+  // (review R2-002). The deictic reference to a record is what separates the two.
+  const recordQuestion=/(?:esta|este|essa|desta|desse|dessa|es[st]a)\s+(?:visita|atendimento|atencion)\b/u.test(q);
+  if(operationalModules.has(module)&&recordQuestion&&
+    /\b(?:por que|porque|de onde|de donde|como|quanto|cuanto)\b/u.test(q)&&
+    /\b(?:deu|custou|valor|valores|custo|calcul\w*|centavos?|importe)\b/u.test(q))return {localOperation:'calculation'};
   const businessTopic=businessId??(follow?prior?.business:null);
   const guidance=businessAnswer(businessTopic);
   if(guidance)return {reply:guidance,prior:{business:businessTopic}};
