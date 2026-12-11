@@ -108,3 +108,12 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   botón tarda en pintarse; el reintento sigue cada 100 ms. Ambas cosas quedan como funciones
   exportadas y pinadas en `support-assistance.test.mjs` (4/4), con el caso "declarado pero no
   renderizado" explícito. 66/66 en el conjunto de Soporte.
+
+- L10. T3, reencuadre tras un primer intento fallido. La primera delegación cubría los nueve módulos
+  renderizados y volvió sin producir archivo: demasiada superficie para un solo turno. Se reduce a
+  `entries` (Lançamentos) como plantilla — dos visitas con fila repetida y una pieza con foto — y cada
+  módulo restante será un incremento posterior sobre el mismo arnés, copiado de `entry-amount.test.mjs`.
+  También se corrige el alcance del hallazgo P2: en las listas donde cada fila lleva la misma acción y
+  no existe concepto de «fila seleccionada» (Histórico, Lixeira, vigências, feriados, notificaciones)
+  `ambiguous` es el comportamiento correcto, no un defecto; el defecto real es que un control que sí
+  está seleccionado no se resuelva, y eso es lo que el test tiene que distinguir declarando cada caso.
