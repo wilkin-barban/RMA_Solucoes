@@ -296,3 +296,15 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   (`review-5a5e371c806230f9`), después de declarar el plan de corrección (35 líneas, aceptado). Igual que
   en L18, los slots de revisores y refuter funcionaron. Sin validador no hay cierre aprobado de esta
   corrección: la línea queda en `correction_required` y no se reintenta.
+
+- L27. Defecto de fachada reportado upstream. Clasificación: lo produjo una invocación de Gentle AI (su
+  propia fachada rechazó el binding que su propio STATUS emitió), así que es reportable. Búsqueda
+  definitiva en abiertos y cerrados del repositorio de Gentle AI: el tracker canónico es **#5206**
+  («Pi capture rejects a verbatim provider-issued targeted-validator collectBinding as missing or
+  stale»), cerrado `NOT_PLANNED` y con ocurrencias hasta 5.3.0, es decir **sin arreglo publicado** que
+  aplicar. Correspondió un comentario de ocurrencia, sin tocar etiquetas, con evidencia observada y
+  escaneo de privacidad previo (sin rutas absolutas, sin nombre de proyecto ni de usuario):
+  https://github.com/Gentleman-Programming/gentle-ai/issues/5206#issuecomment-7626105949
+  Datos aportados: gentle-ai 5.3.0 / gentle-pi 5.3.0 estables, Linux x64, cuatro rechazos en tres
+  lineages dentro de una sesión, y el detalle de que en el último caso el rechazo llega **antes** del
+  forecast del modelo, con el binding byte-idéntico reemitido por STATUS.
