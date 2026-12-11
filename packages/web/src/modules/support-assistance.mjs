@@ -16,13 +16,19 @@ export const GUIDE_APPEAR_WINDOW_MS=4000;
 export function modalOpen(doc){
   const nodes=doc?.querySelectorAll?.('[aria-modal="true"]')??[];
   const view=doc?.defaultView;
-  // Visibility and opacity are inherited in effect but not in computed value: a parent with opacity 0
-  // makes the modal invisible while the modal itself still reports opacity 1 (review R3-001). Walk up.
+  // Two different CSS facts, handled differently:
+  // - `opacity` is not inherited in the computed value, so a transparent ancestor leaves the modal at
+  //   opacity 1 and the ancestors must be walked (review R3-001);
+  // - `visibility` IS inherited but a descendant may override it with `visibility: visible`, so only the
+  //   modal's own computed value is authoritative — walking ancestors would hide a modal that CSS keeps
+  //   visible (review R3-001, second round);
+  // - `display: none` on an ancestor already leaves the node without rectangles, checked above.
   const hiddenByStyle=node=>{
     if(!view?.getComputedStyle)return false;
-    for(let current=node;current;current=current.parentElement){
-      const style=view.getComputedStyle(current);
-      if(style.display==='none'||style.visibility==='hidden'||Number(style.opacity)===0)return true;
+    const own=view.getComputedStyle(node);
+    if(own.visibility==='hidden'||Number(own.opacity)===0)return true;
+    for(let current=node.parentElement;current;current=current.parentElement){
+      if(Number(view.getComputedStyle(current).opacity)===0)return true;
     }
     return false;
   };

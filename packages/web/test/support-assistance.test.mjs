@@ -61,13 +61,14 @@ test('a hidden aria-modal node does not block the guide, a visible one does', as
   assert.ok(GUIDE_APPEAR_WINDOW_MS >= 4000, 'the control may appear after the data arrives');
 });
 
-test('a CSS-hidden aria-modal does not block the guide either', async () => {
+test('the modal own style decides, and a displayed one blocks the guide', async () => {
   const { modalOpen } = await import('../src/modules/support-assistance.mjs');
-  const styled = style => ({ getClientRects: () => [1], closest: () => null });
-  const docWith = style => ({ querySelectorAll: () => [styled(style)], defaultView: { getComputedStyle: () => style } });
-  assert.equal(modalOpen(docWith({ visibility: 'hidden', opacity: '1', display: 'block' })), false, 'visibility hidden');
-  assert.equal(modalOpen(docWith({ visibility: 'visible', opacity: '0', display: 'block' })), false, 'transparent');
-  assert.equal(modalOpen(docWith({ visibility: 'visible', opacity: '1', display: 'none' })), false, 'not displayed');
+  // A node with no layout box cannot be on screen: `display: none` is covered by rectangles, not by styles.
+  const styled = (style, rects = 1) => ({ getClientRects: () => Array.from({ length: rects }), closest: () => null, parentElement: null });
+  const docWith = (style, rects = 1) => ({ querySelectorAll: () => [styled(style, rects)], defaultView: { getComputedStyle: () => style } });
+  assert.equal(modalOpen(docWith({ visibility: 'hidden', opacity: '1', display: 'block' })), false, 'the modal itself is hidden');
+  assert.equal(modalOpen(docWith({ visibility: 'visible', opacity: '0', display: 'block' })), false, 'the modal itself is transparent');
+  assert.equal(modalOpen(docWith({ visibility: 'visible', opacity: '1', display: 'none' }, 0)), false, 'not displayed means no box');
   assert.equal(modalOpen(docWith({ visibility: 'visible', opacity: '1', display: 'flex' })), true, 'a real modal blocks');
 });
 
@@ -81,7 +82,9 @@ test('a modal made invisible by an ancestor opacity does not block the guide', a
     return { doc: { querySelectorAll: () => [node], defaultView: { getComputedStyle: target => target === parent ? styles : { display: 'block', visibility: 'visible', opacity: '1' } } } };
   };
   assert.equal(modalOpen(cascading({ display: 'block', visibility: 'visible', opacity: '0' }).doc), false, 'transparent ancestor');
-  assert.equal(modalOpen(cascading({ display: 'none', visibility: 'visible', opacity: '1' }).doc), false, 'ancestor not displayed');
-  assert.equal(modalOpen(cascading({ display: 'block', visibility: 'hidden', opacity: '1' }).doc), false, 'ancestor hidden');
+  // `visibility` is inherited but a descendant may override it: a modal that CSS keeps visible inside a
+  // hidden ancestor still blocks (the second review's CRITICAL).
+  assert.equal(modalOpen(cascading({ display: 'block', visibility: 'hidden', opacity: '1' }).doc), true, 'the modal itself stays visible and blocks');
+  assert.equal(modalOpen({ querySelectorAll: () => [{ getClientRects: () => [1], closest: () => null, parentElement: null }], defaultView: { getComputedStyle: () => ({ display: 'block', visibility: 'hidden', opacity: '1' }) } }), false, 'the modal itself hidden');
   assert.equal(modalOpen(cascading({ display: 'block', visibility: 'visible', opacity: '1' }).doc), true, 'a visible ancestor keeps the modal real');
 });
