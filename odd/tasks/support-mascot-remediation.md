@@ -1,0 +1,68 @@
+# Remediación de Soporte y mascota — Central Noturna
+
+Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59fb1ce`, revisada contra
+`f80e74d` (PR #19 no cambia los hallazgos centrales). Base de trabajo: `f80e74d`. Rama:
+`feat/support-remediation`. Nada de esto se publica ni despliega sin pedido explícito.
+
+## Specs
+
+- S1 (I3). La mascota responde en local, en pt-BR y sin IA, las preguntas de cálculo que hoy no cubre:
+  qué son las bandas Normal/Extra/Especial; cómo se descuentan almuerzo y cena; cómo se parte una visita
+  nocturna por día calendario; qué cambia un feriado activo; cómo funciona el abono (visitas incluidas,
+  excedentes y posiciones); qué es una vigência y cómo cambia el precio; por qué el total del mes no
+  coincide con la suma de visitas (piezas); vigência de tarifa frente a vencimiento de la factura. Cada
+  respuesta es una regla verificada en el código actual, no una invención, y ninguna ejecuta acciones.
+- S2 (I4). Una respuesta válida y segura corta no se descarta: "Abra o PDF A4." debe aceptarse. El filtro
+  sigue rechazando respuestas en castellano o inglés, enlaces, HTML y caracteres de control. No se envía
+  nada nuevo al proveedor: sigue recibiendo solo el tema y el hecho catalogados.
+- S3 (P1, P2). Todo control marcado del catálogo se resuelve unívocamente en su módulo renderizado; las
+  filas repetidas se desambiguan por la fila activa y ningún control señalable queda `ambiguous` por
+  falta de marcado. Renombrar un botón sin actualizar el catálogo rompe la suite.
+- S3b (decisión del dueño). Un test de navegador real (Playwright, dependencia de desarrollo) verifica el
+  apuntado sobre el panel renderizado: objetivo visible, no ocluido, y el dedo apoyado en el control.
+- S4 (I5). "¿Por qué esta visita dio R$ X?" responde en local con los componentes del cálculo ya
+  congelado del mes autorizado (minutos por banda, tarifa aplicada, piezas), sin IA y sin escribir.
+- S5 (P4, P5). Un objetivo que aparece después de un fetch se destaca igual (ventana de aparición
+  configurable, reintento); un `aria-modal="true"` que no corresponde a un modal real no aborta el
+  destacado.
+- S6 (B1, B2, B3). La documentación declara el estado real de producción (DeepSeek activo con
+  `deepseek-flash`), el módulo se llama **Suporte** en el panel pt-BR de forma consistente, y el ejemplo
+  del documento está en pt-BR.
+- S6b (D2). Los textos de recordatorio y los tokens de prueba (OK/AZUL) se derivan de una sola constante
+  por área, sin copias a mano que puedan divergir.
+- S7 (D3). Ningún test de Soporte compara regex contra el código fuente como única prueba de un
+  comportamiento; los pins estructurales se sustituyen por assertions sobre el efecto observable.
+- S8 (invariantes, de la auditoría §4). Se conserva: el apuntado con sus cuatro rechazos independientes
+  (pantalla, oculto/modal, ambigüedad, oclusión), nunca click, nunca mutación de datos, el proveedor sin
+  texto libre, nombres, identificadores ni registros, y los 45 tests de Soporte en verde.
+
+## Tasks
+
+- T1 | S1 | Pack de cálculo en la base local de Soporte | inline + worker | pending
+- T2 | S6 | Estado real en la documentación y nombre unificado del módulo | inline | pending
+- T3 | S3 | Marcado de filas repetidas y test de resolución sobre módulos renderizados | inline | pending
+- T3b | S3b | Arpón de apuntado en navegador real con Playwright | inline | pending
+- T4 | S5 | Ventana de aparición y detección de modal real | inline | pending
+- T5 | S2 | Aceptar respuestas cortas seguras | inline | pending
+- T6 | S4 | Componentes del cálculo de una visita | inline | pending
+- T7 | S7 | Sustituir pins estructurales por comportamiento | inline | pending
+- T8 | S6b | Una sola fuente para recordatorios y tokens de prueba | inline | pending
+- T9 | S8 | Suite completa, build, OpenAPI y evidencia | inline | pending
+
+## Log
+
+- L1. Pedido del dueño, literal: "vamos a planificar la remediacion para cubrir todos los hallazgos que
+  encontraste y mejorar mi mascota, puedes comenzar".
+- L2. Decisiones del dueño (cuestionario de 4 preguntas), literales: (1) inteligencia → "Ampliar catálogo
+  y consultas locales (recomendado)"; (2) precisión → "Además, navegador real con Playwright";
+  (3) alcance → "Todos los slices, en el orden propuesto"; (4) DeepSeek en producción → "Dejarlo activo
+  como está".
+- L3. Evidencia de la auditoría: informe entregado el 2026-12-11 con 13 hallazgos (I1–I5, P1–P5, B1–B3,
+  D2–D3) sobre `origin/main@59fb1ce`, 45/45 tests de Soporte verdes, y verificación de producción
+  (imagen `20261211T004431Z`, `support_provider.enabled=1`, modelo `deepseek-flash`). Revisado contra
+  `f80e74d`: `safeConversationMessages` sigue sin incluir el texto del operador y
+  `usableConversationAnswer` sigue exigiendo dos marcadores pt-BR, así que I1 e I4 permanecen.
+- L4. Consecuencia de la decisión 1: el modelo **no** recibe texto del operador. S2 queda reducida a
+  aceptar respuestas cortas seguras; cualquier cambio de esa frontera exige una decisión nueva del dueño.
+- L5. Consecuencia de la decisión 4: DeepSeek sigue activo en producción durante la remediación. La
+  documentación se corrige (T2) para que no afirme lo contrario.
