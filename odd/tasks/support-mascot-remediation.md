@@ -281,3 +281,18 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   ya aprobaron **este** candidato y volver a partirlo invalidaría esa aprobación; los commits separan
   cálculo, panel, documentación, pruebas y el arnés de navegador para que la revisión humana sea posible.
 - Nada publicado ni desplegado.
+
+- L25. Quinta revisión del tramo (S3b + hallazgos no bloqueantes), lineage `review-5a5e371c806230f9`,
+  consentimiento del dueño, cuatro lentes. El refuter corroboró **R3-001, y era un defecto real que
+  introduje yo**: al recorrer los ancestros metí `visibility` en el bucle, pero CSS permite que un
+  descendiente la sobrescriba con `visibility: visible`, así que un modal genuinamente visible dentro de
+  un ancestro `visibility: hidden` se trataba como cerrado y el guía podía activarse detrás. Corrección
+  en `c5176b3`: solo la `visibility` del propio modal es autoritativa; `opacity` sigue recorriendo
+  ancestros porque no se hereda en el valor computado; y `display: none` ya queda cubierto por el chequeo
+  de rectángulos. Tests ajustados a esa semántica (el nodo sin caja no necesita estilo).
+  Suite **973/973** y `npm run test:e2e` 1/1 tras la corrección.
+- L26. **El validador dirigido vuelve a ser inservible**: cuarto rechazo del slot
+  `review.capture-validation` con el binding exacto recién emitido por STATUS, ahora en un tercer lineage
+  (`review-5a5e371c806230f9`), después de declarar el plan de corrección (35 líneas, aceptado). Igual que
+  en L18, los slots de revisores y refuter funcionaron. Sin validador no hay cierre aprobado de esta
+  corrección: la línea queda en `correction_required` y no se reintenta.
