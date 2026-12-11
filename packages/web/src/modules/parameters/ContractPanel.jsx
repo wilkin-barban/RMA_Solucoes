@@ -52,10 +52,10 @@ export default function ContractPanel({
                     <ContractFields value={editing} onChange={onChangeEditing} />
                   </div>
                   <div className="actions-row actions-row-start">
-                    <button className="btn btn-primary text-xs" type="submit" disabled={saving}>
+                    <button data-support-target="parameters-save-contract" className="btn btn-primary text-xs" type="submit" disabled={saving}>
                       Salvar contrato
                     </button>
-                    <button className="btn text-xs" type="button" disabled={saving} onClick={onCancelEdit}>
+                    <button data-support-target="parameters-cancel-contract" className="btn text-xs" type="button" disabled={saving} onClick={onCancelEdit}>
                       Cancelar
                     </button>
                   </div>
@@ -70,7 +70,7 @@ export default function ContractPanel({
                           selecionado
                         </span>
                       ) : (
-                        <button
+                        <button data-support-target="parameters-select-contract"
                           type="button"
                           className="text-[11px] text-[#4C8FB0] underline hover:text-[#8ED9B6]"
                           onClick={() => onActivate(contract.id)}
@@ -94,8 +94,8 @@ export default function ContractPanel({
                       )}
                     </div>
                     <div className="actions-row actions-row-start">
-                      <button className="btn text-xs" type="button" disabled={saving} onClick={() => onStartEdit(contract)}>Editar contrato</button>
-                      <button className="btn text-xs" type="button" disabled={saving} onClick={() => onDelete(contract)}>Mover para a lixeira</button>
+                      <button data-support-target="parameters-edit-contract" className="btn text-xs" type="button" disabled={saving} onClick={() => onStartEdit(contract)}>Editar contrato</button>
+                      <button data-support-target="parameters-trash-contract" className="btn text-xs" type="button" disabled={saving} onClick={() => onDelete(contract)}>Mover para a lixeira</button>
                     </div>
                   </div>
                 </div>

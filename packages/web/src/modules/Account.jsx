@@ -391,7 +391,7 @@ export default function Account({ shared }) {
       <h1 id="recovery-title">Códigos de recuperação</h1>
       <p className="text-xs">Guarde estes códigos em local seguro. Eles não serão mostrados novamente. Cada código só pode ser usado uma vez.</p>
       <div className="account-mfa-secret">{recoveryCodes.codes.map(code => <code key={code}>{code}</code>)}</div>
-      <div className="flex flex-wrap gap-2"><button className="btn" type="button" onClick={copyCodes}>Copiar códigos</button><button className="btn btn-primary" type="button" disabled={busy === 'mfa'} onClick={recoveryCodes.logout ? onLogout : confirmCodes}>{recoveryCodes.logout ? 'Já salvei, sair' : 'Confirmar códigos'}</button>{!recoveryCodes.logout && <button className="btn" type="button" disabled={busy === 'mfa' || confirmationUncertain} onClick={() => { setRecoveryCodes(null); setCopied(''); }}>Descartar</button>}</div>
+      <div className="flex flex-wrap gap-2"><button data-support-explain="account-copy-recovery" className="btn" type="button" onClick={copyCodes}>Copiar códigos</button><button data-support-explain="account-recovery-confirm" className="btn btn-primary" type="button" disabled={busy === 'mfa'} onClick={recoveryCodes.logout ? onLogout : confirmCodes}>{recoveryCodes.logout ? 'Já salvei, sair' : 'Confirmar códigos'}</button>{!recoveryCodes.logout && <button data-support-explain="account-recovery-discard" className="btn" type="button" disabled={busy === 'mfa' || confirmationUncertain} onClick={() => { setRecoveryCodes(null); setCopied(''); }}>Descartar</button>}</div>
       {error && <p className="account-error" role="alert">{error}</p>}
       {copied && <p role="status">{copied}</p>}
     </section>
@@ -423,7 +423,7 @@ export default function Account({ shared }) {
             <label className="text-xs text-[#9FB3BF]">E-mail de acesso<input className="field mt-1" required type="email" maxLength="200" autoComplete="email" value={profile.email} onChange={event => setProfile({ ...profile, email: event.target.value })} /></label>
             <label className="text-xs text-[#9FB3BF]">Senha atual<span className="account-field-note">necessária apenas para alterar o e-mail</span><input className="field mt-1" type="password" maxLength="200" autoComplete="current-password" value={profile.currentPassword} onChange={event => setProfile({ ...profile, currentPassword: event.target.value })} /></label>
           </div>
-          <div className="account-actions"><button className="btn btn-primary" type="submit" disabled={busy === 'profile'}>{busy === 'profile' ? 'Salvando…' : 'Salvar dados'}</button></div>
+          <div className="account-actions"><button data-support-target="account-profile" className="btn btn-primary" type="submit" disabled={busy === 'profile'}>{busy === 'profile' ? 'Salvando…' : 'Salvar dados'}</button></div>
         </form>
 
         <form onSubmit={savePassword} className="panel account-panel">
@@ -436,7 +436,7 @@ export default function Account({ shared }) {
             <label className="text-xs text-[#9FB3BF]">Nova senha<input className="field mt-1" required minLength="8" maxLength="200" type="password" autoComplete="new-password" value={passwords.newPassword} onChange={event => setPasswords({ ...passwords, newPassword: event.target.value })} /></label>
             <label className="text-xs text-[#9FB3BF]">Confirmar nova senha<input className="field mt-1" required minLength="8" maxLength="200" type="password" autoComplete="new-password" value={passwords.confirmPassword} onChange={event => setPasswords({ ...passwords, confirmPassword: event.target.value })} /></label>
           </div>
-          <div className="account-actions"><button className="btn btn-primary" type="submit" disabled={busy === 'password'}>{busy === 'password' ? 'Alterando…' : 'Alterar senha'}</button></div>
+          <div className="account-actions"><button data-support-target="account-password" className="btn btn-primary" type="submit" disabled={busy === 'password'}>{busy === 'password' ? 'Alterando…' : 'Alterar senha'}</button></div>
           <p className="account-security">Depois da alteração, entre novamente com a nova senha.</p>
         </form>
       </div>
@@ -459,13 +459,13 @@ export default function Account({ shared }) {
                 <p className="account-field-note">{sessionDate('Iniciada em', session.startedAt, label.seconds)}</p>
                 <p className="account-field-note">{sessionDate('Renovada por último em', session.lastRefreshedAt)}</p>
                 <p className="account-field-note">{sessionDate(expired ? 'Expirou em' : 'Expira em', session.expiresAt)}</p>
-                {(!expired || revoking === index) && <div className="account-actions"><button className="btn" type="button" aria-label={`Encerrar ${name}`} disabled={busy === 'session'} onClick={() => endSession(session, index, name)}>{revoking === index ? 'Encerrando…' : session.current ? 'Encerrar e sair' : 'Encerrar'}</button></div>}
+                {(!expired || revoking === index) && <div className="account-actions"><button data-support-target={session.current?'account-session-current':'account-session'} className="btn" type="button" aria-label={`Encerrar ${name}`} disabled={busy === 'session'} onClick={() => endSession(session, index, name)}>{revoking === index ? 'Encerrando…' : session.current ? 'Encerrar e sair' : 'Encerrar'}</button></div>}
               </li>
             );
           })}
         </ul> : null}
         {sessionsStatus === 'ready' && sessions.length === 0 ? <p className="text-xs">O servidor não informou nenhuma sessão ativa, então esta lista não foi confirmada.</p> : null}
-        {sessionsStatus === 'error' || (sessionsStatus === 'ready' && sessions.length === 0) ? <div className="account-actions"><button className="btn" type="button" onClick={loadSessions} disabled={busy === 'session'}>Tentar novamente</button></div> : null}
+        {sessionsStatus === 'error' || (sessionsStatus === 'ready' && sessions.length === 0) ? <div className="account-actions"><button data-support-target="account-retry-sessions" className="btn" type="button" onClick={loadSessions} disabled={busy === 'session'}>Tentar novamente</button></div> : null}
         {sessionsStatus === 'ready' && sessions.length > 0 && !sessions.some(session => !session.current && !isExpired(session)) ? <p className="text-xs">Nenhuma outra sessão está aberta neste acesso.</p> : null}
       </section>
 
@@ -475,25 +475,25 @@ export default function Account({ shared }) {
           <div><h2 id="account-mfa-title" className="text-sm font-semibold">Verificação em duas etapas</h2><p className="mt-1 text-xs text-[#9FB3BF]">Opcional. Adiciona um código de 6 dígitos do aplicativo autenticador ao login.</p><p className="mt-1 text-xs text-[#9FB3BF]">Os códigos de recuperação são exibidos uma única vez, quando você os gera. Esta tela nunca mostra códigos antigos: se você perdeu o conjunto atual, gere um novo.</p></div>
           <span className={`status ${mfaEnabled ? 'status-BILLED' : 'status-DRAFT'} ml-auto`}>{mfaEnabled ? 'Ativa' : 'Desativada'}</span>
         </div>
-        {!mfaEnabled && !mfaSetup && <div className="account-actions"><button className="btn btn-primary" type="button" onClick={startMfa} disabled={busy === 'mfa'}>{busy === 'mfa' ? 'Preparando…' : 'Ativar verificação em duas etapas'}</button></div>}
+        {!mfaEnabled && !mfaSetup && <div className="account-actions"><button data-support-explain="account-authenticator" className="btn btn-primary" type="button" onClick={startMfa} disabled={busy === 'mfa'}>{busy === 'mfa' ? 'Preparando…' : 'Ativar verificação em duas etapas'}</button></div>}
         {mfaSetup && <form onSubmit={enableMfa} className="account-fields">
           <p className="text-xs leading-relaxed text-[#CFE0E9]">Abra o aplicativo autenticador, adicione uma conta pelo código abaixo e informe o código gerado.</p>
           <div className="account-mfa-secret"><span>Chave manual</span><code>{mfaSetup.secret}</code></div>
-          <a className="text-xs text-[#8ED9B6] underline" href={mfaSetup.otpauth}>Abrir no aplicativo autenticador</a>
+          <a data-support-target="account-mfa" className="text-xs text-[#8ED9B6] underline" href={mfaSetup.otpauth}>Abrir no aplicativo autenticador</a>
           <label className="text-xs text-[#9FB3BF]">Código de 6 dígitos<input className="field mt-1 tabular" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength="6" required value={mfaCode} onChange={event => setMfaCode(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
-          <div className="flex flex-wrap gap-2"><button className="btn btn-primary" type="submit" disabled={busy === 'mfa' || mfaCode.length !== 6}>Confirmar ativação</button><button className="btn" type="button" onClick={() => { setMfaSetup(null); setMfaCode(''); }}>Cancelar</button></div>
+          <div className="flex flex-wrap gap-2"><button data-support-explain="account-mfa-confirm" className="btn btn-primary" type="submit" disabled={busy === 'mfa' || mfaCode.length !== 6}>Confirmar ativação</button><button data-support-target="account-mfa-cancel" className="btn" type="button" onClick={() => { setMfaSetup(null); setMfaCode(''); }}>Cancelar</button></div>
         </form>}
         {mfaEnabled && <>
-          <button className="btn" type="button" onClick={() => setRegenerate(!regenerate)}>Gerar novos códigos de recuperação</button>
+          <button data-support-target="account-recovery" className="btn" type="button" onClick={() => setRegenerate(!regenerate)}>Gerar novos códigos de recuperação</button>
           {regenerate && <form onSubmit={generateRecovery} className="account-fields">
             <p className="text-xs">Os códigos anteriores funcionarão até confirmar os novos códigos.</p>
             <div className="account-mfa-grid"><label className="text-xs">Senha atual para gerar códigos<input className="field mt-1" type="password" required value={regenerateFields.password} onChange={event => setRegenerateFields(previous => ({ ...previous, password: event.target.value }))} /></label><label className="text-xs">Código atual para gerar códigos<input className="field mt-1" required maxLength="14" value={regenerateFields.code} onChange={event => setRegenerateFields(previous => ({ ...previous, code: event.target.value.toUpperCase() }))} /></label></div>
-            <button className="btn btn-primary" type="submit" disabled={busy === 'mfa'}>Gerar códigos</button>
+            <button data-support-explain="account-regenerate-confirm" className="btn btn-primary" type="submit" disabled={busy === 'mfa'}>Gerar códigos</button>
           </form>}
           <form onSubmit={disableMfa} className="account-fields">
           <p className="text-xs leading-relaxed text-[#CFE0E9]">Para desativar, confirme a senha atual e um código do aplicativo ou de recuperação. Todas as sessões serão encerradas.</p>
           <div className="account-mfa-grid"><label className="text-xs text-[#9FB3BF]">Senha atual para desativar<input className="field mt-1" type="password" required value={mfaDisable.password} onChange={event => setMfaDisable(previous => ({ ...previous, password: event.target.value }))} /></label><label className="text-xs text-[#9FB3BF]">Código atual para desativar<input className="field mt-1 tabular" autoComplete="one-time-code" maxLength="14" required value={mfaDisable.code} onChange={event => setMfaDisable(previous => ({ ...previous, code: event.target.value.toUpperCase() }))} /></label></div>
-          <div className="account-actions"><button className="btn" type="submit" disabled={busy === 'mfa'}>Desativar verificação</button></div>
+          <div className="account-actions"><button data-support-explain="account-mfa-disable" className="btn" type="submit" disabled={busy === 'mfa'}>Desativar verificação</button></div>
         </form></>}
       </section>
     </section>

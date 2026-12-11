@@ -61,8 +61,8 @@ export default function Support({ userId, preference, onToggle, settings, onConf
       <div className="support-grid">
         <section className="panel support-card">
           <h2>Suporte técnico</h2><p>Wilkin Barbán Rosabal · Desenvolvedor da Central Noturna</p>
-          <a className="btn" href="mailto:wilkin.barban@gmail.com">Enviar e-mail ao suporte</a>
-          <a className="btn" href="https://wilkinbarban.duckdns.org/" target="_blank" rel="noopener noreferrer">Abrir portfólio profissional</a>
+          <a data-support-target="support-email" className="btn" href="mailto:wilkin.barban@gmail.com">Enviar e-mail ao suporte</a>
+          <a data-support-target="support-portfolio" className="btn" href="https://wilkinbarban.duckdns.org/" target="_blank" rel="noopener noreferrer">Abrir portfólio profissional</a>
         </section>
         <section className="panel support-card">
           <h2>Guia da Central Noturna</h2><p>Primeiros passos · PDF da versão instalada.{guideVersion && ' Revisão: '+guideVersion}</p>
@@ -72,7 +72,7 @@ export default function Support({ userId, preference, onToggle, settings, onConf
           onToggle={onToggle} configured={settings?.configured} loading={!settings&&!settingsError} unavailable={Boolean(settingsError)} />
       </div>
       {error && <p role="alert">{error}</p>}
-      {settingsError && <p role="alert">Não foi possível verificar a configuração do DeepSeek. <button className="btn" onClick={reloadSettings}>Tentar novamente</button></p>}
+      {settingsError && <p role="alert">Não foi possível verificar a configuração do DeepSeek. <button data-support-target="support-retry" className="btn" onClick={reloadSettings}>Tentar novamente</button></p>}
       {settings && (settings.canManage ? <SupportWizard settings={settings} onChanged={onConfigChanged}/> :
         <section className="panel support-card" aria-labelledby="support-config-unavailable">
           <h2 id="support-config-unavailable">DeepSeek</h2>
@@ -130,19 +130,19 @@ function SupportWizard({settings,onChanged}) {
       <h2 id="support-config-title">Configurar DeepSeek</h2>
       <p>{settings.configured?'Chave configurada · '+settings.model:'Nenhuma chave configurada'} · IA {settings.enabled?'ativada':'desativada'}</p>
       {step===0 && !action && <div className="support-actions">
-        <button className="btn" disabled={working} onClick={()=>{setError('');setStep(1.5);}}>{settings.configured?'Trocar chave':'Iniciar configuração'}</button>
-        {settings.configured && <><button className="btn" disabled={working} onClick={()=>{setError('');setAction('toggle');}}>{settings.enabled?'Desativar IA':'Ativar IA'}</button><button className="btn" disabled={working} onClick={()=>{setError('');setAction('remove');}}>Remover chave</button></>}
+        <button data-support-target={settings.configured?'support-key':'support-config'} className="btn" disabled={working} onClick={()=>{setError('');setStep(1.5);}}>{settings.configured?'Trocar chave':'Iniciar configuração'}</button>
+        {settings.configured && <><button data-support-target={settings.enabled?'support-ai-off':'support-ai-on'} className="btn" disabled={working} onClick={()=>{setError('');setAction('toggle');}}>{settings.enabled?'Desativar IA':'Ativar IA'}</button><button data-support-explain="support-remove-key" className="btn" disabled={working} onClick={()=>{setError('');setAction('remove');}}>Remover chave</button></>}
       </div>}
       {step===1.5 && <form className="support-form" onSubmit={submitSecret} autoComplete="off">
         <h3>1. Chave de API</h3>
         <label>Nova chave DeepSeek<input name="key" type="password" autoComplete="new-password" minLength={12} maxLength={200} required disabled={working}/></label>
         <label>Senha atual da Central Noturna<input name="password" type="password" autoComplete="current-password" maxLength={200} required disabled={working}/></label>
-        <button className="btn btn-primary" disabled={working}>Validar e avançar</button>
+        <button data-support-target="support-validate-key" className="btn btn-primary" disabled={working}>Validar e avançar</button>
       </form>}
       {step===1 && <div className="support-form">
         <h3>2. Conexão e modelos</h3><p>Conexão verificada pelo provedor.</p>
         <label>Modelo<select value={model} disabled={working} onChange={e=>{setModel(e.target.value);setProofs(emptyProbes());}}>{models.map(id=><option key={id}>{id}</option>)}</select></label>
-        <button className="btn btn-primary" disabled={!model||working} onClick={()=>setStep(2)}>Avançar</button>
+        <button data-support-target="support-next-model" className="btn btn-primary" disabled={!model||working} onClick={()=>setStep(2)}>Avançar</button>
       </div>}
       {step===2 && <div className="support-form">
         <h3>3. Testar modelo</h3>
@@ -151,31 +151,31 @@ function SupportWizard({settings,onChanged}) {
           <section className="support-probe" aria-labelledby="support-probe-text">
             <h4 id="support-probe-text">Texto</h4>
             <p>O modelo recebe uma pergunta simples. Resposta esperada: <strong>OK</strong>.</p>
-            <button type="button" className="btn" disabled={working} onClick={()=>test('text')}>{proofs.text?'Testar texto novamente':'Testar texto'}</button>
+            <button data-support-target="support-probe-text" type="button" className="btn" disabled={working} onClick={()=>test('text')}>{proofs.text?'Testar texto novamente':'Testar texto'}</button>
             <ProbeResult kind="text" result={proofs.text} />
           </section>
           <section className="support-probe" aria-labelledby="support-probe-vision">
             <h4 id="support-probe-vision">Visão</h4>
             <p>O modelo recebe uma imagem de teste e identifica o quadrado central. Resposta esperada: <strong>AZUL</strong>.</p>
-            <button type="button" className="btn" disabled={working} onClick={()=>test('vision')}>{proofs.vision?'Testar visão novamente':'Testar visão'}</button>
+            <button data-support-target="support-probe-vision" type="button" className="btn" disabled={working} onClick={()=>test('vision')}>{proofs.vision?'Testar visão novamente':'Testar visão'}</button>
             <ProbeResult kind="vision" result={proofs.vision} />
           </section>
         </div>
         <div className="support-actions">
-          <button type="button" className="btn" disabled={working} onClick={()=>setStep(1)}>Voltar</button>
-          <button type="button" className="btn btn-primary" disabled={working||!allProbesVerified(proofs)} onClick={()=>setStep(3)}>Avançar</button>
+          <button data-support-target="support-back-model" type="button" className="btn" disabled={working} onClick={()=>setStep(1)}>Voltar</button>
+          <button data-support-target="support-next-tests" type="button" className="btn btn-primary" disabled={working||!allProbesVerified(proofs)} onClick={()=>setStep(3)}>Avançar</button>
         </div>
       </div>}
       {step===3 && <div className="support-form">
         <h3>4. Salvar configuração</h3><p>Modelo testado: {model}. A configuração anterior só é substituída ao salvar.</p>
-        <button className="btn btn-primary" disabled={working} onClick={()=>run(async()=>{onChanged(await api.supportSave({model}));reset();})}>Salvar configuração</button>
+        <button data-support-target="support-config-save" className="btn btn-primary" disabled={working} onClick={()=>run(async()=>{onChanged(await api.supportSave({model}));reset();})}>Salvar configuração</button>
       </div>}
       {action && <form className="support-form" onSubmit={configAction}>
         <p>{action==='remove'?'Remover a credencial e desativar o acesso a DeepSeek?':'Confirmar a alteração da IA para todo o painel?'}</p>
         <label>Senha atual da Central Noturna<input name="password" type="password" autoComplete="current-password" maxLength={200} required disabled={working}/></label>
-        <button className="btn btn-primary" disabled={working}>Confirmar</button>
+        <button data-support-explain="support-confirm" className="btn btn-primary" disabled={working}>Confirmar</button>
       </form>}
-      {(step!==0||action) && <button className="btn" disabled={working} onClick={()=>run(async()=>{if(step!==0)await api.supportCancel();reset();})}>Cancelar</button>}
+      {(step!==0||action) && <button data-support-target="support-cancel" className="btn" disabled={working} onClick={()=>run(async()=>{if(step!==0)await api.supportCancel();reset();})}>Cancelar</button>}
       {working && step!==2 && <p role="status">Aguarde…</p>}{error && <p role="alert">{error}</p>}
     </section>
   );
@@ -370,7 +370,7 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
   if(blocked)return null;
   return <aside className="rma-mascot" aria-label="Mascote da Central Noturna" style={{left:layout[0],top:layout[1]}} data-guide-travel={readyGuide&&!manualMotion?'true':undefined}
     data-manual-motion={manualMotion?'true':undefined} data-guide-no-room={aim?.hidden?'true':undefined} onKeyDown={handleKey}>
-    <button type="button" ref={launcher} className="support-launcher" aria-label={open?'Fechar mascote':'Abrir mascote'} aria-expanded={open}
+    <button data-support-explain={open?'mascot-chat-close':'mascot-chat-open'} type="button" ref={launcher} className="support-launcher" aria-label={open?'Fechar mascote':'Abrir mascote'} aria-expanded={open}
       onPointerDown={down} onPointerMove={e=>at(e,false)} onPointerUp={e=>at(e,true)} onPointerCancel={()=>{start.current=null;ignoreClick.current=false;}}
       onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}setManualMotion(true);endGuide();setOpen(v=>!v);}}
       onContextMenu={e=>{e.preventDefault();endGuide();setOpen(false);onOpenSupport();}}>
@@ -380,13 +380,13 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
     {showRadar&&<section className="panel support-nudge" ref={advisoryRef} aria-label="Radar de pendências">
       <strong role="status">Radar de pendências</strong>
       <RadarItems items={radarItems} onOpen={radarOpen}/>
-      <button type="button" className="btn" onClick={()=>{setRadarNotice(null);launcher.current?.focus();}}>Fechar radar</button>
+      <button data-support-explain="mascot-radar-close" type="button" className="btn" onClick={()=>{setRadarNotice(null);launcher.current?.focus();}}>Fechar radar</button>
     </section>}
     {nudge && <section className="panel support-nudge" ref={advisoryRef} aria-label="Lembrete da mascote">
       <p role="status">{guidanceMessage(nudge.code)}</p>
       <div className="support-actions">
-        {canOpenClosing(nudge.code)&&<button className="btn" onClick={()=>{setAdvisory(null);onOpenClosing();}}>Abrir Fechamento</button>}
-        <button className="btn" onClick={()=>{setAdvisory(null);launcher.current?.focus();}}>Fechar aviso</button>
+        {canOpenClosing(nudge.code)&&<button data-support-explain="mascot-radar-open-closing" className="btn" onClick={()=>{setAdvisory(null);onOpenClosing();}}>Abrir Fechamento</button>}
+        <button data-support-explain="mascot-notice-close" className="btn" onClick={()=>{setAdvisory(null);launcher.current?.focus();}}>Fechar aviso</button>
       </div>
     </section>}
     {open && <MascotChat key={context+':'+configEpoch} scope={scope} issue={issue} onUnavailable={onUnavailable} anchor={pos} userId={userId} profileName={profileName} module={module} onGuide={showGuide} onGesture={setChatGesture} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
@@ -463,7 +463,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     finally{submitting.current=false;if(alive.current)setBusy(false);}
   }
   return <section className="panel support-flyout" data-direction={direction} style={position} aria-labelledby="support-chat-title">
-    <div className="support-chat-head"><MascotArt mode={mode} gestureKey={gestureKey}/><h2 id="support-chat-title">Conversa com a mascote</h2><button ref={close} className="btn" onClick={onClose}>Fechar</button></div>
+    <div className="support-chat-head"><MascotArt mode={mode} gestureKey={gestureKey}/><h2 id="support-chat-title">Conversa com a mascote</h2><button data-support-explain="mascot-chat-close" ref={close} className="btn" onClick={onClose}>Fechar</button></div>
     <p className="support-greeting">{mascotGreeting(profileName,nickname)}</p>
     {turns.length>0&&<div className="support-transcript" ref={transcript} role="log" aria-label="Respostas da mascote" tabIndex={0}>
       {turns.map((turn,index)=><article key={index}>
@@ -473,7 +473,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
         <p>{guidanceMessage(turn.operation)??turn.answer}</p>
         {turn.detail&&<p><small className="support-origin">Guia local: </small>{turn.detail}</p>}
         {turn.reason==='provider'&&<small>Não foi possível usar a resposta do DeepSeek nesta pergunta.</small>}
-        {turn.control&&<button type="button" className="btn text-xs"
+        {turn.control&&<button data-support-explain="mascot-show-control" type="button" className="btn text-xs"
           onClick={()=>{
             if(inspectGuideTarget(document.querySelector('main[data-support-screen]'),module,turn.control).status==='ready')onGuide(turn.control,'local');
             else setProblem('Esse controle não está disponível nesta vista agora. Confira a seleção e o estado do registro.');
@@ -485,7 +485,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     <form className="support-form support-conversation" onSubmit={sendQuestion}>
       <div className="support-question-field"><label htmlFor="support-question-input">Sua pergunta</label><textarea id="support-question-input" rows={2} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Ex.: Como abro o PDF do fechamento?"/></div>
       <small>Use perguntas sem dados de clientes, senhas ou comprovantes.</small>
-      <button type="submit" className="btn btn-primary" disabled={busy||!draft.trim()}>Enviar pergunta</button>
+      <button data-support-explain="mascot-chat-send" type="submit" className="btn btn-primary" disabled={busy||!draft.trim()}>Enviar pergunta</button>
     </form>
     {busy&&<p role="status">Preparando orientação…</p>}
     {problem&&<p role="alert">{problem}</p>}
@@ -524,7 +524,7 @@ function MascotPreferences({userId,available,visible,onToggle,configured,loading
         {invitation&&!nickname&&<p>Quando quiser, você pode me dar um nome.</p>}
         <label>Nome da mascote<input value={nameDraft} onChange={event=>{setNameDraft(event.target.value);setNameError('');}}
           maxLength={32} autoComplete="off" aria-invalid={Boolean(nameError)} /></label>
-        <button type="submit" className="btn" disabled={!nameDraft.trim()||nameDraft===nickname}>Salvar nome</button>
+        <button data-support-target="support-name" type="submit" className="btn" disabled={!nameDraft.trim()||nameDraft===nickname}>Salvar nome</button>
         {nameError&&<p role="alert">{nameError}</p>}
       </form>
     </fieldset>

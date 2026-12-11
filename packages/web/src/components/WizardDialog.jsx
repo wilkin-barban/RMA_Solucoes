@@ -19,9 +19,9 @@ export default function WizardDialog({ title, subtitle, step, total = 3, busy, e
       <header><p className="wizard-step">Passo {step} de {total}</p><h2 id={titleId} className="dialog-title">{title}</h2>{subtitle && <p className="wizard-subtitle">{subtitle}</p>}</header>
       <div className="wizard-body">{children}{error && <p className="wizard-error" role="alert">{error}</p>}</div>
       <footer className="dialog-actions wizard-actions">
-        {step > 1 && <button type="button" className="btn" disabled={busy} onClick={onBack}>Voltar</button>}
-        <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancelar</button>
-        {onNext && <button type="button" className="btn btn-primary" disabled={busy || nextDisabled} onClick={onNext}>{busy ? 'Aguarde…' : nextLabel ?? (step === total ? 'Concluir' : 'Próximo')}</button>}
+        {step > 1 && <button data-support-explain="global-wizard-back" type="button" className="btn" disabled={busy} onClick={onBack}>Voltar</button>}
+        <button data-support-explain="global-cancel" type="button" className="btn" disabled={busy} onClick={onClose}>Cancelar</button>
+        {onNext && <button data-support-explain={step === total ? 'global-wizard-finish' : 'global-wizard-next'} type="button" className="btn btn-primary" disabled={busy || nextDisabled} onClick={onNext}>{busy ? 'Aguarde…' : nextLabel ?? (step === total ? 'Concluir' : 'Próximo')}</button>}
       </footer>
     </div>
   </div>;

@@ -77,8 +77,8 @@ export default function NotificationCenter({ onOpenClosing }) {
       {count > 0 && <span className="ml-1 rounded-full bg-[#F59E0B] px-1.5 text-[10px] font-semibold text-[#0B1F2A]" aria-hidden="true">{count}</span>}
     </button>
     {open && <div className="absolute right-0 z-20 mt-2 w-[min(92vw,26rem)] rounded-lg border border-[#274755] bg-[#0F2632] p-3 shadow-xl" role="dialog" aria-label="Central de notificações">
-      <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold">Notificações</h2><button type="button" className="text-xs underline" onClick={() => setOpen(false)}>Fechar</button></div>
-      {error && <p role="alert" className="text-xs text-[#FCA5A5]">Não foi possível atualizar as notificações. <button type="button" className="underline" onClick={load}>Tentar novamente</button></p>}
+      <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold">Notificações</h2><button data-support-target="global-notification-close" type="button" className="text-xs underline" onClick={() => setOpen(false)}>Fechar</button></div>
+      {error && <p role="alert" className="text-xs text-[#FCA5A5]">Não foi possível atualizar as notificações. <button data-support-target="global-notification-retry" type="button" className="underline" onClick={load}>Tentar novamente</button></p>}
       {!error && items == null && <p role="status" className="text-xs text-[#9FB3BF]">Carregando notificações…</p>}
       {!error && items?.length === 0 && <p className="text-xs text-[#9FB3BF]">Nenhuma pendência no momento.</p>}
       {items?.length > 0 && <ul className="max-h-80 space-y-2 overflow-y-auto">
@@ -91,9 +91,9 @@ export default function NotificationCenter({ onOpenClosing }) {
             </div>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
-            {item.closingId && <button type="button" className="btn text-[11px]" onClick={() => { onOpenClosing?.(item); setOpen(false); }}>Abrir fechamento</button>}
-            {!item.closingId && item.contractId && <button type="button" className="btn text-[11px]" onClick={() => { onOpenClosing?.(item); setOpen(false); }}>Abrir contrato</button>}
-            <button type="button" className="btn text-[11px]" disabled={busy} onClick={() => dismiss(item)}>Dispensar</button>
+            {item.closingId && <button data-support-target="global-notification-closing" type="button" className="btn text-[11px]" onClick={() => { onOpenClosing?.(item); setOpen(false); }}>Abrir fechamento</button>}
+            {!item.closingId && item.contractId && <button data-support-target="global-notification-contract" type="button" className="btn text-[11px]" onClick={() => { onOpenClosing?.(item); setOpen(false); }}>Abrir contrato</button>}
+            <button data-support-target="global-dismiss-notification" type="button" className="btn text-[11px]" disabled={busy} onClick={() => dismiss(item)}>Dispensar</button>
           </div>
         </li>)}
       </ul>}

@@ -48,7 +48,10 @@ test('does not choose unavailable, unsafe, off-module or ambiguous controls',()=
  const purge=interpretControlQuestion('¿Dónde puedo vaciar toda la papelera?','trash');
  assert.equal(controlReply(purge,'trash',()=>{throw Error('should not inspect');}).guide,undefined);
  const elsewhere=interpretControlQuestion('¿Dónde está Alterar senha?','closing');
- assert.match(controlReply(elsewhere,'closing',()=>{throw Error('outside module');}).answer,/Minha conta/);
+ const off=controlReply(elsewhere,'closing',id=>{assert.equal(id,'nav-account');return {status:'ready'};});
+ assert.match(off.answer,/Minha conta/);
+ assert.equal(off.control,'nav-account');
+ assert.equal(off.guide,undefined);
  assert.match(controlReply(q,'closing',()=>({status:'disabled'})).answer,/desabilitado/);
 });
 
@@ -83,4 +86,15 @@ test('a read-only row in focus can resolve duplicate controls; destructive ones 
  const root={ownerDocument:doc,dataset:{supportScreen:'entries'},querySelectorAll:()=>[selected,other]};
  assert.equal(resolveGuideTarget(root,'entries','entries-edit'),selected);
  assert.equal(inspectGuideTarget(root,'entries','entries-remove').status,'ambiguous');
+});
+
+test('common labels use actual screen availability and shared photo controls follow the screen',()=>{
+ const edit=interpretControlQuestion('¿Dónde dice Editar?','parameters');
+ assert.equal(controlReply(edit,'parameters',id=>({status:id==='parameters-edit-rate'?'ready':'missing'})).guide,'parameters-edit-rate');
+ assert.equal(controlReply(edit,'parameters',()=>({status:'ready'})).reason,'clarify');
+ const shared=interpretControlQuestion('¿Dónde está Ampliar foto?','equipment');
+ assert.equal(controlReply(shared,'equipment',()=>({status:'ready'})).guide,'entries-photo');
+ const blocked=interpretControlQuestion('¿Por qué no veo el botón Registrar feriado?','parameters');
+ assert.match(controlReply(blocked,'parameters',()=>({status:'missing'})).answer,/Não encontrei/);
+ assert.equal(interpretControlQuestion('¿Por qué no puedo editar esta visita?','entries'),null);
 });

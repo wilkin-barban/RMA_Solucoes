@@ -229,7 +229,7 @@ export default function Equipment({ shared }) {
 
       <div className="equipment-filters mb-4" role="group" aria-label="Filtrar frota">
         {filters.map(option => (
-          <button key={option.value} type="button" className="equipment-filter" aria-pressed={filter === option.value} onClick={() => setFilter(option.value)}>
+          <button data-support-target={'equipment-filter-'+(['all','flow','fria','other'].includes(option.value)?option.value:'existing')} key={option.value} type="button" className="equipment-filter" aria-pressed={filter === option.value} onClick={() => setFilter(option.value)}>
             <span className="equipment-filter-count tabular">{countFor(option.value)}</span>
             <span className="equipment-filter-label">{option.label}</span>
             <span className="equipment-filter-hint">{option.hint}</span>
@@ -245,7 +245,7 @@ export default function Equipment({ shared }) {
         <div className="equipment-form-fields">
           <label className="text-xs text-[#9FB3BF]">Máquina<input className="field mt-1" required maxLength="200" placeholder="Ex.: Forno Turbo 1" value={name} onChange={event => setName(event.target.value)} /></label>
           <label className="text-xs text-[#9FB3BF]">Categoria<select className="field mt-1" value={category} onChange={event => setCategory(event.target.value)}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-          <button className="btn btn-primary" type="submit">Adicionar à frota</button>
+          <button data-support-target="equipment-add" className="btn btn-primary" type="submit">Adicionar à frota</button>
         </div>
       </form>
 
@@ -258,7 +258,7 @@ export default function Equipment({ shared }) {
               <p className="mt-1 text-xs text-[#9FB3BF]">{labelFor(selected.category)} · edição e histórico</p>
             </div>
           </div>
-          <button type="button" className="btn text-xs" onClick={() => setSelectedId(null)}>Fechar</button>
+          <button data-support-target="equipment-close" type="button" className="btn text-xs" onClick={() => setSelectedId(null)}>Fechar</button>
         </div>
 
         <UsageSummary usage={usageOf(detail ?? selected)} />
@@ -295,11 +295,11 @@ export default function Equipment({ shared }) {
 
         <div className="equipment-detail-footer">
           <div className="flex flex-wrap items-center gap-2">
-            <button className="btn btn-primary text-xs" type="submit" form="equipment-edit-form">Salvar equipamento</button>
-            <button className="btn text-xs" type="button" onClick={resetEdit}>Desfazer alterações</button>
+            <button data-support-target="equipment-save" className="btn btn-primary text-xs" type="submit" form="equipment-edit-form">Salvar equipamento</button>
+            <button data-support-target="equipment-undo" className="btn text-xs" type="button" onClick={resetEdit}>Desfazer alterações</button>
             {editNotice && <span className="equipment-edit-notice" role="status">{editNotice}</span>}
           </div>
-          {openModule && <button type="button" className="btn text-xs" onClick={() => openModule('entries')}>Abrir Lançamentos</button>}
+          {openModule && <button data-support-target="equipment-entries" type="button" className="btn text-xs" onClick={() => openModule('entries')}>Abrir Lançamentos</button>}
         </div>
       </section>}
 
@@ -318,9 +318,9 @@ export default function Equipment({ shared }) {
               </div>
             </div>
             <div className="equipment-card-actions">
-              <button type="button" className="equipment-action" onClick={() => select(item)} title="Ver histórico" aria-label={`Ver histórico de ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
-              <button type="button" className="equipment-action" onClick={() => select(item)} title="Editar" aria-label={`Editar ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM13 6l4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
-              <button type="button" className="equipment-action equipment-action--danger" onClick={() => remove(item)} title="Eliminar" aria-label={`Remover ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+              <button data-support-target="equipment-history" type="button" className="equipment-action" onClick={() => select(item)} title="Ver histórico" aria-label={`Ver histórico de ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+              <button data-support-target="equipment-edit" type="button" className="equipment-action" onClick={() => select(item)} title="Editar" aria-label={`Editar ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM13 6l4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+              <button data-support-target="equipment-remove" type="button" className="equipment-action equipment-action--danger" onClick={() => remove(item)} title="Eliminar" aria-label={`Remover ${item.name}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
             </div>
           </article>;
         })}

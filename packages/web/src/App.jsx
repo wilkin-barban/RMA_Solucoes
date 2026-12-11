@@ -421,8 +421,8 @@ export default function App() {
       <div className="panel w-full max-w-sm p-6" role="alert">
         <h1 className="text-base font-semibold">{refreshBlocked.phase === 'profile' ? 'Perfil não carregado' : 'Sessão não confirmada'}</h1>
         <p className="mt-2 text-xs leading-relaxed text-[#9FB3BF]">{blockedMessage(refreshBlocked)}</p>
-        {refreshBlocked.reason !== 'ambiguous' && <button type="button" className="btn btn-primary mt-4 w-full" disabled={retryingSession} onClick={retrySession}>{retryingSession ? 'Tentando…' : 'Tentar novamente'}</button>}
-        <button type="button" className={refreshBlocked.reason === 'ambiguous' ? 'btn btn-primary mt-4 w-full' : 'mt-3 w-full text-xs text-[#9FB3BF] underline'} onClick={abandonRestore}>Entrar novamente</button>
+        {refreshBlocked.reason !== 'ambiguous' && <button data-support-explain="global-retry" type="button" className="btn btn-primary mt-4 w-full" disabled={retryingSession} onClick={retrySession}>{retryingSession ? 'Tentando…' : 'Tentar novamente'}</button>}
+        <button data-support-explain="global-reauth" type="button" className={refreshBlocked.reason === 'ambiguous' ? 'btn btn-primary mt-4 w-full' : 'mt-3 w-full text-xs text-[#9FB3BF] underline'} onClick={abandonRestore}>Entrar novamente</button>
       </div>
     </main>;
   }
@@ -529,7 +529,7 @@ export default function App() {
         </div>
         <div className="flex items-center gap-3 text-xs">
           <NotificationCenter onOpenClosing={openNotification} />
-          <button type="button" className="account-trigger" onClick={() => navigate('account')} aria-label="Abrir minha conta" aria-disabled={paymentBlocked || undefined}>
+          <button data-support-target="global-account" type="button" className="account-trigger" onClick={() => navigate('account')} aria-label="Abrir minha conta" aria-disabled={paymentBlocked || undefined}>
             <IconUser /><span className="hidden sm:inline">{user.name}</span>
           </button>
           <button type="button" className="btn" data-support-target="global-logout" onClick={logoutFromUi} aria-disabled={paymentBlocked || undefined}>Sair</button>
@@ -562,7 +562,7 @@ export default function App() {
               <p>Sua sessão termina às {clockLabel(sessionWarning.endsAt)} ({remainingLabel(sessionWarning.remainingMs)}), pelo limite de segurança de 8 horas.</p>
               <p>Entre novamente para abrir uma nova sessão e continuar neste módulo, com o mesmo cliente e contrato selecionados.</p>
               <div className="session-notice-actions">
-                <button type="button" className="btn text-xs" onClick={() => setExtendOpen(true)}>Continuar por mais 8 horas</button>
+                <button data-support-explain="global-extend-session" type="button" className="btn text-xs" onClick={() => setExtendOpen(true)}>Continuar por mais 8 horas</button>
               </div>
             </div>
           )}
@@ -570,7 +570,7 @@ export default function App() {
             <div className="session-notice session-notice--retry mb-4" role="alert">
               <p>{blockedMessage(refreshBlocked)}{refreshBlocked.retryAfter ? ` Aguarde ${refreshBlocked.retryAfter} segundos.` : ''}</p>
               <div className="session-notice-actions">
-                {refreshBlocked.reason === 'ambiguous' ? <button type="button" className="btn text-xs" onClick={() => setExtendOpen(true)}>Entrar novamente</button> : <button type="button" className="btn text-xs" disabled={retryingSession} onClick={retrySession}>{retryingSession ? 'Tentando…' : 'Tentar novamente'}</button>}
+                {refreshBlocked.reason === 'ambiguous' ? <button data-support-explain="global-reauth" type="button" className="btn text-xs" onClick={() => setExtendOpen(true)}>Entrar novamente</button> : <button data-support-explain="global-retry" type="button" className="btn text-xs" disabled={retryingSession} onClick={retrySession}>{retryingSession ? 'Tentando…' : 'Tentar novamente'}</button>}
               </div>
             </div>
           )}
@@ -581,8 +581,8 @@ export default function App() {
                 <>
                   <p className="mt-2">Você pode sair mesmo assim, sem esperar a confirmação. Nenhum novo pagamento será enviado; a tentativa pode ainda ser concluída pelo servidor, que aceita um único pagamento por fechamento. Ao voltar ao fechamento, a situação será recarregada do servidor e o formulário exigirá uma nova verificação.</p>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <button type="button" className="btn text-xs" onClick={continueNavigating}>Continuar navegando mesmo assim</button>
-                    <button type="button" className="btn text-xs" onClick={signOutAnyway}>Sair mesmo assim</button>
+                    <button data-support-explain="global-payment-continue" type="button" className="btn text-xs" onClick={continueNavigating}>Continuar navegando mesmo assim</button>
+                    <button data-support-explain="global-payment-exit" type="button" className="btn text-xs" onClick={signOutAnyway}>Sair mesmo assim</button>
                   </div>
                 </>
               ) : (
@@ -590,7 +590,7 @@ export default function App() {
               )}
             </div>
           )}
-          {scopeError && <button className="btn mb-4" type="button" onClick={() => refreshScope()}>Tentar atualizar clientes e contratos novamente</button>}
+          {scopeError && <button data-support-target="global-retry-scope" className="btn mb-4" type="button" onClick={() => refreshScope()}>Tentar atualizar clientes e contratos novamente</button>}
           {active === 'support' && <Support key={supportOwner} userId={supportIdentity} preference={mascotEnabled} onToggle={toggleMascot}
             settings={supportSettings} onConfigChanged={acceptSupportSettings} reloadSettings={reloadSupport}
             settingsError={supportStatusError?.owner===supportOwner ? supportStatusError.error : null} />}

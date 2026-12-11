@@ -57,7 +57,10 @@ test('remounted client list follows a delayed mutation refresh in the same sessi
 test('rate creation is enabled only for a contract belonging to the selected client', () => {
   const contracts = [{ id: 'x', clientId: 'a', billingMode: 'HOURLY_FROM_FIRST_VISIT' }];
   const clients = [{ id: 'a', name: 'Cliente A' }, { id: 'b', name: 'Cliente B' }];
-  assert.match(render({ clients, clientId: 'a', contractId: 'x', contracts }), /<button class="btn btn-primary" type="submit">Nova vigência<\/button>/);
+  const html = render({ clients, clientId: 'a', contractId: 'x', contracts });
+  const create = html.match(/<button\b[^>]*data-support-target="parameters-new-rate"[^>]*>Nova vigência<\/button>/)?.[0];
+  assert.match(create ?? '', /type="submit"/);
+  assert.doesNotMatch(create, /\bdisabled\b/);
   // The contract belongs to another client, so the detail cannot offer a rate for it at all.
   const foreign = render({ clients, clientId: 'b', contractId: 'x', contracts });
   assert.doesNotMatch(foreign, /nova vigência/i);

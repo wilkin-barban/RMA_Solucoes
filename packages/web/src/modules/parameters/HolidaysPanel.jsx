@@ -47,7 +47,7 @@ export default function HolidaysPanel({
           <p>
             Não foi possível confirmar o estado atual dos feriados. As alterações dos feriados afetados ficaram bloqueadas para não gravar um estado desatualizado, pois a operação anterior pode ter sido aplicada.
           </p>
-          <button className="btn mt-2 text-xs" type="button" disabled={verifying} onClick={onRetryVerification}>
+          <button data-support-target="parameters-retry-holiday" className="btn mt-2 text-xs" type="button" disabled={verifying} onClick={onRetryVerification}>
             Verificar novamente
           </button>
         </div>
@@ -92,10 +92,10 @@ export default function HolidaysPanel({
                     </select>
                   </label>
                   <div className="actions-row actions-row-start">
-                    <button className="btn btn-primary text-xs" type="submit" disabled={savingHoliday}>
+                    <button data-support-target="parameters-save-holiday" className="btn btn-primary text-xs" type="submit" disabled={savingHoliday}>
                       Salvar feriado
                     </button>
-                    <button className="btn text-xs" type="button" disabled={savingHoliday} onClick={onCancelEdit}>
+                    <button data-support-target="parameters-cancel-holiday" className="btn text-xs" type="button" disabled={savingHoliday} onClick={onCancelEdit}>
                       Cancelar
                     </button>
                   </div>
@@ -137,7 +137,7 @@ export default function HolidaysPanel({
                 >
                   Editar
                 </button>
-                <button
+                <button data-support-explain="parameters-delete-holiday"
                   className="btn text-xs"
                   type="button"
                   aria-label={`Excluir feriado ${item.name}`}

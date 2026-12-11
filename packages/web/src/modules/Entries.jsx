@@ -343,7 +343,7 @@ export default function Entries({ shared }) {
               </div>
             </fieldset>
             <label className="text-xs text-[#9FB3BF] sm:col-span-2">Observação<textarea className="field mt-1" rows={2} maxLength={2000} value={form.note} onChange={event => update('note', event.target.value)} /></label>
-            <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" data-support-target="entries-save" type="submit" disabled={busy || monthClosed}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
+            <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button data-support-target="entries-cancel" className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" data-support-target="entries-save" type="submit" disabled={busy || monthClosed}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
             </fieldset>
           </form>
           {previewError && <p className="mt-4 text-sm text-[#E6B78B]" role="status">{previewError}
@@ -377,7 +377,7 @@ export default function Entries({ shared }) {
                       <td>{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
                       <td className="tabular entry-window">{entry.start && entry.end ? `${entry.start}–${entry.end}` : '—'}{entry.start && entry.end && <EntryDays date={entry.date} start={entry.start} end={entry.end} holidays={holidaysByDate} />}</td>
                       <td className="num"><EntryAmount id={entry.id} refreshKey={revision} /></td>
-                      <td className="actions-cell"><div className="actions-row"><button className="btn text-xs" type="button" onClick={() => { const selected = selectedEntry === entry.id ? null : entry.id; setSelectedEntry(selected); shared.setSupportEntry?.(selected); }} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button className="btn text-xs" type="button" onClick={() => { shared.setSupportEntry?.(entry.id); startEdit(entry); }} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
+                      <td className="actions-cell"><div className="actions-row"><button data-support-target={selectedEntry===entry.id?'entries-close-parts':'entries-parts'} className="btn text-xs" type="button" onClick={() => { const selected = selectedEntry === entry.id ? null : entry.id; setSelectedEntry(selected); shared.setSupportEntry?.(selected); }} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button data-support-target="entries-edit" className="btn text-xs" type="button" onClick={() => { shared.setSupportEntry?.(entry.id); startEdit(entry); }} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button data-support-target="entries-remove" className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -425,7 +425,7 @@ export function EntryAmount({ id, refreshKey }) {
   useEffect(() => { load(); return () => { request.current += 1; }; }, [id, refreshKey]);
   if (state.status === 'error') return <span className="entry-amount">
     {state.amount != null && <span className="tabular">{brl(state.amount)}</span>}
-    <button type="button" className="entry-amount-error" onClick={load} title={state.message} aria-label={`Recalcular o valor deste lançamento: ${state.message}`}>Erro · recalcular</button>
+    <button data-support-target="entries-recalculate" type="button" className="entry-amount-error" onClick={load} title={state.message} aria-label={`Recalcular o valor deste lançamento: ${state.message}`}>Erro · recalcular</button>
     <span role="alert" className="mt-0.5 block whitespace-normal text-[11px] text-[#FCA5A5]">{state.message}</span>
   </span>;
   return <span className="tabular">
@@ -507,8 +507,8 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
           {part.notes && <p className="part-card-note">{part.notes}</p>}
         </div>
         <div className="actions-row">
-          <button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => { setEditing(part.id); setForm({ name: part.name, cost: brlInput(part.costCents), notes: part.notes ?? '', equipmentId: part.equipmentId }); }}>Editar peça</button>
-          <button type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => remove(part)}>Excluir peça</button>
+          <button data-support-target="entries-edit-part" type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => { setEditing(part.id); setForm({ name: part.name, cost: brlInput(part.costCents), notes: part.notes ?? '', equipmentId: part.equipmentId }); }}>Editar peça</button>
+          <button data-support-target="entries-remove-part" type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => remove(part)}>Excluir peça</button>
         </div>
       </div>
       <PartPhotos partId={part.id} partName={part.name} writable={writable} busy={busy} mutate={mutate} reportIssue={reportIssue} />
@@ -517,13 +517,13 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
       <h4>{editing ? 'Editar peça' : 'Adicionar peça'}</h4>
       {!machines.length && <div className="parts-need-machine">
         <p>Associe uma máquina ao lançamento antes de adicionar peças.</p>
-        <button type="button" className="btn text-xs" onClick={onEditEntry}>Editar lançamento e associar máquina</button>
+        <button data-support-target="entries-link-machine" type="button" className="btn text-xs" onClick={onEditEntry}>Editar lançamento e associar máquina</button>
       </div>}
       <label>Nome<input className="field" required maxLength={200} value={form.name} disabled={!writable || busy} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
       <label>Custo (R$)<input className="field" required inputMode="decimal" value={form.cost} disabled={!writable || busy} onChange={event => editCost(event.target.value, event)} /></label>
       {!checkingClosing && <label>Máquina<select className="field parts-machine-select" required value={form.equipmentId} disabled={!writable || busy || !machines.length} onChange={event => setForm(current => ({ ...current, equipmentId: event.target.value }))}><option value="">Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       <label>Observações<textarea className="field" maxLength={2000} value={form.notes} disabled={!writable || busy} onChange={event => setForm({ ...form, notes: event.target.value })} /></label>
-      <div className="flex gap-2"><button className="btn btn-primary" disabled={!writable || busy || !machines.length}>{editing ? 'Salvar peça' : 'Adicionar peça'}</button>{editing && <button type="button" className="btn" onClick={reset}>Cancelar</button>}</div>
+      <div className="flex gap-2"><button data-support-target={editing?'entries-save-part':'entries-add-part'} className="btn btn-primary" disabled={!writable || busy || !machines.length}>{editing ? 'Salvar peça' : 'Adicionar peça'}</button>{editing && <button data-support-target="entries-cancel-part" type="button" className="btn" onClick={reset}>Cancelar</button>}</div>
     </form>
   </section>;
 }
@@ -579,7 +579,7 @@ function PartPhotos({ partId, partName, writable, busy, mutate, reportIssue }) {
           {list.length > 0 && <ul className="photo-grid">
             {list.map(photo => <li key={photo.id} className="photo-item">
               <PhotoThumbnail partId={partId} photo={photo} reportIssue={reportIssue} />
-              <button type="button" className="btn text-xs" disabled={!writable || busy || Boolean(pending)} onClick={() => remove(kind, photo)}>Excluir {label.toLowerCase()}</button>
+              <button data-support-explain="entries-remove-photo" type="button" className="btn text-xs" disabled={!writable || busy || Boolean(pending)} onClick={() => remove(kind, photo)}>Excluir {label.toLowerCase()}</button>
             </li>)}
           </ul>}
           <label className={`photo-upload${!writable || busy || pending || !photos || full ? ' is-disabled' : ''}`}>
@@ -617,7 +617,7 @@ export function PhotoThumbnail({ partId, photo, previewTimeoutMs, reportIssue })
     }).catch(problem => { if (active) { reportIssue?.('photo',issueCode('photo',problem)); setError(true); } });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [partId, photo.id, attempt, previewTimeoutMs]);
-  if (error) return <span className="photo-thumb-placeholder" role="status">Não foi possível carregar a foto. <button type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button></span>;
+  if (error) return <span className="photo-thumb-placeholder" role="status">Não foi possível carregar a foto. <button data-support-target="entries-retry-photo" type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button></span>;
   const label = `Foto ${photo.kind === 'BEFORE' ? 'antes' : 'depois'}`;
   return <PhotoViewer label={label} url={url} thumbnailUrl={thumb} thumbnailClassName="photo-thumb" triggerClassName="photo-trigger" placeholderClassName="photo-thumb-placeholder" />;
 }
@@ -643,12 +643,12 @@ export function PhotoViewer({ label, url, thumbnailUrl, thumbnailClassName, trig
   }, [open]);
   if (!url) return <span className={placeholderClassName}>Carregando foto…</span>;
   return <>
-    <button ref={trigger} type="button" className={triggerClassName} onClick={() => setOpen(true)} aria-label={`Ampliar ${label}`} title={`Ampliar ${label}`}>
+    <button data-support-target="entries-photo" ref={trigger} type="button" className={triggerClassName} onClick={() => setOpen(true)} aria-label={`Ampliar ${label}`} title={`Ampliar ${label}`}>
       <img src={thumbnailUrl || url} alt={label} className={thumbnailClassName} />
       {note && <span className="photo-trigger-label">{note}</span>}
     </button>
     {open && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label={label} onClick={event => { if (event.target === event.currentTarget) setOpen(false); }}>
-      <button ref={closeButton} type="button" className="btn photo-lightbox-close" onClick={() => setOpen(false)}>Fechar</button>
+      <button data-support-explain="entries-photo-close" ref={closeButton} type="button" className="btn photo-lightbox-close" onClick={() => setOpen(false)}>Fechar</button>
       <img src={url} alt={label} />
       {note && <p className="photo-lightbox-label">{note}</p>}
     </div>}
