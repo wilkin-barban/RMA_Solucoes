@@ -458,7 +458,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       const control=next&&guideEntry(module,next)&&inspect(next).status==='ready'?next:null;
       lastControl.current=control;
       const serial=++speech.current;
-      setTurns(previous=>[...previous.slice(-5),{...response,detail,control,serial,question:response.protected?'Pergunta omitida por privacidade.':text}]);
+      setTurns(previous=>[...previous.slice(-5),{...response,detail,control,serial,question:response.protected?'Pergunta omitida por privacidade.':response.questionLabel??text}]);
     }catch(e){if(alive.current){setProblem(messageFor(e));if(e?.payload?.error==='support_unavailable')void onUnavailable();}}
     finally{submitting.current=false;if(alive.current)setBusy(false);}
   }
