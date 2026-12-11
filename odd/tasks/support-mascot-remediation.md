@@ -221,3 +221,16 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   lo que desaparecen la función de clasificación de idioma y las seis CRITICAL que atacaban. Suite
   **970/970** con build y `check:openapi`. La revisión nativa queda sin dictamen favorable por el defecto
   de L18; el candidato, en cambio, ya no contiene la clase de defecto que tres rondas señalaron.
+
+- L20. **Cuarta revisión: aprobada.** Lineage `review-caf260f12c06532d`, candidato
+  `sha256:9c96cf06100451a2770c64ddfc3d26369f74cc13994b9ab97686beeab51fcc52`, 848 líneas, cuatro lentes,
+  sin refuter ni validador (no hubo hallazgo grave). Autoridad quemada con
+  `review.acknowledge-approved` (`gentle-ai.review-acknowledged/v1`). La entrega sigue siendo política
+  ordinaria del repositorio: no publica ni despliega nada por sí sola.
+  Seis hallazgos **no bloqueantes** (informativos, sin transición de corrección) que quedan como trabajo
+  posterior: R2-001 y R3-003, la documentación de operación todavía describe respuestas generadas por el
+  modelo y su fallback, que el chat ya no usa; R2-002 y R4-001, el `catch` del desglose convierte todo
+  fallo (base, snapshot corrupto) en «falta vigencia», y debería separar la condición conocida del error
+  inesperado y registrar esto último; R3-001, un modal oculto por `opacity` en un ancestro sigue
+  bloqueando el destacado, porque la opacidad no se hereda en el estilo computado; R3-002, el test de
+  apuntado en navegador real sigue pendiente (el actual sustituye rectángulos en un DOM simulado).
