@@ -1,6 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { Window } from 'happy-dom';
+import { build } from 'esbuild';
+
+const window = new Window({ url: 'http://localhost/app/' });
+Object.assign(globalThis, { window, document: window.document, HTMLElement: window.HTMLElement, Node: window.Node, Event: window.Event, localStorage: window.localStorage, IS_REACT_ACT_ENVIRONMENT: true });
+const require = createRequire(import.meta.url);
+const React = require('react');
+const bundle = await build({
+ stdin: { contents: "import {createRoot} from 'react-dom/client'; import Support from './packages/web/src/modules/Support.jsx'; export {createRoot, Support};", resolveDir: process.cwd(), sourcefile: 'support-test.jsx', loader: 'jsx' },
+ bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*', 'react-dom', 'react-dom/*']
+});
+const host = { exports: {} };
+new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, host, host.exports);
+const { createRoot, Support } = host.exports;
+async function renderSupport(settings) {
+ const container = document.createElement('div'); document.body.append(container);
+ const root = createRoot(container);
+ await React.act(async () => root.render(React.createElement(Support, { userId:'test-user', preference:true, onToggle:()=>{}, settings, onConfigChanged:()=>{} })));
+ return { container, root };
+}
 const read = path => readFile(new URL(path,import.meta.url),'utf8');
 test('support uses authenticated panel navigation and is independent of scope loading',async()=>{
  const app=await read('../src/App.jsx');
@@ -38,19 +59,29 @@ test('the anchored conversation has its composer and no toolbox or preferences',
  assert.doesNotMatch(view,/MascotTools|Tela de referência/);
 });
 test('support links the portfolio home and explains unavailable provider administration',async()=>{
- const view=await read('../src/modules/Support.jsx');
- assert.match(view,/href="https:\/\/wilkinbarban\.duckdns\.org\/"/);
- assert.doesNotMatch(view,/massas-launch#contact/);
- assert.match(view,/settings\.canManage\s*\?\s*<SupportWizard/);
- assert.match(view,/Configuração do DeepSeek indisponível para esta sessão/);
+ const {container,root}=await renderSupport({canManage:false,configured:false,enabled:false});
+ try {
+  assert.equal(container.querySelector('[data-support-target="support-portfolio"]')?.getAttribute('href'),'https://wilkinbarban.duckdns.org/');
+  assert.match(container.textContent,/Configuração do DeepSeek indisponível para esta sessão/);
+  assert.equal(container.querySelector('#support-config-title'),null);
+ } finally { await React.act(async()=>root.unmount()); container.remove(); }
+ const admin=await renderSupport({canManage:true,configured:false,enabled:false});
+ try {
+  assert.match(admin.container.querySelector('#support-config-title')?.textContent ?? '',/Configurar DeepSeek/);
+  assert.doesNotMatch(admin.container.textContent,/Configuração do DeepSeek indisponível para esta sessão/);
+ } finally { await React.act(async()=>admin.root.unmount()); admin.container.remove(); }
 });
 
 test('mascot settings and launcher fail closed until DeepSeek is configured and enabled',async()=>{
  const app=await read('../src/App.jsx');
- const view=await read('../src/modules/Support.jsx');
  assert.match(app,/const mascotAvailable = mascotIsAvailable\(supportSettings\)/);
  assert.match(app,/\{mascotAvailable && mascotEnabled && <SupportMascot/);
- assert.match(view,/available=\{mascotIsAvailable\(settings\)\}/);
+ const unavailable=await renderSupport({canManage:false,configured:true,enabled:false});
+ try { assert.equal(unavailable.container.querySelector('[role="switch"]').checked,false); assert.equal(unavailable.container.querySelector('fieldset').disabled,true); }
+ finally { await React.act(async()=>unavailable.root.unmount()); unavailable.container.remove(); }
+ const available=await renderSupport({canManage:false,configured:true,enabled:true});
+ try { assert.equal(available.container.querySelector('[role="switch"]').checked,true); assert.equal(available.container.querySelector('fieldset').disabled,false); }
+ finally { await React.act(async()=>available.root.unmount()); available.container.remove(); }
  const {mascotIsAvailable}=await import('../src/modules/support-identity.mjs');
  for(const row of [null,{}, {configured:false,enabled:true},{configured:true,enabled:false}]) assert.equal(mascotIsAvailable(row),false);
  assert.equal(mascotIsAvailable({configured:true,enabled:true}),true);
