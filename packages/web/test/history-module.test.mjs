@@ -101,9 +101,19 @@ test('opening a history month selects its client, contract and month in Fechamen
     return response([]);
   };
   const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
+  // Under the full suite this shell needs more than four ticks; wait for the element instead of
+  // asserting on a fixed settle, which made this test flaky by load and not by behaviour.
+  const waitFor = async (find, label) => {
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      const found = find();
+      if (found) return found;
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+    }
+    assert.fail(`${label} never appeared`);
+  };
   try {
     await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(App))); }); await settle();
-    const nav = [...container.querySelectorAll('nav button')].find(b => b.textContent.trim() === 'Histórico'); assert.ok(nav);
+    const nav = await waitFor(() => [...container.querySelectorAll('nav button')].find(b => b.textContent.trim() === 'Histórico'), 'the Histórico module button');
     await act(async () => { nav.click(); }); await settle();
     const open = [...container.querySelectorAll('button')].find(b => b.textContent === 'Abrir mês'); assert.ok(open);
     await act(async () => { open.click(); }); await settle();

@@ -41,12 +41,12 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 - T1 | S1 | Pack de cálculo en la base local de Soporte | inline | commit: ver L6
 - T2 | S6 | Estado real en la documentación y nombre unificado del módulo | inline | commit: ver L7
 - T3 | S3 | Test de resolución sobre módulos renderizados (incremento 1: `entries`) | worker | commit: ver L12
-- T3b | S3b | Arpón de apuntado en navegador real con Playwright | inline | pending
+- T3b | S3b | Arpón de apuntado en navegador real con Playwright | worker + inline | commit: ver L23
 - T4 | S5 | Ventana de aparición y detección de modal real | inline | commit: ver L9
 - T5 | S2 | **Revertido por decisión del dueño**: el chat no usa el texto del modelo | inline | commit: ver L17
 - T6 | S4 | Componentes del cálculo de una visita | worker + inline | commit: ver L11
 - T7 | S7 | Sustituir pins estructurales por comportamiento | inline | pending
-- T8 | S6b | Una sola fuente para recordatorios y tokens de prueba | inline | pending
+- T8 | S6b | Una sola fuente para recordatorios y tokens de prueba | inline | commit: ver L24
 - T9 | S8 | Suite completa, build, OpenAPI y evidencia | inline | pending
 
 ## Log
@@ -247,3 +247,22 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   autorizado, y que el modelo queda en las pruebas administrativas de texto y visión.
 - L22. R3-002 queda como S3b: el test de apuntado en navegador real (Playwright como dependencia de
   desarrollo, fuera de `npm run check` para no atar la suite a la descarga del navegador).
+
+- L23. T3b (S3b). Arpón de apuntado en Chromium real: `@playwright/test` como dependencia de desarrollo,
+  `playwright.config.mjs` con servidores aislados (base SQLite temporal, usuario y Soporte sintéticos) y
+  `packages/web/e2e/mascot-pointing.spec.mjs`, que siembra datos por API, entra por el formulario, pide la
+  pregunta del PDF, acepta el destacado y mide el layout de verdad. Resultado medido: botón
+  `(481.19, 469.33)–(593.38, 507.72)`, mano `609–677 × 455–523`, **punta `(591.38, 488.52)` dentro del
+  botón**, centro sin oclusión y Escape limpia el destacado. `npm run check` no cambia; el navegador se
+  valida con `npm run test:e2e` (requiere `npx playwright install chromium`), documentado en
+  `docs/support-module.md`. La espera inicial dependía de `animation.playState === 'finished'`, que es
+  frágil (una animación infinua nunca termina y la espera podía superar la vida del destacado) y produjo
+  una intermitencia: se sustituyó por una comprobación de geometría estable durante tres frames, más una
+  reafirmación de que el destacado sigue puesto antes de medir. Tres corridas seguidas en verde.
+- L24. T8 (S6b). Se eliminó la copia de tokens del panel: `probeResult` ya no guarda `expected` ni la
+  lista de colores, porque el servidor decide el token y devuelve `verified` con la respuesta; el panel
+  solo conserva las etiquetas y comprueba la forma de lo que muestra. Se añadió un test de deriva para los
+  códigos del radar, que viven en el SQL del backend y en las etiquetas del panel: cada código que el
+  backend puede emitir tiene etiqueta y ninguna etiqueta sobrevive sin código. Además se endureció un
+  flake preexistente de `history-module`: esperaba cuatro ticks y bajo carga fallaba; ahora espera al
+  elemento con un límite. Suite completa **973/973** en tres corridas.

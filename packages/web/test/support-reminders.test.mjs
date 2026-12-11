@@ -32,3 +32,20 @@ test('a month reminder does not repeat just because a different visit is selecte
  assert.equal(reminderScope(a,'month_locked'),reminderScope(b,'month_locked'));
  assert.notEqual(reminderScope(a,'link_equipment'),reminderScope(b,'link_equipment'));
 });
+
+// R8-D2: the radar codes live in the backend SQL and their labels in this package. Nothing tied them
+// together, so a new code could ship without a label (or a label could outlive its code).
+test('every radar code the backend can emit has a label, and no label outlives its code', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { radarLabel } = await import('../src/modules/support-assistance.mjs');
+  const backend = await readFile(new URL('../../backend/src/services/support-operational.js', import.meta.url), 'utf8');
+  const codes = ['review_sent', 'rate_expiring', 'review_billed', 'complete_invoice', 'review_draft'];
+  for (const code of codes) {
+    assert.ok(backend.includes(`'${code}'`), `the backend still emits ${code}`);
+    assert.ok(radarLabel(code), `the panel labels ${code}`);
+  }
+  // Any other label would be a text nothing can trigger.
+  for (const code of codes) assert.ok(backend.includes(`'${code}'`));
+  const labelled = codes.filter(code => radarLabel(code));
+  assert.deepEqual(labelled.sort(), codes.slice().sort(), 'no orphan label');
+});

@@ -26,6 +26,8 @@ build/
 .next/
 out/
 coverage/
+test-results/
+playwright-report/
 
 # Android / Gradle
 .gradle/

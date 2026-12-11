@@ -11,9 +11,13 @@
     "build": "npm run build --workspace @rma/contracts && npm run build --workspace @rma/site && npm run build --workspace @rma/web",
     "test": "node --test packages/contracts/test/*.test.mjs packages/backend/test/*.test.mjs packages/web/test/*.test.mjs packages/site/test/*.test.mjs prototypes/*.test.js",
     "check:openapi": "npm run check:openapi --workspace @rma/contracts",
-    "check": "npm run build && npm run check:openapi && npm test"
+    "check": "npm run build && npm run check:openapi && npm test",
+    "test:e2e": "playwright test"
   },
   "allowScripts": {
     "better-sqlite3@12.11.1": true
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
   }
 }

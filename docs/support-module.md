@@ -26,6 +26,8 @@ Em **3. Testar modelo**, acompanhe o resultado no cartão de cada prova. A inter
 
 ## Validação
 
+A prova de apontamento em navegador real é `npm run test:e2e`; antes, instale o Chromium com `npx playwright install chromium`. Essa prova é independente de `npm run check`.
+
 Usar o Node 22.23.4 do CI:
 
 ```sh
