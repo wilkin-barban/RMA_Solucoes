@@ -96,6 +96,12 @@ test('a short safe answer is accepted, while language and safety guards still re
   for (const answer of [
     'Open the PDF.',                                  // another language
     'Abre el PDF del cierre.',                        // Spanish, must stay refused
+    // Shared words are the trap: "abra" exists in both languages, so one marker is not proof of
+    // Portuguese. These carry Spanish evidence and were the review's R2-001 / R3-001 finding.
+    'Abra el documento.',
+    'Use el botón Guardar.',
+    'Selecciona el cierre del mes.',
+    'Confira el total de la visita.',
     'Veja https://exemplo.test',                      // link
     '<b>Abra</b> o PDF',                              // markup
     'Abra\u0007 o PDF',                               // control character

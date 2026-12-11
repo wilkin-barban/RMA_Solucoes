@@ -99,6 +99,11 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   HTML, caracteres de control y las palabras que delatan castellano o inglés. Comprobado a mano:
   "Abra o PDF A4." y "Clique em Abrir PDF A4." pasan; "Abre el PDF del cierre." y "Open the PDF." no.
   No se envía nada nuevo al proveedor (decisión 1 del dueño: la frontera de privacidad no se mueve).
+  **Corregido tras la revisión nativa (R2-001, R3-001):** contar marcadores no distingue idiomas, porque
+  «abra» existe en los dos; «Abra el documento.» pasaba con un solo marcador. La guarda ya no cuenta:
+  rechaza cuando aparece una palabra que solo existe en castellano (el, los, las, del, es, con, cuando…)
+  o una señal inglesa, y acepta si el texto trae letras que solo el portugués usa (ã, õ, ç, á, ê…) o al
+  menos un marcador pt-BR. Los cuatro casos compartidos quedaron como pins.
   7/7 en el archivo y 65/65 en el conjunto de Soporte.
 
 - L9. T4. Dos correcciones en el destacado: `blocked()` abortaba con solo existir cualquier nodo

@@ -141,14 +141,21 @@ export function safeConversationMessages(topic, follow) {
   ];
 }
 const pt = /\b(?:voce|nao|selecione|confira|fechamento|pecas|lan[cç]amentos|opcao|clique|use|seu|mes|rascunho|conferencia|antes|para|painel|visao|pode|botao|aguarde|esta|estao|escolha|cadastre|informe|abra|revise|consulte|permite|exibe)\b/gu;
-// One Portuguese marker is enough: "Abra o PDF A4." is a correct answer and used to be discarded for
-// carrying a single marker, which pushed a valid model reply back to the canned local text (R8-I4).
-// The language, markup, link, control-character and length guards stay as they were.
+// Spanish words that are not Portuguese words. Counting Portuguese markers alone cannot tell the two
+// languages apart: "Abra el documento." shares "abra" and passed a one-marker rule (R8 review R2-001,
+// R3-001). Each entry here is absent from Portuguese, so its presence is evidence, not a heuristic.
+const foreign = /\b(?:el|los|las|del|es|son|sus|pero|tambien|usted|puedes|puede|debes|debe|haga|selecciona|cierre|primero|despues|boton|muy|sin|hasta|con|cuando|donde|hay|hace|tiene|tienes|click on|you|your|select the|to open|the screen)\b/u;
+// Portuguese-only letters survive only in the raw answer, so that check reads it before normalising.
+const ptLetters = /[ãõáâéêíóôúç]/iu;
+// A valid, safe answer short enough to carry a single marker must not be discarded (R8-I4), and a
+// reply already written in Portuguese — accented letters or a marker — is accepted unless it shows
+// Spanish evidence.
 export function usableConversationAnswer(answer){
-  return typeof answer==='string' && answer.length<=1000 && /\p{L}/u.test(answer) &&
-    !/[@<>{}]|https?:|www\.|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(answer) &&
-    !/\b(?:puedes|puede|usted|debes|debe|haga|selecciona|cierre|primero|despues|boton|click on|you|your|select the|to open|the screen)\b/u.test(normalize(answer)) &&
-    new Set(normalize(answer).match(pt)??[]).size>=1;
+  if (typeof answer!=='string' || answer.length>1000 || !/\p{L}/u.test(answer)) return false;
+  if (/[@<>{}]|https?:|www\.|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(answer)) return false;
+  const flat=normalize(answer);
+  if (foreign.test(flat)) return false;
+  return ptLetters.test(answer) || new Set(flat.match(pt)??[]).size>=1;
 }
 
 export function createConversationMemory(now=Date.now) {
