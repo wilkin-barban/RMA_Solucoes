@@ -234,3 +234,16 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   inesperado y registrar esto último; R3-001, un modal oculto por `opacity` en un ancestro sigue
   bloqueando el destacado, porque la opacidad no se hereda en el estilo computado; R3-002, el test de
   apuntado en navegador real sigue pendiente (el actual sustituye rectángulos en un DOM simulado).
+
+- L21. Hallazgos no bloqueantes de la revisión aprobada, cerrados en `b0fc75a` (suite 972/972 con build y
+  `check:openapi`). **R2-002 y R4-001**: el `catch` del desglose ya no convierte todo en «falta de
+  vigencia»; solo la condición conocida (`missing_rate_schedule`) manda a revisar tarifas, y cualquier
+  otro fallo (snapshot ilegible, lectura de base) se registra en el log y se informa como lo que es, con
+  un test que congela un mes con `snapshot_json` corrupto y comprueba que la respuesta no menciona
+  tarifas. **R3-001**: `modalOpen()` recorre los ancestros, porque `opacity`, `visibility` y `display` no
+  se heredan en el valor computado y un padre transparente dejaba el modal bloqueando; test de los cuatro
+  casos. **R2-001 y R3-003**: `docs/support-module.md` ya no describe respuestas generadas por el modelo
+  ni fallback del proveedor en el chat; dice que la respuesta sale del catálogo revisado y del contexto
+  autorizado, y que el modelo queda en las pruebas administrativas de texto y visión.
+- L22. R3-002 queda como S3b: el test de apuntado en navegador real (Playwright como dependencia de
+  desarrollo, fuera de `npm run check` para no atar la suite a la descarga del navegador).
