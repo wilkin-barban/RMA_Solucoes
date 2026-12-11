@@ -2,7 +2,7 @@ import { conversationOrigin } from './support-chat-origin.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { guideDock, guideTip } from './support-guide-dock.mjs';
-import { guideOptions, radarKey, radarLabel, resolveGuideTarget } from './support-assistance.mjs';
+import { GUIDE_APPEAR_WINDOW_MS, guideOptions, modalOpen, radarKey, radarLabel, resolveGuideTarget } from './support-assistance.mjs';
 
 export function useRadar(revision,paused,module){
   const [result,setResult]=useState(null),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
@@ -41,7 +41,7 @@ export function GuideBeacon({request,module,onDone,onDock,launcher}){
     const anchor=launcher.current, mascot=anchor?.closest('.rma-mascot');
     const home=anchor?.getBoundingClientRect();
     let target, timer, frame, expires, waitTimer, stopped=false;
-    const deadline=Date.now()+1600;
+    const deadline=Date.now()+GUIDE_APPEAR_WINDOW_MS;
     const viewport=()=> {
       const v=window.visualViewport;
       return v?{left:v.offsetLeft,top:v.offsetTop,width:v.width,height:v.height}
@@ -49,7 +49,7 @@ export function GuideBeacon({request,module,onDone,onDock,launcher}){
     };
     // The only accepted destination is an exact, visible registered control; the mascot
     // itself can transiently cross it, but never ignore a modal or any other obstruction.
-    const blocked=()=>document.visibilityState==='hidden'||document.querySelector('[aria-modal="true"]');
+    const blocked=()=>document.visibilityState==='hidden'||modalOpen(document);
     const valid=()=>{
       if(!target||blocked()||resolveGuideTarget(root,module,request.id,true,mascot)!==target)return false;
       const box=target.getBoundingClientRect(), v=viewport();

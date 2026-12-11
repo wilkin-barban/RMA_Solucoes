@@ -42,7 +42,7 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 - T2 | S6 | Estado real en la documentación y nombre unificado del módulo | inline | commit: ver L7
 - T3 | S3 | Marcado de filas repetidas y test de resolución sobre módulos renderizados | inline | pending
 - T3b | S3b | Arpón de apuntado en navegador real con Playwright | inline | pending
-- T4 | S5 | Ventana de aparición y detección de modal real | inline | pending
+- T4 | S5 | Ventana de aparición y detección de modal real | inline | commit: ver L9
 - T5 | S2 | Aceptar respuestas cortas seguras | inline | commit: ver L8
 - T6 | S4 | Componentes del cálculo de una visita | inline | pending
 - T7 | S7 | Sustituir pins estructurales por comportamiento | inline | pending
@@ -100,3 +100,11 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   "Abra o PDF A4." y "Clique em Abrir PDF A4." pasan; "Abre el PDF del cierre." y "Open the PDF." no.
   No se envía nada nuevo al proveedor (decisión 1 del dueño: la frontera de privacidad no se mueve).
   7/7 en el archivo y 65/65 en el conjunto de Soporte.
+
+- L9. T4. Dos correcciones en el destacado: `blocked()` abortaba con solo existir cualquier nodo
+  `aria-modal="true"` en el documento, incluso oculto; ahora `modalOpen(doc)` exige que el nodo esté
+  renderizado (rects) y fuera de un subárbol oculto/inerte. Y la ventana de aparición pasa de 1,6 s a
+  `GUIDE_APPEAR_WINDOW_MS = 4000`, porque una lista que llega por fetch puede tardar más que lo que el
+  botón tarda en pintarse; el reintento sigue cada 100 ms. Ambas cosas quedan como funciones
+  exportadas y pinadas en `support-assistance.test.mjs` (4/4), con el caso "declarado pero no
+  renderizado" explícito. 66/66 en el conjunto de Soporte.

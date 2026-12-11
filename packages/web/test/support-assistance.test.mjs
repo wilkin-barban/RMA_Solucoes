@@ -45,3 +45,18 @@ test('radar avoids repeat, but can alert again for a new pending state',()=>{
  assert.equal(gate.offer(['d'],202),false);
  assert.equal(gate.offer(['d'],250),true);
 });
+
+// R8-P5: the guide aborted the moment any `aria-modal="true"` node existed in the document, even a
+// hidden one; and the appearance window (1,6 s) was shorter than a real month load, so a control that
+// rendered after the fetch was reported as missing. Both are now explicit and testable.
+test('a hidden aria-modal node does not block the guide, a visible one does', async () => {
+  const { modalOpen, GUIDE_APPEAR_WINDOW_MS } = await import('../src/modules/support-assistance.mjs');
+  const node = (rects, hidden) => ({ getClientRects: () => Array.from({ length: rects }), closest: () => (hidden ? {} : null) });
+  assert.equal(modalOpen({ querySelectorAll: () => [] }), false, 'no modal at all');
+  assert.equal(modalOpen({ querySelectorAll: () => [node(0, false)] }), false, 'declared but not rendered');
+  assert.equal(modalOpen({ querySelectorAll: () => [node(2, true)] }), false, 'rendered but inside a hidden subtree');
+  assert.equal(modalOpen({ querySelectorAll: () => [node(2, false)] }), true, 'a real, visible modal blocks');
+  assert.equal(modalOpen(undefined), false, 'a missing document never blocks');
+  // A month load can take longer than the old 1,6 s window; keep a real allowance and pin it.
+  assert.ok(GUIDE_APPEAR_WINDOW_MS >= 4000, 'the control may appear after the data arrives');
+});

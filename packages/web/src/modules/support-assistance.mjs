@@ -9,6 +9,14 @@ function rendered(node,doc){
   const style=doc.defaultView.getComputedStyle(node);
   return style.visibility==='visible'&&style.opacity!=='0';
 }
+// A control that appears after a fetch must still be found; 1,6 s was shorter than a real month load.
+export const GUIDE_APPEAR_WINDOW_MS=4000;
+/** A modal blocks the guide only while it is really on screen: a hidden `aria-modal` node is not a
+ *  dialog and used to abort the highlight from another part of the tree (R8-P5). */
+export function modalOpen(doc){
+  const nodes=doc?.querySelectorAll?.('[aria-modal="true"]')??[];
+  return [...nodes].some(node=>(node.getClientRects?.().length??0)>0&&!node.closest?.('[hidden],[inert]'));
+}
 export function inspectGuideTarget(root,module,id){
  const entry=guideEntry(module,id);
  if(!root||root.dataset.supportScreen!==module||!entry||entry.explainOnly)return {status:'missing'};
