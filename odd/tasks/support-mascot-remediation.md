@@ -40,11 +40,11 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 
 - T1 | S1 | Pack de cálculo en la base local de Soporte | inline | commit: ver L6
 - T2 | S6 | Estado real en la documentación y nombre unificado del módulo | inline | commit: ver L7
-- T3 | S3 | Test de resolución sobre módulos renderizados (incremento 1: `entries`) | worker | pending
+- T3 | S3 | Test de resolución sobre módulos renderizados (incremento 1: `entries`) | worker | commit: ver L12
 - T3b | S3b | Arpón de apuntado en navegador real con Playwright | inline | pending
 - T4 | S5 | Ventana de aparición y detección de modal real | inline | commit: ver L9
 - T5 | S2 | Aceptar respuestas cortas seguras | inline | commit: ver L8
-- T6 | S4 | Componentes del cálculo de una visita | worker + inline | pending
+- T6 | S4 | Componentes del cálculo de una visita | worker + inline | commit: ver L11
 - T7 | S7 | Sustituir pins estructurales por comportamiento | inline | pending
 - T8 | S6b | Una sola fuente para recordatorios y tokens de prueba | inline | pending
 - T9 | S8 | Suite completa, build, OpenAPI y evidencia | inline | pending
@@ -138,3 +138,10 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   declaran `missing`; renombrar un control global todavía no lo detecta este test. Siguiente incremento:
   montar el shell real (`App` autenticado) para cubrir ese cromo, sin reinterpretar la ausencia en el
   montaje aislado como comportamiento de producción.
+
+- L13. Estado tras `cc4467c`: suite completa **969/969** con build (Astro incluido) y `check:openapi`.
+  Cerrados en este tramo: S1, S6, S5, S2, S4 y S3 (incremento 1). Pendientes: S3b (Playwright, decisión
+  del dueño), S7 (sustituir pins estructurales), S6b (fuente única de recordatorios y tokens) y S8
+  (verificación final). Frontera de slice: la rama llega a **631 líneas autoradas en 9 commits**, por
+  encima de la guía de ~400; la unidad se mantiene deliberadamente junta porque los siete hallazgos se
+  pidieron y verificaron como una sola ronda, y los commits separan backend, panel y documentación.
