@@ -45,7 +45,7 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 - T4 | S5 | Ventana de aparición y detección de modal real | inline | commit: ver L9
 - T5 | S2 | **Revertido por decisión del dueño**: el chat no usa el texto del modelo | inline | commit: ver L17
 - T6 | S4 | Componentes del cálculo de una visita | worker + inline | commit: ver L11
-- T7 | S7 | Sustituir pins estructurales por comportamiento | worker + inline | **parcial**: 4 reemplazados en `support.test.mjs`, 26 pins estructurales siguen
+- T7 | S7 | Sustituir pins estructurales por comportamiento | worker + inline | **parcial**: 7 reemplazados y verificados por mutación; 17 pins siguen en `support.test.mjs` y 1 en `support-identity.test.mjs`
 - T8 | S6b | Una sola fuente para recordatorios y tokens de prueba | inline | commit: ver L24
 - T9 | S8 | Suite completa, build, OpenAPI y evidencia | inline | pending
 
@@ -335,3 +335,17 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
     el chat declara su orientación local si el proveedor falla. Contradicción corregida: un proveedor
     indisponible no altera el chat y no hay fallback de modelo que declarar.
   Suite completa **973/973** con build y `check:openapi`.
+
+- L30. T7 (S7), incremento 2. En `support.test.mjs` el test de la interfaz pasó de leer el fuente a
+  **renderizar** el componente y afirmar lo que el operario ve: el botón «Baixar guia em PDF», el enlace
+  de contacto (comparado como `href` real), la ausencia de `input[type=file]` y de las opciones retiradas,
+  el interruptor de la mascota con su estado `checked` y el `fieldset` bloqueado cuando no hay proveedor
+  configurado. Verificado con **dos mutaciones propias** sobre `Support.jsx`: cambiar el `mailto` → rojo;
+  `disabled={!available}` → `disabled={false}` → rojo en dos tests. Restauraciones comprobadas con
+  `git diff --quiet`. Los tres pins de eventos (`onContextMenu`, `onPointerDown`, `Escape`) se conservan
+  con justificación: no tienen forma renderizada, y el camino de Escape ya lo cubre la suite del visor de
+  fotos. Suite **973/973** con build y `check:openapi`.
+  Queda pendiente: 16 pins en `support.test.mjs` (navegación y montaje de `App`, apertura y clave del chat,
+  resultados de las pruebas del proveedor, procedencia del turno) y 1 en `support-identity.test.mjs`
+  (`profileName` del perfil autenticado). Son los que exigen montar `App` o `MascotChat` con respuestas del
+  proveedor; quedan listados aquí para la próxima sesión, no ocultos.

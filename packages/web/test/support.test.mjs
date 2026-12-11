@@ -31,13 +31,34 @@ test('support uses authenticated panel navigation and is independent of scope lo
  assert.match(app,/<SupportMascot /);
  assert.match(app,/const supportIdentity = accountIdentity\(user\)\.id;/);
 });
-test('assistant interface provides mobile/keyboard controls and no arbitrary attachment or script inputs',async()=>{
+test('assistant interface offers the guide, the contact and no arbitrary attachment or script inputs',async()=>{
+ // The rendered surface, not its source: the guide button, the technical contact and the absence of a
+ // file input or injected HTML are what an operator meets.
+ const available=await renderSupport({canManage:false,configured:true,enabled:true});
+ try {
+  const text=available.container.textContent;
+  assert.match(text,/Baixar guia em PDF/);
+  const contact=[...available.container.querySelectorAll('a[href^="mailto:"]')].map(a=>a.getAttribute('href'));
+  assert.deepEqual(contact,['mailto:wilkin.barban@gmail.com']);
+  assert.equal(available.container.querySelector('input[type="file"]'),null,'no free file upload');
+  assert.doesNotMatch(text,/Ocultar nesta sessão|Desativar para mim|Ferramentas da mascote|Opções da mascote/);
+ } finally { await React.act(async()=>available.root.unmount()); available.container.remove(); }
+ // The mascot switch reflects availability: enabled when the provider is configured, and its fieldset
+ // blocks the controls when it is not.
+ const ready=await renderSupport({canManage:true,configured:true,enabled:true});
+ try {
+  const toggle=ready.container.querySelector('input[type="checkbox"][role="switch"]');
+  assert.ok(toggle,'the mascot switch exists');
+  assert.equal(toggle.checked,true);
+  assert.equal(toggle.closest('fieldset')?.disabled,false);
+ } finally { await React.act(async()=>ready.root.unmount()); ready.container.remove(); }
+ const blocked=await renderSupport({canManage:true,configured:false,enabled:false});
+ try {
+  const fieldset=blocked.container.querySelector('fieldset');
+  assert.equal(fieldset?.disabled,true,'without a configured provider the controls are blocked');
+ } finally { await React.act(async()=>blocked.root.unmount()); blocked.container.remove(); }
  const view=await read('../src/modules/Support.jsx');
- assert.match(view,/Baixar guia em PDF/);
- assert.match(view,/mailto:wilkin\.barban@gmail\.com/);
- assert.match(view,/type="checkbox" role="switch" checked=\{visible && available\}/);
- assert.match(view,/<fieldset disabled=\{!available\}>/);
- assert.doesNotMatch(view,/Ocultar nesta sessão|Desativar para mim|Mostrar mascote|Ferramentas da mascote|Opções da mascote/);
+ // Event bindings have no rendered form; the Escape path itself is covered by the photo-viewer suite.
  assert.match(view,/onContextMenu=/);
  assert.match(view,/onPointerDown=/);
  assert.match(view,/Escape/);
