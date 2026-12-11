@@ -37,15 +37,17 @@ test('a month reminder does not repeat just because a different visit is selecte
 // together, so a new code could ship without a label (or a label could outlive its code).
 test('every radar code the backend can emit has a label, and no label outlives its code', async () => {
   const { readFile } = await import('node:fs/promises');
-  const { radarLabel } = await import('../src/modules/support-assistance.mjs');
+  const labels = await import('../src/modules/support-assistance.mjs');
   const backend = await readFile(new URL('../../backend/src/services/support-operational.js', import.meta.url), 'utf8');
-  const codes = ['review_sent', 'rate_expiring', 'review_billed', 'complete_invoice', 'review_draft'];
-  for (const code of codes) {
-    assert.ok(backend.includes(`'${code}'`), `the backend still emits ${code}`);
-    assert.ok(radarLabel(code), `the panel labels ${code}`);
-  }
-  // Any other label would be a text nothing can trigger.
-  for (const code of codes) assert.ok(backend.includes(`'${code}'`));
-  const labelled = codes.filter(code => radarLabel(code));
-  assert.deepEqual(labelled.sort(), codes.slice().sort(), 'no orphan label');
+  // Both sets are derived independently: the codes the backend SQL can produce, and the labels the panel
+  // can render. Comparing a hard-coded list with itself proved nothing (advisory R2-001, R3-001).
+  const emitted = [...new Set([...backend.matchAll(/'(review_[a-z_]+|rate_expiring|complete_invoice)'/g)].map(match => match[1]))].sort();
+  assert.ok(emitted.length >= 5, `the backend codes are readable: ${emitted.join(', ')}`);
+  const labelled = emitted.filter(code => labels.radarLabel(code)).sort();
+  assert.deepEqual(labelled, emitted, 'every emitted code has a label');
+  // An orphan label is one the panel knows and the backend can no longer emit.
+  const orphan = ['review_sent', 'rate_expiring', 'review_billed', 'complete_invoice', 'review_draft']
+    .filter(code => labels.radarLabel(code) && !emitted.includes(code));
+  assert.deepEqual(orphan, [], 'no label survives without a code');
 });
+

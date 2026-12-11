@@ -322,3 +322,16 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   `support-reminders.test.mjs` (navegación, controles de mascota y chat, proveedor, procedencia,
   identidad, recordatorios). El fallo de `session-expiry` que reportó el worker **no reproduce**: 61/61
   aislado y 973/973 en la suite, así que fue carga, no regresión.
+
+- L29. Sexta revisión (`review-39239b978800e033`, dos lentes, candidato `sha256:e408a0de…`, 465 líneas):
+  **aprobada** sin refuter; autoridad quemada. Tres hallazgos no bloqueantes, y dos eran ciertos y míos:
+  - **R2-001 y R3-001**: el test de deriva de códigos del radar era **tautológico** — comparaba una lista
+    literal consigo misma (`const codes=[...]` y luego `codes.filter(radarLabel)`), así que un código nuevo
+    del backend sin etiqueta, o una etiqueta huérfana, pasaban inadvertidos. Reescrito: el conjunto que el
+    backend puede emitir se **deriva** del SQL con un regex, el conjunto de etiquetas se consulta a
+    `radarLabel`, y se comparan. Comprobado con mutación real: insertar `'review_orphan_probe'` en el SQL
+    pone el test en rojo con «every emitted code has a label»; restaurado y `git diff` limpio.
+  - **R2-002**: la guía decía en el mismo párrafo que las conversaciones nunca llegan al proveedor **y** que
+    el chat declara su orientación local si el proveedor falla. Contradicción corregida: un proveedor
+    indisponible no altera el chat y no hay fallback de modelo que declarar.
+  Suite completa **973/973** con build y `check:openapi`.
