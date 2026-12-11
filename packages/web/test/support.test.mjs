@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 const read = path => readFile(new URL(path,import.meta.url),'utf8');
 test('support uses authenticated panel navigation and is independent of scope loading',async()=>{
  const app=await read('../src/App.jsx');
- assert.match(app,/id: 'support', label: 'Soporte'/);
+ assert.match(app,/id: 'support', label: 'Suporte'/);
  assert.match(app,/active === 'support' && <Support/);
  assert.ok(app.indexOf("active === 'support' && <Support")<app.indexOf('scopeLoading ? <p role="status">Carregando clientes'));
  assert.match(app,/<SupportMascot /);

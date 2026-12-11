@@ -1,6 +1,6 @@
-# Soporte e Mascota
+# Suporte e mascote
 
-**Auditoria R8:** use o [roteiro de testes de Soporte e da mascote](qa-r8-support-mascot.md) para validar o módulo sem alterar dados de produção.
+**Auditoria R8:** use o [roteiro de testes de Suporte e da mascote](qa-r8-support-mascot.md) para validar o módulo sem alterar dados de produção.
 
 O módulo está no painel autenticado da Central Noturna. O site público não foi alterado. O contato técnico mostra o e-mail público e aponta para a [página inicial do portfólio profissional de Wilkin](https://wilkinbarban.duckdns.org/), separado do contato comercial. O guia vem de `docs/central-noturna-guia-primeiros-passos.pdf`: a API responde com o arquivo, não com a página da SPA. Após a transferência, o painel mostra os primeiros 12 caracteres do SHA-256 como revisão do arquivo.
 
@@ -8,7 +8,7 @@ O módulo está no painel autenticado da Central Noturna. O site público não f
 
 1. Sem configuração adicional, o contato e o PDF continuam disponíveis. A engrenagem não aparece e os controles de **Soporte → Mascote** ficam bloqueados enquanto não houver chave/modelo validado e IA ativada. Não há chamadas automáticas a DeepSeek.
 2. O operador da infraestrutura define `SUPPORT_ADMIN_IDS` com IDs reais de usuários autorizados, separados por vírgula, e `SUPPORT_MASTER_KEY` com **32 bytes aleatórios codificados em Base64**, mantidos fora da base, do repositório e dos logs. Não reutilizar o JWT secret. A configuração fica invisível para os outros usuários.
-3. Numa sessão nova do administrador, em **Soporte → Configurar DeepSeek**, confirmar a senha atual e apresentar a chave. O servidor valida o provedor e lista modelos, testa texto com uma pergunta fixa e visão com uma imagem sintética. Depois de salvar, **Ativar IA** é uma ação separada, com confirmação de senha. Nenhuma chave é lida de volta.
+3. Numa sessão nova do administrador, em **Suporte → Configurar DeepSeek**, confirmar a senha atual e apresentar a chave. O servidor valida o provedor e lista modelos, testa texto com uma pergunta fixa e visão com uma imagem sintética. Depois de salvar, **Ativar IA** é uma ação separada, com confirmação de senha. Nenhuma chave é lida de volta.
 4. Para desativar, usar **Desativar IA**. Para revogar o segredo local, **Remover chave** e revogar a chave na conta DeepSeek quando aplicável. Uma troca de chave abortada não afeta a configuração anterior. Uma troca da chave mestra requer nova configuração antes de reativar o acesso. Não imprimir a configuração interpolada do Compose nem anexar arquivos de segredos a diagnósticos.
 
 Se o acesso administrativo ainda não estiver provisionado ou se a sessão não tiver permissão, a seção **DeepSeek** informa que a configuração não está disponível. Habilitar o assistente para um administrador não ativa a IA nem instala uma credencial de provedor.
@@ -53,7 +53,7 @@ No navegador, em base sintética, confirmar download e ausência da mascote sem 
 ## Como a mascote conversa e recebe um nome
 
 - A saudação usa apenas o primeiro nome do perfil autenticado. Se o perfil não informar um nome utilizável, a mascote diz «Oi!» sem exibir e-mail ou identificador. Ela usa português do Brasil, com tom próximo e orientações sobre a tela atual. As respostas da IA têm a mesma instrução de idioma e tom.
-- Em **Soporte → Mascote**, o convite para dar um nome aparece ocasionalmente apenas se a mascote estiver ativa, sem interromper tarefas. O interruptor **Ativar mascote** e o campo **Nome da mascote** são as únicas preferências.
+- Em **Suporte → Mascote**, o convite para dar um nome aparece ocasionalmente apenas se a mascote estiver ativa, sem interromper tarefas. O interruptor **Ativar mascote** e o campo **Nome da mascote** são as únicas preferências.
 - **Salvar nome** altera apenas a preferência da mascote para aquele operador naquele navegador. O nome não é sincronizado entre dispositivos. Nem o nome do operador nem o da mascote vai para DeepSeek. Não há alteração em clientes, contratos ou demais registros.
 
 ## Conversar com a mascote
@@ -62,7 +62,7 @@ Clique no manômetro para abrir só a conversa e escreva em **Sua pergunta**. A 
 
 - Assuntos reconhecidos incluem contratos, feriados e tarifas em **Parâmetros**; novo cliente em **Visão geral**; cadastro e histórico de equipamentos; visitas e fotos; rascunho, PDF, fatura e conferência; filtros de **Histórico**; restauração e auditoria em **Lixeira**; sessões em **Minha conta**; guia e contato em **Soporte**. Uma pergunta ambígua ou fora do catálogo recebe um pedido de esclarecimento, sem enviar nada ao modelo. Perguntar explicitamente o que é possível fazer na tela continua mostrando uma orientação geral.
 - Cada resposta identifica a fonte: **DeepSeek** quando o texto do modelo foi aceito, **Consulta do painel** quando o servidor verificou o contexto real de trabalho, ou **Guia local** para orientação fixa, esclarecimento, privacidade ou fallback. A opção destacada pela guia visual não é executada pela mascote.
-- Exemplo em **Fechamento**: escreva «¿Cómo saco el PDF?». A resposta é em português. Em seguida, «Sí» ou «Onde fica?» pede à mascote que destaque **Abrir PDF A4**. O destaque usa o mesmo alvo registrado de **Mostre onde**; não clica e só aparece se o botão válido estiver presente. Quando perguntado o que falta no mês, o servidor consulta diretamente o estado autorizado da seleção, sem IA.
+- Exemplo em **Fechamento**: escreva «Como tiro o PDF?». A resposta é em português; uma pergunta em espanhol também é respondida em português. Em seguida, «Sim» ou «Onde fica?» pede à mascote que destaque **Abrir PDF A4**. O destaque usa o mesmo alvo registrado de **Mostre onde**; não clica e só aparece se o botão válido estiver presente. Quando perguntado o que falta no mês, o servidor consulta diretamente o estado autorizado da seleção, sem IA.
 - Até seis interações ficam visíveis em memória no navegador. Fechar o painel, trocar tela, cliente, contrato, mês, visita ou sessão descarta o contexto anterior. O servidor guarda temporariamente apenas o assunto e o alvo permitido, isolados por sessão/contexto; o encadeamento expira após cinco minutos sem interação.
 - O provedor recebe somente uma pergunta reconstruída de um catálogo fixo e orientações versionadas, nunca texto digitado, nomes, histórico bruto, IDs ou estados privados. Perguntas com dados sensíveis reconhecíveis são recusadas sem mostrá-los na conversa. Consultas de dados continuam locais e de leitura; a mascote não executa mudanças. Sem IA habilitada, a conversa fica indisponível. Se a IA estiver habilitada e o provedor falhar ou devolver uma resposta inválida, o chat identifica a orientação local como tal. Não envia arquivos nem Pix.
 

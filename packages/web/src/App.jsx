@@ -29,7 +29,7 @@ const modules = [
   { id: 'history', label: 'Histórico', Icon: IconHistory },
   { id: 'trash', label: 'Lixeira', Icon: IconTrash },
   { id: 'account', label: 'Minha conta', Icon: IconUser },
-  { id: 'support', label: 'Soporte', Icon: IconFile }
+  { id: 'support', label: 'Suporte', Icon: IconFile }
 ];
 
 // A session ends eight hours after the login, whatever happens in between, and the server enforces

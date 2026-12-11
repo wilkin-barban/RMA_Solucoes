@@ -1,6 +1,6 @@
 // First-party support knowledge only. Labels identify controls, never customer data.
 export const panelLabels=Object.freeze({overview:'Visão geral',entries:'Lançamentos',equipment:'Equipamentos',
- parameters:'Parâmetros',closing:'Fechamento',history:'Histórico',trash:'Lixeira',account:'Minha conta',support:'Soporte'});
+ parameters:'Parâmetros',closing:'Fechamento',history:'Histórico',trash:'Lixeira',account:'Minha conta',support:'Suporte'});
 const items=[];
 function add(module,id,label,tip,aliases='',options={}){
  items.push(Object.freeze({module,id,label,tip,aliases:aliases.split('|').filter(Boolean),...options}));
@@ -12,7 +12,7 @@ const note={explainOnly:true};
 const repeated=(labels=[])=>({labels, requiresRecord:true});
 const destructive={explainOnly:true, sensitive:true};
 for(const [module,label] of Object.entries(panelLabels)){
- add('*','nav-'+module,label,'Abre o módulo '+label+'. Use para trocar de tela.', 'abrir '+label+'|ir para '+label+'|ir a '+label+'|ir al módulo '+label+(module==='support'?'|abrir suporte|ir para o suporte':''),{global:true});
+ add('*','nav-'+module,label,'Abre o módulo '+label+'. Use para trocar de tela.', 'abrir '+label+'|ir para '+label+'|ir a '+label+'|ir al módulo '+label+(module==='support'?'|abrir suporte|ir para o suporte|abrir soporte|ir para soporte|abrir el soporte|ir al soporte':''),{global:true});
 }
 local('*',[
  ['global-notifications','Notificações','Abre avisos do painel. Revise cada aviso e abra o contrato ou fechamento relacionado quando precisar.','campana de notificaciones|notificaciones',{global:true}],

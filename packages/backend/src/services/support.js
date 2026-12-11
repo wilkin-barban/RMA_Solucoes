@@ -11,7 +11,7 @@ export const guideContent = Object.freeze({
   history: 'Histórico: filtre cliente, contrato e mês para conferir fechamentos. Não reabra um mês pago por conta própria; procure suporte.',
   trash: 'Lixeira: confira o que foi removido. Para restaurar um contrato cujo cliente também foi removido, restaure o cliente primeiro. Não esvazie a lixeira sem orientação.',
   account: 'Minha conta: atualize dados e revise segurança e sessões. Nunca compartilhe sua senha ou um código de recuperação.',
-  support: 'Soporte: baixe o guia oficial da Central Noturna ou consulte o portfólio do suporte técnico.'
+  support: 'Suporte: baixe o guia oficial da Central Noturna ou consulte o portfólio do suporte técnico.'
 });
 export const masterKey = raw => typeof raw === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(raw) && Buffer.from(raw,'base64').length === 32 ? Buffer.from(raw,'base64') : null;
 const aad = model => Buffer.from('rma-support-deepseek-v1:'+model);

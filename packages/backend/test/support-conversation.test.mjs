@@ -42,7 +42,7 @@ test('safe screen context reaches DeepSeek throughout the panel',()=>{
    ['history','¿Cómo filtro los cierres pagados?','Histórico','history-filter'],
    ['trash','¿Cómo recupero un cliente?','Lixeira','restore'],
    ['account','¿Dónde veo las sesiones vencidas?','Minha conta','sessions'],
-   ['support','¿Cómo bajo el PDF de la guía?','Soporte','manual']
+   ['support','¿Cómo bajo el PDF de la guía?','Suporte','manual']
  ]){
    const plan=conversationPlan(module,text+' Empresa Ficticia Verde');
    assert.equal(plan.prior?.id,id,text);

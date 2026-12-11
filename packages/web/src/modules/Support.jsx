@@ -56,7 +56,7 @@ export default function Support({ userId, preference, onToggle, settings, onConf
   }
   return (
     <div className="support-page">
-      <h1>Soporte</h1>
+      <h1>Suporte</h1>
       <p>Guia, suporte técnico e ajuda para operar a Central Noturna.</p>
       <div className="support-grid">
         <section className="panel support-card">
