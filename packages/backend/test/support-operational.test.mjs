@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import { openDatabase } from '../src/db.js';
 import { loadConfig } from '../src/config.js';
+import { visitBreakdown } from '../src/services/support-operational.js';
+import { calculateEntry } from '../src/services/calculation.js';
 
 const month='2026-12', now='2026-12-10T12:00:00.000Z';
 async function fixture(t) {
@@ -26,6 +28,27 @@ async function fixture(t) {
   const radar=(auth=true)=>app.inject({method:'GET',url:'/api/support/radar',headers:auth?{authorization:'Bearer '+token}:{}});
   return {radar,request,close,db,clientId,contractId,entryId,otherClient,otherContract,otherEntry,equip};
 }
+test('visit calculation projection respects scope and uses the resolved calculation',async t=>{
+ const f=await fixture(t), scope={clientId:f.clientId,contractId:f.contractId,month,entryId:f.entryId};
+ f.db.prepare("UPDATE service_entries SET attendance='BILLED',start_time='08:00',end_time='19:00' WHERE id=?").run(f.entryId);
+ f.db.prepare("INSERT INTO rate_schedules(id,contract_id,effective_from,normal_start,normal_end,extra_end,normal_rate_cents,extra_rate_cents,special_rate_cents,created_at) VALUES(?,?,'2026-01-01','08:00','18:00','22:00',10000,15000,20000,?)").run(randomUUID(),f.contractId,now);
+ f.equip();
+ const equipment=f.db.prepare('SELECT equipment_id AS id FROM entry_equipments WHERE entry_id=?').get(f.entryId).id;
+ f.db.prepare('INSERT INTO parts (id,client_id,entry_id,equipment_id,name,cost_cents,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)').run(randomUUID(),f.clientId,f.entryId,equipment,'Filtro',3500,now,now);
+ const expected=calculateEntry(f.db,f.contractId,f.db.prepare('SELECT * FROM service_entries WHERE id=?').get(f.entryId));
+ const before=f.db.serialize(), result=visitBreakdown(f.db,scope);
+ assert.deepEqual(result.minutes,{normal:expected.normalMinutes,extra:expected.extraMinutes,special:expected.specialMinutes,total:expected.totalMinutes});
+ assert.equal(result.amountCents,expected.amountCents);
+ assert.equal(result.rates.normal,expected.schedule.normalRateCents);
+ assert.equal(result.effectiveFrom,expected.schedule.effectiveFrom);
+ assert.deepEqual(result.parts,[{name:'Filtro',costCents:3500}]);
+ assert.equal(result.partsCents,3500);
+ for(const override of [{clientId:f.otherClient},{contractId:f.otherContract},{month:'2026-11'},{entryId:f.otherEntry},{entryId:randomUUID()}]) assert.equal(visitBreakdown(f.db,{...scope,...override}),null);
+ assert.deepEqual(f.db.serialize(),before);
+ f.db.prepare("UPDATE service_entries SET attendance='UNBILLED_SERVICE',start_time='08:00',end_time='09:00' WHERE id=?").run(f.otherEntry);
+ assert.equal(visitBreakdown(f.db,{clientId:f.otherClient,contractId:f.otherContract,month,entryId:f.otherEntry}).amountCents,0);
+});
+
 test('month next-step projection follows closing and invoice states without disclosing or writing',async t=>{
  const f=await fixture(t);
  const a=await f.request();assert.equal(a.statusCode,200);assert.deepEqual(a.json(),{month:'create_closing',visit:null,reminder:'create_closing'});

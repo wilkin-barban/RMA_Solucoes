@@ -1,3 +1,25 @@
+import { calculateEntry } from './calculation.js';
+
+export function visitBreakdown(db,{clientId,contractId,month,entryId}) {
+  const entry=db.prepare(`SELECT e.* FROM service_entries e JOIN contracts c ON c.id=e.contract_id
+    JOIN clients u ON u.id=c.client_id WHERE e.id=? AND c.id=? AND u.id=?
+    AND c.deleted_at IS NULL AND u.deleted_at IS NULL AND e.date>=? AND e.date<=?`).get(entryId??null,contractId,clientId,month+'-01',month+'-31');
+  if(!entry)return null;
+  const closing=db.prepare('SELECT state,snapshot_json FROM monthly_closings WHERE contract_id=? AND month=?').get(contractId,month);
+  const snapshot=closing?.state!=='DRAFT'&&closing?.snapshot_json?JSON.parse(closing.snapshot_json):null;
+  const calculation=snapshot?snapshot.entries.find(item=>item.id===entryId):calculateEntry(db,contractId,entry);
+  if(!calculation)return null;
+  const schedule=calculation.schedule;
+  const parts=snapshot?snapshot.parts.filter(part=>part.entryId===entryId).map(({name,costCents})=>({name,costCents})):
+    db.prepare('SELECT name,cost_cents AS costCents FROM parts WHERE entry_id=? AND client_id=? ORDER BY created_at,id').all(entryId,clientId);
+  return {minutes:{normal:calculation.normalMinutes,extra:calculation.extraMinutes,special:calculation.specialMinutes,total:calculation.totalMinutes},
+    workedMinutes:calculation.workedMinutes,amountCents:calculation.amountCents,included:calculation.included,holiday:calculation.holiday,
+    effectiveFrom:schedule?.effectiveFrom??null,
+    rates:{normal:schedule?.normalRateCents??null,extra:schedule?.extraRateCents??null,special:schedule?.specialRateCents??null},
+    bands:{normalStart:schedule?.normalStart??null,normalEnd:schedule?.normalEnd??null,extraEnd:schedule?.extraEnd??null},
+    parts,partsCents:parts.reduce((sum,part)=>sum+part.costCents,0)};
+}
+
 // A projection for the operator, not a tool for the model. The panel currently grants
 // authenticated users the same record-read scope; verify every supplied relation here.
 export function operationalGuidance(db,{clientId,contractId,month,entryId}) {

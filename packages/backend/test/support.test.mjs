@@ -315,3 +315,56 @@ test('the authenticated mascot answers CNPJ policy without reading a customer id
  assert.equal(calls.length,before,'policy and privacy responses never call the provider');
  assert.deepEqual(db.serialize(),snapshot,'no operational records changed');
 });
+
+// R8-I5, route level: the visit breakdown is a local projection. It answers with the frozen
+// components of the selected visit, never calls the provider, never writes, and never reaches another
+// client's record — a foreign entry id is refused as if it did not exist.
+test('the visit breakdown is served locally, scoped and without a provider call', async t => {
+  const { call, calls, db, login, app } = await setup(t);
+  const token = await login();
+  // The access token issued by the real login carries the session id the conversation endpoint needs.
+  const sessionToken = token;
+  await prepare(call, token);
+  await call('/config', 'PUT', { model: 'deepseek-flash' }, 'admin', token);
+  await call('/enabled', 'PUT', { enabled: true, currentPassword: password }, 'admin', token);
+
+  const now = new Date().toISOString();
+  const clientId = '11111111-1111-4111-8111-111111111111', contractId = '22222222-2222-4222-8222-222222222222', otherClient = '33333333-3333-4333-8333-333333333333';
+  db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run(clientId, 'Sintético A', now);
+  db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run(otherClient, 'Sintético B', now);
+  db.prepare('INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES(?,?,?,?)').run(contractId, clientId, 'HOURLY_FROM_FIRST_VISIT', now);
+  db.prepare(`INSERT INTO rate_schedules(id,contract_id,effective_from,normal_start,normal_end,extra_end,normal_rate_cents,extra_rate_cents,special_rate_cents,lunch_minutes,dinner_minutes,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run('88888888-8888-4888-8888-888888888888', contractId, '2026-01-01', '08:00', '18:00', '22:00', 20000, 28600, 33000, 60, 60, now);
+  const insertEntry = db.prepare('INSERT INTO service_entries(id,client_uuid,contract_id,date,attendance,start_time,end_time,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)');
+  insertEntry.run('44444444-4444-4444-8444-444444444444', '99999999-9999-4999-8999-999999999999', contractId, '2026-12-01', 'BILLED', '08:00', '12:00', now, now);
+  insertEntry.run('55555555-5555-4555-8555-555555555555', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', contractId, '2026-12-02', 'BILLED', '08:00', '12:00', now, now);
+  db.prepare('INSERT INTO equipments(id,client_id,name,category,created_at) VALUES(?,?,?,?,?)').run('77777777-7777-4777-8777-777777777777', clientId, 'Máquina sintética', 'seca', now);
+  db.prepare('INSERT INTO parts(id,entry_id,client_id,equipment_id,name,cost_cents,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)').run('66666666-6666-4666-8666-666666666666', '44444444-4444-4444-8444-444444444444', clientId, '77777777-7777-4777-8777-777777777777', 'Correia sintética', 8550, now, now);
+
+  const ask = (payload) => call('/conversation', 'POST', { module: 'entries', thread: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', ...payload }, 'admin', sessionToken);
+  const scope = { clientId, contractId, month: '2026-12', entryId: '44444444-4444-4444-8444-444444444444' };
+  const before = calls.length, snapshot = db.serialize();
+
+  const answer = await ask({ text: 'por que esta visita deu R$ 800,00 no total?', scope });
+  assert.equal(answer.statusCode, 200, answer.body);
+  const body = answer.json();
+  assert.equal(body.source, 'panel', 'the panel answers, not the model');
+  assert.equal(body.breakdown.amountCents, 80000);
+  assert.deepEqual(body.breakdown.minutes, { normal: 240, extra: 0, special: 0, total: 240 });
+  assert.equal(body.breakdown.rates.normal, 20000);
+  assert.equal(body.breakdown.parts[0].costCents, 8550);
+  assert.equal(calls.length, before, 'no provider request is made for this answer');
+  assert.ok(db.serialize().equals(snapshot), 'nothing is written');
+
+  // Another client's scope cannot read this entry: the projection refuses exactly like a missing one.
+  const foreign = await ask({ text: 'por que esta visita deu R$ 800,00?', scope: { ...scope, clientId: otherClient } });
+  assert.equal(foreign.statusCode, 200);
+  assert.equal(foreign.json().source, 'local');
+  assert.doesNotMatch(foreign.body, /Correia sintética/, 'no record leaks through the refusal');
+
+  // Without a selected visit there is nothing to explain, and the operator is told what to select.
+  const missing = await ask({ text: 'por que esta visita deu R$ 800,00?', scope: { clientId, contractId, month: '2026-12' } });
+  assert.equal(missing.json().source, 'local');
+  assert.match(missing.json().answer, /Selecione uma visita/);
+  assert.equal(calls.length, before, 'the whole test never reaches the provider');
+});

@@ -40,11 +40,11 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 
 - T1 | S1 | Pack de cálculo en la base local de Soporte | inline | commit: ver L6
 - T2 | S6 | Estado real en la documentación y nombre unificado del módulo | inline | commit: ver L7
-- T3 | S3 | Marcado de filas repetidas y test de resolución sobre módulos renderizados | inline | pending
+- T3 | S3 | Test de resolución sobre módulos renderizados (incremento 1: `entries`) | worker | pending
 - T3b | S3b | Arpón de apuntado en navegador real con Playwright | inline | pending
 - T4 | S5 | Ventana de aparición y detección de modal real | inline | commit: ver L9
 - T5 | S2 | Aceptar respuestas cortas seguras | inline | commit: ver L8
-- T6 | S4 | Componentes del cálculo de una visita | inline | pending
+- T6 | S4 | Componentes del cálculo de una visita | worker + inline | pending
 - T7 | S7 | Sustituir pins estructurales por comportamiento | inline | pending
 - T8 | S6b | Una sola fuente para recordatorios y tokens de prueba | inline | pending
 - T9 | S8 | Suite completa, build, OpenAPI y evidencia | inline | pending
@@ -117,3 +117,24 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   no existe concepto de «fila seleccionada» (Histórico, Lixeira, vigências, feriados, notificaciones)
   `ambiguous` es el comportamiento correcto, no un defecto; el defecto real es que un control que sí
   está seleccionado no se resuelva, y eso es lo que el test tiene que distinguir declarando cada caso.
+
+- L11. T6 (S4). `visitBreakdown` en `support-operational.js` valida alcance por JOIN (cliente, contrato, mes,
+  visita), usa el `snapshot_json` cuando el mes salió de DRAFT y si no llama a `calculateEntry`; devuelve
+  minutos por banda, tarifa, vigencia aplicada (`effectiveFrom`), `included`, `holiday` y piezas con costo.
+  La ruta sirve la operación antes del proveedor, con `source:'panel'`; sin visita seleccionada responde
+  local pidiendo seleccionar. En la web el bloque se extrajo a `VisitBreakdown` (exportado, con `brl()` del
+  panel en vez de formato duplicado) y se probó renderizándolo: bandas, valor, vigencia, abono, feriado y
+  piezas, sin markup inyectado. Integración de ruta: respuesta `panel` con `amountCents` 80000 y minutos
+  `{240,0,0,240}`, **cero llamadas al proveedor**, base byte-idéntica, alcance de otro cliente rechazado
+  sin filtrar el nombre de la pieza, y sin visita un pedido de selección. Tres intentos de fixture
+  fallaron hasta dar con el contrato real (`client_uuid`, `updated_at`, trigger `parts_client_mismatch`
+  que exige una máquina del mismo cliente, y `operationQuery` exigiendo UUIDs). 14/14 en `support.test.mjs`.
+- L12. T3 (S3), incremento 1. El test renderiza `Entries` con dos visitas, una pieza con foto y el
+  marcado de fila activa, y resuelve **todos** los ids del catálogo que aplican: 14 `ready`, 1
+  `ambiguous` (`entries-remove`, destructivo repetido sin selección que lo desambigüe) y 52 `missing`,
+  cada uno con el estado que lo expondría. La tabla es exhaustiva en ambos sentidos: falla si el catálogo
+  trae un id sin declarar y si declara un id que ya no existe. **Límite declarado:** el montaje es el
+  módulo aislado, así que la navegación, el cromo de la app, el login y los controles de la mascota se
+  declaran `missing`; renombrar un control global todavía no lo detecta este test. Siguiente incremento:
+  montar el shell real (`App` autenticado) para cubrir ese cromo, sin reinterpretar la ausencia en el
+  montaje aislado como comportamiento de producción.

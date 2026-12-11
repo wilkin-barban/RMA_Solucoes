@@ -14,6 +14,11 @@ test('typed topics never export words or stored facts from the operator',()=>{
  assert.equal(conversationPlan('closing','¿Y después?',plan.prior).follow,true);
 });
 
+test('selected visit value questions stay local, unlike general calculation rules',()=>{
+ for(const text of ['por que esta visita deu R$ 1.020,00?','de onde vem o valor da visita?','como se calculou este atendimento?','¿por qué esta visita costó ese valor?']) assert.equal(conversationPlan('entries',text).localOperation,'calculation',text);
+ assert.notEqual(conversationPlan('entries','Como funciona o arredondamento das visitas?').localOperation,'calculation');
+});
+
 test('short-lived follow-ups are scoped to the session, module and selection',()=>{
  let now=0;
  const memory=createConversationMemory(()=>now), user={sub:'same',sid:'first'};

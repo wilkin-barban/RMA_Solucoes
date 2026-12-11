@@ -1,4 +1,4 @@
-import { operationalGuidance, operationalRadar } from '../services/support-operational.js';
+import { operationalGuidance, operationalRadar, visitBreakdown } from '../services/support-operational.js';
 import { conversationPlan, createConversationMemory, safeConversationMessages, usableConversationAnswer } from '../services/support-conversation.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -200,6 +200,12 @@ export function registerSupport(app,{db,config,fetcher}) {
       const context=JSON.stringify([module,scope?.clientId,scope?.contractId,scope?.month,scope?.entryId]);
       const plan=conversationPlan(module,text,conversations.read(user,thread,context));
       if(plan.localOperation){
+        if(plan.localOperation==='calculation'){
+          conversations.write(user,thread,context,null);
+          const breakdown=scope?.entryId?visitBreakdown(db,scope):null;
+          return breakdown?{source:'panel',answer:'Componentes do cálculo da visita:',breakdown}:
+            {source:'local',reason:'clarify',answer:'Selecione uma visita em Lançamentos e tente novamente.'};
+        }
         const current=scope?operationalGuidance(db,scope):null;
         const operation=current?.[plan.localOperation];
         const guide=module==='closing'?(operation==='create_closing'?'closing-create':operation==='review_draft'?'closing-review':null):null;

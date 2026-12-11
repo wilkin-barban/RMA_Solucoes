@@ -1,6 +1,7 @@
 import { controlReply, guideEntry, interpretControlQuestion, operationalControl } from './support-controls.mjs';
 import { MascotArt } from './SupportMascotArt.jsx';
 import { conversationOrigin } from './support-chat-origin.mjs';
+import { brl } from '../format.js';
 import { allProbesVerified, emptyProbes, probeResult, probeSpecs } from './support-probes.mjs';
 import { GuideBeacon, RadarItems, useRadar } from './SupportTools.jsx';
 import { guideOptions, inspectGuideTarget, issueMessage, radarKey, resolveGuideTarget } from './support-assistance.mjs';
@@ -398,6 +399,22 @@ function visibleViewport() {
     : {left:0,top:0,width:window.innerWidth,height:window.innerHeight};
 }
 
+const BAND_LABELS = ['Normal', 'Extra', 'Especial'];
+const dateBRSupport = iso => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
+
+/** The components of one visit's frozen calculation, read the way the panel already reads them.
+ *  Exported so the rendering is testable without mounting the whole chat (R8-I5). */
+export function VisitBreakdown({ breakdown }) {
+  if (!breakdown) return null;
+  const keys = ['normal', 'extra', 'special'];
+  return <div className="support-breakdown">
+    {BAND_LABELS.map((label, index) => <p key={label}>{label}: {breakdown.minutes[keys[index]]} min — {breakdown.rates[keys[index]] == null ? 'sem tarifa na vigência' : `${brl(breakdown.rates[keys[index]])}/h`}</p>)}
+    <p>Valor da visita: {brl(breakdown.amountCents)} · trabalhados: {breakdown.workedMinutes} min · total: {breakdown.minutes.total} min.</p>
+    <p>Vigência aplicada desde {dateBRSupport(breakdown.effectiveFrom)} · incluída no abono: {breakdown.included ? 'sim' : 'não'} · feriado: {breakdown.holiday ? 'sim' : 'não'}.</p>
+    {breakdown.parts.length > 0 && <p>Peças: {breakdown.parts.map(part => `${part.name} ${brl(part.costCents)}`).join(' · ')} (total {brl(breakdown.partsCents)}).</p>}
+  </div>;
+}
+
 function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,onClose,onGuide,onGesture}) {
   const [problem,setProblem]=useState(''), [busy,setBusy]=useState(false);
   const [draft,setDraft]=useState(''), [turns,setTurns]=useState([]);
@@ -471,6 +488,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
         <div className="support-answer">
         {conversationOrigin(turn.source)&&<small className="support-origin">Fonte: {conversationOrigin(turn.source)}</small>}
         <p>{guidanceMessage(turn.operation)??turn.answer}</p>
+        {turn.breakdown&&<VisitBreakdown breakdown={turn.breakdown} />}
         {turn.detail&&<p><small className="support-origin">Guia local: </small>{turn.detail}</p>}
         {turn.reason==='provider'&&<small>Não foi possível usar a resposta do DeepSeek nesta pergunta.</small>}
         {turn.control&&<button data-support-explain="mascot-show-control" type="button" className="btn text-xs"

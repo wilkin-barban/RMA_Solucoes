@@ -98,6 +98,8 @@ export function conversationPlan(module, text, prior) {
   const businessTopic=businessId??(follow?prior?.business:null);
   const guidance=businessAnswer(businessTopic);
   if(guidance)return {reply:guidance,prior:{business:businessTopic}};
+  if(operationalModules.has(module)&&/\b(?:visita|atendimento|atencion)\b/u.test(q)&&
+    /\b(?:por que|porque|de onde|de donde|como)\b/u.test(q)&&/\b(?:deu|valor|custou|costo|calcul\w*)\b/u.test(q))return {localOperation:'calculation'};
   if(yes&&prior?.guide)return {reply:{...local('Posso te mostrar onde fica. Nada será executado.'),guide:prior.guide},prior};
   const clarify=()=>({reply:{...local('Não identifiquei o que você quer fazer. Você pode dizer qual ação ou opção procura? Nesta tela, posso ajudar com '+(examples[module]??'as opções do painel')+'.'),reason:'clarify'}});
   if(yes&&!prior?.guide)return clarify();
