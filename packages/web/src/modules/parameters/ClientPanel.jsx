@@ -84,16 +84,16 @@ export default function ClientPanel({
                   />
                   {fieldError(editError, 'cnpj', 'client-edit-cnpj-error')}
                 </label>
-                <button className="btn btn-primary text-xs" type="submit" disabled={saving}>
+                <button data-support-target="parameters-save-client" className="btn btn-primary text-xs" type="submit" disabled={saving}>
                   Salvar
                 </button>
-                <button className="btn text-xs" type="button" disabled={saving} onClick={onCancelEdit}>
+                <button data-support-target="parameters-cancel-client" className="btn text-xs" type="button" disabled={saving} onClick={onCancelEdit}>
                   Cancelar
                 </button>
               </form>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div
+                <div data-support-target="parameters-select-client"
                   className="min-w-0 flex-1 cursor-pointer"
                   onClick={() => onSelect(client.id)}
                   role="button"
@@ -123,7 +123,7 @@ export default function ClientPanel({
                   >
                     Editar
                   </button>
-                  <button
+                  <button data-support-explain="parameters-delete-client"
                     className="btn text-xs"
                     type="button"
                     disabled={saving}
@@ -163,7 +163,7 @@ export default function ClientPanel({
           <input id="client-cnpj" {...fieldAttrs(createError, 'cnpj', 'client-cnpj-error')} className="field cnpj-field mt-1" required name="cnpj" inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" value={newCnpj} onChange={event => onNewCnpjChange(event.target.value)} />
           {fieldError(createError, 'cnpj', 'client-cnpj-error')}
         </label>
-        <button className="btn btn-primary" type="submit" disabled={creating}>
+        <button data-support-target="parameters-add-client" className="btn btn-primary" type="submit" disabled={creating}>
           {creating ? 'Salvando…' : 'Adicionar'}
         </button>
       </form>

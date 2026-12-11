@@ -105,3 +105,6 @@ Peça um botão registrado e aguarde a chegada: o indicador termina na borda mai
 
 ### R8-S25 — Catálogo contextual de controles
 Nos nove módulos, peça em espanhol para explicar ou localizar um controle e confira resposta em português. Em Parâmetros, pergunte para que serve Registrar feriado e depois onde fica. Em Histórico, localize Limpar filtros e confira que não dispara o evento. Em Lixeira, confirme que Esvaziar toda a lixeira é explicado como irreversível e nunca recebe destaque. Com linhas duplicadas ou controle indisponível, não deve haver indicação arbitrária.
+
+### R8-S26 — Auditoria dos botões e seus estados
+O inventário de JSX classifica cada botão, botão por função, link e resumo de ação, incluindo controles com rótulo variável. A suíte exige uma entrada válida para cada variante. Em tela, confira Salvar, Editar, Adicionar, Baixar PDF interno, Fechar peças e os filtros da frota. Para rótulos repetidos, só indique o controle inequívoco da seleção atual. Em outro módulo, indique a entrada da navegação e espere o operador abrir a tela. Em opções ocultas, desabilitadas ou em diálogos protegidos, explique o estado sem inventar localização nem ativar ações.

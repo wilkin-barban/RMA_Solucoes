@@ -28,13 +28,13 @@ export function TrashContents({ data, events, onRestore, onPurge, saving, onMore
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-[#9FB3BF]">Restaure registros ou exclua-os definitivamente. A exclusão definitiva cria um backup automático.</p>
-      <button type="button" className="btn" disabled={saving || (!data.clients.length && !data.contracts.length)} onClick={() => onPurge('all')}>Esvaziar toda a lixeira</button>
+      <button data-support-explain="trash-purge-all" type="button" className="btn" disabled={saving || (!data.clients.length && !data.contracts.length)} onClick={() => onPurge('all')}>Esvaziar toda a lixeira</button>
     </div>
     <div className="grid gap-4 xl:grid-cols-2">
       {['clients', 'contracts'].map(kind => <section key={kind} className="panel min-w-0 p-4" aria-labelledby={`trash-${kind}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id={`trash-${kind}`} className="font-semibold text-[#E6EEF3]">{kind === 'clients' ? 'Clientes' : 'Contratos'} ({data[kind].length})</h2>
-          <button type="button" className="btn text-xs" disabled={saving || !data[kind].length} onClick={() => onPurge(kind)}>Esvaziar {labels[kind]}</button>
+          <button data-support-explain={kind==='clients'?'trash-purge-clients':'trash-purge-contracts'} type="button" className="btn text-xs" disabled={saving || !data[kind].length} onClick={() => onPurge(kind)}>Esvaziar {labels[kind]}</button>
         </div>
         {!data[kind].length ? <p className="mt-3 text-sm text-[#9FB3BF]">Nenhum registro nesta seção.</p> : <ul className="mt-3 space-y-2">{data[kind].map(item => <li key={item.id} className="rounded-lg border border-[#1D3A47] bg-[#0F2430] p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-3"><div>
@@ -42,14 +42,14 @@ export function TrashContents({ data, events, onRestore, onPurge, saving, onMore
             {kind === 'contracts' && <p className="text-[#CFE0E9]">{item.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono com visitas incluídas' : 'Por hora desde a primeira visita'}</p>}
             <p className="mt-1 text-xs text-[#9FB3BF]">Excluído em {timestamp(item.deletedAt)} · Operador: {item.deletedByName || 'Não informado'}</p>
             {item.clientTrashed && <p className="mt-1 text-xs text-[#FCA5A5]">É necessário restaurar o cliente primeiro.</p>}
-          </div><button type="button" className="btn text-xs" disabled={saving || item.clientTrashed} onClick={() => onRestore(kind, item)} aria-label={`Restaurar ${kind === 'clients' ? 'cliente' : 'contrato de'} ${item.name || item.clientName}`}>Restaurar</button></div>
+          </div><button data-support-target={kind==='clients'?'trash-restore-client':'trash-restore-contract'} type="button" className="btn text-xs" disabled={saving || item.clientTrashed} onClick={() => onRestore(kind, item)} aria-label={`Restaurar ${kind === 'clients' ? 'cliente' : 'contrato de'} ${item.name || item.clientName}`}>Restaurar</button></div>
         </li>)}</ul>}
       </section>)}
     </div>
     <section className="panel min-w-0 p-4" aria-labelledby="audit-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="audit-title" className="font-semibold text-[#E6EEF3]">Histórico de auditoria</h2>
-        {moreAudit && <button type="button" className="btn text-xs" onClick={onMoreAudit}>Carregar mais</button>}
+        {moreAudit && <button data-support-target="trash-audit" type="button" className="btn text-xs" onClick={onMoreAudit}>Carregar mais</button>}
       </div>
       {events === null ? <p className="mt-3 text-sm text-[#9FB3BF]">Histórico indisponível. Tente atualizar.</p> : !events.length ? <p className="mt-3 text-sm text-[#9FB3BF]">Nenhum evento registrado.</p> : <ul className="mt-3 divide-y divide-[#1D3A47]">{events.map(event => <li key={event.id} className="trash-audit-row"><p className="text-[#E6EEF3]">{auditLabels[event.action] ?? event.action}</p><p className="text-xs text-[#9FB3BF]">{entityLabels[event.entity] ?? event.entity} {shortId(event.entityId)} · {timestamp(event.createdAt)} · Operador: {event.actor || 'Não informado'}</p></li>)}</ul>}
     </section>
@@ -90,7 +90,7 @@ export default function Trash({ shared }) {
   };
   return <section aria-labelledby="trash-title">
     <div className="module-head"><h1 id="trash-title">Lixeira</h1><span>Recuperação e histórico</span></div>
-    {error && <div role="alert" className="mb-4 text-sm text-[#FCA5A5]">{error} <button type="button" className="btn text-xs" onClick={() => setRevision(value => value + 1)}>Tentar novamente</button></div>}
+    {error && <div role="alert" className="mb-4 text-sm text-[#FCA5A5]">{error} <button data-support-target="global-retry" type="button" className="btn text-xs" onClick={() => setRevision(value => value + 1)}>Tentar novamente</button></div>}
     {data ? <TrashContents data={data} events={events} saving={saving} moreAudit={moreAudit} onMoreAudit={async () => {
       try {
         const next = await api.audit(events.length);

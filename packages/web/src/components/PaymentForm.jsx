@@ -490,10 +490,10 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
           )}
           {gate.kind !== 'recorded' && !gate.loading && (
             gate.release
-              ? <button type="button" className="btn mt-2 text-xs" onClick={releaseRegistration} disabled={busy || Boolean(operationLocked)}>Liberar novo registro</button>
+              ? <button data-support-target="closing-release-payment" type="button" className="btn mt-2 text-xs" onClick={releaseRegistration} disabled={busy || Boolean(operationLocked)}>Liberar novo registro</button>
               : gate.absent && !gate.duplicate
-                ? <button type="button" className="btn mt-2 text-xs" onClick={resendSame} disabled={busy || Boolean(operationLocked)}>Reenviar o mesmo pagamento</button>
-                : <button type="button" className="btn mt-2 text-xs" onClick={() => verify(gate)}>{gate.failed ? 'Tentar verificar novamente' : gate.kind === 'refresh' ? 'Tentar atualizar o histórico' : (gate.notBilled || gate.conflict) ? 'Verificar situação novamente' : 'Verificar situação agora'}</button>
+                ? <button data-support-target="closing-resend-payment" type="button" className="btn mt-2 text-xs" onClick={resendSame} disabled={busy || Boolean(operationLocked)}>Reenviar o mesmo pagamento</button>
+                : <button data-support-target="closing-verify-payment" type="button" className="btn mt-2 text-xs" onClick={() => verify(gate)}>{gate.failed ? 'Tentar verificar novamente' : gate.kind === 'refresh' ? 'Tentar atualizar o histórico' : (gate.notBilled || gate.conflict) ? 'Verificar situação novamente' : 'Verificar situação agora'}</button>
           )}
         </div>
       )}
@@ -511,7 +511,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
             : !cnpjComplete
               ? <div className="mt-2 text-xs leading-relaxed text-[#E6B78B]">
                   <p role="status">{clientDigits ? 'O CNPJ do cliente é inválido. Corrija o cadastro antes de registrar o pagamento.' : 'Complete o CNPJ do cliente antes de registrar o pagamento.'}</p>
-                  {onAddCnpj && <button className="btn mt-2 text-xs" type="button" onClick={onAddCnpj}>{clientDigits ? 'Corrigir CNPJ do cliente' : 'Adicionar CNPJ do cliente'}</button>}
+                  {onAddCnpj && <button data-support-target="closing-add-cnpj" className="btn mt-2 text-xs" type="button" onClick={onAddCnpj}>{clientDigits ? 'Corrigir CNPJ do cliente' : 'Adicionar CNPJ do cliente'}</button>}
                 </div>
               : <form onSubmit={submit} className="mt-2 grid items-end gap-2 sm:grid-cols-2">
                   {operationLocked && <p className="text-xs leading-relaxed text-[#E6B78B] sm:col-span-2" role="status">Aguarde a conclusão da operação em andamento neste fechamento antes de registrar o pagamento.</p>}
@@ -541,7 +541,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
                       <span>Confirmo que revisei o pagamento legado pendente e autorizo o registro dele junto com este pagamento.</span>
                     </label>
                   )}
-                  <button className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy || Boolean(gate) || Boolean(operationLocked)}>{busy ? 'Registrando…' : 'Registrar pagamento'}</button>
+                  <button data-support-target="closing-register-payment" className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy || Boolean(gate) || Boolean(operationLocked)}>{busy ? 'Registrando…' : 'Registrar pagamento'}</button>
                 </form>
       )}
       {error && <p className="mt-2 text-sm text-[#FCA5A5]" role="alert">{error}</p>}

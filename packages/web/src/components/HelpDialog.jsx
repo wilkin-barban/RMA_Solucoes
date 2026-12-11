@@ -298,7 +298,7 @@ export function HelpDialog({ topic, isOpen, onClose }) {
               Ajuda · {topic.title}
             </h2>
           </div>
-          <button
+          <button data-support-explain="global-help-close"
             ref={closeButtonRef}
             type="button"
             className="btn text-xs"
@@ -331,7 +331,7 @@ export function HelpDialog({ topic, isOpen, onClose }) {
         </div>
 
         <div className="flex justify-end border-t border-[#1E3D4B] px-5 py-3">
-          <button
+          <button data-support-explain="global-help-understood"
             type="button"
             className="btn btn-primary text-xs"
             onClick={onClose}

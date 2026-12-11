@@ -253,14 +253,14 @@ export default function Closing({ shared }) {
             {invoiceDiverges && <p className="mt-4 text-sm text-[#E6B78B]" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               {!closing && <button className="btn btn-primary" type="button" data-support-target="closing-create" onClick={create} disabled={busy || paymentLocked}>Criar rascunho</button>}
-              {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':closing.state==='SENT'?'closing-bill':undefined} onClick={advance} disabled={busy || paymentLocked}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
+              {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':closing.state==='SENT'?'closing-bill':'closing-advance'} onClick={advance} disabled={busy || paymentLocked}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
               {closing && <button className="btn" type="button" data-support-target="closing-pdf" onClick={openPdf}>Abrir PDF A4</button>}
-              {message && <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" title="Abre o WhatsApp com o resumo do mês para você revisar antes de enviar">Resumo para WhatsApp</a>}
+              {message && <a data-support-target="closing-whatsapp" className="btn" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" title="Abre o WhatsApp com o resumo do mês para você revisar antes de enviar">Resumo para WhatsApp</a>}
             </div>
             {closing && closing.state !== 'DRAFT' && (
               <form onSubmit={reopen} className="mt-4 flex flex-wrap items-end gap-2 border-t border-[#274755] pt-3">
                 <label className="flex-1 text-xs text-[#9FB3BF]">Reabrir com motivo registrado<input className="field mt-1" required minLength={1} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
-                <button className="btn" type="submit" disabled={busy || paymentLocked}>Reabrir</button>
+                <button data-support-target="closing-reopen" className="btn" type="submit" disabled={busy || paymentLocked}>Reabrir</button>
               </form>
             )}
           </div>
@@ -295,7 +295,7 @@ export default function Closing({ shared }) {
               />
             : detailError
               ? <p className="text-sm text-[#FCA5A5]" role="alert">Não foi possível carregar o pagamento deste fechamento. Atualize a página e tente novamente.</p>
-              : <div><Loading label="Carregando pagamento…" /><button className="btn mt-3 text-xs" type="button" onClick={refreshDetail}>Tentar carregar o pagamento novamente</button></div>}
+              : <div><Loading label="Carregando pagamento…" /><button data-support-target="closing-verify-payment" className="btn mt-3 text-xs" type="button" onClick={refreshDetail}>Tentar carregar o pagamento novamente</button></div>}
         </div>
       )}
     </section>
@@ -303,7 +303,7 @@ export default function Closing({ shared }) {
 }
 
 function History({ detail, error, onRetry }) {
-  if (error) return <div><p className="text-sm text-[#FCA5A5]" role="alert">{error}</p><button className="btn mt-3 text-xs" type="button" onClick={onRetry}>Tentar novamente</button></div>;
+  if (error) return <div><p className="text-sm text-[#FCA5A5]" role="alert">{error}</p><button data-support-target="global-retry" className="btn mt-3 text-xs" type="button" onClick={onRetry}>Tentar novamente</button></div>;
   if (!detail) return <Loading label="Carregando histórico…" />;
   return (
     <ol className="space-y-2 text-xs">

@@ -57,10 +57,10 @@ export default function RatesPanel({
                       <form onSubmit={onSave} className="grid items-start gap-2 sm:grid-cols-4">
                         <RateFields value={editing} onChange={onChangeEditing} />
                         <div className="actions-row actions-row-start">
-                          <button className="btn btn-primary text-xs" type="submit" disabled={saving}>
+                          <button data-support-target="parameters-save-rate" className="btn btn-primary text-xs" type="submit" disabled={saving}>
                             Salvar vigência
                           </button>
-                          <button className="btn text-xs" type="button" disabled={saving} onClick={onCancelEdit}>
+                          <button data-support-target="parameters-cancel-rate" className="btn text-xs" type="button" disabled={saving} onClick={onCancelEdit}>
                             Cancelar
                           </button>
                         </div>
@@ -91,7 +91,7 @@ export default function RatesPanel({
                       >
                         Editar
                       </button>
-                      <button
+                      <button data-support-explain="parameters-delete-rate"
                         className="btn text-xs"
                         type="button"
                         aria-label={`Excluir vigência de ${dateBR(item.effectiveFrom)}`}
@@ -117,7 +117,7 @@ export default function RatesPanel({
 
       <form onSubmit={onCreate} className="rate-create-form mt-4" aria-label="Cadastrar nova vigência"><div className="rate-create-head"><h3>Cadastrar nova vigência</h3><span>Os valores passam a valer a partir da data informada, só neste contrato.</span></div><div className="rate-create-fields">
         <RateFields value={newRate} onChange={onChangeNew} />
-        <button className="btn btn-primary" type="submit" disabled={!canCreate}>
+        <button data-support-target="parameters-new-rate" className="btn btn-primary" type="submit" disabled={!canCreate}>
           Nova vigência
         </button>
       </div></form>

@@ -109,7 +109,7 @@ export default function InvoiceForm({ closing, onSaved }) {
                 {dateReading(issuedAt) && <span className="field-reading tabular">{dateReading(issuedAt)}</span>}
               </label>
               <BrDateField id="invoice-due-date" label="Vencimento (opcional)" value={dueDate} required={false} onChange={setDueDate} />
-              <button className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar fatura'}</button>
+              <button data-support-target="closing-save-invoice" className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar fatura'}</button>
               {error && <p className="text-sm text-[#FCA5A5] sm:col-span-2" role="alert">{error}</p>}
             </form>}
     </section>

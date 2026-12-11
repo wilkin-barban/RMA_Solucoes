@@ -62,9 +62,9 @@ export default function Login({ onSuccess, notice = '', onCancel = null, compact
         <label className="mb-4 block text-xs font-medium text-[#B9CBD5]">{recovery ? 'Código de recuperação' : 'Código de verificação'}
           <input className="field mt-1 tabular" inputMode={recovery ? 'text' : 'numeric'} autoComplete="one-time-code" maxLength={recovery ? 14 : 6} required autoFocus value={code} onChange={event => setCode(recovery ? event.target.value.toUpperCase() : event.target.value.replace(/\D/g, '').slice(0, 6))} />
         </label>
-        <button className="btn btn-primary w-full" type="submit" disabled={busy || !code}>{busy ? 'Verificando…' : 'Confirmar código'}</button>
-        <button className="mt-3 w-full text-xs text-[#9FB3BF] underline" type="button" onClick={() => { setRecovery(!recovery); setCode(''); setError(''); }}>{recovery ? 'Usar código do aplicativo' : 'Usar código de recuperação'}</button>
-        <button className="mt-3 w-full text-xs text-[#9FB3BF] underline" type="button" onClick={() => { setMfaToken(''); setCode(''); }}>Voltar ao login</button>
+        <button data-support-explain="login-confirm" className="btn btn-primary w-full" type="submit" disabled={busy || !code}>{busy ? 'Verificando…' : 'Confirmar código'}</button>
+        <button data-support-explain={recovery?'login-app-code':'login-recovery-code'} className="mt-3 w-full text-xs text-[#9FB3BF] underline" type="button" onClick={() => { setRecovery(!recovery); setCode(''); setError(''); }}>{recovery ? 'Usar código do aplicativo' : 'Usar código de recuperação'}</button>
+        <button data-support-explain="login-back" className="mt-3 w-full text-xs text-[#9FB3BF] underline" type="button" onClick={() => { setMfaToken(''); setCode(''); }}>Voltar ao login</button>
       </> : <>
         <label className="mb-3 block text-xs font-medium text-[#B9CBD5]">E-mail
           <input className="field mt-1" type="email" autoComplete="username" required autoFocus={compact} value={email} onChange={event => setEmail(event.target.value)} />
@@ -73,9 +73,9 @@ export default function Login({ onSuccess, notice = '', onCancel = null, compact
           <input className="field mt-1" type="password" autoComplete="current-password" required minLength={8} value={password} onChange={event => setPassword(event.target.value)} />
         </label>
         <label className="mb-3 flex items-start gap-2 text-xs text-[#B9CBD5]"><input type="checkbox" className="mt-0.5" checked={remember} onChange={event => setRemember(event.target.checked)} /><span><strong>Lembrar sessão neste dispositivo</strong><small className="mt-0.5 block text-[#9FB3BF]">O e-mail e a sessão serão lembrados. A senha não é armazenada.</small></span></label>
-        <button className="btn btn-primary w-full" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+        <button data-support-explain="login-enter" className="btn btn-primary w-full" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
       </>}
-      {onCancel && <button className="mt-3 w-full text-xs text-[#9FB3BF] underline" type="button" onClick={onCancel}>Agora não</button>}
+      {onCancel && <button data-support-explain="global-cancel" className="mt-3 w-full text-xs text-[#9FB3BF] underline" type="button" onClick={onCancel}>Agora não</button>}
     </form>
   </Shell>;
 }

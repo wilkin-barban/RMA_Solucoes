@@ -58,7 +58,7 @@ export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navig
     browser keeps the reader's choice across the data refreshes Closing sends. A module that owns the
     choice (Overview) passes both, so its disclosure survives the module being unmounted. */}
     <details className="billing-details" {...(open === undefined ? {} : { open, onToggle: event => onOpenChange?.(event.currentTarget.open) })}>
-      <summary className="billing-summary">
+      <summary data-support-target="overview-calculation" className="billing-summary">
         <span className="billing-summary-copy">
           <h2 className="billing-title">Como este total foi calculado</h2>
           {/* R3-H05: the subtitle names the modality this breakdown explains, never another one. */}
@@ -113,7 +113,7 @@ export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navig
               <li><span>Peças do mês</span><strong className="tabular">{brl(partsTotal)}</strong></li>
               <li className="billing-lines-total"><span>Total das linhas</span><strong className="tabular">{brl(lineTotal)}</strong></li>
             </ul>
-            <p className="billing-note">O valor de cada visita é arredondado individualmente. As peças entram pelo custo cadastrado em <button type="button" className="underline" onClick={onOpenEntries} disabled={navigationLocked}>Lançamentos › Peças</button>.</p>
+            <p className="billing-note">O valor de cada visita é arredondado individualmente. As peças entram pelo custo cadastrado em <button data-support-target="overview-parts" type="button" className="underline" onClick={onOpenEntries} disabled={navigationLocked}>Lançamentos › Peças</button>.</p>
             {!reconciles && <p className="billing-note billing-note--warn" role="status">O total das linhas ({brl(lineTotal)}) difere do total do mês ({brl(total)}). Confira as peças e as visitas antes de fechar.</p>}
           </div>
           <p className="billing-total-row"><span>Total do mês</span><strong className="tabular">{brl(total)}</strong></p>
@@ -154,7 +154,7 @@ const statuses = [
 
 export function StatusHelp({ state }) {
   return <details className="status-guide">
-    <summary className="status-guide-trigger" aria-label="Entenda as situações do fechamento">
+    <summary data-support-target="overview-status" className="status-guide-trigger" aria-label="Entenda as situações do fechamento">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M8 7.2v4M8 4.8v.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
       <span>Entenda as situações</span>
     </summary>
@@ -207,7 +207,7 @@ export default function Overview({ shared }) {
           <p className="text-sm font-semibold text-[#E6EEF3]">Histórico</p>
           <p className="text-xs text-[#9FB3BF]">Consulte meses fechados, faturas externas e pagamentos de todos os clientes.</p>
         </div>
-        <button type="button" className="btn" onClick={() => shared.openModule('history')}>Abrir histórico</button>
+        <button data-support-target="overview-history" type="button" className="btn" onClick={() => shared.openModule('history')}>Abrir histórico</button>
       </div>
       {wizard === 'client' && <ClientContractWizard shared={shared} onClose={() => setWizard('')} onSuccess={success} />}
       {wizard === 'entry' && <EntryWizard shared={shared} onClose={() => setWizard('')} onSuccess={success} onClientWizard={() => setWizard('client')} />}
