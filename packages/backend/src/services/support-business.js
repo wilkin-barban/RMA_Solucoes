@@ -1,0 +1,63 @@
+// Reviewed operating rules from resources.js, closings.js, forms and the operator guide.
+// These short explanations are public to authorized panel operators. No value, row,
+// question text or scope is read from storage or sent to an external provider.
+const business = Object.freeze({
+  'cnpj-purpose': ['Para que serve o CNPJ no projeto?', 'Na Central Noturna, o CNPJ identifica a empresa no cadastro e ajuda a evitar cadastros duplicados. É obrigatório para cadastrar um cliente novo, tanto em Parâmetros quanto no assistente Novo cliente e contrato. No pagamento manual, o sistema compara o CNPJ do pagador com o do cliente do fechamento. Cadastre ou corrija o número no formulário do cliente, não no chat.'],
+  'cnpj-duplicate':['O que fazer quando o CNPJ já está cadastrado?', 'O painel verifica o CNPJ tanto nos clientes ativos quanto na Lixeira. Se o mesmo cliente já existe, use o cadastro existente. Se o aviso indicar que está na Lixeira, confira e restaure o cadastro correto em vez de criar outro. Se forem dados conflitantes, verifique os documentos antes de editar; eu não consulto o número pelo chat.'],
+  'cnpj-format':['Como o painel valida o CNPJ?', 'O formulário atual aceita CNPJ numérico de 14 dígitos, com ou sem pontuação, e confere os dígitos verificadores. Se aparecer erro, corrija o número no campo CNPJ em Parâmetros ou no primeiro passo de Novo cliente e contrato. Não cole o documento na conversa.'],
+  'cnpj-payer':['Por que o painel confere o CNPJ do pagador?', 'No registro manual, o painel exige um CNPJ válido no cadastro do cliente e o mesmo CNPJ no campo do pagador. Se não coincidirem, não force o registro: confira quem pagou no extrato do banco e revise os dados do cliente em Parâmetros. A coincidência do CNPJ não confirma que o crédito entrou na conta.'],
+  'pix-reference':['Para que serve a referência do Pix?', 'A referência do Pix identifica o pagamento registrado e ajuda a evitar duplicidade: o painel rejeita referência já usada. A referência não comprova o crédito. Confira o extrato do banco e o histórico do fechamento antes de usar Registrar pagamento. Informe a referência apenas no formulário.'],
+  'payment-proof':['O comprovante confirma o pagamento no projeto?', 'Não. Foto ou comprovante enviado não confirma que o crédito entrou. Confira o crédito no extrato oficial do banco, compare valor e pagador com a fatura e revise o histórico para não duplicar. Só depois registre manualmente em Fechamento. A mascote não acessa o banco nem aceita comprovantes pelo chat.'],
+  'account-password':['Por que o painel pede a senha atual?', 'Em Minha conta, mudar o e-mail de acesso exige a senha atual. Trocar a senha e certas ações de segurança também exigem confirmação. Isso verifica se é você quem está autorizando a mudança. Digite a senha apenas no formulário oficial, nunca no chat.'],
+  'account-recovery':['Para que serve o código de recuperação?', 'Use um código de recuperação se perder o acesso ao aplicativo autenticador da conta. Guarde os códigos em local privado; não os cole no chat. Na tela de verificação, escolha Usar código de recuperação. Em Minha conta é possível gerar novos códigos pelo fluxo autorizado.'],
+  'support-key-purpose':['Para que serve a chave de API do DeepSeek?', 'A chave autoriza a Central Noturna a consultar o DeepSeek. Em Soporte, um administrador valida a chave, escolhe o modelo e faz as provas de texto e visão; salvar a configuração não ativa a IA automaticamente. Digite a chave no formulário, não no chat. A chave salva não é exibida novamente.'],
+  'closing-status':['Qual é a diferença entre rascunho, conferência, faturado e pago?', 'Rascunho permite revisar o mês. Enviar para conferência é uma etapa interna e bloqueia os lançamentos; não envia mensagem ao cliente. Faturado indica que a fatura externa foi registrada e o fechamento avançou. Pago indica pagamento registrado depois da conferência do crédito no banco. Faturamento não é confirmação de pagamento.'],
+  'closing-invoice':['Por que registrar uma fatura externa?', 'Salvar fatura registra número, data e valor da fatura já emitida fora do painel. Não emite fatura nem registra pagamento. O fechamento usa esses dados na etapa de faturamento e exige a fatura externa antes de registrar o pagamento.'],
+  'closing-lock':['Por que um fechamento bloqueia a edição do mês?', 'Depois que o fechamento sai do rascunho, os lançamentos, peças e fotos daquela competência podem ser bloqueados para preservar o que foi conferido. Veja a situação em Fechamento. Não reabra um mês pago para contornar o bloqueio; em caso de dúvida, fale com o suporte.'],
+  'contract-types':['Qual é a diferença entre hora, abono e mensalidade fixa?', 'Por hora cobra o tempo aplicável desde a primeira visita. No abono, há um valor contratado e visitas incluídas conforme as condições do contrato. Na mensalidade fixa, existe um valor mensal definido e o atendimento segue o tratamento de cobrança indicado no lançamento. Confira a modalidade e as condições do contrato em Parâmetros antes de interpretar o resumo do mês.'],
+  'rate-effective':['Por que usar tarifa por vigência?', 'A vigência indica desde quando uma regra de tarifas se aplica ao contrato. Quando mudar o preço, crie uma nova vigência com a data correta em Parâmetros e preserve o histórico. A nova regra não deve ser usada para alterar meses já fechados.'],
+  'parts-machine':['Por que vincular máquina ao registrar uma peça?', 'A peça precisa ficar associada a uma máquina vinculada à visita, para manter o histórico correto de equipamento, serviço e custo. Em Lançamentos, edite a visita para associar a máquina e depois abra Peças. As fotos são anexadas à peça, não diretamente à visita.'],
+  'holiday-policy':['Como um feriado afeta a operação?', 'Em Parâmetros, feriados ativos são globais e afetam a classificação das horas especiais quando aplicáveis ao contrato. Revise a data e a abrangência antes de registrar. Cadastro de feriado não é o mesmo que alterar a tarifa do contrato.']
+});
+
+const concept=/\b(?:por que|porque|para que|pra que|que es|o que e|que significa|qual a diferenca|qual e a diferenca|cual es la diferencia|diferenca entre|diferencia entre|como funciona|cuando se usa|quando se usa|quando usar|cuando se exige|quando precisa|e obrigatorio|es obligatorio|e obrigatoria|es obligatoria|obligatorio|obrigatorio|necessita|precisa|necesita|exige|se pide|pide|sirve|serve)\b/u;
+const failure=/\b(?:ja esta|ya esta|ja existe|ya existe|duplicad\w*|reservad\w*|lixeira|papelera|rechaza|rejeita|invalido|no acepta|nao aceita|nao confere|no coincide|nao coincide)\b/u;
+const credential=/\b(?:chave (?:de )?(?:api|deepseek)|clave (?:de )?(?:api|deepseek)|api key|token|segredo|secreto)\b/u;
+const password=/\b(?:senha|contrasena|password)\b/u;
+const cnpj=/\bcnpj\b/u;
+const pix=/\b(?:pix|comprovante|comprobante)\b/u;
+const recovery=/\b(?:codigo (?:de|da) recuperacao|codigo de recuperacion|codigos de recuperacao|codigos de recuperacion)\b/u;
+const location=/^(?:[¿¡]\s*)?(?:onde|donde|mostre onde|muestrame donde|localize)\b/u;
+
+export function businessIntent(q){
+  if(location.test(q))return null;
+  const general=concept.test(q), issue=failure.test(q);
+  if(cnpj.test(q)){
+    if(!general&&!issue)return null;
+    if(/\b(?:lixeira|papelera|duplicad\w*|reservad\w*|(?:ja|ya) (?:esta |foi |fue )?(?:cadastrad\w*|registrad\w*))\b/u.test(q))return 'cnpj-duplicate';
+    if(/\b(?:pagador|paga|pago|pagamento|pix|conferir o pagador|coincid\w*)\b/u.test(q))return 'cnpj-payer';
+    if(/\b(?:invalido|digitos?|mascara|rejeit\w*|rechaz\w*|valid\w*|formato)\b/u.test(q))return 'cnpj-format';
+    return 'cnpj-purpose';
+  }
+  if(pix.test(q)){
+    if(/\b(?:comprovante|comprobante)\b/u.test(q)&&/\b(?:confirm\w*|prova|prueba|pagamento|pago|credito|sirve|serve)\b/u.test(q))return 'payment-proof';
+    if((general||issue)&&/\b(?:referencia|duplicad\w*|reutiliz\w*)\b/u.test(q))return 'pix-reference';
+    return null;
+  }
+  if(general&&recovery.test(q))return 'account-recovery';
+  if(general&&password.test(q)&&/\b(?:atual|actual|perfil|conta|cuenta|seguranca|seguridad)\b/u.test(q))return 'account-password';
+  if(general&&credential.test(q)&&/\b(?:deepseek|chave (?:de )?api|clave (?:de )?api|api key)\b/u.test(q))return 'support-key-purpose';
+  if(general&&/\b(?:abono|mensalidade|mensualidad|por hora|modalidad\w*|modalidade\w*)\b/u.test(q))return 'contract-types';
+  if(general&&/\b(?:vigencia|vigencias|tarifa|tarifas)\b/u.test(q))return 'rate-effective';
+  if(general&&/\b(?:feriado|feriados|festivo|festivos)\b/u.test(q)&&/\b(?:horas?|conta|cuenta|afeta|afecta|aplica)\b/u.test(q))return 'holiday-policy';
+  if(general&&/\b(?:peca|pecas|pieza|piezas)\b/u.test(q)&&/\b(?:maquina|equipamento|equipo)\b/u.test(q))return 'parts-machine';
+  if(general&&/\b(?:bloque\w*|trava\w*)\b/u.test(q)&&/\b(?:mes|competencia|fechamento|cierre)\b/u.test(q))return 'closing-lock';
+  if(general&&/\b(?:faturado|facturado|rascunho|borrador|pago|conferencia|revision)\b/u.test(q)&&/\b(?:faturado|facturado|fechamento|cierre|estado|etapa)\b/u.test(q))return 'closing-status';
+  if(general&&/\b(?:fatura|factura)\b/u.test(q))return 'closing-invoice';
+  return null;
+}
+export function businessAnswer(id){
+  if(!Object.hasOwn(business,id))return null;
+  const [questionLabel,answer]=business[id];
+  return {source:'local',answer,questionLabel};
+}

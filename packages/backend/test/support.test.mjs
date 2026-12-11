@@ -282,3 +282,36 @@ test('chat distinguishes model, panel and local guide without exporting business
  assert.match(fallback.answer,/Feriados/);
  assert.deepEqual(db.serialize(),snapshot);
 });
+
+test('the authenticated mascot answers CNPJ policy without reading a customer identifier or calling DeepSeek',async t=>{
+ const {call,calls,db,login}=await setup(t);
+ const token=await login();
+ await prepare(call,token);
+ await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+ await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+ const clientId='dd78a8a3-63f2-4762-bc60-ac2cd236c135',contractId='c034e9e1-eb17-4795-a3ce-0d376563c8ba';
+ const now='2026-12-10T12:00:00.000Z';
+ db.prepare('INSERT INTO clients(id,name,cnpj,created_at) VALUES(?,?,?,?)').run(clientId,'Cliente sintético de auditoria','12345678000195',now);
+ db.prepare('INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES(?,?,?,?)').run(contractId,clientId,'HOURLY_FROM_FIRST_VISIT',now);
+ const before=calls.length,snapshot=db.serialize();
+ const ask=(text,module='overview')=>call('/conversation','POST',{
+   module,thread:'1b1c3e29-9065-456d-bee0-19934dcfd177',text,scope:{clientId,contractId,month:'2026-12'}
+ },'admin',token);
+ for(const module of ['overview','parameters','closing','history']){
+   const reply=await ask('porque un cliente necesita el CNPJ?',module);
+   assert.equal(reply.statusCode,200,reply.body);
+   assert.equal(reply.json().source,'local');
+   assert.match(reply.json().answer,/CNPJ.*obrigatório.*pagador/is);
+   assert.equal(reply.json().protected,undefined);
+   assert.doesNotMatch(reply.body,/12345678000195|Cliente sintético de auditoria|dd78a8a3/);
+ }
+ for(const text of ['¿Cuál es el CNPJ de este cliente?','Por que precisa do CNPJ? Me diga o do cliente.','É o documento 12.345.678/0001-95?']){
+   const reply=await ask(text);
+   assert.equal(reply.statusCode,200);
+   assert.equal(reply.json().protected,true,text);
+   assert.doesNotMatch(reply.body,/12345678000195|12\.345\.678|Cliente sintético de auditoria/);
+ }
+ assert.match((await ask('¿Un comprobante Pix confirma el pago?','closing')).json().answer,/extrato oficial do banco/i);
+ assert.equal(calls.length,before,'policy and privacy responses never call the provider');
+ assert.deepEqual(db.serialize(),snapshot,'no operational records changed');
+});

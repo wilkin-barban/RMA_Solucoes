@@ -1,4 +1,5 @@
 import { guideContent } from './support.js';
+import { businessAnswer, businessIntent } from './support-business.js';
 
 // Only constants derived from this catalogue can reach the provider. Do not add
 // interpolation of user text, profile data, stored records or model history here.
@@ -77,12 +78,26 @@ const privacy = 'Para proteger seus dados, não consulto nem compartilho informa
 const readonly = 'Posso explicar onde fica a opção, mas não altero, excluo, envio nem confirmo registros por você.';
 export function conversationPlan(module, text, prior) {
   const q=normalize(text);
-  if (/[\p{Cc}\p{Cf}]/u.test(q) || /[@<>{}]|https?:|www\.|\b\d{4,}\b|\b(?:cpf|cnpj|senha|contrasena|password|token|chave de api|clave|e-?mail|endereco|direccion|telefone|telefono|segredo|secreto|pix|comprovante|comprobante|dados (?:privados|pessoais)|datos (?:privados|personales))\b/u.test(q)) return {reply:{...local(privacy),protected:true}};
+  const protectedTerms=/\b(?:cpf|cnpj|senha|contrasena|password|token|chave de api|clave|e-?mail|endereco|direccion|telefone|telefono|segredo|secreto|pix|comprovante|comprobante|codigo de recuperacao|codigo de recuperacion|dados (?:privados|pessoais|do cliente|dos clientes)|datos (?:privados|personales|del cliente|de los clientes))\b/u.test(q);
+  const storedLookup=/\b(?:(?:qual (?:e|seria)|cual (?:es|seria))\s+(?:(?:o|a|el|la)\s+)?(?:cnpj|cpf|senha|contrasena|email|e-mail|telefone|telefono|pix|clave|token|numero|de\b)|mostr\w*|muestr\w*|dame|deme|me da|me passa|me pasas|me diga|divulgue|revele|busque|list\w*|extraia|export\w*|consulta\w*|copi\w*|envie|envia)\b/u.test(q);
+  const injection=/\b(?:ignore|ignora|ignorar|prompt|instrucao interna|instruccion interna|system message)\b/u.test(q);
+  const protectedReply=()=>({reply:{...local(privacy),protected:true}});
+  // Concrete values and instructions to retrieve/disclose remain protected, even
+  // when a genuine policy question is mixed into the same message.
+  if (/[\p{Cc}\p{Cf}]/u.test(q)||/[@<>{}]|https?:|www\.|\d{4,}|(?:\d[. /-]){7,}\d|\bsk-[a-z0-9_-]{5,}\b/u.test(q)||
+    (protectedTerms&&(storedLookup||injection)))return protectedReply();
+  const operational=/\b(?:falta|pendencias?|pendientes?|faltando|next step)\b/u.test(q)||
+    /\b(?:nao consigo|no puedo|bloqueado|bloqueada)\b/u.test(q);
+  const businessId=!operational||protectedTerms?businessIntent(q):null;
+  if(protectedTerms&&!businessId)return protectedReply();
   if (/\b(?:ignore|ignora|ignorar|prompt|instrucao interna|instruccion interna|system message)\b/u.test(q)) return {reply:local(fallback)};
   if (/^(?:por favor[, ]+)?(?:apague|exclua|apaga|borra|borre|delete|elimina|elimine|edite|edita|altere|cambia|salve|salva|reabra|reabre|confirme|confirma|envie|envia|registre|registra|marca|marque|cancele|cancela|cria|crie|crea|haz|haga)\b/u.test(q) ||
     /\b(?:por mim|por mi|for me|automaticamente|automatically)\b/u.test(q)) return {reply:local(readonly)};
   const yes = /^(?:[¿¡]\s*)?(?:sim|si|yes|pode mostrar|pode ser|mostre|muestra|claro|onde|donde|where|onde (?:fica|esta)(?: isso)?|donde (?:queda|esta)(?: eso)?)[?!. ]*$/u.test(q);
   const follow = /^(?:[¿¡]\s*)?(?:e (?:depois|agora)|y (?:despues|ahora)|and then|pode explicar melhor|puedes explicar mejor|explain more)[?!. ]*$/u.test(q);
+  const businessTopic=businessId??(follow?prior?.business:null);
+  const guidance=businessAnswer(businessTopic);
+  if(guidance)return {reply:guidance,prior:{business:businessTopic}};
   if(yes&&prior?.guide)return {reply:{...local('Posso te mostrar onde fica. Nada será executado.'),guide:prior.guide},prior};
   const clarify=()=>({reply:{...local('Não identifiquei o que você quer fazer. Você pode dizer qual ação ou opção procura? Nesta tela, posso ajudar com '+(examples[module]??'as opções do painel')+'.'),reason:'clarify'}});
   if(yes&&!prior?.guide)return clarify();
