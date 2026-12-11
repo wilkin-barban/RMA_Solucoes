@@ -43,7 +43,7 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 - T3 | S3 | Marcado de filas repetidas y test de resolución sobre módulos renderizados | inline | pending
 - T3b | S3b | Arpón de apuntado en navegador real con Playwright | inline | pending
 - T4 | S5 | Ventana de aparición y detección de modal real | inline | pending
-- T5 | S2 | Aceptar respuestas cortas seguras | inline | pending
+- T5 | S2 | Aceptar respuestas cortas seguras | inline | commit: ver L8
 - T6 | S4 | Componentes del cálculo de una visita | inline | pending
 - T7 | S7 | Sustituir pins estructurales por comportamiento | inline | pending
 - T8 | S6b | Una sola fuente para recordatorios y tokens de prueba | inline | pending
@@ -92,3 +92,11 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   (`support.test.mjs` para la etiqueta, `support-conversation.test.mjs` para la línea de guía enviada al
   modelo). El roteiro R8 queda con su redacción original por ser artefacto datado de auditoría. 64/64 en
   el conjunto de Soporte.
+
+- L8. T5. `usableConversationAnswer` exigía dos marcadores pt-BR distintos, así que una respuesta
+  correcta como "Abra o PDF A4." se descartaba y el operario recibía el párrafo local. Ahora basta uno,
+  más la exigencia de al menos una letra; siguen intactas las guardas de longitud (1000), enlaces,
+  HTML, caracteres de control y las palabras que delatan castellano o inglés. Comprobado a mano:
+  "Abra o PDF A4." y "Clique em Abrir PDF A4." pasan; "Abre el PDF del cierre." y "Open the PDF." no.
+  No se envía nada nuevo al proveedor (decisión 1 del dueño: la frontera de privacidad no se mueve).
+  7/7 en el archivo y 65/65 en el conjunto de Soporte.

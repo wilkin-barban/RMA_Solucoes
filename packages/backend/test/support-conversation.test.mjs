@@ -79,3 +79,26 @@ test('naming an exact control in a direct location request invokes only the regi
  assert.equal(conversationPlan('overview','Mostre onde registrar feriado').reply.guide,undefined);
  assert.equal(conversationPlan('parameters','Onde fica o feriado de Cliente Segredo?').reply.guide,undefined);
 });
+
+// R8/I4: a valid, safe answer of two or three words was discarded because the filter required two
+// different Portuguese marker words, so the operator always got the canned local paragraph back.
+// Short answers must pass; the language and safety guards must not weaken.
+test('a short safe answer is accepted, while language and safety guards still refuse', async () => {
+  const { usableConversationAnswer } = await import('../src/services/support-conversation.js');
+  for (const answer of ['Abra o PDF A4.', 'Clique em Abrir PDF A4.', 'Use a aba Peças.', 'Confira o fechamento.']) {
+    assert.equal(usableConversationAnswer(answer), true, answer);
+  }
+  for (const answer of [
+    'Open the PDF.',                                  // another language
+    'Abre el PDF del cierre.',                        // Spanish, must stay refused
+    'Veja https://exemplo.test',                      // link
+    '<b>Abra</b> o PDF',                              // markup
+    'Abra\u0007 o PDF',                               // control character
+    'X'.repeat(1001)                                  // over the size limit
+  ]) {
+    assert.equal(usableConversationAnswer(answer), false, answer);
+  }
+  // An empty or punctuation-only answer is never usable.
+  assert.equal(usableConversationAnswer(''), false);
+  assert.equal(usableConversationAnswer('...'), false);
+});

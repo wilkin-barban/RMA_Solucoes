@@ -139,10 +139,14 @@ export function safeConversationMessages(topic, follow) {
   ];
 }
 const pt = /\b(?:voce|nao|selecione|confira|fechamento|pecas|lan[cç]amentos|opcao|clique|use|seu|mes|rascunho|conferencia|antes|para|painel|visao|pode|botao|aguarde|esta|estao|escolha|cadastre|informe|abra|revise|consulte|permite|exibe)\b/gu;
+// One Portuguese marker is enough: "Abra o PDF A4." is a correct answer and used to be discarded for
+// carrying a single marker, which pushed a valid model reply back to the canned local text (R8-I4).
+// The language, markup, link, control-character and length guards stay as they were.
 export function usableConversationAnswer(answer){
-  return typeof answer==='string' && answer.length<=1000 && !/[@<>{}]|https?:|www\.|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(answer) &&
+  return typeof answer==='string' && answer.length<=1000 && /\p{L}/u.test(answer) &&
+    !/[@<>{}]|https?:|www\.|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(answer) &&
     !/\b(?:puedes|puede|usted|debes|debe|haga|selecciona|cierre|primero|despues|boton|click on|you|your|select the|to open|the screen)\b/u.test(normalize(answer)) &&
-    new Set(normalize(answer).match(pt)??[]).size>=2;
+    new Set(normalize(answer).match(pt)??[]).size>=1;
 }
 
 export function createConversationMemory(now=Date.now) {
