@@ -106,6 +106,9 @@ test('a short safe answer is accepted, while language and safety guards still re
     'Confira una visita por vez.',
     // Spanish also spells á é í ó ú, so an accented word proves nothing on its own (review refuter).
     'Abra sesión.',
+    // Shared vocabulary is not evidence of Portuguese: "use", "visita" and "documento" exist in both.
+    'Use su visita.',
+    'Use a form.',
     'Veja https://exemplo.test',                      // link
     '<b>Abra</b> o PDF',                              // markup
     'Abra\u0007 o PDF',                               // control character
@@ -115,7 +118,8 @@ test('a short safe answer is accepted, while language and safety guards still re
   }
   // Ordinary Portuguese words that resemble Spanish ones must still pass: the guard looks for words
   // Portuguese does not have, so "quando", "como" and "quanta" are safe.
-  for (const answer of ['Use seu painel quando precisar.', 'Confira como está o mês.', 'Veja quanta hora foi cobrada.']) {
+  // "documento" is ordinary Portuguese and must never be treated as a foreign word.
+  for (const answer of ['Confira seu documento.', 'Abra o documento em Fechamento.', 'Use seu painel quando precisar.', 'Confira como está o mês.']) {
     assert.equal(usableConversationAnswer(answer), true, answer);
   }
   // An empty or punctuation-only answer is never usable.

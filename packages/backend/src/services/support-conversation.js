@@ -147,15 +147,17 @@ export function safeConversationMessages(topic, follow) {
     {role:'user',content:follow?'Explique um pouco melhor esta dúvida, sem sair dos fatos: '+topic.question:topic.question}
   ];
 }
-// Words that exist only in Portuguese. The shared ones ("abra", "use", "confira") cannot prove the
-// language, which is how "Abra sesión." still passed: Spanish uses á é í ó ú too, so accented letters
-// are not a Portuguese signal either. Acceptance now needs one of these, or the letters only
-// Portuguese spells (ã õ ç â ê ô).
-// Spanish articles, particles and inflections that Portuguese does not use, plus English signals.
-// Their presence is evidence of another language; the absence proves nothing on its own.
-const foreign = /\b(?:el|la|los|las|un|una|unos|unas|del|al|y|es|son|sus|pero|tambien|usted|puedes|puede|debes|debe|haga|selecciona|cierre|primero|despues|boton|muy|sin|hasta|con|cuando|donde|hay|hace|tiene|tienes|sesion|sesiones|documento|click on|you|your|select the|to open|the screen)\b/u;
-const ptOnly = /\b(?:o|os|um|uma|do|da|dos|das|no|na|nos|nas|em|voce|nao|seu|sua|seus|suas|com|tambem|quando|onde|porque|visita|visitas|fechamento|pecas|opcao|mes|rascunho|conferencia|botao|visao|painel|campo|campos|hora|horas|valor|valores|total|abrir|fechar|clique|selecione|confira|use|cadastre|informe|consulte|revise|veja|olhe)\b/u;
+// Three review rounds proved that a lexical list cannot separate Portuguese from Spanish or English
+// when the vocabulary is shared ("use", "visita", "valor", "documento" exist in both). The lists below
+// keep only tokens that are genuinely exclusive, and they are deliberately short: when a reply does not
+// carry one, the panel shows its own local text instead of the model's, which is safe but less fluent.
+// That trade-off is the point: a false rejection only costs fluency, a false acceptance misleads the
+// operator in another language (review R2-001, R2-002, R3-001, R3-002).
+const ptOnly = /\b(?:o|os|um|uma|do|da|dos|das|no|na|nos|nas|em|voce|nao|seu|sua|seus|suas|com|tambem|quando|onde|fechamento|pecas|opcao|mes|rascunho|conferencia|botao|visao)\b/u;
 const ptLetters = /[ãõçâêô]/iu;
+// Articles and particles that Portuguese does not use, plus clear English signals. Only words that are
+// *not* Portuguese: "documento" and "visita" belong to both languages and must never appear here.
+const foreign = /\b(?:el|la|los|las|un|una|unos|unas|del|al|y|es|son|sus|pero|tambien|usted|puedes|puede|debes|debe|haga|selecciona|cierre|primero|despues|boton|muy|sin|hasta|con|cuando|donde|hay|hace|tiene|tienes|sesion|sesiones|click on|you|your|select the|to open|the screen|the form)\b/u;
 export function usableConversationAnswer(answer){
   if (typeof answer!=='string' || answer.length>1000 || !/\p{L}/u.test(answer)) return false;
   if (/[@<>{}]|https?:|www\.|[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(answer)) return false;
