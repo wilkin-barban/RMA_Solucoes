@@ -45,7 +45,7 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 - T4 | S5 | Ventana de aparición y detección de modal real | inline | commit: ver L9
 - T5 | S2 | **Revertido por decisión del dueño**: el chat no usa el texto del modelo | inline | commit: ver L17
 - T6 | S4 | Componentes del cálculo de una visita | worker + inline | commit: ver L11
-- T7 | S7 | Sustituir pins estructurales por comportamiento | inline | pending
+- T7 | S7 | Sustituir pins estructurales por comportamiento | worker + inline | **parcial**: 4 reemplazados en `support.test.mjs`, 26 pins estructurales siguen
 - T8 | S6b | Una sola fuente para recordatorios y tokens de prueba | inline | commit: ver L24
 - T9 | S8 | Suite completa, build, OpenAPI y evidencia | inline | pending
 
@@ -308,3 +308,17 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   Datos aportados: gentle-ai 5.3.0 / gentle-pi 5.3.0 estables, Linux x64, cuatro rechazos en tres
   lineages dentro de una sesión, y el detalle de que en el último caso el rechazo llega **antes** del
   forecast del modelo, con el binding byte-idéntico reemitido por STATUS.
+
+- L28. T7 (S7), incremento 1 — **parcial, y así queda registrado**. Tres intentos de delegación frenaron en
+  fronteras del encargo (superficies cerradas, `cp` prohibido, y luego el reparto de la prueba de
+  mutación); el cuarto entregó cuatro reemplazos en `support.test.mjs`: el enlace del portafolio, el
+  asistente visible solo para administradores, el mensaje de configuración no disponible y el interruptor
+  de la mascota, todos sobre el componente renderizado con esbuild + happy-dom + React.
+  **Verifiqué la propiedad de mutación yo mismo**, rompiendo y restaurando `Support.jsx`:
+  `href` del portafolio cambiado a otra URL → test rojo; `settings.canManage` forzado a `true` → test rojo;
+  en ambos casos `git diff --quiet` confirmó restauración limpia. Mi primer intento con `settings.canManage?`
+  no matcheó por un espacio en la línea real: repetido en la forma exacta, falló como debía.
+  Sigue pendiente: 22 pins estructurales en `support.test.mjs`, 3 en `support-identity.test.mjs` y 5 en
+  `support-reminders.test.mjs` (navegación, controles de mascota y chat, proveedor, procedencia,
+  identidad, recordatorios). El fallo de `session-expiry` que reportó el worker **no reproduce**: 61/61
+  aislado y 973/973 en la suite, así que fue carga, no regresión.
