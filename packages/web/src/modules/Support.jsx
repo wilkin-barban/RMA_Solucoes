@@ -567,18 +567,18 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     return ()=>{window.removeEventListener('resize',update);v?.removeEventListener('resize',update);v?.removeEventListener('scroll',update);};
   },[]);
   useEffect(()=>{if(transcript.current)transcript.current.scrollTop=transcript.current.scrollHeight;},[turns]);
+  function runTutorial(){
+    setDraft('');setProblem('');
+    if(onTutorial?.())return true;
+    const serial=++speech.current;
+    setTurns(previous=>[...previous.slice(-5),{source:'local',serial,question:'/tuto',at:Date.now(),answer:'Este módulo ainda não tem tutorial. Estou preparando os próximos.'}]);
+    return false;
+  }
   async function sendQuestion(event){
     event.preventDefault();
     const text=draft.trim();
     if(!text||submitting.current)return;
-    if(parseTutorialCommand(text)){
-      setDraft('');setProblem('');
-      if(!onTutorial?.()){
-        const serial=++speech.current;
-        setTurns(previous=>[...previous.slice(-5),{source:'local',serial,question:text,at:Date.now(),answer:'Este módulo ainda não tem tutorial. Estou preparando os próximos.'}]);
-      }
-      return;
-    }
+    if(parseTutorialCommand(text)){runTutorial();return;}
     const root=document.querySelector('main[data-support-screen]');
     const inspect=id=>inspectGuideTarget(root,module,id);
     const matched=interpretControlQuestion(text,module,lastControl.current);
@@ -650,6 +650,9 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     <form className="support-form support-conversation" onSubmit={sendQuestion}>
       <label className="support-sr-only" htmlFor="support-question-input">Sua pergunta</label>
       <div className="support-composer">
+        <button data-support-explain="mascot-command" type="button" className="support-command" aria-label="Comandos da mascote" title="Comandos da mascote" onClick={()=>runTutorial()}>
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M12.5 3.5l-5 13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+        </button>
         <textarea id="support-question-input" rows={1} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Pergunte sobre esta tela…"/>
         <button data-support-explain="mascot-chat-send" type="submit" className="support-send" aria-label="Enviar pergunta" disabled={busy||!draft.trim()}>
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M3 10h12M11 5l5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>

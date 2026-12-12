@@ -233,6 +233,7 @@ local('trash',[
  ['trash-restore-contract','Restaurar contrato','Restaura o contrato escolhido. Quando o cliente estiver na lixeira, restaure primeiro o cliente.','restaurar contrato|recuperar contrato',repeated()]
 ]);
 local('*',[
+ ['mascot-command','Comandos da mascote','Abre os comandos do chat. Hoje inicia o tutorial guiado do módulo; no futuro reunirá também os anexos e imagens enviados à mascote.','comandos da mascote|abrir comandos|comando tutorial',note],
  ['mascot-tutorial-open','Ver tutorial','Inicia o tutorial guiado do módulo atual. Ele destaca os controles e explica cada passo; não executa ações.','ver tutorial|iniciar tutorial',note],
  ['mascot-tutorial-dismiss','Agora não','Dispensa o convite do tutorial nesta sessão. Você pode abri-lo depois com /tuto.','agora não|dispensar tutorial',note],
  ['tutorial-prev','Anterior','Volta ao passo anterior do tutorial do módulo sem alterar o painel.','passo anterior|voltar no tutorial',note],
