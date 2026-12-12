@@ -98,3 +98,16 @@ test('a janela do tutorial pode ser arrastada pelo cabeçalho', async () => {
     assert.equal(panel.style.top, '300px');
   } finally { delete tutorialScripts.support; await mounted.unmount(); globalThis.fetch = original; }
 });
+
+test('o botão de comandos abre o tutorial', async () => {
+  tutorialScripts.support = [{ target: 'support-guide-pdf', title: 'Baixar o guia', body: 'O botão fica no painel autenticado.' }];
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => response([]);
+  const mounted = await mount(baseProps({ module: 'support' }));
+  try {
+    await open(mounted.container);
+    await act(async () => mounted.container.querySelector('.support-command').click());
+    await waitFor(() => mounted.container.querySelector('.support-tutorial'), 'tutorial panel');
+    assert.equal(mounted.container.querySelector('#support-question-input'), null, 'the chat closes and the tutorial takes over');
+  } finally { delete tutorialScripts.support; await mounted.unmount(); globalThis.fetch = original; }
+});
