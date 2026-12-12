@@ -24,6 +24,15 @@ const waitFor = async (find, label, attempts = 60) => {
   }
   assert.fail(`${label} never appeared`);
 };
+// Real-time wait for state driven by timers: wrapping every tick in act() while two notices are
+// present balloons React work, so this path waits outside act and asserts after.
+const waitReal = async (find, label, attempts = 250) => {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const found = find(); if (found) return found;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.fail(`${label} never appeared`);
+};
 const mount = async props => {
   const container = document.createElement('div'); document.body.append(container);
   const root = createRoot(container);
@@ -58,4 +67,4 @@ const mountSupport = async (settings, { clear = true } = {}) => {
   return { container, unmount };
 };
 
-export { React, act, window, document, SupportMascot, Support, tutorialScripts, response, tick, waitFor, mount, open, submit, ask, baseProps, mountSupport };
+export { React, act, window, document, SupportMascot, Support, tutorialScripts, response, tick, waitFor, waitReal, mount, open, submit, ask, baseProps, mountSupport };
