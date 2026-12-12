@@ -20,8 +20,9 @@ test('every module script covers every catalogue control and the shared chrome',
   for (const module of Object.keys(panelLabels)) {
     const script = tutorialScripts[module];
     assert.ok(script.length > 5, `${module} has a broad script`);
+    const here = item => item.module === module || item.screens?.includes(module);
     const targets = new Set(script.map(step => step.target).filter(Boolean));
-    for (const entry of controlCatalog.filter(item => item.module === module && !item.explainOnly)) {
+    for (const entry of controlCatalog.filter(item => here(item) && !item.explainOnly)) {
       assert.ok(targets.has(entry.id), `${module}: ${entry.id} is covered`);
     }
     for (const id of ['nav-' + module, 'scope-client', 'scope-contract', 'scope-month', 'global-help', 'global-notifications', 'global-logout']) {
@@ -31,7 +32,7 @@ test('every module script covers every catalogue control and the shared chrome',
       assert.ok(step.title?.trim() && step.body?.trim(), `${module}: every step carries operator text`);
       if (step.target) assert.ok(!controlCatalog.find(item => item.id === step.target)?.explainOnly, `${module}: ${step.target} is signalable`);
     }
-    for (const entry of controlCatalog.filter(item => item.module === module && item.explainOnly)) {
+    for (const entry of controlCatalog.filter(item => here(item) && item.explainOnly)) {
       assert.ok(script.some(step => !step.target && step.title === entry.label), `${module}: ${entry.id} stays as an explanation`);
     }
   }

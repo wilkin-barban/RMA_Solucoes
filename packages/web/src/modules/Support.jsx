@@ -245,6 +245,7 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
   const [guide,setGuide]=useState(null),[dock,setDock]=useState(null),[rateGuide,setRateGuide]=useState(null);
   const [manualMotion,setManualMotion]=useState(false);
   const [tutorial,setTutorial]=useState(null), [tutorialNotice,setTutorialNotice]=useState('');
+  const [tutorialPos,setTutorialPos]=useState(null);
   const [tutorialNudge,setTutorialNudge]=useState(null);
   const tutorialSeen=useRef(new Set()), tutorialGate=useRef(null);
   if(!tutorialGate.current)tutorialGate.current=createTutorialGate();
@@ -265,10 +266,26 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
   function startTutorial(targetModule){
     const steps=tutorialScripts[targetModule]??[];
     if(!steps.length)return false;
-    setTutorial({module:targetModule,context,steps,index:0});
+    setTutorial({module:targetModule,context,steps,index:0});setTutorialPos(null);
     setTutorialNotice('');setOpen(false);setTutorialNudge(null);tutorialSeen.current.add(targetModule);
     aimTutorial(steps[0],targetModule);
     return true;
+  }
+  function startTutorialDrag(event){
+    if(event.button!==0)return;
+    const panel=event.currentTarget.closest('.support-tutorial');
+    if(!panel)return;
+    const rect=panel.getBoundingClientRect();
+    const dx=event.clientX-rect.left, dy=event.clientY-rect.top;
+    const move=next=>setTutorialPos({
+      x:Math.max(8,Math.min(window.innerWidth-panel.offsetWidth-8,next.clientX-dx)),
+      y:Math.max(8,Math.min(window.innerHeight-panel.offsetHeight-8,next.clientY-dy))
+    });
+    const stop=()=>{document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',stop);document.removeEventListener('pointercancel',stop);};
+    document.addEventListener('pointermove',move);
+    document.addEventListener('pointerup',stop);
+    document.addEventListener('pointercancel',stop);
+    event.preventDefault();
   }
   function moveTutorial(direction){
     if(!tutorial)return;
@@ -446,7 +463,7 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
       onContextMenu={e=>{e.preventDefault();endGuide();setOpen(false);onOpenSupport();}}>
       <MascotArt mode={aim?.direction?'pointing':showRadar||nudge?'notice':open?(chatGesture?.mode??'listening'):'idle'} direction={aim?.direction} dock={aim} gestureKey={chatGesture?.key}/>
     </button>
-    {readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onDock={aimGuide} onDone={tutorial?()=>cancelTutorial('Tutorial cancelado.'):endGuide} launcher={launcher}/>}
+    {readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onDock={aimGuide} onDone={endGuide} launcher={launcher} quiet={Boolean(tutorial)}/>}
     {showRadar&&<section className="panel support-nudge" ref={advisoryRef} aria-label="Radar de pendências">
       <strong role="status">Radar de pendências</strong>
       <RadarItems items={radarItems} onOpen={radarOpen}/>
@@ -461,8 +478,11 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
     </section>}
     {open && <MascotChat key={context+':'+configEpoch} scope={scope} issue={issue} onUnavailable={onUnavailable} anchor={pos} userId={userId} profileName={profileName} module={module} onGuide={showGuide} onGesture={setChatGesture} onTutorial={()=>startTutorial(module)} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
   </aside>
-  {tutorial&&<section className="panel support-tutorial" role="region" aria-label="Tutorial guiado">
-    <p className="support-tutorial-step">Passo {tutorial.index+1} de {tutorial.steps.length}</p>
+  {tutorial&&<section className="panel support-tutorial" role="region" aria-label="Tutorial guiado" style={tutorialPos?{left:tutorialPos.x,top:tutorialPos.y,bottom:'auto'}:undefined}>
+    <div className="support-tutorial-head" onPointerDown={startTutorialDrag}>
+      <span className="support-tutorial-grip" aria-hidden="true"><svg viewBox="0 0 12 18" width="10" height="14" fill="currentColor"><circle cx="3" cy="3" r="1.3"/><circle cx="9" cy="3" r="1.3"/><circle cx="3" cy="9" r="1.3"/><circle cx="9" cy="9" r="1.3"/><circle cx="3" cy="15" r="1.3"/><circle cx="9" cy="15" r="1.3"/></svg></span>
+      <p className="support-tutorial-step">Passo {tutorial.index+1} de {tutorial.steps.length}</p>
+    </div>
     <h3>{tutorialStep?.title}</h3>
     <p>{tutorialStep?.body}</p>
     {tutorialStep?.target&&!tutorialPointing&&<p role="status">Este controle não está disponível nesta vista agora; siga o passo para encontrá-lo.</p>}

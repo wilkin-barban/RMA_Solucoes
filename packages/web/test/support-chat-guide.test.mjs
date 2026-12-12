@@ -72,3 +72,29 @@ test('a nomeação da mascote é oferecida uma vez por perfil', async () => {
     assert.doesNotMatch(second.container.textContent, /você pode me dar um nome/);
   } finally { await second.unmount(); }
 });
+
+test('a janela do tutorial pode ser arrastada pelo cabeçalho', async () => {
+  tutorialScripts.support = [{ target: 'support-guide-pdf', title: 'Baixar o guia', body: 'O botão fica no painel autenticado.' }];
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => response([]);
+  const mounted = await mount(baseProps({ module: 'support' }));
+  try {
+    await open(mounted.container);
+    await submit(mounted.container, '/tuto');
+    const panel = await waitFor(() => mounted.container.querySelector('.support-tutorial'), 'tutorial panel');
+    const head = panel.querySelector('.support-tutorial-head');
+    const pointer = (type, x, y) => {
+      const Ctor = window.PointerEvent ?? window.MouseEvent;
+      const event = new Ctor(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+      if (!('pointerId' in event)) Object.defineProperty(event, 'pointerId', { value: 9 });
+      return event;
+    };
+    await act(async () => {
+      head.dispatchEvent(pointer('pointerdown', 10, 10));
+      document.dispatchEvent(pointer('pointermove', 410, 310));
+      document.dispatchEvent(pointer('pointerup', 410, 310));
+    });
+    assert.equal(panel.style.left, '400px');
+    assert.equal(panel.style.top, '300px');
+  } finally { delete tutorialScripts.support; await mounted.unmount(); globalThis.fetch = original; }
+});
