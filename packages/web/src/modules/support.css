@@ -134,7 +134,7 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 
 .support-origin{display:inline-block;color:#9FB3BF;font-size:.66rem;font-weight:600}
 
-.support-tutorial{position:fixed;left:max(1rem,env(safe-area-inset-left));bottom:max(5.2rem,env(safe-area-inset-bottom));width:min(24rem,calc(100vw - 2rem));z-index:40;display:grid;gap:.5rem;padding:.9rem;background:#102531;box-shadow:0 6px 26px #0009}
+.support-tutorial{position:fixed;left:max(1rem,env(safe-area-inset-left));bottom:max(5.2rem,env(safe-area-inset-bottom));width:min(24rem,calc(100vw - 2rem));max-height:min(60vh,30rem);overflow-y:auto;z-index:40;display:grid;gap:.5rem;padding:.9rem;background:#102531;box-shadow:0 6px 26px #0009}
 .support-tutorial-step{margin:0;font-size:.7rem;letter-spacing:.04em;text-transform:uppercase;color:#9FB3BF}
 .support-tutorial h3{margin:0;font-size:.95rem}
 .support-tutorial p{margin:0;font-size:.82rem;line-height:1.4}
