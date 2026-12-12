@@ -11,6 +11,7 @@ import { chatPlacement } from './support-placement.mjs';
 import { browserMascotStorage, claimNamingInvite, mascotGreeting, mascotIsAvailable, normalizeMascotName, readMascotName, saveMascotName } from './support-identity.mjs';
 import { canOpenClosing, guidanceMessage, operationalModules, reminderScope } from './support-reminders.mjs';
 import { createTutorialGate, parseTutorialCommand, stepAfter, tutorialScripts } from './support-tutorial.mjs';
+import { parseAskCommand } from './support-commands.mjs';
 
 const pdfName = 'central-noturna-guia-primeiros-passos.pdf';
 const errors = {
@@ -82,6 +83,37 @@ export default function Support({ userId, preference, onToggle, settings, onConf
         </section>)}
     </div>
   );
+}
+function SupportPrompt(){
+  const [state,setState]=useState({content:'',version:0,customized:false});
+  const [password,setPassword]=useState(''), [working,setWorking]=useState(false);
+  const [error,setError]=useState(''), [saved,setSaved]=useState('');
+  useEffect(()=>{
+    let live=true;
+    api.supportPrompt().then(data=>{if(live)setState(data);}).catch(()=>{if(live)setError('Não foi possível carregar as instruções.');});
+    return ()=>{live=false;};
+  },[]);
+  async function submit(event){
+    event.preventDefault();
+    if(working)return;
+    setWorking(true);setError('');setSaved('');
+    try{
+      const data=await api.supportPromptSave({currentPassword:password,content:state.content});
+      setState(previous=>({...previous,...data}));
+      setPassword('');
+      setSaved(`Versão ${data.version} salva.`);
+    }catch(e){setError(messageFor(e));}
+    finally{setWorking(false);}
+  }
+  return <form className="support-form support-prompt" onSubmit={submit} autoComplete="off">
+    <h3>Instruções da mascote (Prompt Mestre)</h3>
+    <p>Estas instruções chegam ao modelo antes das regras fixas de segurança. As regras fixas não podem ser alteradas aqui.</p>
+    <label>Instruções<textarea rows={6} maxLength={4000} value={state.content} onChange={event=>setState(previous=>({...previous,content:event.target.value}))} disabled={working}/></label>
+    <label>Senha atual da Central Noturna<input name="password" type="password" autoComplete="current-password" maxLength={200} required value={password} onChange={event=>setPassword(event.target.value)} disabled={working}/></label>
+    <button data-support-target="support-prompt-save" type="submit" className="btn" disabled={working||state.content.trim().length<20}>Salvar instruções</button>
+    <small>{state.customized?`Personalizada · versão ${state.version}`:'Usando o texto padrão.'}</small>
+    {saved&&<p role="status">{saved}</p>}{error&&<p role="alert">{error}</p>}
+  </form>;
 }
 function SupportWizard({settings,onChanged}) {
   const [step,setStep]=useState(0), [model,setModel]=useState(''), [models,setModels]=useState([]);
@@ -178,6 +210,7 @@ function SupportWizard({settings,onChanged}) {
         <button data-support-explain="support-confirm" className="btn btn-primary" disabled={working}>Confirmar</button>
       </form>}
       {(step!==0||action) && <button data-support-target="support-cancel" className="btn" disabled={working} onClick={()=>run(async()=>{if(step!==0)await api.supportCancel();reset();})}>Cancelar</button>}
+      <SupportPrompt/>
       {working && step!==2 && <p role="status">Aguarde…</p>}{error && <p role="alert">{error}</p>}
     </section>
   );
@@ -534,6 +567,7 @@ function MascotAvatar(){return <span className="support-message-avatar" aria-hid
 function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,onClose,onGuide,onGesture,onTutorial}) {
   const [problem,setProblem]=useState(''), [busy,setBusy]=useState(false), [typing,setTyping]=useState(false);
   const [draft,setDraft]=useState(''), [turns,setTurns]=useState([]);
+  const [commandMenu,setCommandMenu]=useState(false);
   const speech=useRef(0), lastControl=useRef(null);
   const mode=busy?'thinking':problem?'error':turns.at(-1)?.reason==='clarify'?'notice':turns.length?'answer':'listening';
   const gestureKey=turns.at(-1)?.serial;
@@ -574,11 +608,33 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     setTurns(previous=>[...previous.slice(-5),{source:'local',serial,question:'/tuto',at:Date.now(),answer:'Este módulo ainda não tem tutorial. Estou preparando os próximos.'}]);
     return false;
   }
+  async function askModel(question){
+    if(!question){setProblem('Escreva a pergunta depois de /livre. Exemplo: /livre Tenho algo pendente?');return;}
+    submitting.current=true;setBusy(true);setProblem('');
+    try{
+      const {clientId,contractId,month,entryId}=scope??{};
+      const cleanScope=clientId&&contractId&&month?{clientId,contractId,month,...(entryId?{entryId}:{})}:null;
+      const response=await api.supportAsk({module,text:question,...(cleanScope?{scope:cleanScope}:{})});
+      if(!alive.current)return;
+      setDraft('');
+      const serial=++speech.current;
+      const delay=chatReducedMotion()?0:chatTypingDelay(response.answer);
+      if(delay){setTyping(true);await new Promise(resolve=>setTimeout(resolve,delay));if(!alive.current)return;setTyping(false);}
+      setTurns(previous=>[...previous.slice(-5),{source:response.source==='model'?'model':'local',serial,question:`/livre ${question}`,at:Date.now(),answer:response.answer,privacy:response.source==='model'}]);
+    }catch(e){
+      if(alive.current){setProblem(messageFor(e));if(e?.payload?.error==='support_unavailable')void onUnavailable();}
+    }finally{
+      submitting.current=false;
+      if(alive.current){setTyping(false);setBusy(false);}
+    }
+  }
   async function sendQuestion(event){
     event.preventDefault();
     const text=draft.trim();
     if(!text||submitting.current)return;
     if(parseTutorialCommand(text)){runTutorial();return;}
+    const ask=parseAskCommand(text);
+    if(ask){setDraft('');await askModel(ask.question);return;}
     const root=document.querySelector('main[data-support-screen]');
     const inspect=id=>inspectGuideTarget(root,module,id);
     const matched=interpretControlQuestion(text,module,lastControl.current);
@@ -628,6 +684,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
           <MascotAvatar/>
           <div className="support-message-body">
           {conversationOrigin(turn.source)&&<small className="support-origin">Fonte: {conversationOrigin(turn.source)}</small>}
+          {turn.privacy&&<small className="support-privacy">Enviada ao DeepSeek · não inclua dados de clientes.</small>}
           <p>{guidanceMessage(turn.operation)??turn.answer}</p>
           {turn.breakdown&&<VisitBreakdown breakdown={turn.breakdown} />}
           {turn.detail&&<p><small className="support-origin">Guia local: </small>{turn.detail}</p>}
@@ -650,9 +707,15 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     <form className="support-form support-conversation" onSubmit={sendQuestion}>
       <label className="support-sr-only" htmlFor="support-question-input">Sua pergunta</label>
       <div className="support-composer">
-        <button data-support-explain="mascot-command" type="button" className="support-command" aria-label="Comandos da mascote" title="Comandos da mascote" onClick={()=>runTutorial()}>
-          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M12.5 3.5l-5 13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
-        </button>
+        <div className="support-command-wrap">
+          <button data-support-explain="mascot-command" type="button" className="support-command" aria-label="Comandos da mascote" title="Comandos da mascote" aria-haspopup="menu" aria-expanded={commandMenu} onClick={()=>setCommandMenu(open=>!open)}>
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M12.5 3.5l-5 13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+          </button>
+          {commandMenu&&<div className="support-command-menu" role="menu" aria-label="Comandos da mascote">
+            <button type="button" role="menuitem" onClick={()=>{setCommandMenu(false);runTutorial();}}>Tutorial do módulo</button>
+            <button type="button" role="menuitem" onClick={()=>{setCommandMenu(false);setDraft('/livre ');requestAnimationFrame(()=>document.getElementById('support-question-input')?.focus());}}>Modo livre (IA)</button>
+          </div>}
+        </div>
         <textarea id="support-question-input" rows={1} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Pergunte sobre esta tela…"/>
         <button data-support-explain="mascot-chat-send" type="submit" className="support-send" aria-label="Enviar pergunta" disabled={busy||!draft.trim()}>
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M3 10h12M11 5l5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>

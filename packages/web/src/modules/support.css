@@ -112,6 +112,11 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-command{display:grid;place-items:center;flex:none;width:2.25rem;height:2.25rem;border:1px solid #33566A;border-radius:.6rem;background:#0A1A24;color:#9FB3BF}
 .support-command:hover{background:#15303D;color:#EAF6FB}
 .support-command:focus-visible{outline:2px solid #fb923c;outline-offset:2px}
+.support-command-wrap{position:relative;display:flex;flex:none}
+.support-command-menu{position:absolute;bottom:calc(100% + .35rem);left:0;z-index:30;display:grid;min-width:12rem;padding:.3rem;border:1px solid #33566A;border-radius:.6rem;background:#0A1A24;box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.support-command-menu button{padding:.5rem .6rem;border:0;border-radius:.4rem;background:transparent;color:#EAF6FB;font:inherit;font-size:.8rem;text-align:left}
+.support-command-menu button:hover,.support-command-menu button:focus-visible{background:#15303D}
+.support-privacy{display:block;margin-top:.25rem;color:#fbbf24;font-size:.7rem}
 .support-send{display:grid;place-items:center;flex:none;width:2.25rem;height:2.25rem;border:1px solid #33566A;border-radius:.6rem;background:#1D4A5E;color:#EAF6FB}
 .support-send:hover:not(:disabled){background:#265C73}
 .support-send:disabled{opacity:.45;cursor:not-allowed}

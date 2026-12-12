@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { verifyPassword } from '../auth.js';
 import { deepSeek, decryptKey, encryptKey, guideContent, masterKey } from '../services/support.js';
+import { DEFAULT_MASTER, answerWithinContext, buildAskMessages } from '../services/support-ask.js';
 
 const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
 const sample = new URL('../services/support-sample.png', import.meta.url);
@@ -23,6 +24,11 @@ const conversationInput=z.strictObject({
   module:z.enum(Object.keys(guideContent)),thread:z.uuid(),
   text:z.string().trim().min(1).max(600),scope:operationQuery.optional()
 });
+const askInput=z.strictObject({
+  module:z.enum(Object.keys(guideContent)),
+  text:z.string().trim().min(1).max(600),scope:operationQuery.optional()
+});
+const promptInput=pass.extend({content:z.string().trim().min(20).max(4000)});
 const minute=60000;
 
 export function registerSupport(app,{db,config,fetcher}) {
@@ -33,6 +39,12 @@ export function registerSupport(app,{db,config,fetcher}) {
   let providerRevision=0;
   let concurrent=0, minuteSince=Date.now(), minuteUses=0;
   if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_provider (id INTEGER PRIMARY KEY CHECK(id=1), encrypted TEXT NOT NULL, model TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)');
+  if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_prompt (id INTEGER PRIMARY KEY CHECK(id=1), content TEXT NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL)');
+  if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_prompt_history (version INTEGER PRIMARY KEY, content TEXT NOT NULL, updated_at TEXT NOT NULL)');
+  const promptMaster=()=>{
+    if(!secret) return DEFAULT_MASTER;
+    return db.prepare('SELECT content FROM support_prompt WHERE id=1').get()?.content ?? DEFAULT_MASTER;
+  };
   const active=()=>secret && db.prepare('SELECT encrypted,model,enabled FROM support_provider WHERE id=1').get();
   const status=user=>{
     const row=active();
@@ -187,6 +199,23 @@ export function registerSupport(app,{db,config,fetcher}) {
       candidates.clear();
       return reply.code(204).send();
     });
+    api.get('/prompt',async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const row=db.prepare('SELECT content,version,updated_at FROM support_prompt WHERE id=1').get();
+      return {content:row?.content??DEFAULT_MASTER,version:row?.version??0,updatedAt:row?.updated_at??null,customized:Boolean(row)};
+    });
+    api.put('/prompt',{bodyLimit:8192},async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const input=promptInput.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      if(!reauth(request,reply,input.data.currentPassword))return;
+      const now=new Date().toISOString();
+      const previous=db.prepare('SELECT content,version FROM support_prompt WHERE id=1').get();
+      const version=(previous?.version??0)+1;
+      if(previous)db.prepare('INSERT INTO support_prompt_history VALUES (?,?,?) ON CONFLICT(version) DO UPDATE SET content=excluded.content,updated_at=excluded.updated_at').run(previous.version,previous.content,now);
+      db.prepare('INSERT INTO support_prompt VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,version=excluded.version,updated_at=excluded.updated_at').run(input.data.content,version,now);
+      return {content:input.data.content,version,customized:true};
+    });
     api.post('/conversation',{bodyLimit:8192},async(request,reply)=>{
       if(!request.user.sid)return fail(reply,401,'unauthorized');
       const input=conversationInput.safeParse(request.body);
@@ -237,6 +266,28 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!request.user.sid)return fail(reply,401,'unauthorized');
       conversations.clear(request.user);
       return {ok:true};
+    });
+    api.post('/ask',{bodyLimit:4096},async(request,reply)=>{
+      if(!request.user.sid)return fail(reply,401,'unauthorized');
+      const input=askInput.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      const row=active();
+      if(!row?.enabled)return fail(reply,503,'support_unavailable');
+      if(!admit(request.user.sub,'ask',8))return fail(reply,429,'support_limit');
+      let key;
+      try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
+      const {module,text,scope}=input.data;
+      const built=buildAskMessages({
+        master:promptMaster(),module,text,guide:guideContent[module],
+        radar:operationalRadar(db),guidance:scope?operationalGuidance(db,scope):null
+      });
+      const result=await limited(reply,()=>provider.chat(key,row.model,built.messages));
+      if(!result)return;
+      if(result.error)return upstream(reply,result.error);
+      const current=active();
+      if(!current?.enabled||current.encrypted!==row.encrypted)return fail(reply,503,'support_unavailable');
+      if(!answerWithinContext(result.answer,built.context))return {source:'local',reason:'clarify',answer:'Não consegui confirmar essa resposta agora. Tente reformular ou abra o tutorial do módulo.'};
+      return {source:'model',answer:result.answer};
     });
     api.post('/chat',{bodyLimit:1024},async(request,reply)=>{
       const input=chatInput.safeParse(request.body);
