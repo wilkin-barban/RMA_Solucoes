@@ -4,33 +4,38 @@ import { businessAnswer, businessIntent } from './support-business.js';
 // Only constants derived from this catalogue can reach the provider. Do not add
 // interpolation of user text, profile data, stored records or model history here.
 const topics = {
-  pdf:{modules:['closing'], guide:'closing-pdf', question:'Como abro o PDF A4 do fechamento?', fact:'Se o fechamento do mês já existe, a opção Abrir PDF A4 fica em Fechamento. Se não existe, ainda não há PDF para abrir.'},
-  draft:{modules:['closing'], guide:'closing-create', question:'Como preparo um rascunho neste mês?', fact:'Em Fechamento, selecione cliente, contrato e mês. Se ainda não existir um fechamento para o mês, use Criar rascunho e revise visitas e peças.'},
-  review:{modules:['closing'], guide:'closing-review', question:'O que revisar antes de enviar o fechamento para conferência?', fact:'Em Fechamento, confira visitas e peças do rascunho. Enviar para conferência muda o estado interno e bloqueia os lançamentos; não envia mensagem ao cliente.'},
-  invoice:{modules:['closing'], question:'Como conferir a fatura externa do fechamento?', fact:'Confira a fatura externa e o estado em Fechamento. Não confunda faturamento com pagamento; confira o crédito no banco antes de registrar pagamento.'},
-  whatsapp:{modules:['closing'], question:'Como funciona o resumo para WhatsApp?', fact:'Resumo para WhatsApp abre um texto para revisão e envio manual. Enviar para conferência só muda o estado interno.'},
-  entry:{modules:['entries'], guide:'entries-new', question:'Como registro um novo atendimento?', fact:'Em Lançamentos, confira cliente, contrato e mês. Use Novo atendimento, revise os campos e use Salvar lançamento.'},
-  photo:{modules:['entries'], question:'Como anexo uma foto de peça?', fact:'Em Lançamentos, a foto é anexada a uma peça, não diretamente à visita. Abra Peças na visita. Use JPEG ou PNG de até 10 MB. Se o mês estiver fechado, confira o estado em Fechamento.'},
-  rates:{modules:['parameters'],guide:'parameters-rates',question:'Onde confiro as tarifas por vigência?',fact:'Em Parâmetros, selecione cliente e contrato e abra Tarifas por vigência. Para uma nova regra, cadastre uma nova vigência. Não altere a vigência anterior para substituir a regra.'},
-  contract:{modules:['parameters'],guide:'parameters-contract',question:'Como crio um contrato para um cliente cadastrado?',fact:'Em Parâmetros, selecione o cliente. No painel de contratos, confira a modalidade e os campos e use Criar contrato. Se for um cliente novo, o assistente Novo cliente e contrato fica na Visão geral.'},
-  holiday:{modules:['parameters'],guide:'parameters-holidays',question:'Como cadastro ou consulto um feriado?',fact:'Em Parâmetros, abra Feriados (globais). Preencha data, nome e abrangência e use Registrar. Feriados ativos valem para todos os contratos e classificam as horas como especiais. Em um feriado já salvo, a data não pode ser alterada.'},
-  client:{modules:['overview'],question:'Como cadastro um novo cliente e seu contrato inicial?',fact:'Na Visão geral, use Novo cliente e contrato. O assistente cadastra o cliente, a modalidade do contrato e a primeira vigência. Revise os dados antes de concluir.'},
-  'equipment-add':{modules:['equipment'],question:'Como adiciono um equipamento à frota?',fact:'Em Equipamentos, selecione o cliente. Em Adicionar equipamento, informe nome e categoria e use Adicionar à frota. O equipamento pertence ao cliente, não a um único contrato.'},
-  'equipment-history':{modules:['equipment'],question:'Onde vejo o histórico de visitas e peças de um equipamento?',fact:'Em Equipamentos, selecione o cliente e use Ver histórico no equipamento. A ficha exibe Histórico de visitas e Histórico de peças; Abrir Lançamentos leva à tela correspondente.'},
-  'history-filter':{modules:['history'],question:'Como filtro fechamentos no Histórico?',fact:'Em Histórico, filtre por cliente, ano, contrato, mês, tipo de contrato ou Pagamento. Use Limpar filtros para recomeçar e Abrir mês para consultar um resultado em Fechamento.'},
-  'history-pdf':{modules:['history'],question:'Onde encontro o PDF de um fechamento anterior?',fact:'Em Histórico, filtre cliente, contrato e mês e localize o fechamento. Use o PDF quando disponível ou Abrir mês para consultar o fechamento correspondente.'},
-  restore:{modules:['trash'],question:'Como recupero um cliente ou contrato da Lixeira?',fact:'Em Lixeira, localize o registro em Clientes ou Contratos e confira o botão Restaurar. Se o cliente do contrato também foi removido, restaure o cliente primeiro. Restaurar não é esvaziar a lixeira.'},
-  audit:{modules:['trash'],question:'Onde consulto o histórico de auditoria da Lixeira?',fact:'Em Lixeira, confira Histórico de auditoria. Use Carregar mais se houver outros eventos; consultar o histórico não modifica registros.'},
-  sessions:{modules:['account'],question:'Como identifico as sessões abertas e expiradas?',fact:'Em Minha conta, confira a lista de sessões e os horários. Uma sessão vencida aparece como Expirada, sem botão Encerrar. Na sessão atual, Encerrar e sair encerra seu próprio acesso. A mascote não encerra sessões.'},
-  manual:{modules:['support'],guide:'support-guide-pdf',question:'Como baixo o guia oficial da Central Noturna?',fact:'Em Suporte, abra Guia da Central Noturna e use Baixar guia em PDF. O botão fica no painel autenticado.'},
-  supportContact:{modules:['support'],question:'Onde encontro o contato do suporte técnico?',fact:'Em Suporte, consulte Suporte técnico. Os botões Enviar e-mail ao suporte e Abrir portfólio profissional são os canais do desenvolvedor. A mascote não envia mensagens.'},
-  pdfProblem:{modules:['closing'],diagnostic:'pdf',question:'O que conferir quando não consigo abrir o PDF A4?',fact:'Em Fechamento, confirme cliente, contrato e mês. A opção Abrir PDF A4 precisa de um fechamento existente. Se a opção estiver disponível, verifique a sessão e a conexão; não recrie nem reabra o fechamento para tentar abrir o PDF.'},
-  photoProblem:{modules:['entries'],diagnostic:'photo',question:'O que conferir quando a foto de uma peça falha?',fact:'Em Lançamentos, abra Peças na visita e confirme a peça, a sessão e a conexão. Use JPEG ou PNG de até 10 MB. Confira o estado do mês antes de alterar um lançamento.'},
-  overview:{modules:['overview'], question:'Como interpreto o resumo da Visão geral?', fact:'Confira cliente, contrato e mês antes de interpretar o resumo. Use o Radar de pendências para consultar os próximos passos, sem alterar registros.'}
+  pdf:{tone:'Vamos direto ao PDF.',emoji:'📄',modules:['closing'], guide:'closing-pdf', question:'Como abro o PDF A4 do fechamento?', fact:'Se o fechamento do mês já existe, a opção Abrir PDF A4 fica em Fechamento. Se não existe, ainda não há PDF para abrir.'},
+  draft:{tone:'Bora preparar o rascunho.',emoji:'✍️',modules:['closing'], guide:'closing-create', question:'Como preparo um rascunho neste mês?', fact:'Em Fechamento, selecione cliente, contrato e mês. Se ainda não existir um fechamento para o mês, use Criar rascunho e revise visitas e peças.'},
+  review:{tone:'Antes de enviar, vale conferir.',emoji:'🔎',modules:['closing'], guide:'closing-review', question:'O que revisar antes de enviar o fechamento para conferência?', fact:'Em Fechamento, confira visitas e peças do rascunho. Enviar para conferência muda o estado interno e bloqueia os lançamentos; não envia mensagem ao cliente.'},
+  invoice:{tone:'Fatura não é pagamento, atenção.',emoji:'🧾',modules:['closing'], question:'Como conferir a fatura externa do fechamento?', fact:'Confira a fatura externa e o estado em Fechamento. Não confunda faturamento com pagamento; confira o crédito no banco antes de registrar pagamento.'},
+  whatsapp:{tone:'Esse resumo é manual.',emoji:'💬',modules:['closing'], question:'Como funciona o resumo para WhatsApp?', fact:'Resumo para WhatsApp abre um texto para revisão e envio manual. Enviar para conferência só muda o estado interno.'},
+  entry:{tone:'Novo atendimento, sem mistério.',emoji:'📝',modules:['entries'], guide:'entries-new', question:'Como registro um novo atendimento?', fact:'Em Lançamentos, confira cliente, contrato e mês. Use Novo atendimento, revise os campos e use Salvar lançamento.'},
+  photo:{tone:'Foto de peça tem lugar certo.',emoji:'📷',modules:['entries'], question:'Como anexo uma foto de peça?', fact:'Em Lançamentos, a foto é anexada a uma peça, não diretamente à visita. Abra Peças na visita. Use JPEG ou PNG de até 10 MB. Se o mês estiver fechado, confira o estado em Fechamento.'},
+  rates:{tone:'Tarifa por vigência, sem atalhos.',emoji:'💰',modules:['parameters'],guide:'parameters-rates',question:'Onde confiro as tarifas por vigência?',fact:'Em Parâmetros, selecione cliente e contrato e abra Tarifas por vigência. Para uma nova regra, cadastre uma nova vigência. Não altere a vigência anterior para substituir a regra.'},
+  contract:{tone:'Contrato novo, com calma.',emoji:'🧩',modules:['parameters'],guide:'parameters-contract',question:'Como crio um contrato para um cliente cadastrado?',fact:'Em Parâmetros, selecione o cliente. No painel de contratos, confira a modalidade e os campos e use Criar contrato. Se for um cliente novo, o assistente Novo cliente e contrato fica na Visão geral.'},
+  holiday:{tone:'Feriado muda a conta.',emoji:'🎉',modules:['parameters'],guide:'parameters-holidays',question:'Como cadastro ou consulto um feriado?',fact:'Em Parâmetros, abra Feriados (globais). Preencha data, nome e abrangência e use Registrar. Feriados ativos valem para todos os contratos e classificam as horas como especiais. Em um feriado já salvo, a data não pode ser alterada.'},
+  client:{tone:'Cliente novo, assistente na mão.',emoji:'👤',modules:['overview'],question:'Como cadastro um novo cliente e seu contrato inicial?',fact:'Na Visão geral, use Novo cliente e contrato. O assistente cadastra o cliente, a modalidade do contrato e a primeira vigência. Revise os dados antes de concluir.'},
+  'equipment-add':{tone:'Frota nova, um passo de cada vez.',emoji:'⚙️',modules:['equipment'],question:'Como adiciono um equipamento à frota?',fact:'Em Equipamentos, selecione o cliente. Em Adicionar equipamento, informe nome e categoria e use Adicionar à frota. O equipamento pertence ao cliente, não a um único contrato.'},
+  'equipment-history':{tone:'Histórico à vista.',emoji:'🕘',modules:['equipment'],question:'Onde vejo o histórico de visitas e peças de um equipamento?',fact:'Em Equipamentos, selecione o cliente e use Ver histórico no equipamento. A ficha exibe Histórico de visitas e Histórico de peças; Abrir Lançamentos leva à tela correspondente.'},
+  'history-filter':{tone:'No Histórico, filtro resolve.',emoji:'🧭',modules:['history'],question:'Como filtro fechamentos no Histórico?',fact:'Em Histórico, filtre por cliente, ano, contrato, mês, tipo de contrato ou Pagamento. Use Limpar filtros para recomeçar e Abrir mês para consultar um resultado em Fechamento.'},
+  'history-pdf':{tone:'Achando o PDF antigo.',emoji:'📄',modules:['history'],question:'Onde encontro o PDF de um fechamento anterior?',fact:'Em Histórico, filtre cliente, contrato e mês e localize o fechamento. Use o PDF quando disponível ou Abrir mês para consultar o fechamento correspondente.'},
+  restore:{tone:'Recuperar tem ordem.',emoji:'♻️',modules:['trash'],question:'Como recupero um cliente ou contrato da Lixeira?',fact:'Em Lixeira, localize o registro em Clientes ou Contratos e confira o botão Restaurar. Se o cliente do contrato também foi removido, restaure o cliente primeiro. Restaurar não é esvaziar a lixeira.'},
+  audit:{tone:'Só olhar, sem mexer.',emoji:'👀',modules:['trash'],question:'Onde consulto o histórico de auditoria da Lixeira?',fact:'Em Lixeira, confira Histórico de auditoria. Use Carregar mais se houver outros eventos; consultar o histórico não modifica registros.'},
+  sessions:{tone:'Sessão vencida não se encerra.',emoji:'🔐',modules:['account'],question:'Como identifico as sessões abertas e expiradas?',fact:'Em Minha conta, confira a lista de sessões e os horários. Uma sessão vencida aparece como Expirada, sem botão Encerrar. Na sessão atual, Encerrar e sair encerra seu próprio acesso. A mascote não encerra sessões.'},
+  manual:{tone:'O guia está aqui do lado.',emoji:'📘',modules:['support'],guide:'support-guide-pdf',question:'Como baixo o guia oficial da Central Noturna?',fact:'Em Suporte, abra Guia da Central Noturna e use Baixar guia em PDF. O botão fica no painel autenticado.'},
+  supportContact:{tone:'Falar com quem fez.',emoji:'📬',modules:['support'],question:'Onde encontro o contato do suporte técnico?',fact:'Em Suporte, consulte Suporte técnico. Os botões Enviar e-mail ao suporte e Abrir portfólio profissional são os canais do desenvolvedor. A mascote não envia mensagens.'},
+  pdfProblem:{tone:'Vamos conferir o PDF.',emoji:'',modules:['closing'],diagnostic:'pdf',question:'O que conferir quando não consigo abrir o PDF A4?',fact:'Em Fechamento, confirme cliente, contrato e mês. A opção Abrir PDF A4 precisa de um fechamento existente. Se a opção estiver disponível, verifique a sessão e a conexão; não recrie nem reabra o fechamento para tentar abrir o PDF.'},
+  photoProblem:{tone:'Vamos conferir a foto.',emoji:'',modules:['entries'],diagnostic:'photo',question:'O que conferir quando a foto de uma peça falha?',fact:'Em Lançamentos, abra Peças na visita e confirme a peça, a sessão e a conexão. Use JPEG ou PNG de até 10 MB. Confira o estado do mês antes de alterar um lançamento.'},
+  overview:{tone:'Resumo sem susto.',emoji:'🧭',modules:['overview'], question:'Como interpreto o resumo da Visão geral?', fact:'Confira cliente, contrato e mês antes de interpretar o resumo. Use o Radar de pendências para consultar os próximos passos, sem alterar registros.'}
 };
 const screenTopics = Object.fromEntries(Object.entries(guideContent).map(([module,fact])=>[module,{
-  modules:[module],fact,question:'O que posso fazer nesta tela? Explique como começar e, se faltar contexto, peça uma dúvida mais específica.'
+  tone:'Nesta tela, vamos por partes.',emoji:'🗺️',modules:[module],fact,question:'O que posso fazer nesta tela? Explique como começar e, se faltar contexto, peça uma dúvida mais específica.'
 }]));
+// The curated wrapper keeps the reviewed fact intact and adds one warm line plus at most one emoji.
+// Problem topics stay sober: an operator reading a failure does not need confetti.
+export function catalogAnswer(topic) {
+  return `${topic.tone ? topic.tone + ' ' : ''}${topic.fact}${topic.emoji ? ' ' + topic.emoji : ''}`;
+}
 const perModuleTopics = {
   overview:[['client',/\b(?:(?:novo|nuevo|new) cliente|cadastr\w* (?:um )?cliente|registr\w* (?:un |um )?cliente|cri\w* (?:um )?cliente)\b/u]],
   parameters:[
@@ -151,6 +156,7 @@ export function safeConversationMessages(topic, follow) {
 // filter, its word lists and the language heuristic that four CRITICAL findings attacked are gone.
 export function createConversationMemory(now=Date.now) {
   const threads=new Map(), ttl=5*60_000;
+  const owner=user=>JSON.stringify([user.sub,user.sid]);
   const key=(user,thread)=>JSON.stringify([user.sub,user.sid,thread]);
   return {
     read(user,thread,scope) {
@@ -165,7 +171,13 @@ export function createConversationMemory(now=Date.now) {
       if(threads.has(id))threads.delete(id);
       if(!prior)return;
       if(threads.size>=256)threads.delete(threads.keys().next().value);
-      threads.set(id,{scope,prior,until:stamp+ttl});
+      threads.set(id,{owner:owner(user),scope,prior,until:stamp+ttl});
+    },
+    // Closing the chat must forget this session's threads; another tab of the same account is
+    // a different sid and keeps its own conversation.
+    clear(user) {
+      const who=owner(user);
+      for(const [id,entry] of threads)if(entry.owner===who)threads.delete(id);
     }
   };
 }

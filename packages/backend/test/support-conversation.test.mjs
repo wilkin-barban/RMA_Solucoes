@@ -87,3 +87,33 @@ test('naming an exact control in a direct location request invokes only the regi
  assert.equal(conversationPlan('overview','Mostre onde registrar feriado').reply.guide,undefined);
  assert.equal(conversationPlan('parameters','Onde fica o feriado de Cliente Segredo?').reply.guide,undefined);
 });
+
+test('closing the chat discards the session threads and leaves other sessions alone',()=>{
+ let now=0;
+ const memory=createConversationMemory(()=>now), user={sub:'same',sid:'first'};
+ const topic={id:'pdf'};
+ memory.write(user,'thread','screen',topic);
+ memory.write({...user,sid:'other'},'thread','screen',topic);
+ memory.clear(user);
+ assert.equal(memory.read(user,'thread','screen'),null,'the closed session forgets its threads');
+ assert.deepEqual(memory.read({...user,sid:'other'},'thread','screen'),topic,'another session is untouched');
+});
+
+test('the catalogued answer wraps the fact with one emoji and keeps the fact intact',async()=>{
+ const {catalogAnswer}=await import('../src/services/support-conversation.js');
+ for(const [module,text] of [
+   ['closing','Como abro o PDF A4 do fechamento?'],
+   ['parameters','Como registro um feriado?'],
+   ['overview','Como cadastro um novo cliente e seu contrato inicial?']
+ ]){
+   const plan=conversationPlan(module,text);
+   const answer=catalogAnswer(plan.topic);
+   assert.ok(answer.includes(plan.topic.fact),text);
+   assert.equal((answer.match(/\p{Extended_Pictographic}/gu)??[]).length,1,text);
+   assert.doesNotMatch(plan.topic.tone,/\d/,text);
+ }
+ const diagnosis=conversationPlan('closing','O que conferir quando não consigo abrir o PDF A4?');
+ assert.equal((catalogAnswer(diagnosis.topic).match(/\p{Extended_Pictographic}/gu)??[]).length,0,'a problem stays sober');
+ const screen=conversationPlan('parameters','O que posso fazer nesta tela?');
+ assert.equal((catalogAnswer(screen.topic).match(/\p{Extended_Pictographic}/gu)??[]).length,1,'screen answers are wrapped too');
+});

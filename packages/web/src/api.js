@@ -687,6 +687,7 @@ export const api = {
   supportEnabled: body => request('/support/enabled', { method: 'PUT', body, retry: false }),
   supportChat: body => request('/support/chat', { method: 'POST', body, retry: false }),
   supportConversation: body => request('/support/conversation', { method: 'POST', body, retry: false }),
+  supportConversationClose: () => request('/support/conversation', { method: 'DELETE', retry: false }),
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password }, retry: false }),
   // The sign-out closes the session this tab holds, so it is never renewed: `retry: false` keeps the
   // 401 path from rotating a credential the caller has already discarded locally (R3-001).
