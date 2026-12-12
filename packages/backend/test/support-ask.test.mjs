@@ -132,6 +132,11 @@ test('recusa negações em espanhol com outras formas', () => {
   assert.equal(answerWithinContext('No tienes pendientes.', context), false);
 });
 
+test('pendências em inglês vêm antes da ajuda', () => {
+  assert.equal(classifyIntent('How many pending items do I have?'), 'status');
+  assert.equal(classifyIntent('Como registro um lançamento?'), 'help');
+});
+
 test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {
   const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
   assert.ok(!context.text.includes('Pendências do radar'));
