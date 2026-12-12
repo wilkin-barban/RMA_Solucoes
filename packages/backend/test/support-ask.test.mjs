@@ -121,6 +121,17 @@ test('rejeita afirmar pendências quando o escopo não tem (variação)', () => 
   assert.equal(answerWithinContext('Existe uma pendência.', context), false);
 });
 
+test('não confunde «podemos» com espanhol e prioriza pendências sobre hoje', () => {
+  assert.equal(detectLanguage('o que podemos fazer hoje?'), 'pt');
+  assert.equal(classifyIntent('Tenho algo pendente hoje?'), 'status');
+  assert.equal(classifyIntent('O que podemos fazer hoje?'), 'next_step');
+});
+
+test('recusa negações em espanhol com outras formas', () => {
+  const { context } = buildAskMessages(base);
+  assert.equal(answerWithinContext('No tienes pendientes.', context), false);
+});
+
 test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {
   const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
   assert.ok(!context.text.includes('Pendências do radar'));
