@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerWithinContext, buildAskMessages, DEFAULT_MASTER } from '../src/services/support-ask.js';
+import { answerWithinContext, buildAskMessages, DEFAULT_MASTER, hasPersonalData } from '../src/services/support-ask.js';
 
 const clientId = '11111111-1111-4111-8111-111111111111';
 const contractId = '22222222-2222-4222-8222-222222222222';
@@ -64,6 +64,25 @@ test('sem escopo, o contexto não recebe o radar global', () => {
   const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
   assert.ok(!context.text.includes('Pendências do radar'));
   assert.ok(context.text.includes('Nenhum cliente/contrato selecionado'));
+});
+
+test('detecta dados pessoais na pergunta', () => {
+  assert.equal(hasPersonalData('Meu e-mail é a@b.com'), true);
+  assert.equal(hasPersonalData('Telefone 11 98765-4321'), true);
+  assert.equal(hasPersonalData('CPF 123.456.789-01'), true);
+  assert.equal(hasPersonalData('Tenho algo pendente?'), false);
+});
+
+test('recusa negar pendências em espanhol e inglês', () => {
+  const { context } = buildAskMessages(base);
+  assert.equal(answerWithinContext('No hay pendientes.', context), false);
+  assert.equal(answerWithinContext('There are no pending items.', context), false);
+});
+
+test('recusa ações destrutivas', () => {
+  const { context } = buildAskMessages(base);
+  assert.equal(answerWithinContext('Exclua o fechamento agora.', context), false);
+  assert.equal(answerWithinContext('Apague este registro.', context), false);
 });
 
 test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {

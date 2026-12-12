@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { verifyPassword } from '../auth.js';
 import { deepSeek, decryptKey, encryptKey, guideContent, masterKey } from '../services/support.js';
-import { DEFAULT_MASTER, answerWithinContext, buildAskMessages } from '../services/support-ask.js';
+import { DEFAULT_MASTER, answerWithinContext, buildAskMessages, hasPersonalData } from '../services/support-ask.js';
 
 const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
 const sample = new URL('../services/support-sample.png', import.meta.url);
@@ -277,9 +277,11 @@ export function registerSupport(app,{db,config,fetcher}) {
       let key;
       try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
       const {module,text,scope}=input.data;
+      if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:'Remova dados de clientes da pergunta (nome completo, e-mail, telefone ou documento). O modo livre não envia esses dados ao provedor.'};
+      const radar=scope?{items:operationalRadar(db).items.filter(item=>item.contractId===scope.contractId)}:null;
       const built=buildAskMessages({
         master:promptMaster(),module,text,guide:guideContent[module],
-        radar:null,guidance:scope?operationalGuidance(db,scope):null
+        radar,guidance:scope?operationalGuidance(db,scope):null
       });
       const result=await limited(reply,()=>provider.chat(key,row.model,built.messages));
       if(!result)return;

@@ -66,12 +66,22 @@ export function buildAskMessages({ master, module, text, guide, radar, guidance 
 // A digit or a domain code the provider wrote that the context does not contain
 // is an invented fact. Reject the whole answer instead of letting it reach the
 // operator.
+export function hasPersonalData(text) {
+  const value = String(text ?? '');
+  return /[\w.+-]+@[\w-]+\.[\w.]+/.test(value)
+    || /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/.test(value)
+    || /\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/.test(value)
+    || /\b(?:\+?55\s?)?\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}\b/.test(value);
+}
+
 export function answerWithinContext(answer, context) {
   const value = String(answer ?? '');
   const numbers = value.match(/\d+/g) ?? [];
   const codes = value.match(/[a-z]+(?:_[a-z]+)+/g) ?? [];
-  const deniesPending = /(não há|nao ha|não tem|nao tem|nenhuma|sem pendências|sem pendencias|nada pendente|nada em aberto)/i.test(value);
+  const deniesPending = /(não há|nao ha|não tem|nao tem|nenhuma|sem pendências|sem pendencias|nada pendente|nada em aberto|no hay|sin pendientes|nada pendiente|no pending|there are no|nothing pending|none pending|not pending)/i.test(value);
+  const destructive = /\b(exclua|excluir|apague|apagar|delete|remove|pague|pagar|pay|cancele|cancelar|create|crie|criar)\b/i.test(value);
   return !(context?.pending && deniesPending)
+    && !destructive
     && numbers.every(number => Boolean(context?.numbers?.has(number)))
     && codes.every(code => Boolean(context?.codes?.has(code)));
 }
