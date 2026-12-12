@@ -54,6 +54,18 @@ test('com escopo selecionado, não injeta o radar global de outros contratos', (
   assert.ok(!context.text.includes('Pendências do radar'));
 });
 
+test('recusa negar pendências quando o escopo tem uma', () => {
+  const { context } = buildAskMessages(base);
+  assert.equal(answerWithinContext('Não há pendências no fechamento.', context), false);
+  assert.equal(answerWithinContext('Há um fechamento em rascunho.', context), true);
+});
+
+test('sem escopo, o contexto não recebe o radar global', () => {
+  const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
+  assert.ok(!context.text.includes('Pendências do radar'));
+  assert.ok(context.text.includes('Nenhum cliente/contrato selecionado'));
+});
+
 test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {
   const { context } = buildAskMessages({ ...base, guidance: null });
   assert.ok(context.text.includes('Nenhum cliente/contrato selecionado'));

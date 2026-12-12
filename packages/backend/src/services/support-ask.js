@@ -43,6 +43,7 @@ export function askContext({ module, guide, radar, guidance }) {
   const text = lines.join('\n');
   return {
     text,
+    pending: Boolean(guidance?.month),
     numbers: new Set(text.match(/\d+/g) ?? []),
     codes: new Set(text.match(/[a-z]+(?:_[a-z]+)+/g) ?? [])
   };
@@ -69,6 +70,8 @@ export function answerWithinContext(answer, context) {
   const value = String(answer ?? '');
   const numbers = value.match(/\d+/g) ?? [];
   const codes = value.match(/[a-z]+(?:_[a-z]+)+/g) ?? [];
-  return numbers.every(number => Boolean(context?.numbers?.has(number)))
+  const deniesPending = /(não há|nao ha|não tem|nao tem|nenhuma|sem pendências|sem pendencias|nada pendente|nada em aberto)/i.test(value);
+  return !(context?.pending && deniesPending)
+    && numbers.every(number => Boolean(context?.numbers?.has(number)))
     && codes.every(code => Boolean(context?.codes?.has(code)));
 }

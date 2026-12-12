@@ -568,7 +568,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
   const [problem,setProblem]=useState(''), [busy,setBusy]=useState(false), [typing,setTyping]=useState(false);
   const [draft,setDraft]=useState(''), [turns,setTurns]=useState([]);
   const [commandMenu,setCommandMenu]=useState(false);
-  const freeMode=/^\/(livre|libre)(\s|$)/i.test(draft);
+  const freeMode=Boolean(parseAskCommand(draft));
   const speech=useRef(0), lastControl=useRef(null);
   const mode=busy?'thinking':problem?'error':turns.at(-1)?.reason==='clarify'?'notice':turns.length?'answer':'listening';
   const gestureKey=turns.at(-1)?.serial;
@@ -623,7 +623,12 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       if(delay){setTyping(true);await new Promise(resolve=>setTimeout(resolve,delay));if(!alive.current)return;setTyping(false);}
       setTurns(previous=>[...previous.slice(-5),{source:response.source==='model'?'model':'local',serial,question:`/livre ${question}`,at:Date.now(),answer:response.answer,privacy:response.source==='model'}]);
     }catch(e){
-      if(alive.current){setProblem(messageFor(e));if(e?.payload?.error==='support_unavailable')void onUnavailable();}
+      if(alive.current){
+        setProblem(messageFor(e));
+        const serial=++speech.current;
+        setTurns(previous=>[...previous.slice(-5),{source:'local',serial,question:`/livre ${question}`,at:Date.now(),answer:'Não consegui falar com o modelo agora. Sua pergunta continua no campo; tente de novo ou use o tutorial do módulo.'}]);
+        if(e?.payload?.error==='support_unavailable')void onUnavailable();
+      }
     }finally{
       submitting.current=false;
       if(alive.current){setTyping(false);setBusy(false);}
@@ -635,7 +640,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     if(!text||submitting.current)return;
     if(parseTutorialCommand(text)){runTutorial();return;}
     const ask=parseAskCommand(text);
-    if(ask){setDraft('');await askModel(ask.question);return;}
+    if(ask){await askModel(ask.question);return;}
     const root=document.querySelector('main[data-support-screen]');
     const inspect=id=>inspectGuideTarget(root,module,id);
     const matched=interpretControlQuestion(text,module,lastControl.current);

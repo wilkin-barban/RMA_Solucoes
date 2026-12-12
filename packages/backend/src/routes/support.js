@@ -279,7 +279,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       const {module,text,scope}=input.data;
       const built=buildAskMessages({
         master:promptMaster(),module,text,guide:guideContent[module],
-        radar:scope?null:operationalRadar(db),guidance:scope?operationalGuidance(db,scope):null
+        radar:null,guidance:scope?operationalGuidance(db,scope):null
       });
       const result=await limited(reply,()=>provider.chat(key,row.model,built.messages));
       if(!result)return;
