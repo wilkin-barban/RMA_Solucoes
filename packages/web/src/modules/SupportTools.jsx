@@ -32,7 +32,7 @@ export function RadarItems({items,onOpen}){
   </li>)}</ul>;
 }
 
-export function GuideBeacon({request,module,onDone,onDock,launcher}){
+export function GuideBeacon({request,module,onDone,onDock,launcher,quiet=false}){
   const [marked,setMarked]=useState(false);
   const option=guideOptions(module).find(g=>g.id===request.id);
   useEffect(()=>{
@@ -110,7 +110,7 @@ export function GuideBeacon({request,module,onDone,onDock,launcher}){
     locate();
     return clear;
   },[request,module,onDone,onDock,launcher,option]);
-  if(!option)return null;
+  if(!option||quiet)return null;
   return <p className="support-guide-status" role="status">{conversationOrigin(request.source)&&<small className="support-origin">Fonte: {conversationOrigin(request.source)} · </small>}{marked?
     <>Opção destacada: <strong>{option.label}</strong>. {option.tip}</>:
     <>Se <strong>{option.label}</strong> não estiver visível e disponível nesta tela, não será destacada. {option.tip}</>}</p>;

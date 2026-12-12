@@ -7,7 +7,9 @@ import { controlCatalog, panelLabels } from './support-controls.mjs';
 const SHARED = ['scope-client', 'scope-contract', 'scope-month', 'global-help', 'global-notifications', 'global-logout'];
 
 function scriptFor(module) {
-  const own = controlCatalog.filter(item => item.module === module);
+  // A control belongs to this screen when the catalogue places it here, directly or through `screens`;
+  // taking only `module` dragged controls of another screen (for example the photo retry of Equipment).
+  const own = controlCatalog.filter(item => item.module === module || item.screens?.includes(module));
   const nav = controlCatalog.filter(item => item.id === 'nav-' + module);
   const shared = SHARED.map(id => controlCatalog.find(item => item.id === id)).filter(Boolean);
   return [...own, ...nav, ...shared].map(item => ({
