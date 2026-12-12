@@ -1,5 +1,5 @@
 import { operationalGuidance, operationalRadar, visitBreakdown } from '../services/support-operational.js';
-import { conversationPlan, createConversationMemory } from '../services/support-conversation.js';
+import { catalogAnswer, conversationPlan, createConversationMemory } from '../services/support-conversation.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
@@ -231,7 +231,12 @@ export function registerSupport(app,{db,config,fetcher}) {
       // (review R2-001, R2-002, R3-001, R3-002), so the model's text is not used here at all: the
       // provider stays behind the administrator's guided demo and this chat answers from the reviewed
       // local facts. Nothing is sent to the provider on this path.
-      return {source:'local',answer:plan.topic.fact,...extra};
+      return {source:'local',answer:catalogAnswer(plan.topic),...extra};
+    });
+    api.delete('/conversation',async(request,reply)=>{
+      if(!request.user.sid)return fail(reply,401,'unauthorized');
+      conversations.clear(request.user);
+      return {ok:true};
     });
     api.post('/chat',{bodyLimit:1024},async(request,reply)=>{
       const input=chatInput.safeParse(request.body);

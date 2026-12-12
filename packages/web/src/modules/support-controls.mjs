@@ -232,6 +232,13 @@ local('trash',[
  ['trash-restore-client','Restaurar cliente','Restaura o cliente escolhido quando a operação é permitida. Confira a linha correta antes de usar.','restaurar cliente|recuperar cliente',repeated()],
  ['trash-restore-contract','Restaurar contrato','Restaura o contrato escolhido. Quando o cliente estiver na lixeira, restaure primeiro o cliente.','restaurar contrato|recuperar contrato',repeated()]
 ]);
+local('*',[
+ ['mascot-tutorial-open','Ver tutorial','Inicia o tutorial guiado do módulo atual. Ele destaca os controles e explica cada passo; não executa ações.','ver tutorial|iniciar tutorial',note],
+ ['mascot-tutorial-dismiss','Agora não','Dispensa o convite do tutorial nesta sessão. Você pode abri-lo depois com /tuto.','agora não|dispensar tutorial',note],
+ ['tutorial-prev','Anterior','Volta ao passo anterior do tutorial do módulo sem alterar o painel.','passo anterior|voltar no tutorial',note],
+ ['tutorial-next','Seguinte','Avança para o próximo passo do tutorial do módulo sem executar a ação destacada.','próximo passo|avançar no tutorial',note],
+ ['tutorial-exit','Sair do tutorial','Encerra o tutorial guiado e mantém o módulo como está.','sair do tutorial|cancelar tutorial',note]
+]);
 export const controlCatalog=Object.freeze(items);
 const here=(e,module)=>e.module===module||e.screens?.includes(module);
 export const guideOptions=module=>Object.hasOwn(panelLabels,module)?controlCatalog.filter(e=>here(e,module)||e.module==='*'):[];
