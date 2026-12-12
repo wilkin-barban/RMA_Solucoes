@@ -47,7 +47,7 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 - T6 | S4 | Componentes del cálculo de una visita | worker + inline | commit: ver L11
 - T7 | S7 | Sustituir pins estructurales por comportamiento | worker + inline | **comprobado por comportamiento**: 32 pins sustituidos (chat, asistente DeepSeek, recordatorio, nombrado, gestos del launcher, shell de `App` y movimiento reducido). Verificación por mutación **pendiente** por OOM del host: no es un RED de TDD ni invalida la cobertura, que está en verde. Ver L31–L34
 - T8 | S6b | Una sola fuente para recordatorios y tokens de prueba | inline | commit: ver L24
-- T9 | S8 | Suite completa, build, OpenAPI y evidencia | inline | **comprobado**: `npm run check` 978/978 (build Astro + `check:openapi`) y `test:e2e` 3/3; entrega pendiente de decisión del dueño. Ver L35
+- T9 | S8 | Suite completa, build, OpenAPI y evidencia | inline | **comprobado y entregado**: `npm run check` 978/978 (build Astro + `check:openapi`), `test:e2e` 3/3; commit `8f5c502`, merge a `main` y deploy `20261212T004359Z`. Ver L35–L36
 
 ## Log
 
@@ -283,9 +283,9 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 - Nada publicado ni desplegado.
 - Actualización posterior (L29–L34): S7 quedó **cerrado por comportamiento** —32 pins sustituidos; Node
   `support-chat` 6/6, `support-shell` 2/2, `support` 6/6, `support-identity` 3/3, `support-reminders`
-  3/3 y Playwright 3/3—. Ver T7. S8 quedó **verificado** (L35: `npm run check` 978/978 y e2e 3/3); la
-  comprobación por mutación sigue bloqueada por memoria del host y no es un RED de TDD. La entrega es
-  decisión del dueño.
+  3/3 y Playwright 3/3—. Ver T7. S8 quedó **verificado y entregado** (L35–L36: `npm run check`
+  978/978, e2e 3/3, merge a `main` y deploy `20261212T004359Z`); la comprobación por mutación sigue
+  bloqueada por memoria del host y no es un RED de TDD.
 
 - L25. Quinta revisión del tramo (S3b + hallazgos no bloqueantes), lineage `review-5a5e371c806230f9`,
   consentimiento del dueño, cuatro lentes. El refuter corroboró **R3-001, y era un defecto real que
@@ -447,3 +447,13 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   sin commitear. **Entrega pendiente y es decisión del dueño**: commit del bloque S7, fusión a `main`,
   push y despliegue no se ejecutaron. La comprobación por mutación sigue pendiente por memoria del host
   y no se cuenta como RED de TDD.
+
+- L36. T9 (S8), **entrega ejecutada por decisión del dueño**. Commit `8f5c502` (`test(suporte): prove
+  the mascot surface by behaviour`, 7 archivos, 505 inserciones), fast-forward `f80e74d..8f5c502` a
+  `main` y push a `origin/main`. Assess del rango: risk **medium**, `reviewDue:false` (under budget),
+  sin revisión nativa pendiente. CI de `main` **verde** (`48907307725`: build, `check:openapi`, tests,
+  retención, audit y Compose). Deploy `RMA_EDGE=1`: tag **`20261212T004359Z`**, api y web healthy;
+  `/app/` **200** en local y público, `/api/health` `{"status":"ok"}` en local y **200** público,
+  bundle servido `index-Cog6gpc4.js` (distinto del anterior porque el tramo incluye los incrementos de
+  producto de S7, no solo las pruebas). La retención quedó en dry-run: 10 imágenes a borrar, sin
+  `--apply`. La comprobación por mutación sigue sin evidencia y no es RED de TDD.
