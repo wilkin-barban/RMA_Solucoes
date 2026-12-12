@@ -95,6 +95,22 @@ test('sem contrato, rejeita afirmação de pendência', () => {
   assert.equal(answerWithinContext('Selecione um contrato para eu verificar as pendências.', context), true);
 });
 
+test('prioriza a pergunta real sobre o cumprimento', () => {
+  assert.equal(classifyIntent('Hola, tengo algo pendiente?'), 'status');
+  assert.equal(classifyIntent('Hi, do I have anything pending?'), 'status');
+});
+
+test('detecta o idioma dos cumprimentos', () => {
+  assert.equal(detectLanguage('Hi'), 'en');
+  assert.equal(detectLanguage('Buenos días'), 'es');
+});
+
+test('rejeita afirmar pendências quando o escopo não tem', () => {
+  const { context } = buildAskMessages({ ...base, radar: { items: [] }, guidance: { month: null } });
+  assert.equal(context.pending, false);
+  assert.equal(answerWithinContext('Há pendências.', context), false);
+});
+
 test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {
   const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
   assert.ok(!context.text.includes('Pendências do radar'));

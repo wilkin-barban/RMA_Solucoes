@@ -36,17 +36,17 @@ export function hasPersonalData(text) {
 export function classifyIntent(text) {
   const value = String(text ?? '').trim();
   if (!value) return 'other';
-  if (/^(oi|olá|ola|bom dia|boa tarde|boa noite|hello|hi|hola|buenos días|buenas|hey)(?:\s|$|[,.!?])/i.test(value)) return 'greeting';
   if (/(próximo passo|proximo passo|que podemos fazer|qué podemos hacer|what can we do|hoje|hoy|today|começar|comecar|empezar|next)/i.test(value)) return 'next_step';
   if (/(como|how|ajuda|ayuda|help|onde|dónde|donde|tutorial|explica|explain)/i.test(value)) return 'help';
   if (/\b(pendente|pendência|pendencia|pendentes|tengo|tenho|hay|tem|anything|pending|algo pendiente|fechamento|fechamentos|lançamento|cierre|closing)\b/i.test(value)) return 'status';
+  if (/^(oi|olá|ola|bom dia|boa tarde|boa noite|hello|hi|hola|buenos días|buenas|hey)(?:\s|$|[,.!?])/i.test(value)) return 'greeting';
   return 'other';
 }
 
 export function detectLanguage(text) {
   const value = String(text ?? '').toLowerCase();
-  if (/(\b(el|la|los|las|tengo|hay|pendiente|hola|gracias|necesito|quiero)\b|¿|¡)/.test(value)) return 'es';
-  if (/(\b(the|what|how|there|pending|hello|thanks|please|anything)\b|do i have|is there)/.test(value)) return 'en';
+  if (/(\b(el|la|los|las|tengo|hay|pendiente|hola|gracias|necesito|quiero|buenos|buenas|días|dias)\b|¿|¡)/.test(value)) return 'es';
+  if (/(\b(the|what|how|there|pending|hello|hi|hey|thanks|please|anything)\b|do i have|is there)/.test(value)) return 'en';
   return 'pt';
 }
 
@@ -104,8 +104,11 @@ export function answerWithinContext(answer, context) {
   const unverifiedPending = !context?.scoped
     && /(pendente|pendência|lançamento|fechamento|pending|pendiente|closing)/i.test(value)
     && !/(selecione|seleccione|select|informe|indique)/i.test(value);
+  const claimsPending = /(há pendências|ha pendencias|hay pendientes|hay pendências|there are pending|tem pendências|tenho pendências|pending items)/i.test(value);
+  const unsupportedPending = Boolean(context?.scoped) && !context?.pending && claimsPending;
   return !(context?.pending && deniesPending)
     && !unverifiedPending
+    && !unsupportedPending
     && !destructive
     && numbers.every(number => Boolean(context?.numbers?.has(number)))
     && codes.every(code => Boolean(context?.codes?.has(code)));
