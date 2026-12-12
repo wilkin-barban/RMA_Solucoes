@@ -588,7 +588,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       const control=next&&guideEntry(module,next)&&inspect(next).status==='ready'?next:null;
       lastControl.current=control;
       const serial=++speech.current;
-      const turn={...response,detail,control,serial,question:response.protected?'Pergunta omitida por privacidade.':response.questionLabel??text,at:Date.now()};
+      const turn={...response,detail,control,serial,question:response.protected?'Pergunta omitida por privacidade.':(response.questionLabel||text),at:Date.now()};
       const delay=chatReducedMotion()?0:chatTypingDelay(response.answer);
       if(delay){setTyping(true);await new Promise(resolve=>setTimeout(resolve,delay));if(!alive.current)return;setTyping(false);}
       setTurns(previous=>[...previous.slice(-5),turn]);
@@ -628,12 +628,16 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       </div>}
     </div>}
     <form className="support-form support-conversation" onSubmit={sendQuestion}>
-      <div className="support-question-field"><label htmlFor="support-question-input">Sua pergunta</label><textarea id="support-question-input" rows={2} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Ex.: Como abro o PDF do fechamento?"/></div>
-      <small>Use perguntas sem dados de clientes, senhas ou comprovantes.</small>
-      <button data-support-explain="mascot-chat-send" type="submit" className="btn btn-primary" disabled={busy||!draft.trim()}>Enviar pergunta</button>
+      <label className="support-sr-only" htmlFor="support-question-input">Sua pergunta</label>
+      <div className="support-composer">
+        <textarea id="support-question-input" rows={1} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Pergunte sobre esta tela…"/>
+        <button data-support-explain="mascot-chat-send" type="submit" className="support-send" aria-label="Enviar pergunta" disabled={busy||!draft.trim()}>
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M3 10h12M11 5l5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        </button>
+      </div>
     </form>
-    {busy&&<p role="status">Preparando orientação…</p>}
-    {problem&&<p role="alert">{problem}</p>}
+    {busy&&<p className="support-status" role="status">Preparando orientação…</p>}
+    {problem&&<p className="support-problem" role="alert">{problem}</p>}
   </section>;
 }
 
