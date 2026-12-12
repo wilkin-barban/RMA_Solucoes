@@ -456,4 +456,6 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   `/app/` **200** en local y público, `/api/health` `{"status":"ok"}` en local y **200** público,
   bundle servido `index-Cog6gpc4.js` (distinto del anterior porque el tramo incluye los incrementos de
   producto de S7, no solo las pruebas). La retención quedó en dry-run: 10 imágenes a borrar, sin
-  `--apply`. La comprobación por mutación sigue sin evidencia y no es RED de TDD.
+  `--apply`. El registro ODD viajó en `94ea344` (CI verde `48908026879`), sin re-deploy: la
+  documentación no entra en la imagen. La comprobación por mutación sigue sin evidencia y no es RED de
+  TDD.
