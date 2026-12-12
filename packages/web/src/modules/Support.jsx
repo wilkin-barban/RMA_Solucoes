@@ -10,7 +10,7 @@ import { api } from '../api.js';
 import { chatPlacement } from './support-placement.mjs';
 import { browserMascotStorage, claimNamingInvite, mascotGreeting, mascotIsAvailable, normalizeMascotName, readMascotName, saveMascotName } from './support-identity.mjs';
 import { canOpenClosing, guidanceMessage, operationalModules, reminderScope } from './support-reminders.mjs';
-import { createTutorialGate, parseTutorialCommand, stepFrom, tutorialPlan, tutorialScripts } from './support-tutorial.mjs';
+import { createTutorialGate, parseTutorialCommand, stepAfter, tutorialScripts } from './support-tutorial.mjs';
 
 const pdfName = 'central-noturna-guia-primeiros-passos.pdf';
 const errors = {
@@ -257,32 +257,32 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
     setTutorial(null);endGuide();
     if(notice)setTutorialNotice(notice);
   }
+  function aimTutorial(step,targetModule){
+    const root=document.querySelector('main[data-support-screen]');
+    if(step?.target&&inspectGuideTarget(root,targetModule,step.target).status==='ready')setGuide({id:step.target,context,source:'tutorial'});
+    else endGuide();
+  }
   function startTutorial(targetModule){
     const steps=tutorialScripts[targetModule]??[];
     if(!steps.length)return false;
-    const root=document.querySelector('main[data-support-screen]');
-    const plan=tutorialPlan(steps,id=>inspectGuideTarget(root,targetModule,id).status);
-    const first=plan.available[0]??0;
-    setTutorial({module:targetModule,context,steps,plan,index:first,available:plan.available.length>0});
+    setTutorial({module:targetModule,context,steps,index:0});
     setTutorialNotice('');setOpen(false);setTutorialNudge(null);tutorialSeen.current.add(targetModule);
-    if(plan.available.length)setGuide({id:steps[first].target,context,source:'tutorial'});
+    aimTutorial(steps[0],targetModule);
     return true;
   }
   function moveTutorial(direction){
     if(!tutorial)return;
-    // Recompute reachability before advancing: a control exposed by the previous step must be able
-    // to join the sequence instead of being skipped forever.
-    const root=document.querySelector('main[data-support-screen]');
-    const plan=tutorialPlan(tutorial.steps,id=>inspectGuideTarget(root,tutorial.module,id).status);
-    const next=stepFrom(plan,tutorial.index,direction);
+    const next=stepAfter(tutorial.index,direction,tutorial.steps.length);
     if(next===null){
       if(direction>0){setTutorial(null);endGuide();setTutorialNotice('Tutorial concluído.');}
       return;
     }
-    setTutorial({...tutorial,plan,index:next});
-    setGuide({id:tutorial.steps[next].target,context,source:'tutorial'});
+    setTutorial({...tutorial,index:next});
+    aimTutorial(tutorial.steps[next],tutorial.module);
   }
   const readyGuide=guide&&guide.context===context?guide:null;
+  const tutorialStep=tutorial?.steps[tutorial.index];
+  const tutorialPointing=Boolean(tutorialStep?.target&&readyGuide?.id===tutorialStep.target);
   const aim=readyGuide?dock:null;
   const layout=aim&&!aim.hidden?[aim.x,aim.y]:pos;
   const radarKeys=(radar.items??[]).map(radarKey);
@@ -462,14 +462,14 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
     {open && <MascotChat key={context+':'+configEpoch} scope={scope} issue={issue} onUnavailable={onUnavailable} anchor={pos} userId={userId} profileName={profileName} module={module} onGuide={showGuide} onGesture={setChatGesture} onTutorial={()=>startTutorial(module)} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
   </aside>
   {tutorial&&<section className="panel support-tutorial" role="region" aria-label="Tutorial guiado">
-    <p className="support-tutorial-step">Passo {tutorial.plan.available.indexOf(tutorial.index)+1} de {tutorial.plan.available.length||1}</p>
-    <h3>{tutorial.steps[tutorial.index]?.title}</h3>
-    <p>{tutorial.steps[tutorial.index]?.body}</p>
-    {!tutorial.available&&<p role="status">Este passo não está disponível nesta vista. Abra o módulo correspondente e tente novamente.</p>}
-    {tutorial.plan.skipped.length>0&&<p role="status">{tutorial.plan.skipped.length} passo(s) fora desta vista serão saltados.</p>}
+    <p className="support-tutorial-step">Passo {tutorial.index+1} de {tutorial.steps.length}</p>
+    <h3>{tutorialStep?.title}</h3>
+    <p>{tutorialStep?.body}</p>
+    {tutorialStep?.target&&!tutorialPointing&&<p role="status">Este controle não está disponível nesta vista agora; siga o passo para encontrá-lo.</p>}
+    {!tutorialStep?.target&&<p role="status">Este ponto é explicado sem destaque: ele não é um controle da tela.</p>}
     <div className="support-actions">
       <button data-support-explain="tutorial-prev" type="button" className="btn" onClick={()=>moveTutorial(-1)}>Anterior</button>
-      {tutorial.available&&<button data-support-explain="tutorial-next" type="button" className="btn btn-primary" onClick={()=>moveTutorial(1)}>Seguinte</button>}
+      {tutorial.index+1<tutorial.steps.length&&<button data-support-explain="tutorial-next" type="button" className="btn btn-primary" onClick={()=>moveTutorial(1)}>Seguinte</button>}
       <button data-support-explain="tutorial-exit" type="button" className="btn" onClick={()=>cancelTutorial('Tutorial cancelado.')}>Sair do tutorial</button>
     </div>
   </section>}
@@ -588,7 +588,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       const control=next&&guideEntry(module,next)&&inspect(next).status==='ready'?next:null;
       lastControl.current=control;
       const serial=++speech.current;
-      const turn={...response,detail,control,serial,question:response.protected?'Pergunta omitida por privacidade.':response.questionLabel??text,at:Date.now()};
+      const turn={...response,detail,control,serial,question:response.protected?'Pergunta omitida por privacidade.':(response.questionLabel||text),at:Date.now()};
       const delay=chatReducedMotion()?0:chatTypingDelay(response.answer);
       if(delay){setTyping(true);await new Promise(resolve=>setTimeout(resolve,delay));if(!alive.current)return;setTyping(false);}
       setTurns(previous=>[...previous.slice(-5),turn]);
@@ -628,12 +628,16 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       </div>}
     </div>}
     <form className="support-form support-conversation" onSubmit={sendQuestion}>
-      <div className="support-question-field"><label htmlFor="support-question-input">Sua pergunta</label><textarea id="support-question-input" rows={2} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Ex.: Como abro o PDF do fechamento?"/></div>
-      <small>Use perguntas sem dados de clientes, senhas ou comprovantes.</small>
-      <button data-support-explain="mascot-chat-send" type="submit" className="btn btn-primary" disabled={busy||!draft.trim()}>Enviar pergunta</button>
+      <label className="support-sr-only" htmlFor="support-question-input">Sua pergunta</label>
+      <div className="support-composer">
+        <textarea id="support-question-input" rows={1} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Pergunte sobre esta tela…"/>
+        <button data-support-explain="mascot-chat-send" type="submit" className="support-send" aria-label="Enviar pergunta" disabled={busy||!draft.trim()}>
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M3 10h12M11 5l5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        </button>
+      </div>
     </form>
-    {busy&&<p role="status">Preparando orientação…</p>}
-    {problem&&<p role="alert">{problem}</p>}
+    {busy&&<p className="support-status" role="status">Preparando orientação…</p>}
+    {problem&&<p className="support-problem" role="alert">{problem}</p>}
   </section>;
 }
 

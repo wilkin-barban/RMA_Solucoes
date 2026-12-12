@@ -29,7 +29,7 @@ test('o tutorial guiado percorre Lançamentos, aponta o primeiro controle e canc
   await expect(page.locator('[data-support-marked="true"]')).toHaveText(/Novo atendimento/);
 
   await panel.getByRole('button', { name: 'Seguinte' }).click();
-  await expect(panel).toContainText('Confira o cliente');
+  await expect(panel).toContainText('Registrar lançamento');
 
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
@@ -62,8 +62,9 @@ test('o tutorial de Fechamento abre no módulo ativo e Escape o cancela', async 
 
   const panel = page.locator('.support-tutorial');
   await expect(panel).toBeVisible();
-  await expect(panel).toContainText('Resumo para WhatsApp');
-  await expect(page.locator('[data-support-marked="true"]')).toHaveText(/Resumo para WhatsApp/);
+  await expect(panel).toContainText('Abrir PDF A4');
+  await panel.getByRole('button', { name: 'Seguinte' }).click();
+  await expect(panel).toContainText('Criar rascunho');
 
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
