@@ -125,6 +125,7 @@ test('o menu insere /livre e fecha sem enviar', async () => {
     const menu = mounted.container.querySelector('.support-command-menu');
     await act(async () => [...menu.querySelectorAll('button')].find(button => button.textContent.includes('Modo livre')).click());
     assert.equal(mounted.container.querySelector('#support-question-input').value, '/livre ');
+    assert.ok(mounted.container.querySelector('.support-privacy-note'), 'the privacy warning appears before sending');
     assert.equal(mounted.container.querySelector('.support-command-menu'), null, 'the menu closes after choosing');
   } finally { await mounted.unmount(); globalThis.fetch = original; }
 });

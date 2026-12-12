@@ -568,6 +568,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
   const [problem,setProblem]=useState(''), [busy,setBusy]=useState(false), [typing,setTyping]=useState(false);
   const [draft,setDraft]=useState(''), [turns,setTurns]=useState([]);
   const [commandMenu,setCommandMenu]=useState(false);
+  const freeMode=/^\/(livre|libre)(\s|$)/i.test(draft);
   const speech=useRef(0), lastControl=useRef(null);
   const mode=busy?'thinking':problem?'error':turns.at(-1)?.reason==='clarify'?'notice':turns.length?'answer':'listening';
   const gestureKey=turns.at(-1)?.serial;
@@ -722,6 +723,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
         </button>
       </div>
     </form>
+    {freeMode&&<p className="support-privacy-note" role="note">Modo livre: sua pergunta será enviada ao DeepSeek. Não inclua dados de clientes.</p>}
     {busy&&<p className="support-status" role="status">Preparando orientação…</p>}
     {problem&&<p className="support-problem" role="alert">{problem}</p>}
   </section>;

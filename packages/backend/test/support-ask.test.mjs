@@ -42,6 +42,18 @@ test('recusa números que não existem no contexto e aceita os que existem', () 
   assert.equal(answerWithinContext('O radar está vazio.', context), true);
 });
 
+test('recusa códigos de domínio inventados e aceita os que estão no contexto', () => {
+  const { context } = buildAskMessages(base);
+  assert.equal(answerWithinContext('Pendência: invented_code.', context), false);
+  assert.equal(answerWithinContext('Pendência: review_draft.', context), true);
+});
+
+test('com escopo selecionado, não injeta o radar global de outros contratos', () => {
+  const { context } = buildAskMessages({ ...base, radar: null });
+  assert.ok(context.text.includes('Escopo selecionado'));
+  assert.ok(!context.text.includes('Pendências do radar'));
+});
+
 test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {
   const { context } = buildAskMessages({ ...base, guidance: null });
   assert.ok(context.text.includes('Nenhum cliente/contrato selecionado'));

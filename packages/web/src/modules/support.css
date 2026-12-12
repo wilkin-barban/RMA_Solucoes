@@ -117,6 +117,7 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-command-menu button{padding:.5rem .6rem;border:0;border-radius:.4rem;background:transparent;color:#EAF6FB;font:inherit;font-size:.8rem;text-align:left}
 .support-command-menu button:hover,.support-command-menu button:focus-visible{background:#15303D}
 .support-privacy{display:block;margin-top:.25rem;color:#fbbf24;font-size:.7rem}
+.support-privacy-note{margin:.35rem 0 0;color:#fbbf24;font-size:.72rem}
 .support-send{display:grid;place-items:center;flex:none;width:2.25rem;height:2.25rem;border:1px solid #33566A;border-radius:.6rem;background:#1D4A5E;color:#EAF6FB}
 .support-send:hover:not(:disabled){background:#265C73}
 .support-send:disabled{opacity:.45;cursor:not-allowed}

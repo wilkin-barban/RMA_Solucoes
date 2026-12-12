@@ -19,13 +19,17 @@ export const ASK_GUARDS = [
 export function askContext({ module, guide, radar, guidance }) {
   const lines = [];
   if (guide) lines.push(`Módulo ${module}: ${guide}`);
-  const items = Array.isArray(radar?.items) ? radar.items : [];
-  if (items.length) {
-    lines.push('Pendências do radar (somente códigos e meses): ' + items.map(item =>
-      `${item.code}${item.month ? ' em ' + item.month : ''}${item.until ? ' até ' + item.until : ''}`
-    ).join('; ') + '.');
-  } else {
-    lines.push('O radar não tem pendências agora.');
+  // With a selected scope the global radar would mix other contracts' pending
+  // codes into this answer, so the scope's own guidance is the only fact.
+  if (radar) {
+    const items = Array.isArray(radar.items) ? radar.items : [];
+    if (items.length) {
+      lines.push('Pendências do radar (somente códigos e meses): ' + items.map(item =>
+        `${item.code}${item.month ? ' em ' + item.month : ''}${item.until ? ' até ' + item.until : ''}`
+      ).join('; ') + '.');
+    } else {
+      lines.push('O radar não tem pendências agora.');
+    }
   }
   if (guidance) {
     lines.push('Escopo selecionado: ' + [
@@ -37,7 +41,11 @@ export function askContext({ module, guide, radar, guidance }) {
     lines.push('Nenhum cliente/contrato selecionado: não afirme pendências específicas.');
   }
   const text = lines.join('\n');
-  return { text, numbers: new Set(text.match(/\d+/g) ?? []) };
+  return {
+    text,
+    numbers: new Set(text.match(/\d+/g) ?? []),
+    codes: new Set(text.match(/[a-z]+(?:_[a-z]+)+/g) ?? [])
+  };
 }
 
 export function buildAskMessages({ master, module, text, guide, radar, guidance }) {
@@ -54,9 +62,13 @@ export function buildAskMessages({ master, module, text, guide, radar, guidance 
   };
 }
 
-// A digit the provider wrote that the context does not contain is an invented
-// fact. Reject the whole answer instead of letting it reach the operator.
+// A digit or a domain code the provider wrote that the context does not contain
+// is an invented fact. Reject the whole answer instead of letting it reach the
+// operator.
 export function answerWithinContext(answer, context) {
-  const numbers = String(answer ?? '').match(/\d+/g) ?? [];
-  return numbers.every(number => Boolean(context?.numbers?.has(number)));
+  const value = String(answer ?? '');
+  const numbers = value.match(/\d+/g) ?? [];
+  const codes = value.match(/[a-z]+(?:_[a-z]+)+/g) ?? [];
+  return numbers.every(number => Boolean(context?.numbers?.has(number)))
+    && codes.every(code => Boolean(context?.codes?.has(code)));
 }
