@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { firstProfileName, mascotGreeting, normalizeMascotName, readMascotName, saveMascotName, claimNamingInvite, namingInterval } from '../src/modules/support-identity.mjs';
 
 const storage = () => {
@@ -40,13 +39,4 @@ test('naming invitation is claimed once per seven days, never when already named
   saveMascotName(saved, 'admin-a', 'Engrenô');
   assert.equal(claimNamingInvite(saved, 'admin-a', now + 3*namingInterval), false);
   assert.equal(claimNamingInvite(null, 'admin-a', now), false);
-});
-
-test('the authenticated profile is consumed only in the UI and not in the DeepSeek request', async () => {
-  const read = file => readFile(new URL(file,import.meta.url), 'utf8');
-  const [app, component] = await Promise.all([read('../src/App.jsx'),read('../src/modules/Support.jsx')]);
-  assert.match(app, /<SupportMascot\b[^>]*profileName=\{user\.name\}/);
-  const call = component.split('\n').find(line=>line.includes('await api.supportConversation('));
-  assert.equal(call?.trim(),'const response=await api.supportConversation({module,thread:thread.current,text,...(cleanScope?{scope:cleanScope}:{})});');
-  assert.match(component, /claimNamingInvite\(browserMascotStorage\(\),userId\)/);
 });

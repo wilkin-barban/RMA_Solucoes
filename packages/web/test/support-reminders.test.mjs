@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 
 test('reminders are deduplicated by scope and state with a quiet period',async()=>{
  const {createReminderGate}=await import('../src/modules/support-reminders.mjs');
@@ -12,18 +11,6 @@ test('reminders are deduplicated by scope and state with a quiet period',async()
  assert.equal(gate.offer('a','verify_credit',93000),true);
  assert.equal(gate.offer('b',null,120000),false);
 });
-test('proactive reminders pause outside visible work; idle gestures respect reduced motion',async()=>{
- const ui=await readFile(new URL('../src/modules/Support.jsx',import.meta.url),'utf8');
- const css=await readFile(new URL('../src/modules/support.css',import.meta.url),'utf8');
- assert.match(ui,/visibilitychange/);
- assert.match(ui,/Fechar aviso/);
- assert.match(ui,/reminderGate.offer\(dedupScope,code\)/);
- assert.match(ui,/!blocked&&!open&&current.pageVisible/);
- assert.match(css,/support-mascot-breathe[^}]*infinite/);
- assert.match(css,/support-mascot-wave-fade[^}]*infinite/);
- assert.match(css,/prefers-reduced-motion:\s*reduce\)\{\.support-mascot-art \*\{animation:none!important/);
-});
-
 test('a month reminder does not repeat just because a different visit is selected',async()=>{
  const {reminderScope}=await import('../src/modules/support-reminders.mjs');
  const common={clientId:'c',contractId:'t',month:'2026-12'};

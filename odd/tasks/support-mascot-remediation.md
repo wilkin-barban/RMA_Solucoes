@@ -45,9 +45,9 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
 - T4 | S5 | Ventana de aparición y detección de modal real | inline | commit: ver L9
 - T5 | S2 | **Revertido por decisión del dueño**: el chat no usa el texto del modelo | inline | commit: ver L17
 - T6 | S4 | Componentes del cálculo de una visita | worker + inline | commit: ver L11
-- T7 | S7 | Sustituir pins estructurales por comportamiento | worker + inline | **parcial**: 7 reemplazados y verificados por mutación; 17 pins siguen en `support.test.mjs` y 1 en `support-identity.test.mjs`
+- T7 | S7 | Sustituir pins estructurales por comportamiento | worker + inline | **comprobado por comportamiento**: 32 pins sustituidos (chat, asistente DeepSeek, recordatorio, nombrado, gestos del launcher, shell de `App` y movimiento reducido). Verificación por mutación **pendiente** por OOM del host: no es un RED de TDD ni invalida la cobertura, que está en verde. Ver L31–L34
 - T8 | S6b | Una sola fuente para recordatorios y tokens de prueba | inline | commit: ver L24
-- T9 | S8 | Suite completa, build, OpenAPI y evidencia | inline | pending
+- T9 | S8 | Suite completa, build, OpenAPI y evidencia | inline | **comprobado**: `npm run check` 978/978 (build Astro + `check:openapi`) y `test:e2e` 3/3; entrega pendiente de decisión del dueño. Ver L35
 
 ## Log
 
@@ -281,6 +281,11 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   ya aprobaron **este** candidato y volver a partirlo invalidaría esa aprobación; los commits separan
   cálculo, panel, documentación, pruebas y el arnés de navegador para que la revisión humana sea posible.
 - Nada publicado ni desplegado.
+- Actualización posterior (L29–L34): S7 quedó **cerrado por comportamiento** —32 pins sustituidos; Node
+  `support-chat` 6/6, `support-shell` 2/2, `support` 6/6, `support-identity` 3/3, `support-reminders`
+  3/3 y Playwright 3/3—. Ver T7. S8 quedó **verificado** (L35: `npm run check` 978/978 y e2e 3/3); la
+  comprobación por mutación sigue bloqueada por memoria del host y no es un RED de TDD. La entrega es
+  decisión del dueño.
 
 - L25. Quinta revisión del tramo (S3b + hallazgos no bloqueantes), lineage `review-5a5e371c806230f9`,
   consentimiento del dueño, cuatro lentes. El refuter corroboró **R3-001, y era un defecto real que
@@ -349,3 +354,96 @@ Plan derivado de la auditoría R8 entregada el 2026-12-11 sobre `origin/main@59f
   resultados de las pruebas del proveedor, procedencia del turno) y 1 en `support-identity.test.mjs`
   (`profileName` del perfil autenticado). Son los que exigen montar `App` o `MascotChat` con respuestas del
   proveedor; quedan listados aquí para la próxima sesión, no ocultos.
+
+- L31. T7 (S7), incremento 3 — **arnés de la conversación**. `packages/web/test/support-chat.test.mjs`
+  monta `SupportMascot` con esbuild + happy-dom + React y ejerce el chat por su comportamiento visible:
+  cerrado no hay composer y el launcher declara `aria-expanded="false"`; abrirlo lo muestra con
+  `aria-expanded="true"`; el panel sale con `data-direction="below"` cuando hay sitio y `"above"` pegado
+  al borde inferior (dos posiciones reales de `chatPlacement`); el composer está etiquetado «Sua
+  pergunta»; el saludo usa el nombre del perfil (`Oi, Ronaldo!`); un envío produce **una** petición cuyo
+  cuerpo es exactamente `{module,text,thread}` —sin el perfil— con `thread` UUID; el transcript es
+  `role="log"` con `aria-label="Respostas da mascote"` y declara `Fonte: Consulta do painel` o `Guia
+  local`; y el flyout no contiene radar, opciones de mascote, diagnóstico, ocultar ni desactivar. Cambiar
+  `context` o `configEpoch` descarta los turnos y conserva el composer.
+  Sustituye por comportamiento 8 pins estructurales de `support.test.mjs` (los 7 del test de la
+  conversación anclada y el de `conversationOrigin(turn.source)`) y 1 de `support-identity.test.mjs` (la
+  igualdad literal de la llamada). Queda un solo guard negativo de fuente: que no reaparezca el toolbox
+  eliminado. Verificación: `support-chat.test.mjs` 2/2, `support.test.mjs` 7/7 y
+  `support-identity.test.mjs` 4/4, con `--max-old-space-size=384 --test-concurrency=1`.
+  **Evidencia de mutación: no obtenida, y así queda registrada.** Esto es una comprobación por mutación
+  (que la aserción muerda), no un RED previo al desarrollo. El intento único —`{open && <MascotChat` →
+  `{true && …}` en `/tmp/rma-mut` bajo `MemoryMax=1500M`, `MemorySwapMax=0`— terminó sin veredicto
+  (exit 1, sin salida TAP), consistente con el OOM del host que en dos corridas anteriores mató un
+  proceso Node de GPUI; el mismo cgroup ejecuta `node -e` con éxito, así que el límite es la explicación
+  más probable pero no está probada. Se paró ahí por riesgo de memoria y no se repitió. El arnés está
+  verde; que sus aserciones detecten una regresión queda pendiente de un host con memoria holgada, un
+  caso por vez.
+  Frontera: sin commit (no fue pedido), sin push, sin fusión ni despliegue. Revisión nativa: la sexta
+  sigue aprobada y quemada; no hay lineage abierto ni aprobación pendiente que sortear.
+
+- L32. T7 (S7), incremento 4 — **asistente, recordatorio y nombrado**, 9 pins más retirados. El mismo arnés
+  (`support-chat.test.mjs`, ahora 5 tests) monta también `Support` (default export):
+  - **Asistente DeepSeek:** secreto → `POST /api/support/candidate` → select con los modelos devueltos →
+    paso de pruebas; el estado `pending` es visible («Testando texto no DeepSeek…») mientras el proveedor
+    responde; texto solo **no** habilita «Avançar»; texto + visión sí; y se comprueba que las dos pruebas
+    envían `{model:'deepseek-flash', kind:'text'|'vision'}`. Gotcha de arnés: `new FormData(form)` con la
+    `FormData` global de Node (undici) **no lee** los campos del DOM; hay que exponer `window.FormData` de
+    happy-dom en `globalThis`, o el formulario viaja vacío.
+  - **Recordatorio:** el aviso «O fechamento está em rascunho…» aparece una sola vez para su
+    alcance/estado, ofrece «Abrir Fechamento» y «Fechar aviso» lo descarta; con la página oculta y el
+    `visibilitychange` disparado antes del asentamiento no se ofrece nada.
+  - **Nombrado:** la invitación aparece en el primer render y no se repite en el segundo para el mismo
+    perfil.
+  Retirados por comportamiento: los 4 pins del asistente, los 4 del recordatorio (incluido
+  `visibilitychange` y `reminderGate.offer(dedupScope,code)`) y el de `claimNamingInvite` en el
+  componente. Verificación: `support-chat` 5/5, `support` 7/7, `support-identity` 4/4 y
+  `support-reminders` 4/4 con `--max-old-space-size=384 --test-concurrency=1`. Sin evidencia de
+  mutación por la misma restricción de memoria del host: el arnés está verde; no es RED de TDD.
+  **Pendiente real de S7:** los 8 pins de cableado de `App` (entrada del menú, orden de render, flags de
+  disponibilidad de la mascota y `profileName={user.name}`), los tres de eventos sin forma renderizada
+  (`onContextMenu`, `onPointerDown`, `Escape`) y los tres de CSS de movimiento reducido. Montar `App`
+  completo (626 líneas con sesión y router) quedó fuera de este incremento por alcance y riesgo de
+  memoria; los CSS no tienen forma de comportamiento en este runner. Sin commit, push, fusión ni
+  despliegue.
+
+- L33. T7 (S7), incremento 5 — **shell de `App`**, los 8 pins de cableado retirados. Nuevo
+  `packages/web/test/support-shell.test.mjs` (2 tests) que monta `App` completo con esbuild +
+  happy-dom: inicia sesión por la **UI real** (email/contraseña → `POST /api/auth/login`),
+  `storeSession` monta el shell, la entrada «Suporte» existe en el menú y navega al módulo; con
+  clientes/contratos deliberadamente pendientes, Soporte renderiza y **no** aparece «Carregando
+  clientes e contratos…»; la mascota solo se monta con proveedor configurado y preferencia leída
+  para la identidad autenticada (`rma.support.mascot.42`), y el chat abierto saluda «Oi,
+  Ronaldo!» con el nombre del perfil de la sesión. Retirados 7 pins de `App.jsx` en
+  `support.test.mjs` y el de `profileName={user.name}` en `support-identity.test.mjs`. Gotchas:
+  (1) `import.meta.env.BASE_URL` rompe el bundle CJS; se define a `"/"` en esbuild. (2) Los
+  tokens viven en el módulo de `api.js`, así que cada mount debe cerrarse con `clearSession()`
+  exportado del bundle, o el segundo mount arranca «restaurando sesión» con el token del anterior.
+  Verificación: shell **2/2**, chat **5/5**, support **6/6**, identity **3/3**, reminders **4/4**
+  con `--max-old-space-size=512 --test-concurrency=1`. La suite completa no se repitió por el
+  riesgo de memoria del host. Quedan solo los 3 pins de eventos sin forma renderizada y los 3 de
+  CSS de movimiento reducido, más la comprobación por mutación pendiente (el arnés está verde; no
+  es RED de TDD). Sin commit, push, fusión ni despliegue.
+
+- L34. T7 (S7), incremento 6 — **los 6 residuales, cerrados con evidencia real**. Los 3 eventos pasan a
+  comportamiento en `support-chat.test.mjs`: click derecho sobre el launcher abre Soporte
+  (`onOpenSupport` una vez); el arrastre (pointerdown/move/up) persiste la posición `[30,20]` en
+  `localStorage` bajo el operador y **soltar no abre el chat**; `Escape` cierra el chat y devuelve el
+  foco al launcher. Los 3 de CSS salen del runner de Node y pasan a
+  `packages/web/e2e/mascot-motion.spec.mjs`: con `reducedMotion: 'reduce'` **ninguna** animación corre
+  dentro de `.rma-mascot`; con `no-preference` `support-mascot-breathe` corre con duración distinta de
+  cero. El contraste prueba que el media query es lo que desactiva, no que todo esté muerto. Retirados
+  del test de Node los 3 pins de eventos y los 3 de CSS; el guard de `dangerouslySetInnerHTML` se
+  conserva. Verificación: Node `support-chat` **6/6**, `support` **6/6**, `support-reminders`
+  **3/3**; Playwright completo **3/3** (motion 2/2 + pointing 1/1) con servidores reales. Queda solo
+  la comprobación por mutación, pendiente de un host con memoria holgada: el arnés está verde y no es
+  RED de TDD. Sin commit, push, fusión ni despliegue.
+
+- L35. T9 (S8) — **verificación final del tramo**. `npm run build` + `npm run check:openapi` + suite
+  completa: **978/978**, 0 fallos, en 2m56s con `NODE_OPTIONS=--max-old-space-size=768` y
+  `--test-concurrency=1` (contención de memoria del host; no cambia la verificación). El total cuadra:
+  973 previos + 8 tests nuevos del arnés − 3 pins convertidos en un único test. `npm run test:e2e`:
+  **3/3** en 13.6s (movimiento reducido 2/2 + apuntado 1/1; medidas del apuntado sin cambios: punta
+  `(591.38, 488.52)` dentro del botón, sin oclusión). La suite corre sobre el worktree con el bloque S7
+  sin commitear. **Entrega pendiente y es decisión del dueño**: commit del bloque S7, fusión a `main`,
+  push y despliegue no se ejecutaron. La comprobación por mutación sigue pendiente por memoria del host
+  y no se cuenta como RED de TDD.

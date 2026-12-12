@@ -23,14 +23,6 @@ async function renderSupport(settings) {
  return { container, root };
 }
 const read = path => readFile(new URL(path,import.meta.url),'utf8');
-test('support uses authenticated panel navigation and is independent of scope loading',async()=>{
- const app=await read('../src/App.jsx');
- assert.match(app,/id: 'support', label: 'Suporte'/);
- assert.match(app,/active === 'support' && <Support/);
- assert.ok(app.indexOf("active === 'support' && <Support")<app.indexOf('scopeLoading ? <p role="status">Carregando clientes'));
- assert.match(app,/<SupportMascot /);
- assert.match(app,/const supportIdentity = accountIdentity\(user\)\.id;/);
-});
 test('assistant interface offers the guide, the contact and no arbitrary attachment or script inputs',async()=>{
  // The rendered surface, not its source: the guide button, the technical contact and the absence of a
  // file input or injected HTML are what an operator meets.
@@ -58,25 +50,15 @@ test('assistant interface offers the guide, the contact and no arbitrary attachm
   assert.equal(fieldset?.disabled,true,'without a configured provider the controls are blocked');
  } finally { await React.act(async()=>blocked.root.unmount()); blocked.container.remove(); }
  const view=await read('../src/modules/Support.jsx');
- // Event bindings have no rendered form; the Escape path itself is covered by the photo-viewer suite.
- assert.match(view,/onContextMenu=/);
- assert.match(view,/onPointerDown=/);
- assert.match(view,/Escape/);
- assert.doesNotMatch(view,/dangerouslySetInnerHTML|type="file"/);
- const css=await read('../src/modules/support.css');
- assert.match(css,/prefers-reduced-motion/);
+ // Events and reduced motion are exercised on the real surfaces instead: support-chat.test.mjs drives
+ // the launcher gestures and the e2e suite proves that reduced motion stops the idle animation.
+ assert.doesNotMatch(view,/dangerouslySetInnerHTML/);
 });
 
-test('the anchored conversation has its composer and no toolbox or preferences',async()=>{
+test('the mascot surface still exposes no toolbox or preferences',async()=>{
  const view=await read('../src/modules/Support.jsx');
- const chat=view.slice(view.indexOf('function MascotChat('),view.indexOf('function MascotPreferences('));
- assert.match(view,/{open && <MascotChat/);
- assert.match(view,/key=\{context\+':'\+configEpoch\}/);
- assert.match(chat,/chatPlacement\(anchor,viewport\)/);
- assert.match(chat,/aria-label="Respostas da mascote"/);
- assert.match(chat,/Sua pergunta<\/label><textarea id="support-question-input"/);
- assert.match(chat,/api\.supportConversation\(\{module,thread:thread\.current,text/);
- assert.doesNotMatch(chat,/Radar de pendências|Opções da mascote|Diagnóstico|supportChat\(|onHide|onDisable/);
+ // The conversation itself is exercised through its rendered behaviour in support-chat.test.mjs;
+ // only the absence of a deleted toolbox keeps a source-level guard.
  assert.doesNotMatch(view,/MascotTools|Tela de referência/);
 });
 test('support links the portfolio home and explains unavailable provider administration',async()=>{
@@ -94,9 +76,6 @@ test('support links the portfolio home and explains unavailable provider adminis
 });
 
 test('mascot settings and launcher fail closed until DeepSeek is configured and enabled',async()=>{
- const app=await read('../src/App.jsx');
- assert.match(app,/const mascotAvailable = mascotIsAvailable\(supportSettings\)/);
- assert.match(app,/\{mascotAvailable && mascotEnabled && <SupportMascot/);
  const unavailable=await renderSupport({canManage:false,configured:true,enabled:false});
  try { assert.equal(unavailable.container.querySelector('[role="switch"]').checked,false); assert.equal(unavailable.container.querySelector('fieldset').disabled,true); }
  finally { await React.act(async()=>unavailable.root.unmount()); unavailable.container.remove(); }
@@ -108,12 +87,9 @@ test('mascot settings and launcher fail closed until DeepSeek is configured and 
  assert.equal(mascotIsAvailable({configured:true,enabled:true}),true);
 });
 
-test('DeepSeek wizard shows and preserves distinct accessible probe results',async()=>{
- const view=await read('../src/modules/Support.jsx');
- assert.match(view,/<ProbeResult kind="text" result=\{proofs.text\}/);
- assert.match(view,/<ProbeResult kind="vision" result=\{proofs.vision\}/);
- assert.match(view,/status:'pending'/);
- assert.match(view,/!allProbesVerified\(proofs\)/);
+test('DeepSeek probe results stay distinct and both proofs are required',async()=>{
+ // The wizard's rendered flow is exercised in support-chat.test.mjs; here the pure result mapping
+ // stays pinned on its own.
  const {probeResult,allProbesVerified}=await import('../src/modules/support-probes.mjs');
  const text=probeResult('text',{verified:true,kind:'text',answer:'OK'});
  assert.deepEqual(text,{status:'success',answer:'OK'});
@@ -124,9 +100,7 @@ test('DeepSeek wizard shows and preserves distinct accessible probe results',asy
 });
 
 test('transcript labels verified answer provenance',async()=>{
- const view=await read('../src/modules/Support.jsx');
  const {conversationOrigin}=await import('../src/modules/support-chat-origin.mjs');
- assert.match(view,/conversationOrigin\(turn.source\)/);
  assert.equal(conversationOrigin('model'),'DeepSeek');
  assert.equal(conversationOrigin('panel'),'Consulta do painel');
  assert.equal(conversationOrigin('local'),'Guia local');
