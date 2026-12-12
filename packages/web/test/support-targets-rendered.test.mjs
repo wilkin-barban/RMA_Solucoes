@@ -85,7 +85,9 @@ const expected = {
   'entries-close-parts': 'ready',
   'entries-cancel-part': 'missing', // Editing a part exposes cancel.
   'entries-retry-photo': 'missing', // A failed photo load exposes retry.
-  'entries-photo-close': 'missing' // Explain-only catalog entry; the viewer is closed.
+  'entries-photo-close': 'missing', // Explain-only catalog entry; the viewer is closed
+  'mascot-tutorial-open': 'missing', 'mascot-tutorial-dismiss': 'missing',
+  'tutorial-prev': 'missing', 'tutorial-next': 'missing', 'tutorial-exit': 'missing'
 };
 
 // Accessible operator-facing wording where the catalog label is a descriptive synonym.
