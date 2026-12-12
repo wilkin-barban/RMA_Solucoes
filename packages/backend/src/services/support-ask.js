@@ -45,7 +45,7 @@ export function classifyIntent(text) {
 
 export function detectLanguage(text) {
   const value = String(text ?? '').toLowerCase();
-  if (/(\b(el|la|los|las|tengo|hay|pendiente|hola|gracias|necesito|quiero|buenos|buenas|días|dias)\b|¿|¡)/.test(value)) return 'es';
+  if (/(\b(el|la|los|las|tengo|hay|pendiente|hola|gracias|necesito|quiero|buenos|buenas|días|dias|podemos|hacer|hoy|qué|cómo|dónde|favor)\b|¿|¡)/.test(value)) return 'es';
   if (/(\b(the|what|how|there|pending|hello|hi|hey|thanks|please|anything)\b|do i have|is there)/.test(value)) return 'en';
   return 'pt';
 }
@@ -104,7 +104,7 @@ export function answerWithinContext(answer, context) {
   const unverifiedPending = !context?.scoped
     && /(pendente|pendência|lançamento|fechamento|pending|pendiente|closing)/i.test(value)
     && !/(selecione|seleccione|select|informe|indique)/i.test(value);
-  const claimsPending = /(há pendências|ha pendencias|hay pendientes|hay pendências|there are pending|tem pendências|tenho pendências|pending items)/i.test(value);
+  const claimsPending = /(há pendências|ha pendencias|hay pendientes|hay pendências|there are pending|tem pendências|tenho pendências|pending items|existe uma pendência|existe una pendencia|existe una pendência|há uma pendência|hay una pendiente|there is a pending)/i.test(value);
   const unsupportedPending = Boolean(context?.scoped) && !context?.pending && claimsPending;
   return !(context?.pending && deniesPending)
     && !unverifiedPending

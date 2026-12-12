@@ -277,11 +277,16 @@ export function registerSupport(app,{db,config,fetcher}) {
       let key;
       try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
       const {module,text,scope}=input.data;
-      if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:'Remova dados de clientes da pergunta (nome completo, e-mail, telefone ou documento). O modo livre não envia esses dados ao provedor.'};
-      const intent=classifyIntent(text);
-      if(intent==='other')return {source:'local',reason:'scope',answer:'Só consigo ajudar com a Central Noturna: pendências do contrato selecionado, o próximo passo ou o tutorial do módulo. Para outros assuntos, fale com o suporte técnico.'};
-      if((intent==='status'||intent==='next_step')&&!scope)return {source:'local',reason:'scope',answer:'Selecione cliente, contrato e mês para eu verificar as pendências.'};
       const language=detectLanguage(text);
+      const local={
+        pt:{privacy:'Remova dados de clientes da pergunta (nome completo, e-mail, telefone ou documento). O modo livre não envia esses dados ao provedor.',scope:'Só consigo ajudar com a Central Noturna: pendências do contrato selecionado, o próximo passo ou o tutorial do módulo. Para outros assuntos, fale com o suporte técnico.',select:'Selecione cliente, contrato e mês para eu verificar as pendências.'},
+        es:{privacy:'Quita los datos de clientes de la pregunta (nombre completo, correo, teléfono o documento). El modo libre no envía esos datos al proveedor.',scope:'Solo puedo ayudar con la Central Noturna: pendientes del contrato seleccionado, el próximo paso o el tutorial del módulo. Para otros temas, habla con soporte técnico.',select:'Selecciona cliente, contrato y mes para verificar los pendientes.'},
+        en:{privacy:'Remove customer data from the question (full name, e-mail, phone or document). Free mode does not send it to the provider.',scope:'I can only help with Central Noturna: pending items for the selected contract, the next step or the module tutorial. For anything else, contact support.',select:'Select a customer, contract and month so I can check pending items.'}
+      }[language];
+      if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:local.privacy};
+      const intent=classifyIntent(text);
+      if(intent==='other')return {source:'local',reason:'scope',answer:local.scope};
+      if((intent==='status'||intent==='next_step')&&!scope)return {source:'local',reason:'scope',answer:local.select};
       const radar=scope?{items:operationalRadar(db).items.filter(item=>item.contractId===scope.contractId)}:null;
       const built=buildAskMessages({
         master:promptMaster(),module,intent,language,guide:guideContent[module],

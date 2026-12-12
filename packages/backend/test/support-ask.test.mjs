@@ -111,6 +111,16 @@ test('rejeita afirmar pendências quando o escopo não tem', () => {
   assert.equal(answerWithinContext('Há pendências.', context), false);
 });
 
+test('detecta o idioma das perguntas naturais em espanhol', () => {
+  assert.equal(detectLanguage('que podemos hacer hoy'), 'es');
+  assert.equal(detectLanguage('¿Qué podemos hacer hoy?'), 'es');
+});
+
+test('rejeita afirmar pendências quando o escopo não tem (variação)', () => {
+  const { context } = buildAskMessages({ ...base, radar: { items: [] }, guidance: { month: null } });
+  assert.equal(answerWithinContext('Existe uma pendência.', context), false);
+});
+
 test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {
   const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
   assert.ok(!context.text.includes('Pendências do radar'));
