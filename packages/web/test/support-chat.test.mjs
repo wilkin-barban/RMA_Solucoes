@@ -9,9 +9,9 @@ Object.assign(globalThis, { window, document: window.document, HTMLElement: wind
 const require = createRequire(import.meta.url);
 const React = require('react');
 const { act } = React;
-const bundle = await build({ stdin: { contents: "export {createRoot} from 'react-dom/client'; export {SupportMascot, default as Support} from './packages/web/src/modules/Support.jsx';", resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*', 'react-dom', 'react-dom/*'] });
+const bundle = await build({ stdin: { contents: "export {createRoot} from 'react-dom/client'; export {SupportMascot, default as Support} from './packages/web/src/modules/Support.jsx'; export {tutorialScripts} from './packages/web/src/modules/support-tutorial.mjs';", resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*', 'react-dom', 'react-dom/*'] });
 const host = { exports: {} }; new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(require, host, host.exports);
-const { createRoot, SupportMascot, Support } = host.exports;
+const { createRoot, SupportMascot, Support, tutorialScripts } = host.exports;
 const response = data => new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } });
 const tick = () => new Promise(resolve => setTimeout(resolve, 10));
 const waitFor = async (find, label, attempts = 60) => {
@@ -33,14 +33,17 @@ const open = async container => {
   await act(async () => container.querySelector('.support-launcher').click());
   return waitFor(() => container.querySelector('#support-question-input'), 'chat composer');
 };
-const ask = async (container, question) => {
+const submit = async (container, question) => {
   const input = container.querySelector('#support-question-input');
   await act(async () => {
     Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(input, question);
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
   });
   await act(async () => input.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
-  return waitFor(() => container.querySelector('.support-transcript'), 'transcript');
+};
+const ask = async (container, question, attempts = 60) => {
+  await submit(container, question);
+  return waitFor(() => container.querySelector('.support-transcript'), 'transcript', attempts);
 };
 const baseProps = (overrides = {}) => ({ userId: 'chat-user', profileName: 'Ronaldo Almeida', module: 'support', blocked: false, onOpenSupport: () => {}, context: 'primeiro', configEpoch: 0, ...overrides });
 const mountSupport = async (settings, { clear = true } = {}) => {
@@ -231,4 +234,172 @@ test('a nomeação da mascote é oferecida uma vez por perfil', async () => {
   try {
     assert.doesNotMatch(second.container.textContent, /você pode me dar um nome/);
   } finally { await second.unmount(); }
+});
+
+test('cada turno são bolhas: a pergunta própria e a resposta da mascote com hora e avatar', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => url === '/api/support/conversation' ? response({ source: 'panel', answer: 'Resposta de teste' }) : response([]);
+  const mounted = await mount(baseProps());
+  try {
+    await open(mounted.container);
+    await ask(mounted.container, 'Uma pergunta genérica?');
+    const group = mounted.container.querySelector('.support-message-group');
+    assert.ok(group, 'the turn is one group');
+    const mine = group.querySelector('.support-message--user');
+    const hers = group.querySelector('.support-message--mascot');
+    assert.match(mine.textContent, /Uma pergunta genérica\?/);
+    assert.match(hers.textContent, /Resposta de teste/);
+    assert.ok(hers.querySelector('.support-message-avatar'), 'the mascot answers with an avatar');
+    for (const bubble of [mine, hers]) assert.match(bubble.querySelector('time')?.textContent ?? '', /^\d{2}:\d{2}$/, 'each bubble carries its time');
+  } finally { await mounted.unmount(); globalThis.fetch = original; }
+});
+
+test('a mascote mostra que está escrevendo antes de uma resposta longa, salvo com movimento reduzido', async () => {
+  const original = globalThis.fetch;
+  const long = 'Resposta longa para o operador. '.repeat(5);
+  globalThis.fetch = async url => url === '/api/support/conversation' ? response({ source: 'panel', answer: long }) : response([]);
+  const mounted = await mount(baseProps());
+  try {
+    await open(mounted.container);
+    const started = Date.now();
+    await ask(mounted.container, 'Uma pergunta genérica?', 140);
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed >= 250, `the typing indicator was shown before the answer (${elapsed} ms)`);
+    assert.match(mounted.container.querySelector('.support-transcript').textContent, /Resposta longa/);
+  } finally { await mounted.unmount(); globalThis.fetch = original; }
+  const media = window.matchMedia;
+  window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+  globalThis.fetch = async url => url === '/api/support/conversation' ? response({ source: 'panel', answer: long }) : response([]);
+  const reduced = await mount(baseProps());
+  try {
+    await open(reduced.container);
+    const started = Date.now();
+    await ask(reduced.container, 'Uma pergunta genérica?');
+    assert.ok(Date.now() - started < 200, 'reduced motion skips the simulated delay');
+  } finally { await reduced.unmount(); window.matchMedia = media; globalThis.fetch = original; }
+});
+
+test('fechar o chat descarta o fio no servidor', async () => {
+  const original = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method ?? 'GET' });
+    return String(url) === '/api/support/conversation' && init.method !== 'DELETE' ? response({ source: 'panel', answer: 'Resposta de teste' }) : response([]);
+  };
+  const mounted = await mount(baseProps());
+  try {
+    await open(mounted.container);
+    await ask(mounted.container, 'Uma pergunta genérica?');
+    await act(async () => mounted.container.querySelector('.support-chat-head [data-support-explain="mascot-chat-close"]').click());
+    assert.ok(calls.some(call => call.url === '/api/support/conversation' && call.method === 'DELETE'), 'closing asks the server to forget the thread');
+    assert.equal(mounted.container.querySelector('#support-question-input'), null);
+  } finally { await mounted.unmount(); globalThis.fetch = original; }
+});
+
+test('/tuto não vira pergunta e avisa quando o módulo ainda não tem guion', async () => {
+  const original = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => { calls.push(String(url)); return response([]); };
+  const saved = tutorialScripts.support;
+  delete tutorialScripts.support;
+  const mounted = await mount(baseProps({ module: 'support' }));
+  try {
+    await open(mounted.container);
+    await ask(mounted.container, '/tuto');
+    assert.equal(calls.filter(url => url === '/api/support/conversation').length, 0, 'a command never travels as a question');
+    assert.match(mounted.container.querySelector('.support-transcript').textContent, /ainda não tem tutorial/);
+    assert.equal(mounted.container.querySelector('.support-tutorial'), null);
+  } finally { if (saved) tutorialScripts.support = saved; await mounted.unmount(); globalThis.fetch = original; }
+});
+
+test('um guion abre o painel do tutorial e Escape o cancela', async () => {
+  tutorialScripts.support = [{ target: 'support-guide-pdf', title: 'Baixar o guia', body: 'O botão fica no painel autenticado.' }];
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => response([]);
+  const mounted = await mount(baseProps({ module: 'support' }));
+  try {
+    await open(mounted.container);
+    // The tutorial takes over: the chat closes, so the panel is what appears next.
+    await submit(mounted.container, '/tuto');
+    const panel = await waitFor(() => mounted.container.querySelector('.support-tutorial'), 'tutorial panel');
+    assert.match(panel.textContent, /Baixar o guia/);
+    assert.match(panel.textContent, /não está disponível nesta vista/, 'a step without a reachable target says so');
+    await act(async () => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    assert.equal(mounted.container.querySelector('.support-tutorial'), null, 'Escape cancels the tutorial');
+  } finally { delete tutorialScripts.support; await mounted.unmount(); globalThis.fetch = original; }
+});
+
+test('a mascote lembra o tutorial no módulo com guion e o botão o inicia', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => response([]);
+  const saved = tutorialScripts.support;
+  tutorialScripts.support = [{ target: 'support-guide-pdf', title: 'Baixar o guia', body: 'O botão fica no painel autenticado.' }];
+  const mounted = await mount(baseProps({ module: 'support' }));
+  try {
+    const nudge = await waitFor(() => mounted.container.querySelector('[aria-label="Tutorial da mascote"]'), 'tutorial nudge', 320);
+    assert.match(nudge.textContent, /\/tuto/);
+    await act(async () => nudge.querySelector('[data-support-explain="mascot-tutorial-open"]').click());
+    await waitFor(() => mounted.container.querySelector('.support-tutorial'), 'tutorial panel');
+  } finally { if (saved) tutorialScripts.support = saved; else delete tutorialScripts.support; await mounted.unmount(); globalThis.fetch = original; }
+});
+
+test('o lembrete do tutorial pode ser dispensado e não insiste na sessão', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => response([]);
+  const mounted = await mount(baseProps({ module: 'entries' }));
+  try {
+    const nudge = await waitFor(() => mounted.container.querySelector('[aria-label="Tutorial da mascote"]'), 'tutorial nudge', 320);
+    await act(async () => nudge.querySelector('[data-support-explain="mascot-tutorial-dismiss"]').click());
+    assert.equal(mounted.container.querySelector('[aria-label="Tutorial da mascote"]'), null, 'dismissing closes it');
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 2000)); });
+    assert.equal(mounted.container.querySelector('[aria-label="Tutorial da mascote"]'), null, 'the gate does not insist in the same session');
+  } finally { await mounted.unmount(); globalThis.fetch = original; }
+});
+
+test('fechar o chat espera a requisição em voo antes de descartar o fio', async () => {
+  const original = globalThis.fetch;
+  const calls = [];
+  let release;
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url), method = init.method ?? 'GET';
+    calls.push(method + ' ' + target);
+    if (target === '/api/support/conversation' && method === 'POST') return new Promise(resolve => { release = () => resolve(response({ source: 'panel', answer: 'Resposta de teste' })); });
+    return response([]);
+  };
+  const mounted = await mount(baseProps());
+  try {
+    await open(mounted.container);
+    await submit(mounted.container, 'Uma pergunta genérica?');
+    assert.equal(typeof release, 'function', 'the POST is in flight');
+    await mounted.unmount();
+    assert.equal(calls.filter(call => call.startsWith('DELETE')).length, 0, 'the DELETE waits for the in-flight POST');
+    await act(async () => { release(); await tick(); });
+    assert.ok(calls.some(call => call.startsWith('DELETE')), 'the DELETE runs after the POST');
+  } finally {
+    // A failing assertion must not leave the mascot mounted: its radar interval would keep the
+    // worker alive and stall the whole suite.
+    await mounted.unmount();
+    globalThis.fetch = original;
+  }
+});
+
+test('um DELETE que falha é tentado novamente', async () => {
+  const original = globalThis.fetch;
+  let deletes = 0;
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url), method = init.method ?? 'GET';
+    if (target === '/api/support/conversation' && method === 'DELETE') {
+      deletes += 1;
+      return deletes === 1 ? new Response(JSON.stringify({ error: 'unavailable' }), { status: 500, headers: { 'content-type': 'application/json' } }) : response({});
+    }
+    return target === '/api/support/conversation' ? response({ source: 'panel', answer: 'Resposta de teste' }) : response([]);
+  };
+  const mounted = await mount(baseProps());
+  try {
+    await open(mounted.container);
+    await ask(mounted.container, 'Uma pergunta genérica?');
+    await act(async () => mounted.container.querySelector('.support-chat-head [data-support-explain="mascot-chat-close"]').click());
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1700)); });
+    assert.ok(deletes >= 2, `the failed close is retried (${deletes})`);
+  } finally { await mounted.unmount(); globalThis.fetch = original; }
 });
