@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { verifyPassword } from '../auth.js';
 import { deepSeek, decryptKey, encryptKey, guideContent, masterKey } from '../services/support.js';
-import { DEFAULT_MASTER, answerWithinContext, buildAskMessages, hasPersonalData } from '../services/support-ask.js';
+import { DEFAULT_MASTER, answerWithinContext, buildAskMessages, classifyIntent, detectLanguage, hasPersonalData } from '../services/support-ask.js';
 
 const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
 const sample = new URL('../services/support-sample.png', import.meta.url);
@@ -278,9 +278,12 @@ export function registerSupport(app,{db,config,fetcher}) {
       try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
       const {module,text,scope}=input.data;
       if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:'Remova dados de clientes da pergunta (nome completo, e-mail, telefone ou documento). O modo livre não envia esses dados ao provedor.'};
+      const intent=classifyIntent(text);
+      if(intent==='other')return {source:'local',reason:'scope',answer:'Só consigo ajudar com a Central Noturna: pendências do contrato selecionado, o próximo passo ou o tutorial do módulo. Para outros assuntos, fale com o suporte técnico.'};
+      const language=detectLanguage(text);
       const radar=scope?{items:operationalRadar(db).items.filter(item=>item.contractId===scope.contractId)}:null;
       const built=buildAskMessages({
-        master:promptMaster(),module,text,guide:guideContent[module],
+        master:promptMaster(),module,intent,language,guide:guideContent[module],
         radar,guidance:scope?operationalGuidance(db,scope):null
       });
       const result=await limited(reply,()=>provider.chat(key,row.model,built.messages));

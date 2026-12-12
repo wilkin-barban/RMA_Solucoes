@@ -690,7 +690,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
           <MascotAvatar/>
           <div className="support-message-body">
           {conversationOrigin(turn.source)&&<small className="support-origin">Fonte: {conversationOrigin(turn.source)}</small>}
-          {turn.privacy&&<small className="support-privacy">Enviada ao DeepSeek · não inclua dados de clientes.</small>}
+          {turn.privacy&&<small className="support-privacy">Resposta gerada pelo DeepSeek com fatos do sistema.</small>}
           <p>{guidanceMessage(turn.operation)??turn.answer}</p>
           {turn.breakdown&&<VisitBreakdown breakdown={turn.breakdown} />}
           {turn.detail&&<p><small className="support-origin">Guia local: </small>{turn.detail}</p>}
@@ -728,7 +728,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
         </button>
       </div>
     </form>
-    {freeMode&&<p className="support-privacy-note" role="note">Modo livre: sua pergunta será enviada ao DeepSeek. Não inclua dados de clientes.</p>}
+    {freeMode&&<p className="support-privacy-note" role="note">Modo livre: o DeepSeek recebe apenas a intenção e os fatos do sistema; sua pergunta não é enviada.</p>}
     {busy&&<p className="support-status" role="status">Preparando orientação…</p>}
     {problem&&<p className="support-problem" role="alert">{problem}</p>}
   </section>;

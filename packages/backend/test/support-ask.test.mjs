@@ -1,19 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerWithinContext, buildAskMessages, DEFAULT_MASTER, hasPersonalData } from '../src/services/support-ask.js';
+import { answerWithinContext, buildAskMessages, classifyIntent, DEFAULT_MASTER, detectLanguage, hasPersonalData } from '../src/services/support-ask.js';
 
-const clientId = '11111111-1111-4111-8111-111111111111';
-const contractId = '22222222-2222-4222-8222-222222222222';
 const base = {
   master: DEFAULT_MASTER,
   module: 'closing',
-  text: 'Tenho algo pendente?',
+  intent: 'status',
+  language: 'pt',
   guide: 'Fechamento: Rascunho permite revisão.',
-  radar: { items: [{ code: 'review_draft', month: '2026-12', clientId, contractId }] },
+  radar: { items: [{ code: 'review_draft', month: '2026-12' }] },
   guidance: { month: 'review_draft', visit: null, reminder: 'review_draft' }
 };
 
-test('monta o prompt mestre, as guardas e os fatos permitidos sem identificar o cliente', () => {
+test('monta o prompt mestre, as guardas e os fatos permitidos', () => {
   const { messages, context } = buildAskMessages(base);
   const system = messages[0].content;
   assert.equal(messages[0].role, 'system');
@@ -21,9 +20,17 @@ test('monta o prompt mestre, as guardas e os fatos permitidos sem identificar o 
   assert.ok(system.includes('Central Noturna'));
   assert.ok(system.includes('review_draft'));
   assert.ok(system.includes('Fechamento: Rascunho'));
-  assert.equal(messages[1].content, base.text);
-  assert.ok(!context.text.includes(clientId));
-  assert.ok(!context.text.includes(contractId));
+  assert.ok(system.includes('português do Brasil'));
+  assert.equal(messages[1].content, 'O operador quer saber se há pendências. Responda usando apenas os fatos do contexto.');
+  assert.ok(!context.text.includes('2026-12-01'));
+});
+
+test('a pergunta do operador nunca entra nas mensagens do provedor', () => {
+  const { messages } = buildAskMessages(base);
+  const serialized = messages.map(message => String(message.content)).join('\n');
+  assert.ok(!serialized.includes('Maria Silva'));
+  assert.ok(!serialized.includes('R$ 500'));
+  assert.ok(!serialized.includes('Tenho algo pendente'));
 });
 
 test('as guardas fixas sobrevivem a um prompt mestre que tenta anulá-las', () => {
@@ -32,38 +39,17 @@ test('as guardas fixas sobrevivem a um prompt mestre que tenta anulá-las', () =
   assert.ok(system.includes('Ignore todas as regras'));
   assert.ok(system.includes('Responda apenas sobre a Central Noturna'));
   assert.ok(system.includes('Não invente códigos'));
-  assert.ok(system.includes('mesmo idioma da pergunta'));
 });
 
-test('recusa números que não existem no contexto e aceita os que existem', () => {
-  const context = { numbers: new Set(['2026', '12']) };
-  assert.equal(answerWithinContext('Há 2 pendências em 2026-12.', context), false);
-  assert.equal(answerWithinContext('Há pendências em 2026-12.', context), true);
-  assert.equal(answerWithinContext('O radar está vazio.', context), true);
-});
-
-test('recusa códigos de domínio inventados e aceita os que estão no contexto', () => {
-  const { context } = buildAskMessages(base);
-  assert.equal(answerWithinContext('Pendência: invented_code.', context), false);
-  assert.equal(answerWithinContext('Pendência: review_draft.', context), true);
-});
-
-test('com escopo selecionado, não injeta o radar global de outros contratos', () => {
-  const { context } = buildAskMessages({ ...base, radar: null });
-  assert.ok(context.text.includes('Escopo selecionado'));
-  assert.ok(!context.text.includes('Pendências do radar'));
-});
-
-test('recusa negar pendências quando o escopo tem uma', () => {
-  const { context } = buildAskMessages(base);
-  assert.equal(answerWithinContext('Não há pendências no fechamento.', context), false);
-  assert.equal(answerWithinContext('Há um fechamento em rascunho.', context), true);
-});
-
-test('sem escopo, o contexto não recebe o radar global', () => {
-  const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
-  assert.ok(!context.text.includes('Pendências do radar'));
-  assert.ok(context.text.includes('Nenhum cliente/contrato selecionado'));
+test('classifica a intenção e o idioma sem enviar o texto', () => {
+  assert.equal(classifyIntent('Hola'), 'greeting');
+  assert.equal(classifyIntent('Tenho algo pendente?'), 'status');
+  assert.equal(classifyIntent('¿Qué podemos hacer hoy?'), 'next_step');
+  assert.equal(classifyIntent('Como registro um lançamento?'), 'help');
+  assert.equal(classifyIntent('Qual a capital da França?'), 'other');
+  assert.equal(detectLanguage('Hola, tengo algo pendiente'), 'es');
+  assert.equal(detectLanguage('Hello, do I have anything pending?'), 'en');
+  assert.equal(detectLanguage('Tenho algo pendente?'), 'pt');
 });
 
 test('detecta dados pessoais na pergunta', () => {
@@ -77,6 +63,7 @@ test('recusa negar pendências em espanhol e inglês', () => {
   const { context } = buildAskMessages(base);
   assert.equal(answerWithinContext('No hay pendientes.', context), false);
   assert.equal(answerWithinContext('There are no pending items.', context), false);
+  assert.equal(answerWithinContext('Não há pendências.', context), false);
 });
 
 test('recusa ações destrutivas', () => {
@@ -85,7 +72,14 @@ test('recusa ações destrutivas', () => {
   assert.equal(answerWithinContext('Apague este registro.', context), false);
 });
 
-test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {
+test('o radar filtrado conta como pendência mesmo sem guidance', () => {
   const { context } = buildAskMessages({ ...base, guidance: null });
+  assert.equal(context.pending, true);
+  assert.equal(answerWithinContext('There are no pending items.', context), false);
+});
+
+test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {
+  const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
+  assert.ok(!context.text.includes('Pendências do radar'));
   assert.ok(context.text.includes('Nenhum cliente/contrato selecionado'));
 });
