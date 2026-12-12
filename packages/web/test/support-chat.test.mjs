@@ -375,7 +375,12 @@ test('fechar o chat espera a requisição em voo antes de descartar o fio', asyn
     assert.equal(calls.filter(call => call.startsWith('DELETE')).length, 0, 'the DELETE waits for the in-flight POST');
     await act(async () => { release(); await tick(); });
     assert.ok(calls.some(call => call.startsWith('DELETE')), 'the DELETE runs after the POST');
-  } finally { globalThis.fetch = original; }
+  } finally {
+    // A failing assertion must not leave the mascot mounted: its radar interval would keep the
+    // worker alive and stall the whole suite.
+    await mounted.unmount();
+    globalThis.fetch = original;
+  }
 });
 
 test('um DELETE que falha é tentado novamente', async () => {
