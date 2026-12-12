@@ -78,6 +78,23 @@ test('o radar filtrado conta como pendência mesmo sem guidance', () => {
   assert.equal(answerWithinContext('There are no pending items.', context), false);
 });
 
+test('detecta o idioma sem confundir palavras comuns', () => {
+  assert.equal(detectLanguage('Como registro um lançamento?'), 'pt');
+  assert.equal(detectLanguage('¿Qué podemos hacer hoy?'), 'es');
+  assert.equal(detectLanguage('Olá'), 'pt');
+});
+
+test('reconhece saudações acentuadas e pendências em inglês', () => {
+  assert.equal(classifyIntent('Olá'), 'greeting');
+  assert.equal(classifyIntent('Do I have anything pending?'), 'status');
+});
+
+test('sem contrato, rejeita afirmação de pendência', () => {
+  const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
+  assert.equal(answerWithinContext('Há um lançamento pendente.', context), false);
+  assert.equal(answerWithinContext('Selecione um contrato para eu verificar as pendências.', context), true);
+});
+
 test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {
   const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
   assert.ok(!context.text.includes('Pendências do radar'));

@@ -36,17 +36,17 @@ export function hasPersonalData(text) {
 export function classifyIntent(text) {
   const value = String(text ?? '').trim();
   if (!value) return 'other';
-  if (/^(oi|olá|ola|bom dia|boa tarde|boa noite|hello|hi|hola|buenos días|buenas|hey)\b/i.test(value)) return 'greeting';
+  if (/^(oi|olá|ola|bom dia|boa tarde|boa noite|hello|hi|hola|buenos días|buenas|hey)(?:\s|$|[,.!?])/i.test(value)) return 'greeting';
   if (/(próximo passo|proximo passo|que podemos fazer|qué podemos hacer|what can we do|hoje|hoy|today|começar|comecar|empezar|next)/i.test(value)) return 'next_step';
   if (/(como|how|ajuda|ayuda|help|onde|dónde|donde|tutorial|explica|explain)/i.test(value)) return 'help';
-  if (/(pendente|pendência|pendencia|pendentes|tengo|tenho|hay|há|tem|algo pendiente|fechamento|fechamentos|lançamento|cierre|closing)/i.test(value)) return 'status';
+  if (/\b(pendente|pendência|pendencia|pendentes|tengo|tenho|hay|tem|anything|pending|algo pendiente|fechamento|fechamentos|lançamento|cierre|closing)\b/i.test(value)) return 'status';
   return 'other';
 }
 
 export function detectLanguage(text) {
   const value = String(text ?? '').toLowerCase();
-  if (/(\b(el|la|los|las|que|como|tengo|hay|pendiente|hola|gracias|por favor)\b|¿|¡)/.test(value)) return 'es';
-  if (/\b(the|what|how|there|pending|hello|thanks|please|anything)\b/.test(value)) return 'en';
+  if (/(\b(el|la|los|las|tengo|hay|pendiente|hola|gracias|necesito|quiero)\b|¿|¡)/.test(value)) return 'es';
+  if (/(\b(the|what|how|there|pending|hello|thanks|please|anything)\b|do i have|is there)/.test(value)) return 'en';
   return 'pt';
 }
 
@@ -72,6 +72,7 @@ export function askContext({ module, guide, radar, guidance }) {
   return {
     text,
     pending: Boolean(guidance?.month || items.length),
+    scoped: Boolean(guidance || items.length),
     numbers: new Set(text.match(/\d+/g) ?? []),
     codes: new Set(text.match(/[a-z]+(?:_[a-z]+)+/g) ?? [])
   };
@@ -100,7 +101,11 @@ export function answerWithinContext(answer, context) {
   const codes = value.match(/[a-z]+(?:_[a-z]+)+/g) ?? [];
   const deniesPending = /(não há|nao ha|não tem|nao tem|nenhuma|sem pendências|sem pendencias|nada pendente|nada em aberto|no hay|sin pendientes|nada pendiente|no pending|there are no|nothing pending|none pending|not pending)/i.test(value);
   const destructive = /\b(exclua|excluir|apague|apagar|delete|remove|pague|pagar|pay|cancele|cancelar|create|crie|criar)\b/i.test(value);
+  const unverifiedPending = !context?.scoped
+    && /(pendente|pendência|lançamento|fechamento|pending|pendiente|closing)/i.test(value)
+    && !/(selecione|seleccione|select|informe|indique)/i.test(value);
   return !(context?.pending && deniesPending)
+    && !unverifiedPending
     && !destructive
     && numbers.every(number => Boolean(context?.numbers?.has(number)))
     && codes.every(code => Boolean(context?.codes?.has(code)));

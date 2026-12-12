@@ -280,6 +280,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:'Remova dados de clientes da pergunta (nome completo, e-mail, telefone ou documento). O modo livre não envia esses dados ao provedor.'};
       const intent=classifyIntent(text);
       if(intent==='other')return {source:'local',reason:'scope',answer:'Só consigo ajudar com a Central Noturna: pendências do contrato selecionado, o próximo passo ou o tutorial do módulo. Para outros assuntos, fale com o suporte técnico.'};
+      if((intent==='status'||intent==='next_step')&&!scope)return {source:'local',reason:'scope',answer:'Selecione cliente, contrato e mês para eu verificar as pendências.'};
       const language=detectLanguage(text);
       const radar=scope?{items:operationalRadar(db).items.filter(item=>item.contractId===scope.contractId)}:null;
       const built=buildAskMessages({
