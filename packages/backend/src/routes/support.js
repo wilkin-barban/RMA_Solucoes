@@ -271,17 +271,12 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!request.user.sid)return fail(reply,401,'unauthorized');
       const input=askInput.safeParse(request.body);
       if(!input.success)return fail(reply,400,'support_input');
-      const row=active();
-      if(!row?.enabled)return fail(reply,503,'support_unavailable');
-      if(!admit(request.user.sub,'ask',8))return fail(reply,429,'support_limit');
-      let key;
-      try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
       const {module,text,scope}=input.data;
       const language=detectLanguage(text);
       const local={
-        pt:{privacy:'Remova dados de clientes da pergunta (nome completo, e-mail, telefone ou documento). O modo livre não envia esses dados ao provedor.',scope:'Só consigo ajudar com a Central Noturna: pendências do contrato selecionado, o próximo passo ou o tutorial do módulo. Para outros assuntos, fale com o suporte técnico.',select:'Selecione cliente, contrato e mês para eu verificar as pendências.',pending:codes=>`Pendências do escopo selecionado: ${codes.join(', ')}.`,clear:'O escopo selecionado não tem pendências.'},
-        es:{privacy:'Quita los datos de clientes de la pregunta (nombre completo, correo, teléfono o documento). El modo libre no envía esos datos al proveedor.',scope:'Solo puedo ayudar con la Central Noturna: pendientes del contrato seleccionado, el próximo paso o el tutorial del módulo. Para otros temas, habla con soporte técnico.',select:'Selecciona cliente, contrato y mes para verificar los pendientes.',pending:codes=>`Pendientes del escopo seleccionado: ${codes.join(', ')}.`,clear:'El escopo seleccionado no tiene pendientes.'},
-        en:{privacy:'Remove customer data from the question (full name, e-mail, phone or document). Free mode does not send it to the provider.',scope:'I can only help with Central Noturna: pending items for the selected contract, the next step or the module tutorial. For anything else, contact support.',select:'Select a customer, contract and month so I can check pending items.',pending:codes=>`Pending items in the selected scope: ${codes.join(', ')}.`,clear:'The selected scope has no pending items.'}
+        pt:{privacy:'Remova dados de clientes da pergunta (nome completo, e-mail, telefone ou documento). O modo livre não envia esses dados ao provedor.',scope:'Só consigo ajudar com a Central Noturna: pendências do contrato selecionado, o próximo passo ou o tutorial do módulo. Para outros assuntos, fale com o suporte técnico.',select:'Selecione cliente, contrato e mês para eu verificar as pendências.',pending:codes=>`Pendências do escopo selecionado: ${codes.join(', ')}.`,nextStep:code=>`Próximo passo indicado pelo painel: ${code}.`,clear:'O escopo selecionado não tem pendências.',unavailable:'O modo livre precisa do provedor configurado. Use o tutorial do módulo.'},
+        es:{privacy:'Quita los datos de clientes de la pregunta (nombre completo, correo, teléfono o documento). El modo libre no envía esos datos al proveedor.',scope:'Solo puedo ayudar con la Central Noturna: pendientes del contrato seleccionado, el próximo paso o el tutorial del módulo. Para otros temas, habla con soporte técnico.',select:'Selecciona cliente, contrato y mes para verificar los pendientes.',pending:codes=>`Pendientes del escopo seleccionado: ${codes.join(', ')}.`,nextStep:code=>`Próximo paso indicado por el panel: ${code}.`,clear:'El escopo seleccionado no tiene pendientes.',unavailable:'El modo libre necesita el proveedor configurado. Usa el tutorial del módulo.'},
+        en:{privacy:'Remove customer data from the question (full name, e-mail, phone or document). Free mode does not send it to the provider.',scope:'I can only help with Central Noturna: pending items for the selected contract, the next step or the module tutorial. For anything else, contact support.',select:'Select a customer, contract and month so I can check pending items.',pending:codes=>`Pending items in the selected scope: ${codes.join(', ')}.`,nextStep:code=>`Next step from the panel: ${code}.`,clear:'The selected scope has no pending items.',unavailable:'Free mode needs the configured provider. Use the module tutorial.'}
       }[language];
       if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:local.privacy};
       const intent=classifyIntent(text);
@@ -290,9 +285,18 @@ export function registerSupport(app,{db,config,fetcher}) {
         if(!scope)return {source:'local',reason:'scope',answer:local.select};
         const guidance=operationalGuidance(db,scope);
         const items=operationalRadar(db).items.filter(item=>item.contractId===scope.contractId);
-        const codes=[...new Set([guidance?.month,guidance?.visit,guidance?.reminder,...items.map(item=>item.code)].filter(Boolean))];
-        return {source:'local',reason:'panel',answer:codes.length?local.pending(codes):local.clear};
+        if(intent==='status'){
+          const codes=[...new Set([guidance?.month,guidance?.visit,guidance?.reminder,...items.map(item=>item.code)].filter(Boolean))];
+          return {source:'local',reason:'panel',answer:codes.length?local.pending(codes):local.clear};
+        }
+        const step=guidance?.month??guidance?.visit??null;
+        return {source:'local',reason:'panel',answer:step?local.nextStep(step):local.clear};
       }
+      const row=active();
+      if(!row?.enabled)return {source:'local',reason:'provider',answer:local.unavailable};
+      if(!admit(request.user.sub,'ask',8))return fail(reply,429,'support_limit');
+      let key;
+      try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
       const radar=null;
       const built=buildAskMessages({
         master:promptMaster(),module,intent,language,guide:guideContent[module],
