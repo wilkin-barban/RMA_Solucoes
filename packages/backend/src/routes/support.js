@@ -289,7 +289,7 @@ export function registerSupport(app,{db,config,fetcher}) {
           const codes=[...new Set([guidance?.month,guidance?.visit,guidance?.reminder,...items.map(item=>item.code)].filter(Boolean))];
           return {source:'local',reason:'panel',answer:codes.length?local.pending(codes):local.clear};
         }
-        const step=guidance?.month??guidance?.visit??null;
+        const step=guidance?.month??guidance?.visit??guidance?.reminder??items[0]?.code??null;
         return {source:'local',reason:'panel',answer:step?local.nextStep(step):local.clear};
       }
       const row=active();

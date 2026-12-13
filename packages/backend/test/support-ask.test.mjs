@@ -137,6 +137,13 @@ test('pendências em inglês vêm antes da ajuda', () => {
   assert.equal(classifyIntent('Como registro um lançamento?'), 'help');
 });
 
+test('reconhece pedidos de ajuda em inglês e recusa ajuda fora do projeto', () => {
+  assert.equal(detectLanguage('I need help'), 'en');
+  assert.equal(classifyIntent('I need help'), 'help');
+  assert.equal(classifyIntent('How do I bake a cake?'), 'other');
+  assert.equal(classifyIntent('How do I register a visit?'), 'help');
+});
+
 test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {
   const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
   assert.ok(!context.text.includes('Pendências do radar'));

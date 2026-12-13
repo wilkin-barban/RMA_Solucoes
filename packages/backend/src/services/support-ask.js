@@ -37,7 +37,8 @@ export function classifyIntent(text) {
   const value = String(text ?? '').trim();
   if (!value) return 'other';
   if (/\b(pendente|pendência|pendencia|pendentes|tengo|tenho|hay|tem|anything|pending|algo pendiente|fechamento|fechamentos|cierre|closing)\b/i.test(value)) return 'status';
-  if (/(como|how|ajuda|ayuda|help|onde|dónde|donde|tutorial|explica|explain)/i.test(value)) return 'help';
+  const project = /(central|noturna|módulo|modulo|tela|controle|botão|botao|registro|registrar|register|lançamento|fechamento|cliente|contrato|mascote|suporte|pagamento|tarifa|fatura|equipamento|visita|visit|atendimento|peças|pecas|frota)/i.test(value);
+  if (/(ajuda|ayuda|help)\b/i.test(value) || (project && /(como|how|onde|dónde|donde|tutorial|explica|explain)/i.test(value))) return 'help';
   if (/(próximo passo|proximo passo|que podemos fazer|qué podemos hacer|what can we do|hoje|hoy|today|começar|comecar|empezar|next)/i.test(value)) return 'next_step';
   if (/^(oi|olá|ola|bom dia|boa tarde|boa noite|hello|hi|hola|buenos días|buenas|hey)(?:\s|$|[,.!?])/i.test(value)) return 'greeting';
   return 'other';
@@ -46,7 +47,7 @@ export function classifyIntent(text) {
 export function detectLanguage(text) {
   const value = String(text ?? '').toLowerCase();
   if (/(\b(el|la|los|las|tengo|hay|pendiente|hola|gracias|necesito|quiero|buenos|buenas|días|dias|hacer|hoy|qué|cómo|dónde|favor)\b|¿|¡)/.test(value)) return 'es';
-  if (/(\b(the|what|how|there|pending|hello|hi|hey|thanks|please|anything)\b|do i have|is there)/.test(value)) return 'en';
+  if (/(\b(the|what|how|there|pending|hello|hi|hey|thanks|please|anything|need|i|my|can|could|want|me)\b|do i have|is there)/.test(value)) return 'en';
   return 'pt';
 }
 
