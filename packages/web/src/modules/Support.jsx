@@ -621,7 +621,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       const serial=++speech.current;
       const delay=chatReducedMotion()?0:chatTypingDelay(response.answer);
       if(delay){setTyping(true);await new Promise(resolve=>setTimeout(resolve,delay));if(!alive.current)return;setTyping(false);}
-      setTurns(previous=>[...previous.slice(-5),{source:response.source==='model'?'model':'local',serial,question:`/livre ${question}`,at:Date.now(),answer:response.answer,privacy:response.source==='model'}]);
+      setTurns(previous=>[...previous.slice(-5),{source:['model','provider'].includes(response.source)?'model':'local',serial,question:`/livre ${question}`,at:Date.now(),answer:response.answer,privacy:response.source==='model'}]);
     }catch(e){
       if(alive.current){
         setProblem(messageFor(e));
