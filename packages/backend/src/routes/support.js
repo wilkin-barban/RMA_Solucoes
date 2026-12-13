@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { verifyPassword } from '../auth.js';
-import { deepSeek, decryptKey, encryptKey, guideContent, masterKey } from '../services/support.js';
-import { DEFAULT_MASTER, answerWithinContext, buildAskMessages, classifyIntent, detectLanguage, hasPersonalData } from '../services/support-ask.js';
+import { deepSeek, decryptKey, encryptKey, guideContent, guidesByLanguage, masterKey } from '../services/support.js';
+import { DEFAULT_MASTER, answerWithinContext, buildAskMessages, classifyIntent, detectLanguage, hasPersonalData, helpModule, helpTopic } from '../services/support-ask.js';
 
 const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
 const sample = new URL('../services/support-sample.png', import.meta.url);
@@ -281,7 +281,10 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:local.privacy};
       const intent=classifyIntent(text);
       if(intent==='other')return {source:'local',reason:'scope',answer:local.scope};
-      if(intent==='help')return {source:'local',reason:'panel',answer:local.help(guideContent[module])};
+      if(intent==='help'){
+        const target=helpModule(helpTopic(text))??module;
+        return {source:'local',reason:'panel',answer:local.help((guidesByLanguage[language]??guidesByLanguage.es)[target]??guideContent[target])};
+      }
       if(intent==='status'||intent==='next_step'){
         if(!scope)return {source:'local',reason:'scope',answer:local.select};
         const guidance=operationalGuidance(db,scope);

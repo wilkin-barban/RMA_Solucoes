@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerWithinContext, buildAskMessages, classifyIntent, DEFAULT_MASTER, detectLanguage, hasPersonalData } from '../src/services/support-ask.js';
+import { answerWithinContext, buildAskMessages, classifyIntent, DEFAULT_MASTER, detectLanguage, hasPersonalData, helpModule, helpTopic } from '../src/services/support-ask.js';
 
 const base = {
   master: DEFAULT_MASTER,
@@ -157,6 +157,13 @@ test('ajuda com contexto do projeto vence o estado', () => {
 test('pedidos de ajuda soltos resolvem o idioma', () => {
   assert.equal(detectLanguage('help'), 'en');
   assert.equal(detectLanguage('ayuda'), 'es');
+});
+
+test('ajuda escolhe o módulo do tema pedido', () => {
+  assert.equal(helpTopic('Como registro uma visita?'), 'visit');
+  assert.equal(helpModule('visit'), 'entries');
+  assert.equal(helpModule('closing'), 'closing');
+  assert.equal(helpModule('general'), null);
 });
 
 test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {

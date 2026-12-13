@@ -22,6 +22,26 @@ const INSTRUCTIONS = Object.freeze({
 
 const LANGUAGES = Object.freeze({ pt: 'português do Brasil', es: 'espanhol', en: 'inglês' });
 
+const TOPIC_RULES = [
+  ['visit', /(visita|visit|atendimento)/i],
+  ['closing', /(fechamento|closing|cierre|fechar|fecho|mês|mes)/i],
+  ['equipment', /(equipamento|equipment|máquina|maquina|frota)/i],
+  ['rate', /(tarifa|rate|preço|preco|vigência|vigencia)/i],
+  ['account', /(conta|account|senha|password|sessão|sessao)/i],
+  ['client', /(cliente|client)/i],
+  ['contract', /(contrato|contract)/i]
+];
+const TOPIC_MODULE = Object.freeze({ visit: 'entries', closing: 'closing', equipment: 'equipment', rate: 'parameters', account: 'account', client: 'parameters', contract: 'parameters' });
+
+export function helpTopic(text) {
+  const value = String(text ?? '');
+  return TOPIC_RULES.find(([, rule]) => rule.test(value))?.[0] ?? null;
+}
+
+export function helpModule(topic) {
+  return TOPIC_MODULE[topic] ?? null;
+}
+
 export function hasPersonalData(text) {
   const value = String(text ?? '');
   return /[\w.+-]+@[\w-]+\.[\w.]+/.test(value)
