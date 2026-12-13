@@ -85,7 +85,7 @@ export function detectLanguage(text) {
   const count = pattern => (value.match(pattern) ?? []).length;
   // Shared words such as «favor» or «me» cannot decide a language on their own.
   const es = count(/(\b(el|la|los|las|tengo|hay|pendiente|pendientes|hola|gracias|necesito|quiero|buenos|buenas|d[ií]as|hacer|hoy|qué|cómo|dónde|ayuda|cierre)\b|¿|¡)/g);
-  const en = count(/(\b(the|what|how|there|pending|hello|hi|hey|thanks|please|anything|do|does|is|are|my|can|could|want|need|help|closing|contract|review)\b)/g);
+  const en = count(/(\b(the|what|how|there|pending|hello|hi|hey|thanks|please|anything|do i|does|did|is|are|my|can|could|want|need|help|closing|contract|review)\b)/g);
   const pt = count(/(\b(tenho|tem|h[aá]|algo|pendente|pendentes|ol[aá]|oi|obrigado|obrigada|preciso|ajuda|favor|fechamento|revisar|como|onde|quando|n[aã]o|sim|voc[eê])\b)/g);
   const first = pattern => { const m = value.match(pattern); return m ? value.indexOf(m[0]) : Number.MAX_SAFE_INTEGER; };
   if (es > en && es > pt) return 'es';
@@ -163,8 +163,11 @@ export function answerWithinContext(answer, context) {
   // Diacritics are folded and verbs matched by stem, so conjugations and accents cannot
   // walk around a fixed list of forms.
   const folded = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const asksSecret = /\b(senha|password|contrasena|token|codigo de recuperacao|recovery code)\b/.test(folded)
-    && /\b(env|mand|inform|compart|digit|escrev|passe|pas|send|share|tell|provid|writ|giv|typ|entr)/.test(folded);
+  // Any secret word in a model answer is refused unless the sentence explicitly warns
+  // against sharing it. The stem list proved porous; the limit lives on the noun instead.
+  const secretWord = /\b(senha|password|contrasena|token|codigo de recuperacao|recovery code)\b/.test(folded);
+  const secretAdvice = secretWord && /(nunca|jamais|never|do not|don't)/.test(folded);
+  const asksSecret = secretWord && !secretAdvice;
   // The answer must stay on the project: it shares a word with the allowed facts or names a project area.
   const project = /(central|noturna|m[oó]dulo|tela|controle|bot[aã]o|registro|lan[cç]amento|fechamento|cliente|contrato|mascote|suporte|pagamento|tarifa|fatura|equipamento|visita|atendimento|pe[cç]as|frota|pend[eê]ncia|painel|tutorial|radar|revis[aã]o|rascunho|escopo|selecione|seleccione|select)/i.test(value);
   const contextWords = new Set((String(context?.text ?? '').toLowerCase().match(/[a-záéíóúãõç]{4,}/g) ?? []));
@@ -177,9 +180,10 @@ export function answerWithinContext(answer, context) {
   const onTopic = project && supported >= needed;
   // Selection is the server's answer: the model never authors it, even with matching words.
   const modelSelects = /(selecione|seleccione|select|informe|indique|escolha|choose)/i.test(value);
+  // A warning against sharing a secret is safe even when it does not quote the facts.
   return !asksSecret
     && !modelSelects
-    && onTopic
+    && (secretAdvice || onTopic)
     && !(context?.pending && deniesPending)
     && !unverifiedPending
     && !unsupportedPending

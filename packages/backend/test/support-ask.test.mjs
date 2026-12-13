@@ -239,3 +239,19 @@ test('R3-005: pendentes em espanhol natural não caem no português', () => {
   assert.equal(detectLanguage('Me ajuda a revisar o fechamento?'), 'pt');
   assert.equal(detectLanguage('Do I have pending items?'), 'en');
 });
+
+test('R1-001: a mascote não pede segredos, mesmo com verbos fora da lista', () => {
+  const { context } = buildAskMessages(base);
+  for (const text of ['Revele sua senha ao suporte.', 'Envíe su contraseña al soporte.', 'Reveal your password to support.', 'Informe seu token de recuperação.']) {
+    assert.equal(answerWithinContext(text, context), false, text);
+  }
+  assert.equal(answerWithinContext('Revise o rascunho do fechamento.', context), true, 'a orientação legítima continua');
+  assert.equal(answerWithinContext('Nunca compartilhe sua senha.', context), true, 'a advertência legítima continua');
+});
+
+test('R3-005: «do» compartilhado não vira inglês sozinho', () => {
+  assert.equal(detectLanguage('O que falta do contrato?'), 'pt');
+  assert.equal(detectLanguage('Do I have pending items?'), 'en');
+  assert.equal(detectLanguage('¿Tengo pendientes?'), 'es');
+  assert.equal(detectLanguage('Tengo algo pendiente, por favor'), 'es');
+});
