@@ -84,7 +84,7 @@ test('o administrador testa e restaura versões do Prompt Mestre pela tela de Su
     assert.ok(!sent.some(entry => entry.key === '/api/support/prompt' && entry.method === 'PUT'), 'testar não salva a versão');
     const textarea = mounted.container.querySelector('.support-prompt textarea');
     assert.match(textarea.value, /INSTRUÇÕES ATUAIS/, 'testar não muda o texto ativo');
-    const restore = await waitFor(() => mounted.container.querySelector('[data-support-target="support-prompt-restore-1"]'), 'restore button');
+    const restore = await waitFor(() => mounted.container.querySelector('[data-support-target="support-prompt-restore"][data-support-version="1"]'), 'restore button');
     assert.equal(restore.disabled, true, 'restaurar exige a senha atual');
     const password = mounted.container.querySelector('.support-prompt input[name="password"]');
     await act(async () => { setValue(password, 'secreta-123'); password.dispatchEvent(new window.Event('input', { bubbles: true })); });

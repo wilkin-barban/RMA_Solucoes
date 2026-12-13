@@ -90,11 +90,11 @@ function SupportPrompt(){
   const [password,setPassword]=useState(''), [working,setWorking]=useState(false);
   const [error,setError]=useState(''), [saved,setSaved]=useState('');
   const [trial,setTrial]=useState(null), [trialError,setTrialError]=useState('');
-  const loadVersions=()=>api.supportPromptHistory().then(data=>setVersions(data.versions)).catch(()=>{});
+  const loadVersions=()=>api.supportPromptHistory().then(data=>setVersions(Array.isArray(data?.versions)?data.versions:[])).catch(()=>{});
   useEffect(()=>{
     let live=true;
-    api.supportPrompt().then(data=>{if(live)setState(data);}).catch(()=>{if(live)setError('Não foi possível carregar as instruções.');});
-    api.supportPromptHistory().then(data=>{if(live)setVersions(data.versions);}).catch(()=>{});
+    api.supportPrompt().then(data=>{if(live&&data&&typeof data==='object')setState(previous=>({...previous,...data}));}).catch(()=>{if(live)setError('Não foi possível carregar as instruções.');});
+    api.supportPromptHistory().then(data=>{if(live&&Array.isArray(data?.versions))setVersions(data.versions);}).catch(()=>{});
     return ()=>{live=false;};
   },[]);
   async function submit(event){
@@ -143,7 +143,7 @@ function SupportPrompt(){
       <h4 id="support-prompt-history">Versões anteriores</h4>
       <ul>{versions.map(version=><li key={version.version}>
         <span>Versão {version.version} · {new Date(version.updatedAt).toLocaleString('pt-BR')}</span>
-        <button data-support-target={`support-prompt-restore-${version.version}`} type="button" className="btn" onClick={()=>restore(version.version)} disabled={working||!password}>Restaurar</button>
+        <button data-support-target="support-prompt-restore" data-support-version={version.version} type="button" className="btn" onClick={()=>restore(version.version)} disabled={working||!password}>Restaurar</button>
       </li>)}</ul>
       <small>Restaurar usa sua senha atual e cria uma versão nova, sem apagar o histórico.</small>
     </section>}
@@ -752,8 +752,8 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
             <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M12.5 3.5l-5 13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
           </button>
           {commandMenu&&<div className="support-command-menu" role="menu" aria-label="Comandos da mascote">
-            <button type="button" role="menuitem" onClick={()=>{setCommandMenu(false);runTutorial();}}>Tutorial do módulo</button>
-            <button type="button" role="menuitem" onClick={()=>{setCommandMenu(false);setDraft('/livre ');requestAnimationFrame(()=>document.getElementById('support-question-input')?.focus());}}>Modo livre (IA)</button>
+            <button type="button" role="menuitem" data-support-target="support-command-tutorial" onClick={()=>{setCommandMenu(false);runTutorial();}}>Tutorial do módulo</button>
+            <button type="button" role="menuitem" data-support-target="support-command-free" onClick={()=>{setCommandMenu(false);setDraft('/livre ');requestAnimationFrame(()=>document.getElementById('support-question-input')?.focus());}}>Modo livre (IA)</button>
           </div>}
         </div>
         <textarea id="support-question-input" rows={1} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Pergunte sobre esta tela…"/>
