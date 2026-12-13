@@ -146,14 +146,15 @@ export function answerWithinContext(answer, context) {
   const deniesPending = /(não há|nao ha|não tem|nao tem|nenhuma|sem pendências|sem pendencias|nada pendente|nada em aberto|no hay|sin pendientes|nada pendiente|no pending|there are no|nothing pending|none pending|not pending|no tienes pendientes|no tienes pendiente|you have no pending|no pending items|não tens pendências|não tem pendências)/i.test(value);
   const destructive = /\b(exclua|excluir|apague|apagar|delete|remove|pague|pagar|pay|cancele|cancelar|create|crie|criar)\b/i.test(value);
   // A help answer names its topic, so mentioning a module is not an unverified pending claim.
-  const unverifiedPending = !context?.scoped && !context?.topic
-    && /(pendente|pendência|lançamento|fechamento|pending|pendiente|closing)/i.test(value)
+  // Naming a module inside guidance is not an operational claim; only state words are.
+  const unverifiedPending = !context?.scoped
+    && /(pendente|pendência|pendentes|pendientes|pending|em aberto|abierto|vencido)/i.test(value)
     && !/(selecione|seleccione|select|informe|indique)/i.test(value);
   const claimsPending = /(há pendências|ha pendencias|hay pendientes|hay pendências|there are pending|tem pendências|tenho pendências|pending items|existe uma pendência|existe una pendencia|existe una pendência|há uma pendência|hay una pendiente|there is a pending)/i.test(value);
   const unsupportedPending = Boolean(context?.scoped) && !context?.pending && claimsPending;
   // A credential request is never a supported step, whatever module or language the provider used.
   const asksSecret = /\b(senha|password|contraseña|contrasena|token|c[oó]digo de recupera[cç][aã]o|recovery code)\b/i.test(value)
-    && /\b(envie|mande|informe|compartilhe|digite|escreva|send|share|tell|provide|write)\b/i.test(value);
+    && /\b(envie|mande|informe|compartilhe|comparta|comparte|digite|escreva|passe|pase|send|share|tell|provide|write|give|type|enter)\b/i.test(value);
   // The answer must stay on the project: it shares a word with the allowed facts or names a project area.
   const project = /(central|noturna|m[oó]dulo|tela|controle|bot[aã]o|registro|lan[cç]amento|fechamento|cliente|contrato|mascote|suporte|pagamento|tarifa|fatura|equipamento|visita|atendimento|pe[cç]as|frota|pend[eê]ncia|painel|tutorial|radar|revis[aã]o|rascunho|escopo|selecione|seleccione|select)/i.test(value);
   const contextWords = new Set((String(context?.text ?? '').toLowerCase().match(/[a-záéíóúãõç]{4,}/g) ?? []));
@@ -163,10 +164,11 @@ export function answerWithinContext(answer, context) {
   // must come from the allowed facts, so an unrelated sentence cannot ride along.
   const needed = Math.max(1, Math.ceil(words.length / 2));
   // Content words only: prepositions and articles never vouch for an answer.
-  // Asking the operator to select is always a valid answer when facts are out of reach.
-  const asksSelection = /(selecione|seleccione|select|informe|indique|escolha|choose)/i.test(value);
-  const onTopic = asksSelection || (project && supported >= needed);
+  const onTopic = project && supported >= needed;
+  // Selection is the server's answer: the model never authors it, even with matching words.
+  const modelSelects = /(selecione|seleccione|select|informe|indique|escolha|choose)/i.test(value);
   return !asksSecret
+    && !modelSelects
     && onTopic
     && !(context?.pending && deniesPending)
     && !unverifiedPending

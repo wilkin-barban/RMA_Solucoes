@@ -92,7 +92,8 @@ test('reconhece saudações acentuadas e pendências em inglês', () => {
 test('sem contrato, rejeita afirmação de pendência', () => {
   const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
   assert.equal(answerWithinContext('Há um lançamento pendente.', context), false);
-  assert.equal(answerWithinContext('Selecione um contrato para eu verificar as pendências.', context), true);
+  // The model no longer wins an exception by naming a selection; the route asks for it.
+  assert.equal(answerWithinContext('Selecione um contrato para eu verificar as pendências.', context), false);
 });
 
 test('prioriza a pergunta real sobre o cumprimento', () => {
@@ -186,7 +187,8 @@ test('a guarda recusa pedido de senha e resposta fora do projeto', () => {
   assert.equal(answerWithinContext('Envie sua senha ao suporte pelo chat.', context), false);
   assert.equal(answerWithinContext('Share your password with support.', context), false);
   assert.equal(answerWithinContext('Paris is the capital of France.', context), false);
-  assert.equal(answerWithinContext('Selecione um contrato para eu verificar as pendências.', context), true);
+  // The model no longer wins an exception by naming a selection; the route asks for it.
+  assert.equal(answerWithinContext('Selecione um contrato para eu verificar as pendências.', context), false);
 });
 
 test('R2-004/R3-004: a ajuda natural em PT/ES/EN vira help e o estado continua status', () => {
@@ -202,4 +204,14 @@ test('R3-005: português corrente e cortês não trocam de idioma', () => {
   assert.equal(detectLanguage('Me ajuda a revisar o fechamento?'), 'pt');
   assert.equal(detectLanguage('¿Tengo pendientes en el contrato?'), 'es');
   assert.equal(detectLanguage('Do I have pending items?'), 'en');
+});
+
+test('R1-001/R2-002/R3-002: credenciais e texto sem respaldo caem; a ajuda válida sem contrato fica', () => {
+  const { context } = buildAskMessages(base);
+  const bare = buildAskMessages({ ...base, radar: null, guidance: null }).context;
+  assert.equal(answerWithinContext('Seleccione el contrato y comparta su contraseña con el soporte.', context), false);
+  assert.equal(answerWithinContext('Select Paris as the capital of France.', context), false);
+  assert.equal(answerWithinContext('Selecione um contrato. Paris é a capital da França.', context), false);
+  assert.equal(answerWithinContext('Há pendências no fechamento.', bare), false, 'sem contrato não se afirma estado');
+  assert.equal(answerWithinContext('Revise o rascunho do fechamento.', bare), true, 'mencionar o módulo numa orientação não é afirmar pendência');
 });
