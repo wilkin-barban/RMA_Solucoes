@@ -104,3 +104,17 @@ Etapa 1 cerrada; pendiente la validación aislada (etapa 2) y la confrontación 
 **L26 — Confrontación de la referencia de revisión (etapa 3).** `gentle-ai review status` sobre `review-9d2fdb67edc84a40` ya no devuelve un rechazo de vinculación: devuelve `scope_changed`. La autoridad está anclada al target `sha256:ba39a21a…` y el candidato actual (`bb81feb`) es `sha256:5dacb0e3…`, con árbol `5f8251cb…` y 14 rutas, incluidas `support-operational.js` y el test de UI de versiones. La transición ofrecida es `execute → review.recover` con disposición `scope_changed` y sucesora `review-6a15824ffcfd4daf`, y exige autorización nativa (`recovery_authorization: native`). No se ejecutó: RECOVER es destructivo y necesita autorización explícita del dueño. El cierre de la revisión queda detenido en este punto, con la evidencia y el diff para decidir la alternativa; no se cambió ni desactivó el requisito.
 
 **L27 — Experimento S9 (30 casos).** `packages/backend/test/support-s9-acceptance.test.mjs` cubre idioma (6), intención (6), datos personales y fuera de alcance (6), tema y acción de la ayuda (7), guarda contra invenciones, secretos y pasos destructivos (8) y el filtro del alcance antes del límite global (3), todo con datos ficticios: **6/6 grupos en verde**. La cobertura de ruta (pagado, selección ajena, fallback del proveedor, no fuga) está en `support.test.mjs` 22/22; la traza de aceptación se completa con la suite aislada.
+
+**L28 — Validación aislada del candidato `c68749f` (etapa 2).** Nunca en el VPS directo.
+
+*Primera corrida* (contenedor `node:22-bookworm-slim`, `--memory=3g --cpus=2 --network=none`, 313 s): 1039 tests, 1037 pasan, **2 fallan**, ambos por la UI nueva: `support-button-inventory` (`unbounded guide ID: support-prompt-restore-${version.version}`) y `support-chat-controls` (`Cannot read properties of undefined (reading 'trim')` al recibir una respuesta malformada de `/prompt`). Log: `/tmp/etapa2-suite.log`.
+
+*Corrección `c68749f`:* el botón de restaurar usa `data-support-target="support-prompt-restore"` fijo con `data-support-version`; `SupportPrompt` ignora respuestas que no son objeto y listas que no son arreglo; los tres controles del Prompt y los dos del menú de comandos quedan clasificados en `support-controls.mjs`.
+
+*Segunda corrida, mismo contenedor y límites, sobre `c68749f`:* `# tests 1046 · pass 1046 · fail 0`, `SUITE_EXIT:0`; `check:openapi` → `OPENAPI_EXIT:0`. Logs: `/tmp/etapa2-suite2.log`, `/tmp/etapa2-openapi.log`, `/tmp/etapa2-meta.txt`.
+
+*Navegador:* la imagen no trae Chromium (`Executable doesn't exist … chrome-headless-shell`). En un contenedor aislado con red solo para la descarga (`--memory=4g --cpus=2`): `playwright install --with-deps chromium` → `INSTALL_EXIT:0`; `playwright test` → **5 passed**, `E2E_EXIT:0` (17.9 s). Logs: `/tmp/e2e-install.log`, `/tmp/e2e.log`.
+
+*Inspección del proveedor simulado:* el test de fuga comprueba que el cuerpo enviado no contiene la pregunta literal (`MARCADOR-ZEBRA-993`), ni el historial, ni los identificadores del alcance, y sí `Tema: closing` y `Ação: review`. El fallback ante error del proveedor devuelve `source:'local'`; la interfaz etiqueta `provider` y `local` (web 17/17). El chat normal usa `/message`, que no invoca `provider.chat`; las rutas del panel tienen aserciones `calls.length === 0` en `support.test.mjs`. Sin datos reales, sin tocar cálculos ni cierres pagados.
+
+*Estado:* candidato `c68749f` listo. Revisión detenida por la decisión pendiente de `recover` (L26). Sin push, PR, fusión ni despliegue.
