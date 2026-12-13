@@ -1,3 +1,5 @@
+import { test, expect } from '@playwright/test';
+
 test('o administrador testa, rascunha e restaura versões no navegador', async ({ page, request }) => {
   const signIn = await request.post('http://127.0.0.1:3211/api/auth/login', { data: { email: 'e2e@example.invalid', password: 'test-password-only' } });
   expect(signIn.ok()).toBeTruthy();
