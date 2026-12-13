@@ -1,28 +1,23 @@
-import { test, expect } from '@playwright/test';
-
-const login = async page => {
-  await page.goto('/app/');
-  await page.getByLabel('E-mail', { exact: true }).fill('e2e@example.invalid');
-  await page.getByLabel('Senha', { exact: true }).fill('test-password-only');
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.locator('main[data-support-screen]')).toBeVisible();
-};
-
-test('o administrador testa, rascunha e restaura versões no navegador', async ({ page }) => {
+test('o administrador testa, rascunha e restaura versões no navegador', async ({ page, request }) => {
+  const signIn = await request.post('http://127.0.0.1:3211/api/auth/login', { data: { email: 'e2e@example.invalid', password: 'test-password-only' } });
+  expect(signIn.ok()).toBeTruthy();
+  const session = await signIn.json();
+  const auth = { authorization: `Bearer ${session.accessToken}` };
   await login(page);
   await page.getByRole('button', { name: 'Suporte', exact: true }).click();
   const prompt = page.locator('.support-prompt');
   const textarea = prompt.locator('textarea');
   const password = prompt.locator('input[name="password"]');
   const save = prompt.locator('[data-support-target="support-prompt-save"]');
+  const trial = prompt.locator('[data-support-target="support-prompt-trial"]');
 
-  await textarea.fill('APROBADO PRIMEIRA VERSÃO DO PROJETO CENTRAL NOTURNA');
+  await textarea.fill('HISTÓRICA PRIMEIRA VERSÃO DO PROJETO CENTRAL NOTURNA');
   await password.fill('test-password-only');
   await save.click();
   await expect(prompt).toContainText('Versão 1 salva');
 
   await prompt.locator('[data-support-target="support-prompt-test"]').click();
-  await expect(prompt.locator('[data-support-target="support-prompt-trial"]')).toContainText('Teste aprovado pela validação');
+  await expect(trial).toContainText('Teste aprovado pela validação');
 
   await textarea.fill('RECHAZADO SEGUNDA VERSÃO DO PROJETO CENTRAL NOTURNA');
   await password.fill('test-password-only');
@@ -30,20 +25,33 @@ test('o administrador testa, rascunha e restaura versões no navegador', async (
   await expect(prompt).toContainText('Versão 2 salva');
 
   await prompt.locator('[data-support-target="support-prompt-test"]').click();
-  const trial = prompt.locator('[data-support-target="support-prompt-trial"]');
   await expect(trial).toContainText('Teste rejeitado pela validação');
   await expect(trial).toContainText('Não a use como orientação');
   await expect(trial).not.toContainText('aprovado');
 
   await prompt.locator('[data-support-target="support-prompt-draft"][data-support-version="1"]').click();
-  await expect(textarea).toHaveValue(/APROBADO PRIMEIRA/);
+  await expect(textarea).toHaveValue(/HISTÓRICA PRIMEIRA/);
   await expect(prompt).toContainText('Personalizada · versão 2');
+
+  // The draft is tested before restoring: the answer must come from the historical text.
+  await prompt.locator('[data-support-target="support-prompt-test"]').click();
+  await expect(trial).toContainText('Teste aprovado pela validação');
+  await expect(trial).toContainText('histórico');
+  await expect(trial).not.toContainText('Paris');
+  const active = await request.get('http://127.0.0.1:3211/api/support/prompt', { headers: auth });
+  expect(active.ok()).toBeTruthy();
+  const activeBody = await active.json();
+  expect(activeBody.version).toBe(2);
+  expect(activeBody.content).toContain('RECHAZADO SEGUNDA');
+  const historyBefore = await request.get('http://127.0.0.1:3211/api/support/prompt/history', { headers: auth });
+  expect((await historyBefore.json()).versions.map(version => version.version)).toEqual([1]);
 
   await password.fill('test-password-only');
   await prompt.locator('[data-support-target="support-prompt-restore"][data-support-version="1"]').click();
   await expect(prompt).toContainText('Versão 1 restaurada como versão 3');
-  await expect(textarea).toHaveValue(/APROBADO PRIMEIRA/);
-  await expect(prompt.locator('[data-support-target="support-prompt-restore"][data-support-version="2"]')).toBeVisible();
+  await expect(textarea).toHaveValue(/HISTÓRICA PRIMEIRA/);
+  const historyAfter = await request.get('http://127.0.0.1:3211/api/support/prompt/history', { headers: auth });
+  expect((await historyAfter.json()).versions.map(version => version.version).sort()).toEqual([1, 2]);
 
   await textarea.fill('FALLA TERCEIRA VERSÃO DO PROJETO CENTRAL NOTURNA');
   await password.fill('test-password-only');

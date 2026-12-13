@@ -36,7 +36,9 @@ const supportFetch = async (url, req) => {
   // The approved answer copies the module guidance the server actually sent, so the
   // guard sees the same vocabulary; the rejected answer is deliberately off topic.
   const guide = system.match(/Módulo [^:]+: ([^\n]+)/);
-  const content = system.includes('RECHAZADO') ? 'Paris is the capital of France.' : (guide?.[1] ?? 'Fechamento: Rascunho permite revisão.');
+  const content = system.includes('RECHAZADO') ? 'Paris is the capital of France.'
+    : system.includes('HISTÓRICA') ? 'Revise o rascunho do fechamento histórico.'
+    : (guide?.[1] ?? 'Fechamento: Rascunho permite revisão.');
   return Response.json({ choices: [{ message: { content } }] });
 };
 
