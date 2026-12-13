@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerWithinContext, buildAskMessages, classifyIntent, DEFAULT_MASTER, detectLanguage, hasPersonalData } from '../src/services/support-ask.js';
+import { answerWithinContext, buildAskMessages, classifyIntent, DEFAULT_MASTER, detectLanguage, hasPersonalData, helpTopic } from '../src/services/support-ask.js';
 
 const base = {
   master: DEFAULT_MASTER,
@@ -147,6 +147,22 @@ test('reconhece pedidos de ajuda em inglês e recusa ajuda fora do projeto', () 
 test('ajuda com contexto do projeto vence o estado', () => {
   assert.equal(classifyIntent('Como registro um fechamento?'), 'help');
   assert.equal(classifyIntent('Tenho um fechamento pendente'), 'status');
+});
+
+test('a instrução de ajuda carrega o tema local', () => {
+  assert.equal(helpTopic('Como registro uma visita?'), 'visit');
+  assert.equal(helpTopic('Como fecho o mês?'), 'closing');
+  assert.equal(helpTopic('Como cadastro um equipamento?'), 'equipment');
+  const visit = buildAskMessages({ ...base, intent: 'help', topic: 'visit' }).messages[1].content;
+  const closing = buildAskMessages({ ...base, intent: 'help', topic: 'closing' }).messages[1].content;
+  assert.ok(visit.includes('visitas'));
+  assert.ok(closing.includes('fechamento'));
+  assert.notEqual(visit, closing);
+});
+
+test('pedidos de ajuda soltos resolvem o idioma', () => {
+  assert.equal(detectLanguage('help'), 'en');
+  assert.equal(detectLanguage('ayuda'), 'es');
 });
 
 test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {

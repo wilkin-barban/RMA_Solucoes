@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { verifyPassword } from '../auth.js';
 import { deepSeek, decryptKey, encryptKey, guideContent, masterKey } from '../services/support.js';
-import { DEFAULT_MASTER, answerWithinContext, buildAskMessages, classifyIntent, detectLanguage, hasPersonalData } from '../services/support-ask.js';
+import { DEFAULT_MASTER, answerWithinContext, buildAskMessages, classifyIntent, detectLanguage, hasPersonalData, helpTopic } from '../services/support-ask.js';
 
 const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
 const sample = new URL('../services/support-sample.png', import.meta.url);
@@ -299,7 +299,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
       const radar=null;
       const built=buildAskMessages({
-        master:promptMaster(),module,intent,language,guide:guideContent[module],
+        master:promptMaster(),module,intent,topic:intent==='help'?helpTopic(text):null,language,guide:guideContent[module],
         radar,guidance:scope?operationalGuidance(db,scope):null
       });
       const result=await limited(reply,()=>provider.chat(key,row.model,built.messages));

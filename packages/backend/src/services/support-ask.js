@@ -25,6 +25,26 @@ const INSTRUCTIONS = Object.freeze({
 
 const LANGUAGES = Object.freeze({ pt: 'português do Brasil', es: 'espanhol', en: 'inglês' });
 
+const HELP_TOPICS = Object.freeze({
+  visit: 'o registro de visitas', closing: 'o fechamento', equipment: 'os equipamentos',
+  rate: 'as tarifas', account: 'a conta', client: 'os clientes', contract: 'os contratos',
+  general: 'o módulo atual'
+});
+const TOPIC_RULES = [
+  ['visit', /(visita|visit|atendimento)/i],
+  ['closing', /(fechamento|closing|cierre|fechar|fecho|mês|mes)/i],
+  ['equipment', /(equipamento|equipment|máquina|maquina|frota)/i],
+  ['rate', /(tarifa|rate|preço|preco|vigência|vigencia)/i],
+  ['account', /(conta|account|senha|password|sessão|sessao)/i],
+  ['client', /(cliente|client)/i],
+  ['contract', /(contrato|contract)/i]
+];
+
+export function helpTopic(text) {
+  const value = String(text ?? '');
+  return TOPIC_RULES.find(([, rule]) => rule.test(value))?.[0] ?? 'general';
+}
+
 export function hasPersonalData(text) {
   const value = String(text ?? '');
   return /[\w.+-]+@[\w-]+\.[\w.]+/.test(value)
@@ -47,8 +67,8 @@ export function classifyIntent(text) {
 
 export function detectLanguage(text) {
   const value = String(text ?? '').toLowerCase();
-  if (/(\b(el|la|los|las|tengo|hay|pendiente|hola|gracias|necesito|quiero|buenos|buenas|días|dias|hacer|hoy|qué|cómo|dónde|favor)\b|¿|¡)/.test(value)) return 'es';
-  if (/(\b(the|what|how|there|pending|hello|hi|hey|thanks|please|anything|need|i|my|can|could|want|me)\b|do i have|is there)/.test(value)) return 'en';
+  if (/(\b(el|la|los|las|tengo|hay|pendiente|hola|gracias|necesito|quiero|buenos|buenas|días|dias|hacer|hoy|qué|cómo|dónde|favor|ayuda)\b|¿|¡)/.test(value)) return 'es';
+  if (/(\b(the|what|how|there|pending|hello|hi|hey|thanks|please|anything|need|i|my|can|could|want|me|help)\b|do i have|is there)/.test(value)) return 'en';
   return 'pt';
 }
 
@@ -80,9 +100,12 @@ export function askContext({ module, guide, radar, guidance }) {
   };
 }
 
-export function buildAskMessages({ master, module, intent, language, guide, radar, guidance }) {
+export function buildAskMessages({ master, module, intent, topic, language, guide, radar, guidance }) {
   const context = askContext({ module, guide, radar, guidance });
   const languageName = LANGUAGES[language] ?? LANGUAGES.pt;
+  const instruction = intent === 'help'
+    ? `O operador quer ajuda sobre ${HELP_TOPICS[topic] ?? HELP_TOPICS.general}. Explique em duas frases usando a orientação do contexto.`
+    : INSTRUCTIONS[intent] ?? INSTRUCTIONS.help;
   return {
     context,
     messages: [
@@ -90,7 +113,7 @@ export function buildAskMessages({ master, module, intent, language, guide, rada
         role: 'system',
         content: `${String(master || DEFAULT_MASTER).trim()}\n\n${ASK_GUARDS}\n\nResponda em ${languageName}.\n\nContexto atual (fatos verificados pelo sistema; não invente além disto):\n${context.text}`
       },
-      { role: 'user', content: INSTRUCTIONS[intent] ?? INSTRUCTIONS.help }
+      { role: 'user', content: instruction }
     ]
   };
 }
