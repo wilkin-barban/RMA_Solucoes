@@ -252,7 +252,9 @@ export function registerSupport(app,{db,config,fetcher}) {
       const result=await limited(reply,()=>provider.chat(key,row.model,messages));
       if(!result)return;
       if(result.error)return fail(reply,502,'support_provider');
-      return {answer:result.answer,accepted:answerWithinContext(result.answer,context)};
+      // The panel's dry run accepts exactly what the closed flow accepts.
+      const verdict=parseProviderAnswer(result.answer,{module:'closing'});
+      return {answer:result.answer,accepted:Boolean(verdict)};
     });
     api.post('/prompt/restore',{bodyLimit:1024},async(request,reply)=>{
       if(!authorize(request,reply))return;

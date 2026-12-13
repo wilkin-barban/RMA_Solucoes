@@ -122,6 +122,7 @@ test('a prova mostra aprovação, rejeição e erro do provedor sem ambiguidade'
     await waitFor(() => /Teste rejeitado/.test(mounted.container.textContent), 'rejected verdict');
     assert.doesNotMatch(mounted.container.querySelector('.support-prompt-trial').textContent, /aprovado/);
     assert.match(mounted.container.textContent, /[Nn]ão a use como orientação/);
+    assert.doesNotMatch(mounted.container.querySelector('.support-prompt-trial').textContent, /Paris is the capital/, 'texto do provedor não aparece');
     routes['/api/support/prompt/test'] = () => new Response(JSON.stringify({ error: 'support_provider' }), { status: 502, headers: { 'content-type': 'application/json' } });
     await act(async () => testar.click());
     await waitFor(() => /provedor não respondeu/i.test(mounted.container.textContent), 'provider error');

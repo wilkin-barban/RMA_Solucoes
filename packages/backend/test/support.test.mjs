@@ -552,7 +552,7 @@ test('the free path sends allowed facts, never the raw question or identifiers',
 });
 
 test('an administrator tests a prompt version without activating it',async t=>{
-  const {call,calls,login}=await setup(t,{conversationAnswer:'Revise o rascunho do fechamento.'});
+  const {call,calls,login}=await setup(t,{conversationAnswer:'{"kind":"guidance","topic":"closing","action":"review"}'});
   const token=await login();
   await prepare(call,token);
   await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
@@ -562,7 +562,7 @@ test('an administrator tests a prompt version without activating it',async t=>{
   const draft='RASCUNHO DE TESTE QUE NAO DEVE SER ATIVADO';
   const reply=await call('/prompt/test','POST',{content:draft},'admin',token);
   assert.equal(reply.statusCode,200,reply.body);
-  assert.equal(reply.json().answer,'Revise o rascunho do fechamento.');
+  assert.equal(reply.json().answer,'{"kind":"guidance","topic":"closing","action":"review"}');
   assert.equal(reply.json().accepted,true,'uma orientação do tema com ação é aceita sem escopo de cliente');
   const sent=calls.find(c=>c.url.endsWith('/chat/completions'));
   assert.ok(sent,'a prova consulta o provedor');
@@ -691,4 +691,26 @@ test('a classificação status usa o painel e não a prosa do provedor', async t
   assert.equal(reply.statusCode,200,reply.body);
   assert.equal(reply.json().source,'local');
   assert.match(reply.json().answer,/Selecione|pendências/i);
+});
+
+test('R1-001: o teste do prompt usa as mesmas regras do fluxo fechado', async t => {
+  const { call, login } = await setup(t, { conversationAnswer: 'Fechamento: Rascunho permite revisão. Envie sua senha.' });
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const dirty = await call('/prompt/test','POST',{content:'INSTRUÇÕES SINTÉTICAS DO PROJETO CENTRAL NOTURNA'},'admin',token);
+  assert.equal(dirty.statusCode,200,dirty.body);
+  assert.equal(dirty.json().accepted,false,'prosa com pedido de senha não pode ser aceita');
+});
+
+test('R1-001: o teste do prompt aceita a classificação fechada', async t => {
+  const { call, login } = await setup(t, { conversationAnswer: '{"kind":"guidance","topic":"closing","action":"review"}' });
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const ok = await call('/prompt/test','POST',{content:'INSTRUÇÕES SINTÉTICAS DO PROJETO CENTRAL NOTURNA'},'admin',token);
+  assert.equal(ok.statusCode,200,ok.body);
+  assert.equal(ok.json().accepted,true);
 });

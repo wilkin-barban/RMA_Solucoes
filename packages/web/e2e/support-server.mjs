@@ -36,9 +36,9 @@ const supportFetch = async (url, req) => {
   // The approved answer copies the module guidance the server actually sent, so the
   // guard sees the same vocabulary; the rejected answer is deliberately off topic.
   const guide = system.match(/Módulo [^:]+: ([^\n]+)/);
+  // The closed contract: the provider only classifies. Anything else must be rejected.
   const content = system.includes('RECHAZADO') ? 'Paris is the capital of France.'
-    : system.includes('HISTÓRICA') ? 'Revise o rascunho do fechamento histórico.'
-    : (guide?.[1] ?? 'Fechamento: Rascunho permite revisão.');
+    : '{"kind":"guidance","topic":"closing","action":"review"}';
   return Response.json({ choices: [{ message: { content } }] });
 };
 

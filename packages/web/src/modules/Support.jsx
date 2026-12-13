@@ -139,7 +139,7 @@ function SupportPrompt(){
     {saved&&<p role="status">{saved}</p>}{error&&<p role="alert">{error}</p>}
     {trial&&<div className={`support-prompt-trial ${trial.accepted?'is-approved':'is-rejected'}`} data-support-target="support-prompt-trial" role="status">
       <strong>{trial.accepted?'Teste aprovado pela validação':'Teste rejeitado pela validação'}</strong>
-      <p>{trial.answer}</p>
+      {trial.accepted?<p>{trial.answer}</p>:<p>O provedor devolveu conteúdo fora do contrato. Nada dele é mostrado ao operador.</p>}
       <small>{trial.accepted?'Esta é a orientação que o operador receberia.':'Esta resposta não passou nas regras. Não a use como orientação; ajuste as instruções e teste de novo.'}</small>
     </div>}
     {trialError&&<p role="alert">{trialError}</p>}
