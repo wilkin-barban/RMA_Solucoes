@@ -52,7 +52,7 @@ const FUNCTION_WORDS = new Set(('para como qual quais onde quando este esta esse
 // A closed action set: the model may phrase it, never discover it.
 const ACTION_RULES = [
   ['create', /(criar|crear|create|abrir|novo|nuevo|new|come[cç]ar|comenzar)/i],
-  ['review', /(revisar|review|conferir|verificar|corrigir)/i],
+  ['review', /(revis|review|confer|verific|corrig)/i],
   ['send', /(enviar|send|mandar|compartilhar)/i],
   ['invoice', /(fatura|factura|invoice|nota fiscal)/i]
 ];
@@ -73,7 +73,7 @@ export function classifyIntent(text) {
   if (!value) return 'other';
   const project = /(central|noturna|módulo|modulo|tela|controle|botão|botao|registro|registrar|register|lançamento|fechamento|cliente|contrato|mascote|suporte|pagamento|tarifa|fatura|equipamento|visita|visit|atendimento|peças|pecas|frota)/i.test(value);
   const asksHow = /(como|how|onde|dónde|donde|tutorial|explica|explain)/i.test(value);
-  if ((asksHow && project) || /^\s*(ajuda|ayuda|help|i need help|necesito ayuda|preciso de ajuda)\s*[.!?]?\s*$/i.test(value)) return 'help';
+  if ((asksHow && project) || (helpTopic(value) && helpAction(value)) || /^\s*(ajuda|ayuda|help|i need help|necesito ayuda|preciso de ajuda)\s*[.!?]?\s*$/i.test(value)) return 'help';
   if (/\b(pendente|pendência|pendencia|pendentes|tengo|tenho|hay|tem|anything|pending|algo pendiente|fechamento|fechamentos|cierre|closing)\b/i.test(value)) return 'status';
   if (/(próximo passo|proximo passo|que podemos fazer|qué podemos hacer|what can we do|hoje|hoy|today|começar|comecar|empezar|next)/i.test(value)) return 'next_step';
   if (/^(oi|olá|ola|bom dia|boa tarde|boa noite|hello|hi|hola|buenos días|buenas|hey)(?:\s|$|[,.!?])/i.test(value)) return 'greeting';
@@ -82,8 +82,13 @@ export function classifyIntent(text) {
 
 export function detectLanguage(text) {
   const value = String(text ?? '').toLowerCase();
-  if (/(\b(el|la|los|las|tengo|hay|pendiente|hola|gracias|necesito|quiero|buenos|buenas|días|dias|hacer|hoy|qué|cómo|dónde|favor|ayuda)\b|¿|¡)/.test(value)) return 'es';
-  if (/(\b(the|what|how|there|pending|hello|hi|hey|thanks|please|anything|need|i|my|can|could|want|me|help)\b|do i have|is there)/.test(value)) return 'en';
+  const count = pattern => (value.match(pattern) ?? []).length;
+  // Shared words such as «favor» or «me» cannot decide a language on their own.
+  const es = count(/(\b(el|la|los|las|tengo|hay|pendiente|pendientes|hola|gracias|necesito|quiero|buenos|buenas|d[ií]as|hacer|hoy|qué|cómo|dónde|ayuda|cierre)\b|¿|¡)/g);
+  const en = count(/(\b(the|what|how|there|pending|hello|hi|hey|thanks|please|anything|do|does|is|are|my|can|could|want|need|help|closing|contract|review)\b)/g);
+  const pt = count(/(\b(tenho|tem|h[aá]|algo|pendente|pendentes|ol[aá]|oi|obrigado|obrigada|preciso|ajuda|favor|fechamento|revisar|como|onde|quando|n[aã]o|sim|voc[eê])\b)/g);
+  if (es > en && es > pt) return 'es';
+  if (en > pt && en > es) return 'en';
   return 'pt';
 }
 

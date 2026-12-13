@@ -188,3 +188,18 @@ test('a guarda recusa pedido de senha e resposta fora do projeto', () => {
   assert.equal(answerWithinContext('Paris is the capital of France.', context), false);
   assert.equal(answerWithinContext('Selecione um contrato para eu verificar as pendências.', context), true);
 });
+
+test('R2-004/R3-004: a ajuda natural em PT/ES/EN vira help e o estado continua status', () => {
+  assert.equal(classifyIntent('Como revisar o fechamento?'), 'help');
+  assert.equal(classifyIntent('How do I review the closing?'), 'help');
+  assert.equal(classifyIntent('¿Cómo reviso el cierre?'), 'help');
+  assert.equal(classifyIntent('Tenho algo pendente?'), 'status');
+  assert.equal(classifyIntent('¿Tengo pendientes?'), 'status');
+});
+
+test('R3-005: português corrente e cortês não trocam de idioma', () => {
+  assert.equal(detectLanguage('Por favor, tenho algo pendente?'), 'pt');
+  assert.equal(detectLanguage('Me ajuda a revisar o fechamento?'), 'pt');
+  assert.equal(detectLanguage('¿Tengo pendientes en el contrato?'), 'es');
+  assert.equal(detectLanguage('Do I have pending items?'), 'en');
+});
