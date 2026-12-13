@@ -93,3 +93,10 @@
 *Suite completa.* Pendiente por ausencia de entorno aislado: el VPS es compartido y la suite pesada ya amenazó OOM. Comando exacto para el entorno aislado, desde la raíz del repo: `npm test` (que ejecuta `node --test packages/contracts/test/*.test.mjs packages/backend/test/*.test.mjs packages/web/test/*.test.mjs packages/site/test/*.test.mjs prototypes/*.test.js`). Correr en contenedor con memoria limitada y luego `npm run check:openapi`. No se ejecutó en el VPS.
 
 *Límite de rebanada.* 830 líneas autoradas en 42 commits sobre `feat/support-open-questions` desde `origin/main`; al publicar hay que registrar el corte y elegir PR o merge. Sin push, PR, fusión ni despliegue.
+
+**L25 — Probación y restauración del Prompt Maestro (etapa 1 del cierre).** Desde Soporte el administrador prueba una versión sin activarla y restaura una anterior conservando el historial. Backend: `GET /prompt/history` lista las versiones archivadas; `POST /prompt/test` hace una pasada en seco (texto candidato + guardas fijas + guía del módulo, tema `closing` y acción `review`, sin radar ni datos de clientes, sin tocar la versión activa ni exigir contraseña porque no muta); `POST /prompt/restore` exige contraseña y archiva la versión activa antes de crear una nueva con el contenido restaurado, de modo que nada se pierde. UI: botón «Testar sem salvar», panel de la respuesta marcado «Teste (não salvo)» y lista «Versões anteriores» con «Restaurar» deshabilitado hasta escribir la contraseña.
+
+*RED backend:* `not ok 21` y `not ok 22` (rutas inexistentes). *GREEN backend:* `support.test.mjs` **22/22**.
+*RED UI:* retirando la interfaz, `not ok 1 — error: 'test button never appeared'`. *GREEN UI:* `support-prompt-ui.test.mjs` **1/1** sobre la App real con happy-dom: probar no dispara `PUT /prompt`, no cambia el textarea; restaurar envía `{version,currentPassword}` y muestra la versión nueva. Build web OK.
+
+Etapa 1 cerrada; pendiente la validación aislada (etapa 2) y la confrontación ODD (etapa 3).

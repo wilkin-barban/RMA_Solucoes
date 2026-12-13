@@ -550,3 +550,46 @@ test('the free path sends allowed facts, never the raw question or identifiers',
   assert.ok(body.includes('Tema: closing'),'o tema permitido vai');
   assert.ok(body.includes('Ação: review'),'a ação permitida vai');
 });
+
+test('an administrator tests a prompt version without activating it',async t=>{
+  const {call,calls,login}=await setup(t,{conversationAnswer:'Revise o rascunho do fechamento.'});
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const before=await call('/prompt','GET',undefined,'admin',token);
+  calls.length=0;
+  const draft='RASCUNHO DE TESTE QUE NAO DEVE SER ATIVADO';
+  const reply=await call('/prompt/test','POST',{content:draft},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.equal(reply.json().answer,'Revise o rascunho do fechamento.');
+  const sent=calls.find(c=>c.url.endsWith('/chat/completions'));
+  assert.ok(sent,'a prova consulta o provedor');
+  assert.ok(JSON.parse(sent.req.body).messages[0].content.includes(draft),'a prova usa o texto do rascunho');
+  const after=await call('/prompt','GET',undefined,'admin',token);
+  assert.deepEqual(after.json(),before.json(),'a prova não muda a versão ativa');
+  const forbidden=await call('/prompt/test','POST',{content:draft},'other','');
+  assert.equal(forbidden.statusCode,403,'só o administrador testa instruções');
+});
+
+test('an administrator restores a previous prompt version and keeps the history',async t=>{
+  const {call,login}=await setup(t);
+  const token=await login();
+  const first='PRIMEIRA VERSAO COM FATOS DO PROJETO CENTRAL NOTURNA';
+  const second='SEGUNDA VERSAO COM FATOS DO PROJETO CENTRAL NOTURNA';
+  assert.equal((await call('/prompt','PUT',{currentPassword:password,content:first},'admin',token)).json().version,1);
+  assert.equal((await call('/prompt','PUT',{currentPassword:password,content:second},'admin',token)).json().version,2);
+  const history=await call('/prompt/history','GET',undefined,'admin',token);
+  assert.equal(history.statusCode,200,history.body);
+  assert.deepEqual(history.json().versions.map(v=>v.version),[1],'o historial mostra as versões anteriores');
+  const noPassword=await call('/prompt/restore','POST',{version:1},'admin',token);
+  assert.equal(noPassword.statusCode,400,'restaurar exige a senha atual no corpo');
+  const restored=await call('/prompt/restore','POST',{version:1,currentPassword:password},'admin',token);
+  assert.equal(restored.statusCode,200,restored.body);
+  assert.equal(restored.json().content,first);
+  assert.equal(restored.json().version,3,'restaurar cria uma versão nova');
+  const after=await call('/prompt/history','GET',undefined,'admin',token);
+  assert.deepEqual(after.json().versions.map(v=>v.version).sort((a,b)=>a-b),[1,2],'o historial conserva tudo');
+  const missing=await call('/prompt/restore','POST',{version:99,currentPassword:password},'admin',token);
+  assert.equal(missing.statusCode,404);
+});

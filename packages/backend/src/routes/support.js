@@ -47,6 +47,8 @@ const askInput=z.strictObject({
   text:z.string().trim().min(1).max(600),scope:operationQuery.optional()
 });
 const promptInput=pass.extend({content:z.string().trim().min(20).max(4000)});
+const promptTestInput=z.strictObject({content:z.string().trim().min(20).max(4000)});
+const promptRestoreInput=pass.extend({version:z.number().int().min(1).max(1000000)});
 const minute=60000;
 
 export function registerSupport(app,{db,config,fetcher}) {
@@ -233,6 +235,44 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(previous)db.prepare('INSERT INTO support_prompt_history VALUES (?,?,?) ON CONFLICT(version) DO UPDATE SET content=excluded.content,updated_at=excluded.updated_at').run(previous.version,previous.content,now);
       db.prepare('INSERT INTO support_prompt VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,version=excluded.version,updated_at=excluded.updated_at').run(input.data.content,version,now);
       return {content:input.data.content,version,customized:true};
+    });
+    api.get('/prompt/history',async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const rows=db.prepare('SELECT version,content,updated_at FROM support_prompt_history ORDER BY version DESC LIMIT 50').all();
+      return {versions:rows.map(row=>({version:row.version,content:row.content,updatedAt:row.updated_at}))};
+    });
+    api.post('/prompt/test',{bodyLimit:8192},async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const input=promptTestInput.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      const row=active();
+      if(!row?.enabled)return fail(reply,503,'support_unavailable');
+      if(!admit(request.user.sub,'prompt-test',4))return fail(reply,429,'support_limit');
+      let key;
+      try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
+      // A dry run of one candidate text: fixed guards, the module guide and a closed topic and
+      // action. It never reads the active version, never stores anything and carries no customer data.
+      const {messages,context}=buildAskMessages({master:input.data.content,module:'closing',intent:'help',language:'pt',guide:guideContent.closing,radar:null,guidance:null,topic:'closing',action:'review'});
+      const result=await limited(reply,()=>provider.chat(key,row.model,messages));
+      if(!result)return;
+      if(result.error)return fail(reply,502,'support_provider');
+      return {answer:result.answer,accepted:answerWithinContext(result.answer,context)};
+    });
+    api.post('/prompt/restore',{bodyLimit:1024},async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const input=promptRestoreInput.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      if(!reauth(request,reply,input.data.currentPassword))return;
+      const old=db.prepare('SELECT content FROM support_prompt_history WHERE version=?').get(input.data.version);
+      if(!old)return fail(reply,404,'support_input');
+      const now=new Date().toISOString();
+      const current=db.prepare('SELECT content,version FROM support_prompt WHERE id=1').get();
+      const version=(current?.version??0)+1;
+      // Restoring never rewrites the past: the active version is archived and the restored text
+      // becomes a new version, so the whole history survives.
+      if(current)db.prepare('INSERT INTO support_prompt_history VALUES (?,?,?) ON CONFLICT(version) DO UPDATE SET content=excluded.content,updated_at=excluded.updated_at').run(current.version,current.content,now);
+      db.prepare('INSERT INTO support_prompt VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,version=excluded.version,updated_at=excluded.updated_at').run(old.content,version,now);
+      return {content:old.content,version,customized:true};
     });
     api.post('/conversation',{bodyLimit:8192},async(request,reply)=>{
       if(!request.user.sid)return fail(reply,401,'unauthorized');

@@ -86,11 +86,15 @@ export default function Support({ userId, preference, onToggle, settings, onConf
 }
 function SupportPrompt(){
   const [state,setState]=useState({content:'',version:0,customized:false});
+  const [versions,setVersions]=useState([]);
   const [password,setPassword]=useState(''), [working,setWorking]=useState(false);
   const [error,setError]=useState(''), [saved,setSaved]=useState('');
+  const [trial,setTrial]=useState(null), [trialError,setTrialError]=useState('');
+  const loadVersions=()=>api.supportPromptHistory().then(data=>setVersions(data.versions)).catch(()=>{});
   useEffect(()=>{
     let live=true;
     api.supportPrompt().then(data=>{if(live)setState(data);}).catch(()=>{if(live)setError('Não foi possível carregar as instruções.');});
+    api.supportPromptHistory().then(data=>{if(live)setVersions(data.versions);}).catch(()=>{});
     return ()=>{live=false;};
   },[]);
   async function submit(event){
@@ -102,6 +106,25 @@ function SupportPrompt(){
       setState(previous=>({...previous,...data}));
       setPassword('');
       setSaved(`Versão ${data.version} salva.`);
+      loadVersions();
+    }catch(e){setError(messageFor(e));}
+    finally{setWorking(false);}
+  }
+  async function test(){
+    if(working)return;
+    setWorking(true);setError('');setTrialError('');setSaved('');setTrial(null);
+    try{const data=await api.supportPromptTest({content:state.content});setTrial(data.answer);}
+    catch(e){setTrialError(messageFor(e));}
+    finally{setWorking(false);}
+  }
+  async function restore(version){
+    if(working)return;
+    setWorking(true);setError('');setSaved('');
+    try{
+      const data=await api.supportPromptRestore({version,currentPassword:password});
+      setState(data);setPassword('');
+      setSaved(`Versão ${version} restaurada como versão ${data.version}.`);
+      loadVersions();
     }catch(e){setError(messageFor(e));}
     finally{setWorking(false);}
   }
@@ -110,9 +133,20 @@ function SupportPrompt(){
     <p>Estas instruções chegam ao modelo antes das regras fixas de segurança. As regras fixas não podem ser alteradas aqui.</p>
     <label>Instruções<textarea rows={6} maxLength={4000} value={state.content} onChange={event=>setState(previous=>({...previous,content:event.target.value}))} disabled={working}/></label>
     <label>Senha atual da Central Noturna<input name="password" type="password" autoComplete="current-password" maxLength={200} required value={password} onChange={event=>setPassword(event.target.value)} disabled={working}/></label>
+    <button data-support-target="support-prompt-test" type="button" className="btn" onClick={test} disabled={working||state.content.trim().length<20}>Testar sem salvar</button>
     <button data-support-target="support-prompt-save" type="submit" className="btn" disabled={working||state.content.trim().length<20}>Salvar instruções</button>
     <small>{state.customized?`Personalizada · versão ${state.version}`:'Usando o texto padrão.'}</small>
     {saved&&<p role="status">{saved}</p>}{error&&<p role="alert">{error}</p>}
+    {trial&&<div className="support-prompt-trial" data-support-target="support-prompt-trial" role="status"><strong>Teste (não salvo)</strong><p>{trial}</p></div>}
+    {trialError&&<p role="alert">{trialError}</p>}
+    {versions.length>0&&<section className="support-prompt-history" aria-labelledby="support-prompt-history">
+      <h4 id="support-prompt-history">Versões anteriores</h4>
+      <ul>{versions.map(version=><li key={version.version}>
+        <span>Versão {version.version} · {new Date(version.updatedAt).toLocaleString('pt-BR')}</span>
+        <button data-support-target={`support-prompt-restore-${version.version}`} type="button" className="btn" onClick={()=>restore(version.version)} disabled={working||!password}>Restaurar</button>
+      </li>)}</ul>
+      <small>Restaurar usa sua senha atual e cria uma versão nova, sem apagar o histórico.</small>
+    </section>}
   </form>;
 }
 function SupportWizard({settings,onChanged}) {
