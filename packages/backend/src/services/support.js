@@ -14,6 +14,7 @@ export const guideContent = Object.freeze({
   support: 'Suporte: baixe o guia oficial da Central Noturna ou consulte o portfólio do suporte técnico.'
 });
 export const guidesByLanguage = Object.freeze({
+  pt: guideContent,
   es: Object.freeze({
     overview: 'Visión general: confirme cliente, contrato y mes antes de interpretar el resumen.',
     entries: 'Lanzamientos: use Nuevo atendimiento; revise los campos y haga clic en Guardar lanzamiento. Si el mes está bloqueado, no fuerce el cambio; consulte el cierre con el responsable.',

@@ -55,7 +55,7 @@ export function classifyIntent(text) {
   if (!value) return 'other';
   const project = /(central|noturna|módulo|modulo|tela|controle|botão|botao|registro|registrar|register|lançamento|fechamento|cliente|contrato|mascote|suporte|pagamento|tarifa|fatura|equipamento|visita|visit|atendimento|peças|pecas|frota)/i.test(value);
   const asksHow = /(como|how|onde|dónde|donde|tutorial|explica|explain)/i.test(value);
-  if ((asksHow && project) || /(ajuda|ayuda|help)\b/i.test(value)) return 'help';
+  if ((asksHow && project) || /^\s*(ajuda|ayuda|help|i need help|necesito ayuda|preciso de ajuda)\s*[.!?]?\s*$/i.test(value)) return 'help';
   if (/\b(pendente|pendência|pendencia|pendentes|tengo|tenho|hay|tem|anything|pending|algo pendiente|fechamento|fechamentos|cierre|closing)\b/i.test(value)) return 'status';
   if (/(próximo passo|proximo passo|que podemos fazer|qué podemos hacer|what can we do|hoje|hoy|today|começar|comecar|empezar|next)/i.test(value)) return 'next_step';
   if (/^(oi|olá|ola|bom dia|boa tarde|boa noite|hello|hi|hola|buenos días|buenas|hey)(?:\s|$|[,.!?])/i.test(value)) return 'greeting';
