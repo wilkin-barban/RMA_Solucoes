@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerWithinContext, buildAskMessages, classifyIntent, DEFAULT_MASTER, detectLanguage, hasPersonalData, helpTopic } from '../src/services/support-ask.js';
+import { answerWithinContext, buildAskMessages, classifyIntent, DEFAULT_MASTER, detectLanguage, hasPersonalData } from '../src/services/support-ask.js';
 
 const base = {
   master: DEFAULT_MASTER,
@@ -21,7 +21,7 @@ test('monta o prompt mestre, as guardas e os fatos permitidos', () => {
   assert.ok(system.includes('review_draft'));
   assert.ok(system.includes('Fechamento: Rascunho'));
   assert.ok(system.includes('português do Brasil'));
-  assert.equal(messages[1].content, 'O operador quer saber se há pendências. Responda usando apenas os fatos do contexto.');
+  assert.equal(messages[1].content, 'O operador cumprimenta você. Responda com uma saudação breve e ofereça ajuda com o módulo atual.');
   assert.ok(!context.text.includes('2026-12-01'));
 });
 
@@ -149,15 +149,9 @@ test('ajuda com contexto do projeto vence o estado', () => {
   assert.equal(classifyIntent('Tenho um fechamento pendente'), 'status');
 });
 
-test('a instrução de ajuda carrega o tema local', () => {
-  assert.equal(helpTopic('Como registro uma visita?'), 'visit');
-  assert.equal(helpTopic('Como fecho o mês?'), 'closing');
-  assert.equal(helpTopic('Como cadastro um equipamento?'), 'equipment');
-  const visit = buildAskMessages({ ...base, intent: 'help', topic: 'visit' }).messages[1].content;
-  const closing = buildAskMessages({ ...base, intent: 'help', topic: 'closing' }).messages[1].content;
-  assert.ok(visit.includes('visitas'));
-  assert.ok(closing.includes('fechamento'));
-  assert.notEqual(visit, closing);
+test('ajuda com contexto do projeto vence o estado', () => {
+  assert.equal(classifyIntent('Como registro um fechamento?'), 'help');
+  assert.equal(classifyIntent('Tenho um fechamento pendente'), 'status');
 });
 
 test('pedidos de ajuda soltos resolvem o idioma', () => {

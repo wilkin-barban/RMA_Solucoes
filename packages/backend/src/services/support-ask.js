@@ -17,33 +17,10 @@ export const ASK_GUARDS = [
 ].join('\n');
 
 const INSTRUCTIONS = Object.freeze({
-  greeting: 'O operador cumprimenta você. Responda com uma saudação breve e ofereça ajuda com o módulo atual.',
-  status: 'O operador quer saber se há pendências. Responda usando apenas os fatos do contexto.',
-  next_step: 'O operador quer saber o próximo passo. Responda usando apenas os fatos do contexto.',
-  help: 'O operador quer ajuda com o módulo atual. Explique em duas frases usando a orientação do contexto.'
+  greeting: 'O operador cumprimenta você. Responda com uma saudação breve e ofereça ajuda com o módulo atual.'
 });
 
 const LANGUAGES = Object.freeze({ pt: 'português do Brasil', es: 'espanhol', en: 'inglês' });
-
-const HELP_TOPICS = Object.freeze({
-  visit: 'o registro de visitas', closing: 'o fechamento', equipment: 'os equipamentos',
-  rate: 'as tarifas', account: 'a conta', client: 'os clientes', contract: 'os contratos',
-  general: 'o módulo atual'
-});
-const TOPIC_RULES = [
-  ['visit', /(visita|visit|atendimento)/i],
-  ['closing', /(fechamento|closing|cierre|fechar|fecho|mês|mes)/i],
-  ['equipment', /(equipamento|equipment|máquina|maquina|frota)/i],
-  ['rate', /(tarifa|rate|preço|preco|vigência|vigencia)/i],
-  ['account', /(conta|account|senha|password|sessão|sessao)/i],
-  ['client', /(cliente|client)/i],
-  ['contract', /(contrato|contract)/i]
-];
-
-export function helpTopic(text) {
-  const value = String(text ?? '');
-  return TOPIC_RULES.find(([, rule]) => rule.test(value))?.[0] ?? 'general';
-}
 
 export function hasPersonalData(text) {
   const value = String(text ?? '');
@@ -100,12 +77,9 @@ export function askContext({ module, guide, radar, guidance }) {
   };
 }
 
-export function buildAskMessages({ master, module, intent, topic, language, guide, radar, guidance }) {
+export function buildAskMessages({ master, module, intent, language, guide, radar, guidance }) {
   const context = askContext({ module, guide, radar, guidance });
   const languageName = LANGUAGES[language] ?? LANGUAGES.pt;
-  const instruction = intent === 'help'
-    ? `O operador quer ajuda sobre ${HELP_TOPICS[topic] ?? HELP_TOPICS.general}. Explique em duas frases usando a orientação do contexto.`
-    : INSTRUCTIONS[intent] ?? INSTRUCTIONS.help;
   return {
     context,
     messages: [
@@ -113,7 +87,7 @@ export function buildAskMessages({ master, module, intent, topic, language, guid
         role: 'system',
         content: `${String(master || DEFAULT_MASTER).trim()}\n\n${ASK_GUARDS}\n\nResponda em ${languageName}.\n\nContexto atual (fatos verificados pelo sistema; não invente além disto):\n${context.text}`
       },
-      { role: 'user', content: instruction }
+      { role: 'user', content: INSTRUCTIONS[intent] ?? INSTRUCTIONS.greeting }
     ]
   };
 }
