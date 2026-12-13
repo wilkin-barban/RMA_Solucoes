@@ -28,6 +28,8 @@ test('o administrador testa, rascunha e restaura versões no navegador', async (
 
   await prompt.locator('[data-support-target="support-prompt-test"]').click();
   await expect(trial).toContainText('Teste aprovado pela validação');
+  await expect(trial).toContainText('Para criar:');
+  await expect(trial).toContainText('Prévia redigida pelo sistema');
 
   await textarea.fill('RECHAZADO SEGUNDA VERSÃO DO PROJETO CENTRAL NOTURNA');
   await password.fill('test-password-only');
@@ -46,11 +48,14 @@ test('o administrador testa, rascunha e restaura versões no navegador', async (
   await expect(textarea).toHaveValue(/HISTÓRICA PRIMEIRA/);
   await expect(prompt).toContainText('Personalizada · versão 2');
 
-  // The draft is tested before restoring: the answer must come from the historical text.
+  // The draft is tested before restoring: the composed preview proves the historical
+  // text was classified (create), not the rejected active one (no preview at all).
   await prompt.locator('[data-support-target="support-prompt-test"]').click();
   await expect(trial).toContainText('Teste aprovado pela validação');
-  await expect(trial).toContainText('histórico');
+  await expect(trial).toContainText('Para criar:');
+  await expect(trial).toContainText('Prévia redigida pelo sistema');
   await expect(trial).not.toContainText('Paris');
+  await expect(prompt).toContainText('Personalizada · versão 2');
   const active = await request.get('http://127.0.0.1:3211/api/support/prompt', { headers: auth });
   expect(active.ok()).toBeTruthy();
   const activeBody = await active.json();

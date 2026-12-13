@@ -1,6 +1,6 @@
 // Support-only rehearsal backend: synthetic database, one operator and a simulated
-// provider. The provider fails when the active prompt contains FALLA and rejects the
-// answer when the prompt contains RECHAZADO, so a browser test can see every verdict.
+// provider. It classifies under the closed contract, returns off-contract prose when the
+// prompt contains RECHAZADO, and fails when it contains FALLA, so every verdict is visible.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,11 +33,10 @@ const supportFetch = async (url, req) => {
   try { body = JSON.parse(req.body); } catch { body = {}; }
   const system = (body.messages ?? []).map(message => typeof message.content === 'string' ? message.content : '').join('\n');
   if (system.includes('FALLA')) return new Response(null, { status: 500 });
-  // The approved answer copies the module guidance the server actually sent, so the
-  // guard sees the same vocabulary; the rejected answer is deliberately off topic.
-  const guide = system.match(/Módulo [^:]+: ([^\n]+)/);
-  // The closed contract: the provider only classifies. Anything else must be rejected.
+  // The closed contract: the provider only classifies. The historical prompt asks for
+  // creation, so its composed preview differs from the active one; RECHAZADO is off-contract.
   const content = system.includes('RECHAZADO') ? 'Paris is the capital of France.'
+    : system.includes('HISTÓRICA') ? '{"kind":"guidance","topic":"closing","action":"create"}'
     : '{"kind":"guidance","topic":"closing","action":"review"}';
   return Response.json({ choices: [{ message: { content } }] });
 };
