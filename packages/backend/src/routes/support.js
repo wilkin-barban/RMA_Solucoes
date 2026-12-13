@@ -24,6 +24,24 @@ const conversationInput=z.strictObject({
   module:z.enum(Object.keys(guideContent)),thread:z.uuid(),
   text:z.string().trim().min(1).max(600),scope:operationQuery.optional()
 });
+const CODE_TEXT={
+  paid:{pt:'o mês já está pago',es:'el mes ya está pagado',en:'the month is already paid'},
+  create_closing:{pt:'criar o fechamento do mês',es:'crear el cierre del mes',en:'create the month closing'},
+  review_draft:{pt:'revisar o rascunho do fechamento',es:'revisar el borrador del cierre',en:'review the closing draft'},
+  review_sent:{pt:'confirmar o envio ao cliente',es:'confirmar el envío al cliente',en:'confirm the delivery to the customer'},
+  review_billed:{pt:'verificar o crédito da fatura',es:'verificar el crédito de la factura',en:'verify the invoice credit'},
+  complete_invoice:{pt:'completar os dados da fatura',es:'completar los datos de la factura',en:'complete the invoice data'},
+  register_invoice:{pt:'registrar a fatura',es:'registrar la factura',en:'register the invoice'},
+  mark_billed:{pt:'marcar o mês como faturado',es:'marcar el mes como facturado',en:'mark the month as billed'},
+  verify_credit:{pt:'verificar o crédito do fechamento',es:'verificar el crédito del cierre',en:'verify the closing credit'},
+  rate_expiring:{pt:'revisar a tarifa que vence',es:'revisar la tarifa que vence',en:'review the expiring rate'},
+  paid_locked:{pt:'o mês pago bloqueia a edição da visita',es:'el mes pagado bloquea la edición de la visita',en:'the paid month blocks the visit edition'},
+  month_locked:{pt:'o mês fechado bloqueia a edição da visita',es:'el mes cerrado bloquea la edición de la visita',en:'the closed month blocks the visit edition'},
+  link_equipment:{pt:'vincular o equipamento à visita',es:'vincular el equipo a la visita',en:'link the equipment to the visit'},
+  register_part:{pt:'registrar as peças da visita',es:'registrar las piezas de la visita',en:'register the visit parts'},
+  no_known_block:{pt:'não encontrei bloqueio conhecido nesta visita',es:'no encontré un bloqueo conocido en esta visita',en:'no known block found for this visit'}
+};
+
 const askInput=z.strictObject({
   module:z.enum(Object.keys(guideContent)),
   text:z.string().trim().min(1).max(600),scope:operationQuery.optional()
@@ -273,17 +291,23 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!input.success)return fail(reply,400,'support_input');
       const {module,text,scope}=input.data;
       const language=detectLanguage(text);
+      // Codes are the panel's vocabulary; the chat speaks about work, not about identifiers.
+      const phrase=code=>CODE_TEXT[code]?.[language]??code;
       const local={
-        pt:{privacy:'Remova dados de clientes da pergunta (nome completo, e-mail, telefone ou documento). O modo livre não envia esses dados ao provedor.',scope:'Só consigo ajudar com a Central Noturna: pendências do contrato selecionado, o próximo passo ou o tutorial do módulo. Para outros assuntos, fale com o suporte técnico.',select:'Selecione cliente, contrato e mês para eu verificar as pendências.',pending:codes=>`Pendências do escopo selecionado: ${codes.join(', ')}.`,nextStep:code=>`Próximo passo indicado pelo painel: ${code}.`,clear:'O escopo selecionado não tem pendências.',unavailable:'O modo livre precisa do provedor configurado. Use o tutorial do módulo.',clarify:'Não consegui confirmar essa resposta agora. Tente reformular ou abra o tutorial do módulo.',help:text=>`Orientação do módulo: ${text}`,greeting:'Olá! Posso ajudar com pendências do contrato selecionado, o próximo passo ou o tutorial do módulo.'},
-        es:{privacy:'Quita los datos de clientes de la pregunta (nombre completo, correo, teléfono o documento). El modo libre no envía esos datos al proveedor.',scope:'Solo puedo ayudar con la Central Noturna: pendientes del contrato seleccionado, el próximo paso o el tutorial del módulo. Para otros temas, habla con soporte técnico.',select:'Selecciona cliente, contrato y mes para verificar los pendientes.',pending:codes=>`Pendientes del escopo seleccionado: ${codes.join(', ')}.`,nextStep:code=>`Próximo paso indicado por el panel: ${code}.`,clear:'El escopo seleccionado no tiene pendientes.',unavailable:'El modo libre necesita el proveedor configurado. Usa el tutorial del módulo.',clarify:'No pude confirmar esa respuesta ahora. Reformula la pregunta o abre el tutorial del módulo.',help:text=>`Orientación del módulo: ${text}`,greeting:'¡Hola! Puedo ayudar con pendientes del contrato seleccionado, el próximo paso o el tutorial del módulo.'},
-        en:{privacy:'Remove customer data from the question (full name, e-mail, phone or document). Free mode does not send it to the provider.',scope:'I can only help with Central Noturna: pending items for the selected contract, the next step or the module tutorial. For anything else, contact support.',select:'Select a customer, contract and month so I can check pending items.',pending:codes=>`Pending items in the selected scope: ${codes.join(', ')}.`,nextStep:code=>`Next step from the panel: ${code}.`,clear:'The selected scope has no pending items.',unavailable:'Free mode needs the configured provider. Use the module tutorial.',clarify:'I could not confirm that answer now. Rephrase the question or open the module tutorial.',help:text=>`Module guidance: ${text}`,greeting:'Hello! I can help with pending items for the selected contract, the next step or the module tutorial.'}
+        pt:{privacy:'Remova dados de clientes da pergunta (nome completo, e-mail, telefone ou documento). O modo livre não envia esses dados ao provedor.',scope:'Só consigo ajudar com a Central Noturna: pendências do contrato selecionado, o próximo passo ou o tutorial do módulo. Para outros assuntos, fale com o suporte técnico.',select:'Selecione cliente, contrato e mês para eu verificar as pendências.',pending:list=>`Pendências do escopo selecionado: ${list.join('; ')}.`,nextStep:step=>`Próximo passo indicado pelo painel: ${step}.`,clear:'O escopo selecionado não tem pendências.',paid:'O mês está pago: não há pendências.',unavailable:'O modo livre precisa do provedor configurado. Use o tutorial do módulo.',clarify:'Não consegui confirmar essa resposta agora. Tente reformular ou abra o tutorial do módulo.',help:text=>`Orientação do módulo: ${text}`,greeting:'Olá! Posso ajudar com pendências do contrato selecionado, o próximo passo ou o tutorial do módulo.'},
+        es:{privacy:'Quita los datos de clientes de la pregunta (nombre completo, correo, teléfono o documento). El modo libre no envía esos datos al proveedor.',scope:'Solo puedo ayudar con la Central Noturna: pendientes del contrato seleccionado, el próximo paso o el tutorial del módulo. Para otros temas, habla con soporte técnico.',select:'Selecciona cliente, contrato y mes para verificar los pendientes.',pending:list=>`Pendientes del escopo seleccionado: ${list.join('; ')}.`,nextStep:step=>`Próximo paso indicado por el panel: ${step}.`,clear:'El escopo seleccionado no tiene pendientes.',paid:'El mes está pagado: no hay pendientes.',unavailable:'El modo libre necesita el proveedor configurado. Usa el tutorial del módulo.',clarify:'No pude confirmar esa respuesta ahora. Reformula la pregunta o abre el tutorial del módulo.',help:text=>`Orientación del módulo: ${text}`,greeting:'¡Hola! Puedo ayudar con pendientes del contrato seleccionado, el próximo paso o el tutorial del módulo.'},
+        en:{privacy:'Remove customer data from the question (full name, e-mail, phone or document). Free mode does not send it to the provider.',scope:'I can only help with Central Noturna: pending items for the selected contract, the next step or the module tutorial. For anything else, contact support.',select:'Select a customer, contract and month so I can check pending items.',pending:list=>`Pending items in the selected scope: ${list.join('; ')}.`,nextStep:step=>`Next step from the panel: ${step}.`,clear:'The selected scope has no pending items.',paid:'The month is paid: there are no pending items.',unavailable:'Free mode needs the configured provider. Use the module tutorial.',clarify:'I could not confirm that answer now. Rephrase the question or open the module tutorial.',help:text=>`Module guidance: ${text}`,greeting:'Hello! I can help with pending items for the selected contract, the next step or the module tutorial.'}
       }[language];
       if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:local.privacy};
       const intent=classifyIntent(text);
       if(intent==='other')return {source:'local',reason:'scope',answer:local.scope};
       const catalog=guidesByLanguage[language]??guidesByLanguage.es;
       const guidance=scope?operationalGuidance(db,scope):null;
-      const items=scope?operationalRadar(db).items.filter(item=>item.contractId===scope.contractId&&item.month===scope.month):[];
+      // An absent selection and a foreign one both need the operator to select again; only the
+      // panel decides that, never the provider.
+      if(scope&&!guidance)return {source:'local',reason:'scope',answer:local.select};
+      // Filter inside the query so the limit applies to the selected scope, not to the whole fleet.
+      const items=scope?operationalRadar(db,new Date(),scope).items:[];
       // The administrator's Master Prompt is the configured instruction set, so the free mode asks the
       // provider with it plus the reviewed facts. The operator's question still never leaves the server:
       // only its classified intent, the allowed facts and the language travel (R2-001, R3-001, R3-002).
@@ -306,11 +330,13 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(intent==='status'||intent==='next_step'){
         if(!scope)return {source:'local',reason:'scope',answer:local.select};
         if(intent==='status'){
-          const codes=[...new Set([guidance?.month,guidance?.visit,guidance?.reminder,...items.map(item=>item.code)].filter(Boolean))];
-          return {source:'local',reason:'panel',answer:codes.length?local.pending(codes):local.clear};
+          const codes=[...new Set(items.map(item=>item.code))];
+          if(!codes.length)return {source:'local',reason:'panel',answer:guidance.month==='paid'?local.paid:local.clear};
+          return {source:'local',reason:'panel',answer:local.pending(codes.map(phrase))};
         }
-        const step=guidance?.month??guidance?.visit??guidance?.reminder??items[0]?.code??null;
-        return {source:'local',reason:'panel',answer:step?local.nextStep(step):local.clear};
+        if(guidance.month==='paid')return {source:'local',reason:'panel',answer:local.paid};
+        const step=guidance.month??guidance.visit??guidance.reminder??items[0]?.code??null;
+        return {source:'local',reason:'panel',answer:step?local.nextStep(phrase(step)):local.clear};
       }
       if(!admit(request.user.sub,'ask',8))return fail(reply,429,'support_limit');
       if(intent==='greeting')return {source:'local',answer:local.greeting};

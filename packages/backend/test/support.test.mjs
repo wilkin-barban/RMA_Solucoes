@@ -456,8 +456,11 @@ test('an unexpected breakdown failure is not reported as a missing vigência', a
 // The administrator saves a Master Prompt and the free mode must apply it: the review demanded that
 // the configuration really reach the provider instead of being ignored (R2-001, R3-001, R3-002).
 test('free mode sends the saved master prompt to the provider',async t=>{
-  const {call,calls,login}=await setup(t,{conversationAnswer:'Consulte o tutorial do módulo.'});
+  const {call,calls,login,db}=await setup(t,{conversationAnswer:'Consulte o tutorial do módulo.'});
   const token=await login();
+  const now=new Date().toISOString();
+  db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run('91132556-755c-4449-9154-fe1a6cec03bf','Cliente sintético do prompt',now);
+  db.prepare("INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES('9c661f4d-69ce-4aab-aa8c-33957363baf7','91132556-755c-4449-9154-fe1a6cec03bf','HOURLY_FROM_FIRST_VISIT',?)").run(now);
   await prepare(call,token);
   await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
   await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
@@ -465,7 +468,7 @@ test('free mode sends the saved master prompt to the provider',async t=>{
   assert.equal((await call('/prompt','PUT',{currentPassword:password,content:master},'admin',token)).statusCode,200);
   calls.length=0;
   const scope={clientId:'91132556-755c-4449-9154-fe1a6cec03bf',contractId:'9c661f4d-69ce-4aab-aa8c-33957363baf7',month:'2026-12'};
-  const reply=await call('/ask','POST',{module:'closing',text:'Tenho algo pendente?',scope},'admin',token);
+  const reply=await call('/ask','POST',{module:'closing',text:'¿Tengo pendientes?',scope},'admin',token);
   assert.equal(reply.statusCode,200,reply.body);
   assert.equal(reply.json().source,'provider','o modo livre usa o modelo');
   const sent=calls.find(c=>c.url.endsWith('/chat/completions'));
@@ -487,4 +490,39 @@ test('a provider failure falls back to the local answer instead of failing the r
   const reply=await call('/ask','POST',{module:'closing',text:'Como registro um lançamento?'},'admin',token);
   assert.equal(reply.statusCode,200,reply.body);
   assert.equal(reply.json().source,'local');
+});
+
+test('the selected scope decides pending items, paid months and the step',async t=>{
+  const {db,call,login}=await setup(t);
+  const token=await login();
+  // No provider: this test pins what the panel decides on its own.
+  const now=new Date().toISOString();
+  const month=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(new Date());
+  const cid=n=>'a0000000-0000-4000-8000-00000000000'+n;
+  const kid=n=>'b0000000-0000-4000-8000-00000000000'+n;
+  const make=(n,state)=>{
+    db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run(cid(n),'Cliente sintético '+n,now);
+    db.prepare("INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES(?,?,'HOURLY_FROM_FIRST_VISIT',?)").run(kid(n),cid(n),now);
+    if(state)db.prepare('INSERT INTO monthly_closings(id,contract_id,month,state,created_at,updated_at) VALUES(?,?,?,?,?,?)').run('c0000000-0000-4000-8000-00000000000'+n,kid(n),month,state,now,now);
+  };
+  make(1,'SENT');make(2,'SENT');make(3,'SENT');
+  make(4,'DRAFT');make(5,'PAID');make(6,null);
+  const ask=async scope=>{
+    const reply=await call('/ask','POST',{module:'closing',text:'¿Tengo pendientes?',scope},'admin',token);
+    assert.equal(reply.statusCode,200,reply.body);
+    return reply.json();
+  };
+  // The selected contract is fourth in the global priority order: it must still answer for itself.
+  const outside=await ask({clientId:cid(4),contractId:kid(4),month});
+  assert.match(outside.answer,/borrador/,'fuera del top 3 global sigue respondiendo');
+  assert.doesNotMatch(outside.answer,/sin pendientes/);
+  const paid=await ask({clientId:cid(5),contractId:kid(5),month});
+  assert.match(paid.answer,/pagado/);
+  assert.doesNotMatch(paid.answer,/\bpaid\b/,'un cierre pagado no es un pendiente');
+  const clean=await ask({clientId:cid(6),contractId:kid(6),month});
+  assert.match(clean.answer,/no tiene pendientes/);
+  const foreign=await ask({clientId:cid(1),contractId:kid(4),month});
+  assert.match(foreign.answer,/Selecciona cliente, contrato y mes/);
+  const missing=await ask(undefined);
+  assert.match(missing.answer,/Selecciona cliente, contrato y mes/);
 });
