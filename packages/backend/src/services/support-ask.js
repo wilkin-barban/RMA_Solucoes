@@ -14,7 +14,8 @@ export const ASK_GUARDS = [
   '- Use somente os fatos do contexto abaixo. Se um fato não estiver no contexto, diga que não consegue confirmar.',
   '- Use as palavras dos fatos; não substitua por sinônimos nem parafraseie além delas.',
   '- Não invente códigos, números, valores, telas, passos ou prazos.',
-  '- Você não tem internet, não busca informações e não acessa dados de clientes.'
+  '- Você não tem internet, não busca informações e não acessa dados de clientes.',
+  '- Escreva apenas um objeto JSON de classificação: kind, e topic/action quando for guidance. Não escreva a resposta visível.'
 ].join('\n');
 
 const INSTRUCTIONS = Object.freeze({
@@ -125,6 +126,37 @@ export function askContext({ module, guide, radar, guidance }) {
     numbers: new Set(text.match(/\d+/g) ?? []),
     codes: new Set(text.match(/[a-z]+(?:_[a-z]+)+/g) ?? [])
   };
+}
+
+const ANSWER_FIELDS = Object.freeze({
+  guidance: ['kind', 'topic', 'action'],
+  status: ['kind'],
+  next_step: ['kind'],
+  refusal: ['kind']
+});
+
+// The provider may only choose closed identifiers. Its prose never becomes the visible answer.
+export function parseProviderAnswer(text, { module, asked } = {}) {
+  let raw;
+  try { raw = JSON.parse(String(text ?? '')); } catch { return null; }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const kind = raw.kind;
+  if (typeof kind !== 'string' || !Object.hasOwn(ANSWER_FIELDS, kind)) return null;
+  const keys = Object.keys(raw).sort();
+  const expected = [...ANSWER_FIELDS[kind]].sort();
+  if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) return null;
+  if (kind !== 'guidance') return { kind };
+  const topic = raw.topic;
+  const action = raw.action;
+  if (typeof topic !== 'string' || !Object.hasOwn(TOPIC_MODULE, topic)) return null;
+  if (typeof action !== 'string' || !ACTION_RULES.some(([id]) => id === action)) return null;
+  // Relevance, not just validity: the pair must answer what the operator asked.
+  if (asked) {
+    if (asked.topic) { if (asked.topic !== topic) return null; }
+    else if (module !== undefined && TOPIC_MODULE[topic] !== module) return null;
+    if (asked.action && asked.action !== action) return null;
+  }
+  return { kind, topic, action };
 }
 
 export function hasSecretMention(text) {

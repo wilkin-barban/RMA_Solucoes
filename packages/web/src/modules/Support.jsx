@@ -130,7 +130,7 @@ function SupportPrompt(){
   }
   return <form className="support-form support-prompt" onSubmit={submit} autoComplete="off">
     <h3>Instruções da mascote (Prompt Mestre)</h3>
-    <p>Estas instruções chegam ao modelo antes das regras fixas de segurança. As regras fixas não podem ser alteradas aqui.</p>
+    <p>Estas instruções definem o papel e o enquadramento do modelo, antes das regras fixas de segurança. Elas não controlam o texto que o operador vê: a resposta visível é redigida pelo sistema com os fatos do painel.</p>
     <label>Instruções<textarea rows={6} maxLength={4000} value={state.content} onChange={event=>setState(previous=>({...previous,content:event.target.value}))} disabled={working}/></label>
     <label>Senha atual da Central Noturna<input name="password" type="password" autoComplete="current-password" maxLength={200} required value={password} onChange={event=>setPassword(event.target.value)} disabled={working}/></label>
     <button data-support-target="support-prompt-test" type="button" className="btn" onClick={test} disabled={working||state.content.trim().length<20}>Testar sem salvar</button>
@@ -660,7 +660,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       const serial=++speech.current;
       const delay=chatReducedMotion()?0:chatTypingDelay(response.answer);
       if(delay){setTyping(true);await new Promise(resolve=>setTimeout(resolve,delay));if(!alive.current)return;setTyping(false);}
-      setTurns(previous=>[...previous.slice(-5),{source:['model','provider'].includes(response.source)?'model':'local',serial,question:`/livre ${question}`,at:Date.now(),answer:response.answer,privacy:['model','provider'].includes(response.source)}]);
+      setTurns(previous=>[...previous.slice(-5),{source:['model','provider'].includes(response.source)?'model':'local',serial,question:`/livre ${question}`,at:Date.now(),answer:response.answer,composed:response.composed===true,privacy:['model','provider'].includes(response.source)&&response.composed!==true}]);
     }catch(e){
       if(alive.current){
         setProblem(messageFor(e));
@@ -730,6 +730,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
           <div className="support-message-body">
           {conversationOrigin(turn.source)&&<small className="support-origin">Fonte: {conversationOrigin(turn.source)}</small>}
           {turn.privacy&&<small className="support-privacy">Resposta gerada pelo DeepSeek com fatos do sistema.</small>}
+          {turn.composed&&<small className="support-privacy">Classificação pelo DeepSeek · resposta redigida pelo sistema.</small>}
           <p>{guidanceMessage(turn.operation)??turn.answer}</p>
           {turn.breakdown&&<VisitBreakdown breakdown={turn.breakdown} />}
           {turn.detail&&<p><small className="support-origin">Guia local: </small>{turn.detail}</p>}

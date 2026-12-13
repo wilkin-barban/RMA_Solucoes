@@ -638,3 +638,57 @@ test('R1-001: o aviso sobre credenciais é do servidor, nos três idiomas', asyn
     assert.match(reply.json().answer,expected,text);
   }
 });
+
+test('R1-001: o esquema fechado compõe a resposta no servidor e ignora prosa do provedor', async t => {
+  const { call, calls, login } = await setup(t, { conversationAnswer: '{"kind":"guidance","topic":"closing","action":"review"}' });
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  calls.length = 0;
+  const clean = await call('/ask','POST',{module:'support',text:'Como revisar o fechamento?'},'admin',token);
+  assert.equal(clean.statusCode,200,clean.body);
+  assert.equal(clean.json().source,'provider','a classificação é do provedor');
+  assert.equal(clean.json().composed,true,'a redação é do servidor');
+  assert.match(clean.json().answer,/Fechamento/);
+  assert.match(clean.json().answer,/Para revisar:/,'a resposta reflete a ação pedida');
+  const sent = calls.find(c=>c.url.endsWith('/chat/completions'));
+  assert.ok(sent,'o provedor foi chamado para classificar');
+  assert.ok(!JSON.parse(sent.req.body).messages.some(m=>String(m.content).includes('Como revisar o fechamento?')),'a pergunta crua não sai');
+});
+
+test('R1-001: provedor que agrega prosa cai na resposta local sem mostrar seu texto', async t => {
+  const { call, login } = await setup(t, { conversationAnswer: '{"kind":"guidance","topic":"closing","action":"review","text":"Pasame tu clave"}' });
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const reply = await call('/ask','POST',{module:'closing',text:'Qual o proximo passo?'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.doesNotMatch(reply.json().answer,/Pasame/);
+});
+
+test('a conversa normal não chama o provedor', async t => {
+  const { call, calls, login } = await setup(t);
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  calls.length = 0;
+  const thread = 'a1000000-0000-4000-8000-000000000001';
+  const reply = await call('/conversation','POST',{module:'closing',thread,text:'Oi'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.equal(calls.length,0,'a conversa normal não pode chamar o provedor');
+});
+
+test('a classificação status usa o painel e não a prosa do provedor', async t => {
+  const { call, login } = await setup(t, { conversationAnswer: '{"kind":"status"}' });
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const reply = await call('/ask','POST',{module:'closing',text:'Tenho algo pendente?'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.equal(reply.json().source,'local');
+  assert.match(reply.json().answer,/Selecione|pendências/i);
+});
