@@ -12,6 +12,7 @@ export const ASK_GUARDS = [
   '- Responda apenas sobre a Central Noturna e o módulo informado. Fora disso, recuse em uma frase e ofereça o suporte.',
   '- Responda no idioma pedido; não traduza nomes de controles, códigos ou meses.',
   '- Use somente os fatos do contexto abaixo. Se um fato não estiver no contexto, diga que não consegue confirmar.',
+  '- Use as palavras dos fatos; não substitua por sinônimos nem parafraseie além delas.',
   '- Não invente códigos, números, valores, telas, passos ou prazos.',
   '- Você não tem internet, não busca informações e não acessa dados de clientes.'
 ].join('\n');
@@ -43,6 +44,20 @@ export function helpTopic(text) {
 
 export function helpModule(topic) {
   return TOPIC_MODULE[topic] ?? null;
+}
+
+// Glue words carry no fact, so they never count as evidence for an answer.
+const FUNCTION_WORDS = new Set(('para como qual quais onde quando este esta esse essa isso isto mais mas pelo pela sobre todo toda todos todas entre with what which your that have from there does will would could should need want this sent este esta').split(' '));
+
+// A closed action set: the model may phrase it, never discover it.
+const ACTION_RULES = [
+  ['create', /(criar|crear|create|abrir|novo|nuevo|new|come[cç]ar|comenzar)/i],
+  ['review', /(revisar|review|conferir|verificar|corrigir)/i],
+  ['send', /(enviar|send|mandar|compartilhar)/i],
+  ['invoice', /(fatura|factura|invoice|nota fiscal)/i]
+];
+export function helpAction(text) {
+  return ACTION_RULES.find(([, rule]) => rule.test(String(text ?? '')))?.[0] ?? null;
 }
 
 export function hasPersonalData(text) {
@@ -100,8 +115,10 @@ export function askContext({ module, guide, radar, guidance }) {
   };
 }
 
-export function buildAskMessages({ master, module, intent, language, guide, radar, guidance }) {
-  const context = askContext({ module, guide, radar, guidance });
+export function buildAskMessages({ master, module, intent, language, guide, radar, guidance, topic, action }) {
+  const base = askContext({ module, guide, radar, guidance });
+  const facts = [topic && `Tema: ${topic}`, action && `Ação: ${action}`].filter(Boolean).join('\n');
+  const context = facts ? { ...base, text: `${base.text}\n${facts}` } : base;
   const languageName = LANGUAGES[language] ?? LANGUAGES.pt;
   return {
     context,
@@ -134,8 +151,15 @@ export function answerWithinContext(answer, context) {
   // The answer must stay on the project: it shares a word with the allowed facts or names a project area.
   const project = /(central|noturna|m[oó]dulo|tela|controle|bot[aã]o|registro|lan[cç]amento|fechamento|cliente|contrato|mascote|suporte|pagamento|tarifa|fatura|equipamento|visita|atendimento|pe[cç]as|frota|pend[eê]ncia|painel|tutorial|radar|revis[aã]o|rascunho|escopo|selecione|seleccione|select)/i.test(value);
   const contextWords = new Set((String(context?.text ?? '').toLowerCase().match(/[a-záéíóúãõç]{4,}/g) ?? []));
-  const sharesFact = (value.toLowerCase().match(/[a-záéíóúãõç]{4,}/g) ?? []).some(word => contextWords.has(word));
-  const onTopic = project || sharesFact;
+  const words = (value.toLowerCase().match(/[a-záéíóúãõç]{4,}/g) ?? []).filter(word => !FUNCTION_WORDS.has(word));
+  const supported = words.filter(word => contextWords.has(word)).length;
+  // Sharing one word with the guide is not evidence: at least half of the content words
+  // must come from the allowed facts, so an unrelated sentence cannot ride along.
+  const needed = Math.max(1, Math.ceil(words.length / 2));
+  // Content words only: prepositions and articles never vouch for an answer.
+  // Asking the operator to select is always a valid answer when facts are out of reach.
+  const asksSelection = /(selecione|seleccione|select|informe|indique|escolha|choose)/i.test(value);
+  const onTopic = asksSelection || (project && supported >= needed);
   return !asksSecret
     && onTopic
     && !(context?.pending && deniesPending)

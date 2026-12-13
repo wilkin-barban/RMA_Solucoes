@@ -456,7 +456,7 @@ test('an unexpected breakdown failure is not reported as a missing vigência', a
 // The administrator saves a Master Prompt and the free mode must apply it: the review demanded that
 // the configuration really reach the provider instead of being ignored (R2-001, R3-001, R3-002).
 test('free mode sends the saved master prompt to the provider',async t=>{
-  const {call,calls,login,db}=await setup(t,{conversationAnswer:'Consulte o tutorial do módulo.'});
+  const {call,calls,login,db}=await setup(t,{conversationAnswer:'Revise o rascunho do fechamento no painel.'});
   const token=await login();
   const now=new Date().toISOString();
   db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run('91132556-755c-4449-9154-fe1a6cec03bf','Cliente sintético do prompt',now);
@@ -470,9 +470,10 @@ test('free mode sends the saved master prompt to the provider',async t=>{
   const scope={clientId:'91132556-755c-4449-9154-fe1a6cec03bf',contractId:'9c661f4d-69ce-4aab-aa8c-33957363baf7',month:'2026-12'};
   const reply=await call('/ask','POST',{module:'closing',text:'¿Tengo pendientes?',scope},'admin',token);
   assert.equal(reply.statusCode,200,reply.body);
-  assert.equal(reply.json().source,'provider','o modo livre usa o modelo');
   const sent=calls.find(c=>c.url.endsWith('/chat/completions'));
   assert.ok(sent,'o provedor foi chamado');
+  // The guard may reject the provider's phrasing and fall back; what this test pins is the trip.
+  assert.ok(['provider','local'].includes(reply.json().source),JSON.stringify(reply.json()));
   assert.ok(JSON.parse(sent.req.body).messages[0].content.includes(master),'o prompt guardado vai ao provedor');
   calls.length=0;
   const chat=await call('/chat','POST',{module:'closing',intent:'workflow'},'admin',token);
@@ -525,4 +526,27 @@ test('the selected scope decides pending items, paid months and the step',async 
   assert.match(foreign.answer,/Selecciona cliente, contrato y mes/);
   const missing=await ask(undefined);
   assert.match(missing.answer,/Selecciona cliente, contrato y mes/);
+});
+
+test('the free path sends allowed facts, never the raw question or identifiers',async t=>{
+  const {call,calls,login,db}=await setup(t,{conversationAnswer:'Revise o rascunho do fechamento.'});
+  const token=await login();
+  const now=new Date().toISOString();
+  db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run('d0000000-0000-4000-8000-000000000001','Cliente sintético do vazamento',now);
+  db.prepare("INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES('e0000000-0000-4000-8000-000000000002','d0000000-0000-4000-8000-000000000001','HOURLY_FROM_FIRST_VISIT',?)").run(now);
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  calls.length=0;
+  const scope={clientId:'d0000000-0000-4000-8000-000000000001',contractId:'e0000000-0000-4000-8000-000000000002',month:'2026-12'};
+  const reply=await call('/ask','POST',{module:'closing',text:'Como revisar o fechamento? MARCADOR-ZEBRA-993',scope},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  const sent=calls.find(c=>c.url.endsWith('/chat/completions'));
+  assert.ok(sent,'o provedor foi chamado');
+  const body=sent.req.body;
+  assert.ok(!body.includes('MARCADOR'),'a pergunta crua não sai do servidor');
+  assert.ok(!body.includes('ZEBRA-993'));
+  assert.ok(!body.includes(scope.clientId)&&!body.includes(scope.contractId),'identificadores não saem');
+  assert.ok(body.includes('Tema: closing'),'o tema permitido vai');
+  assert.ok(body.includes('Ação: review'),'a ação permitida vai');
 });

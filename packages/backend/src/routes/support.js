@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { verifyPassword } from '../auth.js';
 import { deepSeek, decryptKey, encryptKey, guideContent, guidesByLanguage, masterKey } from '../services/support.js';
-import { DEFAULT_MASTER, answerWithinContext, buildAskMessages, classifyIntent, detectLanguage, hasPersonalData, helpModule, helpTopic } from '../services/support-ask.js';
+import { DEFAULT_MASTER, answerWithinContext, buildAskMessages, classifyIntent, helpAction, detectLanguage, hasPersonalData, helpModule, helpTopic } from '../services/support-ask.js';
 
 const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
 const sample = new URL('../services/support-sample.png', import.meta.url);
@@ -301,6 +301,10 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:local.privacy};
       const intent=classifyIntent(text);
       if(intent==='other')return {source:'local',reason:'scope',answer:local.scope};
+      // Help must name a reviewed topic and a closed action; guessing would answer a different
+      // question, and the raw text never travels to decide it.
+      const help=intent==='help'?{topic:helpTopic(text),action:helpAction(text)}:null;
+      if(help&&(!help.topic||!help.action))return {source:'local',reason:'clarify',answer:local.clarify};
       const catalog=guidesByLanguage[language]??guidesByLanguage.es;
       const guidance=scope?operationalGuidance(db,scope):null;
       // An absent selection and a foreign one both need the operator to select again; only the
@@ -316,7 +320,7 @@ export function registerSupport(app,{db,config,fetcher}) {
         let key;
         try{key=decryptKey(row.encrypted,secret,row.model);}catch{key=null;}
         if(key){
-          const {messages,context}=buildAskMessages({master:promptMaster(),module,intent,language,guide:catalog[module]??guideContent[module],radar:{items},guidance});
+          const {messages,context}=buildAskMessages({master:promptMaster(),module,intent,language,guide:catalog[module]??guideContent[module],radar:{items},guidance,topic:help?.topic,action:help?.action});
           const result=await limited(reply,()=>provider.chat(key,row.model,messages));
           if(!result)return;
           // A provider failure must not cost the operator the local answer the spec promises.
@@ -324,7 +328,7 @@ export function registerSupport(app,{db,config,fetcher}) {
         }
       }
       if(intent==='help'){
-        const target=helpModule(helpTopic(text))??module;
+        const target=helpModule(help.topic)??module;
         return {source:'local',reason:'panel',answer:local.help((guidesByLanguage[language]??guidesByLanguage.es)[target]??guideContent[target])};
       }
       if(intent==='status'||intent==='next_step'){
