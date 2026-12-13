@@ -614,3 +614,12 @@ test('R2-003/R3-003: a paid month contradicts the provider and falls back locall
   assert.equal(reply.json().source,'local','o provedor não decide um mês pago');
   assert.match(reply.json().answer,/pago/);
 });
+
+test('R2-001/R3-001: ajuda de outro módulo usa a guia do tema pedido', async t => {
+  const { call, login } = await setup(t);
+  const token = await login();
+  const reply = await call('/ask','POST',{module:'support',text:'Como revisar o fechamento?'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.match(reply.json().answer,/Fechamento/,'a resposta fala do tema pedido');
+  assert.doesNotMatch(reply.json().answer,/Suporte: baixe o guia/);
+});

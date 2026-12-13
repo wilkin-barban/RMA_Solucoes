@@ -96,7 +96,7 @@ test('o chat normal fica local e /livre usa o provedor com fallback', async ({ p
   await composer.fill('/livre Como revisar o fechamento?');
   await send.click();
   await expect(page.getByText('Resposta gerada pelo DeepSeek com fatos do sistema.')).toBeVisible();
-  await expect(page.getByText(/Suporte: baixe o guia oficial da Central Noturna/)).toBeVisible();
+  await expect(page.getByText(/Fechamento/)).toBeVisible();
 
   await setPrompt('PROMPT FALLA DO PROJETO CENTRAL NOTURNA');
   await composer.fill('/livre Como revisar o fechamento?');

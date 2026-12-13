@@ -335,6 +335,8 @@ export function registerSupport(app,{db,config,fetcher}) {
       // Help must name a reviewed topic and a closed action; guessing would answer a different
       // question, and the raw text never travels to decide it.
       const help=intent==='help'?{topic:helpTopic(text),action:helpAction(text)}:null;
+      // One module for the requested topic, shared by the provider and the local fallback.
+      const guideModule=(help?.topic?helpModule(help.topic):null)??module;
       if(help&&(!help.topic||!help.action))return {source:'local',reason:'clarify',answer:local.clarify};
       const catalog=guidesByLanguage[language]??guidesByLanguage.es;
       const guidance=scope?operationalGuidance(db,scope):null;
@@ -351,7 +353,7 @@ export function registerSupport(app,{db,config,fetcher}) {
         let key;
         try{key=decryptKey(row.encrypted,secret,row.model);}catch{key=null;}
         if(key){
-          const {messages,context}=buildAskMessages({master:promptMaster(),module,intent,language,guide:catalog[module]??guideContent[module],radar:{items},guidance,topic:help?.topic,action:help?.action});
+          const {messages,context}=buildAskMessages({master:promptMaster(),module,intent,language,guide:catalog[guideModule]??guideContent[guideModule],radar:{items},guidance,topic:help?.topic,action:help?.action});
           const result=await limited(reply,()=>provider.chat(key,row.model,messages));
           if(!result)return;
           // A provider failure must not cost the operator the local answer the spec promises.
