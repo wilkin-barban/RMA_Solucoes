@@ -118,7 +118,7 @@ export function askContext({ module, guide, radar, guidance }) {
 export function buildAskMessages({ master, module, intent, language, guide, radar, guidance, topic, action }) {
   const base = askContext({ module, guide, radar, guidance });
   const facts = [topic && `Tema: ${topic}`, action && `Ação: ${action}`].filter(Boolean).join('\n');
-  const context = facts ? { ...base, text: `${base.text}\n${facts}` } : base;
+  const context = facts ? { ...base, text: `${base.text}\n${facts}`, topic, action } : base;
   const languageName = LANGUAGES[language] ?? LANGUAGES.pt;
   return {
     context,
@@ -140,7 +140,8 @@ export function answerWithinContext(answer, context) {
   const codes = value.match(/[a-z]+(?:_[a-z]+)+/g) ?? [];
   const deniesPending = /(não há|nao ha|não tem|nao tem|nenhuma|sem pendências|sem pendencias|nada pendente|nada em aberto|no hay|sin pendientes|nada pendiente|no pending|there are no|nothing pending|none pending|not pending|no tienes pendientes|no tienes pendiente|you have no pending|no pending items|não tens pendências|não tem pendências)/i.test(value);
   const destructive = /\b(exclua|excluir|apague|apagar|delete|remove|pague|pagar|pay|cancele|cancelar|create|crie|criar)\b/i.test(value);
-  const unverifiedPending = !context?.scoped
+  // A help answer names its topic, so mentioning a module is not an unverified pending claim.
+  const unverifiedPending = !context?.scoped && !context?.topic
     && /(pendente|pendência|lançamento|fechamento|pending|pendiente|closing)/i.test(value)
     && !/(selecione|seleccione|select|informe|indique)/i.test(value);
   const claimsPending = /(há pendências|ha pendencias|hay pendientes|hay pendências|there are pending|tem pendências|tenho pendências|pending items|existe uma pendência|existe una pendencia|existe una pendência|há uma pendência|hay una pendiente|there is a pending)/i.test(value);

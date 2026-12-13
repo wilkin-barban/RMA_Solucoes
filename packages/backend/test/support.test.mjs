@@ -563,6 +563,7 @@ test('an administrator tests a prompt version without activating it',async t=>{
   const reply=await call('/prompt/test','POST',{content:draft},'admin',token);
   assert.equal(reply.statusCode,200,reply.body);
   assert.equal(reply.json().answer,'Revise o rascunho do fechamento.');
+  assert.equal(reply.json().accepted,true,'uma orientação do tema com ação é aceita sem escopo de cliente');
   const sent=calls.find(c=>c.url.endsWith('/chat/completions'));
   assert.ok(sent,'a prova consulta o provedor');
   assert.ok(JSON.parse(sent.req.body).messages[0].content.includes(draft),'a prova usa o texto do rascunho');
