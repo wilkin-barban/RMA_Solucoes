@@ -295,9 +295,8 @@ export function registerSupport(app,{db,config,fetcher}) {
           const {messages,context}=buildAskMessages({master:promptMaster(),module,intent,language,guide:catalog[module]??guideContent[module],radar:{items},guidance});
           const result=await limited(reply,()=>provider.chat(key,row.model,messages));
           if(!result)return;
-          if(result.error)return upstream(reply,result.error);
-          if(!answerWithinContext(result.answer,context))return {source:'local',reason:'clarify',answer:local.clarify};
-          return {source:'provider',answer:result.answer};
+          // A provider failure must not cost the operator the local answer the spec promises.
+          if(!result.error&&answerWithinContext(result.answer,context))return {source:'provider',answer:result.answer};
         }
       }
       if(intent==='help'){

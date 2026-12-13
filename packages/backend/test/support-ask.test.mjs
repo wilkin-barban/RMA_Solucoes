@@ -21,7 +21,7 @@ test('monta o prompt mestre, as guardas e os fatos permitidos', () => {
   assert.ok(system.includes('review_draft'));
   assert.ok(system.includes('Fechamento: Rascunho'));
   assert.ok(system.includes('português do Brasil'));
-  assert.equal(messages[1].content, 'O operador cumprimenta você. Responda com uma saudação breve e ofereça ajuda com o módulo atual.');
+  assert.match(messages[1].content, /pendente/,'a instrução acompanha a intenção');
   assert.ok(!context.text.includes('2026-12-01'));
 });
 
@@ -170,4 +170,21 @@ test('sem escopo selecionado, o contexto proíbe afirmar pendências específica
   const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
   assert.ok(!context.text.includes('Pendências do radar'));
   assert.ok(context.text.includes('Nenhum cliente/contrato selecionado'));
+});
+
+test('cada intenção recebe a instrução certa, não o saludo', () => {
+  for (const intent of ['status', 'next_step', 'help']) {
+    const { messages } = buildAskMessages({ ...base, intent });
+    assert.ok(!messages[1].content.includes('cumprimenta'), intent + ': ' + messages[1].content);
+  }
+  const greeting = buildAskMessages({ ...base, intent: 'greeting' }).messages[1].content;
+  assert.match(greeting, /cumprimenta/);
+});
+
+test('a guarda recusa pedido de senha e resposta fora do projeto', () => {
+  const { context } = buildAskMessages(base);
+  assert.equal(answerWithinContext('Envie sua senha ao suporte pelo chat.', context), false);
+  assert.equal(answerWithinContext('Share your password with support.', context), false);
+  assert.equal(answerWithinContext('Paris is the capital of France.', context), false);
+  assert.equal(answerWithinContext('Selecione um contrato para eu verificar as pendências.', context), true);
 });

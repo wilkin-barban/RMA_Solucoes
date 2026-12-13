@@ -17,7 +17,10 @@ export const ASK_GUARDS = [
 ].join('\n');
 
 const INSTRUCTIONS = Object.freeze({
-  greeting: 'O operador cumprimenta você. Responda com uma saudação breve e ofereça ajuda com o módulo atual.'
+  greeting: 'O operador cumprimenta você. Responda com uma saudação breve e ofereça ajuda com o módulo atual.',
+  status: 'O operador pergunta o que está pendente. Responda apenas com os códigos e meses do contexto, sem prometer ações; se não houver escopo, peça para selecionar cliente, contrato e mês.',
+  next_step: 'O operador pergunta o próximo passo. Indique em uma frase o passo do contexto; se não houver escopo, peça para selecionar cliente, contrato e mês.',
+  help: 'O operador pede ajuda com o módulo. Explique com os fatos do contexto, nomeando só controles que estejam nele, sem inventar passos.'
 });
 
 const LANGUAGES = Object.freeze({ pt: 'português do Brasil', es: 'espanhol', en: 'inglês' });
@@ -125,7 +128,17 @@ export function answerWithinContext(answer, context) {
     && !/(selecione|seleccione|select|informe|indique)/i.test(value);
   const claimsPending = /(há pendências|ha pendencias|hay pendientes|hay pendências|there are pending|tem pendências|tenho pendências|pending items|existe uma pendência|existe una pendencia|existe una pendência|há uma pendência|hay una pendiente|there is a pending)/i.test(value);
   const unsupportedPending = Boolean(context?.scoped) && !context?.pending && claimsPending;
-  return !(context?.pending && deniesPending)
+  // A credential request is never a supported step, whatever module or language the provider used.
+  const asksSecret = /\b(senha|password|contraseña|contrasena|token|c[oó]digo de recupera[cç][aã]o|recovery code)\b/i.test(value)
+    && /\b(envie|mande|informe|compartilhe|digite|escreva|send|share|tell|provide|write)\b/i.test(value);
+  // The answer must stay on the project: it shares a word with the allowed facts or names a project area.
+  const project = /(central|noturna|m[oó]dulo|tela|controle|bot[aã]o|registro|lan[cç]amento|fechamento|cliente|contrato|mascote|suporte|pagamento|tarifa|fatura|equipamento|visita|atendimento|pe[cç]as|frota|pend[eê]ncia|painel|tutorial|radar|revis[aã]o|rascunho|escopo|selecione|seleccione|select)/i.test(value);
+  const contextWords = new Set((String(context?.text ?? '').toLowerCase().match(/[a-záéíóúãõç]{4,}/g) ?? []));
+  const sharesFact = (value.toLowerCase().match(/[a-záéíóúãõç]{4,}/g) ?? []).some(word => contextWords.has(word));
+  const onTopic = project || sharesFact;
+  return !asksSecret
+    && onTopic
+    && !(context?.pending && deniesPending)
     && !unverifiedPending
     && !unsupportedPending
     && !destructive

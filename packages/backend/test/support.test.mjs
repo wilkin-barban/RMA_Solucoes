@@ -477,3 +477,14 @@ test('free mode sends the saved master prompt to the provider',async t=>{
   const demo=calls.find(c=>c.url.endsWith('/chat/completions'));
   assert.ok(JSON.parse(demo.req.body).messages[0].content.includes(master),'o chat de demonstração também usa o prompt guardado');
 });
+
+test('a provider failure falls back to the local answer instead of failing the request',async t=>{
+  const {call,login}=await setup(t,{conversationStatus:502});
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const reply=await call('/ask','POST',{module:'closing',text:'Como registro um lançamento?'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.equal(reply.json().source,'local');
+});
