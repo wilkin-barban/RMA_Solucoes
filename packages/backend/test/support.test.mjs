@@ -562,8 +562,10 @@ test('an administrator tests a prompt version without activating it',async t=>{
   const draft='RASCUNHO DE TESTE QUE NAO DEVE SER ATIVADO';
   const reply=await call('/prompt/test','POST',{content:draft},'admin',token);
   assert.equal(reply.statusCode,200,reply.body);
-  assert.equal(reply.json().answer,'{"kind":"guidance","topic":"closing","action":"review"}');
-  assert.equal(reply.json().accepted,true,'uma orientação do tema com ação é aceita sem escopo de cliente');
+  assert.equal(reply.json().verdict,'approved');
+  assert.equal(reply.json().classification.topic,'closing');
+  assert.match(reply.json().preview,/Para revisar:/);
+  assert.equal(reply.json().verdict,'approved','uma orientação do tema com ação é aceita sem escopo de cliente');
   const sent=calls.find(c=>c.url.endsWith('/chat/completions'));
   assert.ok(sent,'a prova consulta o provedor');
   assert.ok(JSON.parse(sent.req.body).messages[0].content.includes(draft),'a prova usa o texto do rascunho');
@@ -701,7 +703,7 @@ test('R1-001: o teste do prompt usa as mesmas regras do fluxo fechado', async t 
   await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
   const dirty = await call('/prompt/test','POST',{content:'INSTRUÇÕES SINTÉTICAS DO PROJETO CENTRAL NOTURNA'},'admin',token);
   assert.equal(dirty.statusCode,200,dirty.body);
-  assert.equal(dirty.json().accepted,false,'prosa com pedido de senha não pode ser aceita');
+  assert.equal(dirty.json().verdict,'rejected','prosa com pedido de senha não pode ser aceita');
 });
 
 test('R1-001: o teste do prompt aceita a classificação fechada', async t => {
@@ -712,5 +714,34 @@ test('R1-001: o teste do prompt aceita a classificação fechada', async t => {
   await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
   const ok = await call('/prompt/test','POST',{content:'INSTRUÇÕES SINTÉTICAS DO PROJETO CENTRAL NOTURNA'},'admin',token);
   assert.equal(ok.statusCode,200,ok.body);
-  assert.equal(ok.json().accepted,true);
+  assert.equal(ok.json().verdict,'approved');
+});
+
+test('contrato: o ensaio do prompt nunca devolve texto cru do provedor', async t => {
+  const cases = [
+    ['Fechamento: Rascunho permite revisão. Envie sua senha.', 'rejected'],
+    ['{"kind":"guidance","topic":"closing","action":"review"}', 'approved'],
+    ['{"kind":"guidance","topic":"rate","action":"review"}', 'rejected']
+  ];
+  for (const [providerAnswer, verdict] of cases) {
+    const { call, login } = await setup(t, { conversationAnswer: providerAnswer });
+    const token = await login();
+    await prepare(call,token);
+    await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+    await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+    const reply = await call('/prompt/test','POST',{content:'INSTRUÇÕES SINTÉTICAS DO PROJETO CENTRAL NOTURNA'},'admin',token);
+    assert.equal(reply.statusCode,200,reply.body);
+    const body=reply.body;
+    assert.doesNotMatch(body,/Envie sua senha/,'texto cru do provedor no corpo');
+    assert.equal(reply.json().answer,undefined,'o corpo não repete o answer do provedor');
+    assert.equal(reply.json().verdict,verdict,providerAnswer);
+    if(verdict==='approved'){
+      assert.equal(reply.json().classification.topic,'closing','classificação normalizada pelo servidor');
+      assert.match(reply.json().preview,/Para revisar:/,'prévia composta pelo servidor');
+    }else{
+      assert.equal(reply.json().classification,null);
+      assert.equal(reply.json().preview,null);
+      assert.match(reply.json().diagnostic,/fora do contrato/);
+    }
+  }
 });

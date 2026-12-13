@@ -69,7 +69,7 @@ test('o administrador testa e restaura versões do Prompt Mestre pela tela de Su
   routes['/api/contracts'] = () => response([]);
   routes['/api/support/prompt'] = () => response({ content: 'INSTRUÇÕES ATUAIS DO PROJETO CENTRAL NOTURNA', version: 2, updatedAt: '2026-12-10T10:00:00.000Z', customized: true });
   routes['/api/support/prompt/history'] = () => response({ versions: [{ version: 1, content: 'VERSÃO ANTIGA DO PROJETO CENTRAL NOTURNA', updatedAt: '2026-12-01T10:00:00.000Z' }] });
-  routes['/api/support/prompt/test'] = () => response({ answer: 'Resposta do teste sem salvar.', accepted: true });
+  routes['/api/support/prompt/test'] = () => response({ verdict: 'approved', preview: 'Para revisar: Fechamento.', diagnostic: null, classification: { kind: 'guidance', topic: 'closing', action: 'review' } });
   routes['/api/support/prompt/restore'] = () => response({ content: 'VERSÃO ANTIGA DO PROJETO CENTRAL NOTURNA', version: 3, customized: true });
   routes['/api/support/prompt/test'].method = 'POST';
   const mounted = await mountApp();
@@ -79,7 +79,7 @@ test('o administrador testa e restaura versões do Prompt Mestre pela tela de Su
     const testar = await waitFor(() => mounted.container.querySelector('[data-support-target="support-prompt-test"]'), 'test button');
     assert.match(testar.textContent, /Testar sem salvar/);
     await act(async () => testar.click());
-    await waitFor(() => /Resposta do teste sem salvar\./.test(mounted.container.textContent), 'trial answer');
+    await waitFor(() => /Para revisar: Fechamento\./.test(mounted.container.textContent), 'trial preview');
     assert.match(mounted.container.textContent, /Teste aprovado pela validação/);
     assert.ok(!sent.some(entry => entry.key === '/api/support/prompt' && entry.method === 'PUT'), 'testar não salva a versão');
     const textarea = mounted.container.querySelector('.support-prompt textarea');
@@ -107,7 +107,7 @@ test('a prova mostra aprovação, rejeição e erro do provedor sem ambiguidade'
   routes['/api/contracts'] = () => response([]);
   routes['/api/support/prompt'] = () => response({ content: 'INSTRUÇÕES ATUAIS DO PROJETO CENTRAL NOTURNA', version: 2, updatedAt: '2026-12-10T10:00:00.000Z', customized: true });
   routes['/api/support/prompt/history'] = () => response({ versions: [{ version: 1, content: 'VERSÃO ANTIGA DO PROJETO CENTRAL NOTURNA', updatedAt: '2026-12-01T10:00:00.000Z' }] });
-  let verdict = { answer: 'Resposta aceita do teste.', accepted: true };
+  let verdict = { verdict: 'approved', preview: 'Para revisar: Fechamento.', diagnostic: null, classification: { kind: 'guidance', topic: 'closing', action: 'review' } };
   routes['/api/support/prompt/test'] = () => response(verdict);
   const mounted = await mountApp();
   try {
@@ -117,11 +117,11 @@ test('a prova mostra aprovação, rejeição e erro do provedor sem ambiguidade'
     await act(async () => testar.click());
     await waitFor(() => /Teste aprovado/.test(mounted.container.textContent), 'approved verdict');
     assert.doesNotMatch(mounted.container.textContent, /Teste rejeitado/);
-    verdict = { answer: 'Paris is the capital of France.', accepted: false };
+    verdict = { verdict: 'rejected', preview: null, diagnostic: 'O provedor devolveu conteúdo fora do contrato. Nada dele é mostrado ao operador.', classification: null };
     await act(async () => testar.click());
     await waitFor(() => /Teste rejeitado/.test(mounted.container.textContent), 'rejected verdict');
     assert.doesNotMatch(mounted.container.querySelector('.support-prompt-trial').textContent, /aprovado/);
-    assert.match(mounted.container.textContent, /[Nn]ão a use como orientação/);
+    assert.match(mounted.container.textContent, /Nenhum texto do provedor é mostrado/);
     assert.doesNotMatch(mounted.container.querySelector('.support-prompt-trial').textContent, /Paris is the capital/, 'texto do provedor não aparece');
     routes['/api/support/prompt/test'] = () => new Response(JSON.stringify({ error: 'support_provider' }), { status: 502, headers: { 'content-type': 'application/json' } });
     await act(async () => testar.click());

@@ -252,9 +252,14 @@ export function registerSupport(app,{db,config,fetcher}) {
       const result=await limited(reply,()=>provider.chat(key,row.model,messages));
       if(!result)return;
       if(result.error)return fail(reply,502,'support_provider');
-      // The panel's dry run accepts exactly what the closed flow accepts.
-      const verdict=parseProviderAnswer(result.answer,{module:'closing'});
-      return {answer:result.answer,accepted:Boolean(verdict)};
+      // The panel's dry run returns a server-built result: never the provider's raw text.
+      const rejected='O provedor devolveu conteúdo fora do contrato. Nada dele é mostrado ao operador.';
+      const parsed=parseProviderAnswer(result.answer,{module:'closing',asked:{topic:null,action:null}});
+      if(!parsed)return {verdict:'rejected',diagnostic:rejected,classification:null,preview:null};
+      if(parsed.kind!=='guidance')return {verdict:'rejected',diagnostic:rejected,classification:null,preview:null};
+      const prefix={create:'Para criar:',review:'Para revisar:',send:'Para enviar:',invoice:'Para faturar:'}[parsed.action]??'';
+      const target=helpModule(parsed.topic)??'closing';
+      return {verdict:'approved',diagnostic:null,classification:parsed,preview:prefix+' '+(guideContent[target]??'')};
     });
     api.post('/prompt/restore',{bodyLimit:1024},async(request,reply)=>{
       if(!authorize(request,reply))return;

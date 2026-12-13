@@ -113,7 +113,7 @@ function SupportPrompt(){
   async function test(){
     if(working)return;
     setWorking(true);setError('');setTrialError('');setSaved('');setTrial(null);
-    try{const data=await api.supportPromptTest({content:state.content});setTrial({answer:data.answer,accepted:data.accepted===true});}
+    try{const data=await api.supportPromptTest({content:state.content});setTrial({verdict:data.verdict,diagnostic:data.diagnostic,preview:data.preview,classification:data.classification});}
     catch(e){const status=e?.status??e?.response?.status;setTrialError(status===502||status===503?'O provedor não respondeu. A versão ativa não foi alterada.':messageFor(e));}
     finally{setWorking(false);}
   }
@@ -137,10 +137,10 @@ function SupportPrompt(){
     <button data-support-target="support-prompt-save" type="submit" className="btn" disabled={working||state.content.trim().length<20}>Salvar instruções</button>
     <small>{state.customized?`Personalizada · versão ${state.version}`:'Usando o texto padrão.'}</small>
     {saved&&<p role="status">{saved}</p>}{error&&<p role="alert">{error}</p>}
-    {trial&&<div className={`support-prompt-trial ${trial.accepted?'is-approved':'is-rejected'}`} data-support-target="support-prompt-trial" role="status">
-      <strong>{trial.accepted?'Teste aprovado pela validação':'Teste rejeitado pela validação'}</strong>
-      {trial.accepted?<p>{trial.answer}</p>:<p>O provedor devolveu conteúdo fora do contrato. Nada dele é mostrado ao operador.</p>}
-      <small>{trial.accepted?'Esta é a orientação que o operador receberia.':'Esta resposta não passou nas regras. Não a use como orientação; ajuste as instruções e teste de novo.'}</small>
+    {trial&&<div className={`support-prompt-trial ${trial.verdict==='approved'?'is-approved':'is-rejected'}`} data-support-target="support-prompt-trial" role="status">
+      <strong>{trial.verdict==='approved'?'Teste aprovado pela validação':'Teste rejeitado pela validação'}</strong>
+      {trial.verdict==='approved'?<p>{trial.preview}</p>:<p>{trial.diagnostic}</p>}
+      <small>{trial.verdict==='approved'?'Prévia redigida pelo sistema a partir da classificação e dos fatos do painel.':'Resposta do servidor. Nenhum texto do provedor é mostrado ao operador.'}</small>
     </div>}
     {trialError&&<p role="alert">{trialError}</p>}
     {versions.length>0&&<section className="support-prompt-history" aria-labelledby="support-prompt-history">
