@@ -36,8 +36,11 @@ test('o administrador testa, rascunha e restaura versões no navegador', async (
 
   await prompt.locator('[data-support-target="support-prompt-test"]').click();
   await expect(trial).toContainText('Teste rejeitado pela validação');
-  await expect(trial).toContainText('Não a use como orientação');
+  await expect(trial).toContainText('Nenhum texto do provedor é mostrado ao operador');
   await expect(trial).not.toContainText('aprovado');
+  // The simulated provider output must never reach the DOM, in any form.
+  await expect(trial).not.toContainText('Paris is the capital');
+  await expect(page.locator('.support-prompt')).not.toContainText('Paris is the capital');
 
   await prompt.locator('[data-support-target="support-prompt-draft"][data-support-version="1"]').click();
   await expect(textarea).toHaveValue(/HISTÓRICA PRIMEIRA/);
