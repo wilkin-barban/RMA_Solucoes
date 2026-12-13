@@ -80,7 +80,7 @@ test('o administrador testa e restaura versões do Prompt Mestre pela tela de Su
     assert.match(testar.textContent, /Testar sem salvar/);
     await act(async () => testar.click());
     await waitFor(() => /Resposta do teste sem salvar\./.test(mounted.container.textContent), 'trial answer');
-    assert.match(mounted.container.textContent, /Teste \(não salvo\)/);
+    assert.match(mounted.container.textContent, /Teste aprovado pela validação/);
     assert.ok(!sent.some(entry => entry.key === '/api/support/prompt' && entry.method === 'PUT'), 'testar não salva a versão');
     const textarea = mounted.container.querySelector('.support-prompt textarea');
     assert.match(textarea.value, /INSTRUÇÕES ATUAIS/, 'testar não muda o texto ativo');
@@ -94,5 +94,62 @@ test('o administrador testa e restaura versões do Prompt Mestre pela tela de Su
     assert.ok(call, 'restaurar chama a rota');
     assert.deepEqual(JSON.parse(call.body), { version: 1, currentPassword: 'secreta-123' }, 'restaurar manda a versão e a senha');
     assert.match(mounted.container.querySelector('.support-prompt textarea').value, /VERSÃO ANTIGA/);
+  } finally { await mounted.unmount(); }
+});
+
+test('a prova mostra aprovação, rejeição e erro do provedor sem ambiguidade', async () => {
+  resetRoutes(); window.localStorage.clear(); window.sessionStorage.clear(); sent.length = 0;
+  routes['/api/auth/login'] = () => response(session());
+  routes['/api/notifications'] = () => response([]);
+  routes['/api/support/radar'] = () => response([]);
+  routes['/api/support/status'] = () => response({ configured: true, enabled: true, canManage: true });
+  routes['/api/clients'] = () => response([]);
+  routes['/api/contracts'] = () => response([]);
+  routes['/api/support/prompt'] = () => response({ content: 'INSTRUÇÕES ATUAIS DO PROJETO CENTRAL NOTURNA', version: 2, updatedAt: '2026-12-10T10:00:00.000Z', customized: true });
+  routes['/api/support/prompt/history'] = () => response({ versions: [{ version: 1, content: 'VERSÃO ANTIGA DO PROJETO CENTRAL NOTURNA', updatedAt: '2026-12-01T10:00:00.000Z' }] });
+  let verdict = { answer: 'Resposta aceita do teste.', accepted: true };
+  routes['/api/support/prompt/test'] = () => response(verdict);
+  const mounted = await mountApp();
+  try {
+    await login(mounted.container);
+    await openSupport(mounted.container);
+    const testar = await waitFor(() => mounted.container.querySelector('[data-support-target="support-prompt-test"]'), 'test button');
+    await act(async () => testar.click());
+    await waitFor(() => /Teste aprovado/.test(mounted.container.textContent), 'approved verdict');
+    assert.doesNotMatch(mounted.container.textContent, /Teste rejeitado/);
+    verdict = { answer: 'Paris is the capital of France.', accepted: false };
+    await act(async () => testar.click());
+    await waitFor(() => /Teste rejeitado/.test(mounted.container.textContent), 'rejected verdict');
+    assert.doesNotMatch(mounted.container.querySelector('.support-prompt-trial').textContent, /aprovado/);
+    assert.match(mounted.container.textContent, /[Nn]ão a use como orientação/);
+    routes['/api/support/prompt/test'] = () => new Response(JSON.stringify({ error: 'support_provider' }), { status: 502, headers: { 'content-type': 'application/json' } });
+    await act(async () => testar.click());
+    await waitFor(() => /provedor não respondeu/i.test(mounted.container.textContent), 'provider error');
+    assert.doesNotMatch(mounted.container.textContent, /Teste aprovado/);
+    assert.match(mounted.container.querySelector('.support-prompt textarea').value, /INSTRUÇÕES ATUAIS/);
+    assert.ok(!sent.some(entry => entry.key === '/api/support/prompt' && entry.method !== 'GET'), 'a prova não grava nada');
+  } finally { await mounted.unmount(); }
+});
+
+test('uma versão anterior carrega como rascunho sem restaurar nem alterar a ativa', async () => {
+  resetRoutes(); window.localStorage.clear(); window.sessionStorage.clear(); sent.length = 0;
+  routes['/api/auth/login'] = () => response(session());
+  routes['/api/notifications'] = () => response([]);
+  routes['/api/support/radar'] = () => response([]);
+  routes['/api/support/status'] = () => response({ configured: true, enabled: true, canManage: true });
+  routes['/api/clients'] = () => response([]);
+  routes['/api/contracts'] = () => response([]);
+  routes['/api/support/prompt'] = () => response({ content: 'INSTRUÇÕES ATUAIS DO PROJETO CENTRAL NOTURNA', version: 2, updatedAt: '2026-12-10T10:00:00.000Z', customized: true });
+  routes['/api/support/prompt/history'] = () => response({ versions: [{ version: 1, content: 'VERSÃO ANTIGA DO PROJETO CENTRAL NOTURNA', updatedAt: '2026-12-01T10:00:00.000Z' }] });
+  const mounted = await mountApp();
+  try {
+    await login(mounted.container);
+    await openSupport(mounted.container);
+    const draft = await waitFor(() => mounted.container.querySelector('[data-support-target="support-prompt-draft"][data-support-version="1"]'), 'draft button');
+    await act(async () => draft.click());
+    assert.match(mounted.container.querySelector('.support-prompt textarea').value, /VERSÃO ANTIGA/);
+    assert.match(mounted.container.textContent, /Personalizada · versão 2/, 'a versão ativa continua a mesma');
+    assert.ok(!sent.some(entry => entry.key === '/api/support/prompt/restore'), 'carregar não restaura');
+    assert.ok(!sent.some(entry => entry.key === '/api/support/prompt' && entry.method === 'PUT'), 'carregar não grava');
   } finally { await mounted.unmount(); }
 });

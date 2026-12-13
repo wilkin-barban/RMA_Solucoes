@@ -1,4 +1,5 @@
 import { operationalGuidance, operationalRadar, visitBreakdown } from '../services/support-operational.js';
+import { restorePrompt, savePrompt } from '../services/support-prompt.js';
 import { catalogAnswer, conversationPlan, createConversationMemory } from '../services/support-conversation.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -229,12 +230,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       const input=promptInput.safeParse(request.body);
       if(!input.success)return fail(reply,400,'support_input');
       if(!reauth(request,reply,input.data.currentPassword))return;
-      const now=new Date().toISOString();
-      const previous=db.prepare('SELECT content,version FROM support_prompt WHERE id=1').get();
-      const version=(previous?.version??0)+1;
-      if(previous)db.prepare('INSERT INTO support_prompt_history VALUES (?,?,?) ON CONFLICT(version) DO UPDATE SET content=excluded.content,updated_at=excluded.updated_at').run(previous.version,previous.content,now);
-      db.prepare('INSERT INTO support_prompt VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,version=excluded.version,updated_at=excluded.updated_at').run(input.data.content,version,now);
-      return {content:input.data.content,version,customized:true};
+      return savePrompt(db,input.data.content);
     });
     api.get('/prompt/history',async(request,reply)=>{
       if(!authorize(request,reply))return;
@@ -263,16 +259,11 @@ export function registerSupport(app,{db,config,fetcher}) {
       const input=promptRestoreInput.safeParse(request.body);
       if(!input.success)return fail(reply,400,'support_input');
       if(!reauth(request,reply,input.data.currentPassword))return;
-      const old=db.prepare('SELECT content FROM support_prompt_history WHERE version=?').get(input.data.version);
-      if(!old)return fail(reply,404,'support_input');
-      const now=new Date().toISOString();
-      const current=db.prepare('SELECT content,version FROM support_prompt WHERE id=1').get();
-      const version=(current?.version??0)+1;
       // Restoring never rewrites the past: the active version is archived and the restored text
-      // becomes a new version, so the whole history survives.
-      if(current)db.prepare('INSERT INTO support_prompt_history VALUES (?,?,?) ON CONFLICT(version) DO UPDATE SET content=excluded.content,updated_at=excluded.updated_at').run(current.version,current.content,now);
-      db.prepare('INSERT INTO support_prompt VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,version=excluded.version,updated_at=excluded.updated_at').run(old.content,version,now);
-      return {content:old.content,version,customized:true};
+      // becomes a new version in the same transaction, so the whole history survives.
+      const restored=restorePrompt(db,input.data.version);
+      if(!restored)return fail(reply,404,'support_input');
+      return restored;
     });
     api.post('/conversation',{bodyLimit:8192},async(request,reply)=>{
       if(!request.user.sid)return fail(reply,401,'unauthorized');

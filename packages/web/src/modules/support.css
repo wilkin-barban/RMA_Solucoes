@@ -151,3 +151,8 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-tutorial h3{margin:0;font-size:.95rem}
 .support-tutorial p{margin:0;font-size:.82rem;line-height:1.4}
 .support-tutorial-notice{position:fixed;left:max(1rem,env(safe-area-inset-left));bottom:max(1.6rem,env(safe-area-inset-bottom));margin:0;padding:.5rem .7rem;background:#173546;border-left:3px solid #fb923c;font-size:.8rem;z-index:41}
+.support-prompt-trial{margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--line)}
+.support-prompt-trial.is-approved{border-color:#2f7d4f;background:rgba(47,125,79,.08)}
+.support-prompt-trial.is-rejected{border-color:#a33;background:rgba(170,51,51,.08)}
+.support-prompt-trial.is-rejected p{opacity:.72;font-style:italic}
+.support-prompt-trial small{display:block;margin-top:6px}

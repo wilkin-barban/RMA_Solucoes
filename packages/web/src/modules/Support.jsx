@@ -113,8 +113,8 @@ function SupportPrompt(){
   async function test(){
     if(working)return;
     setWorking(true);setError('');setTrialError('');setSaved('');setTrial(null);
-    try{const data=await api.supportPromptTest({content:state.content});setTrial(data.answer);}
-    catch(e){setTrialError(messageFor(e));}
+    try{const data=await api.supportPromptTest({content:state.content});setTrial({answer:data.answer,accepted:data.accepted===true});}
+    catch(e){const status=e?.status??e?.response?.status;setTrialError(status===502||status===503?'O provedor não respondeu. A versão ativa não foi alterada.':messageFor(e));}
     finally{setWorking(false);}
   }
   async function restore(version){
@@ -137,12 +137,17 @@ function SupportPrompt(){
     <button data-support-target="support-prompt-save" type="submit" className="btn" disabled={working||state.content.trim().length<20}>Salvar instruções</button>
     <small>{state.customized?`Personalizada · versão ${state.version}`:'Usando o texto padrão.'}</small>
     {saved&&<p role="status">{saved}</p>}{error&&<p role="alert">{error}</p>}
-    {trial&&<div className="support-prompt-trial" data-support-target="support-prompt-trial" role="status"><strong>Teste (não salvo)</strong><p>{trial}</p></div>}
+    {trial&&<div className={`support-prompt-trial ${trial.accepted?'is-approved':'is-rejected'}`} data-support-target="support-prompt-trial" role="status">
+      <strong>{trial.accepted?'Teste aprovado pela validação':'Teste rejeitado pela validação'}</strong>
+      <p>{trial.answer}</p>
+      <small>{trial.accepted?'Esta é a orientação que o operador receberia.':'Esta resposta não passou nas regras. Não a use como orientação; ajuste as instruções e teste de novo.'}</small>
+    </div>}
     {trialError&&<p role="alert">{trialError}</p>}
     {versions.length>0&&<section className="support-prompt-history" aria-labelledby="support-prompt-history">
       <h4 id="support-prompt-history">Versões anteriores</h4>
       <ul>{versions.map(version=><li key={version.version}>
         <span>Versão {version.version} · {new Date(version.updatedAt).toLocaleString('pt-BR')}</span>
+        <button data-support-target="support-prompt-draft" data-support-version={version.version} type="button" className="btn" onClick={()=>setState(previous=>({...previous,content:version.content}))} disabled={working}>Carregar como rascunho</button>
         <button data-support-target="support-prompt-restore" data-support-version={version.version} type="button" className="btn" onClick={()=>restore(version.version)} disabled={working||!password}>Restaurar</button>
       </li>)}</ul>
       <small>Restaurar usa sua senha atual e cria uma versão nova, sem apagar o histórico.</small>
