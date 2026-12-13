@@ -36,9 +36,10 @@ export function hasPersonalData(text) {
 export function classifyIntent(text) {
   const value = String(text ?? '').trim();
   if (!value) return 'other';
-  if (/\b(pendente|pendência|pendencia|pendentes|tengo|tenho|hay|tem|anything|pending|algo pendiente|fechamento|fechamentos|cierre|closing)\b/i.test(value)) return 'status';
   const project = /(central|noturna|módulo|modulo|tela|controle|botão|botao|registro|registrar|register|lançamento|fechamento|cliente|contrato|mascote|suporte|pagamento|tarifa|fatura|equipamento|visita|visit|atendimento|peças|pecas|frota)/i.test(value);
-  if (/(ajuda|ayuda|help)\b/i.test(value) || (project && /(como|how|onde|dónde|donde|tutorial|explica|explain)/i.test(value))) return 'help';
+  const asksHow = /(como|how|onde|dónde|donde|tutorial|explica|explain)/i.test(value);
+  if ((asksHow && project) || /(ajuda|ayuda|help)\b/i.test(value)) return 'help';
+  if (/\b(pendente|pendência|pendencia|pendentes|tengo|tenho|hay|tem|anything|pending|algo pendiente|fechamento|fechamentos|cierre|closing)\b/i.test(value)) return 'status';
   if (/(próximo passo|proximo passo|que podemos fazer|qué podemos hacer|what can we do|hoje|hoy|today|começar|comecar|empezar|next)/i.test(value)) return 'next_step';
   if (/^(oi|olá|ola|bom dia|boa tarde|boa noite|hello|hi|hola|buenos días|buenas|hey)(?:\s|$|[,.!?])/i.test(value)) return 'greeting';
   return 'other';

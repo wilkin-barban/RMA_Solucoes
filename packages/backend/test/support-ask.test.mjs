@@ -144,6 +144,11 @@ test('reconhece pedidos de ajuda em inglês e recusa ajuda fora do projeto', () 
   assert.equal(classifyIntent('How do I register a visit?'), 'help');
 });
 
+test('ajuda com contexto do projeto vence o estado', () => {
+  assert.equal(classifyIntent('Como registro um fechamento?'), 'help');
+  assert.equal(classifyIntent('Tenho um fechamento pendente'), 'status');
+});
+
 test('sem escopo selecionado, o contexto proíbe afirmar pendências específicas', () => {
   const { context } = buildAskMessages({ ...base, radar: null, guidance: null });
   assert.ok(!context.text.includes('Pendências do radar'));
