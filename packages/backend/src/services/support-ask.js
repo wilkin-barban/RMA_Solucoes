@@ -113,7 +113,8 @@ export function askContext({ module, guide, radar, guidance }) {
   const text = lines.join('\n');
   return {
     text,
-    pending: Boolean(guidance?.month || items.length),
+    // Same facts as the local answer: only radar items are pending, and a paid month never is.
+    pending: items.length > 0,
     scoped: Boolean(guidance || items.length),
     numbers: new Set(text.match(/\d+/g) ?? []),
     codes: new Set(text.match(/[a-z]+(?:_[a-z]+)+/g) ?? [])

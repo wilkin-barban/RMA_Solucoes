@@ -594,3 +594,23 @@ test('an administrator restores a previous prompt version and keeps the history'
   const missing=await call('/prompt/restore','POST',{version:99,currentPassword:password},'admin',token);
   assert.equal(missing.statusCode,404);
 });
+
+test('R2-003/R3-003: a paid month contradicts the provider and falls back locally', async t => {
+  const { call, calls, login, db } = await setup(t, { conversationAnswer: 'Há pendências no fechamento.' });
+  const token = await login();
+  const now = new Date().toISOString();
+  const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(new Date());
+  db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run('a9000000-0000-4000-8000-000000000001','Cliente pago sintético',now);
+  db.prepare("INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES('b9000000-0000-4000-8000-000000000002','a9000000-0000-4000-8000-000000000001','HOURLY_FROM_FIRST_VISIT',?)").run(now);
+  db.prepare('INSERT INTO monthly_closings(id,contract_id,month,state,created_at,updated_at) VALUES(?,?,?,?,?,?)').run('c9000000-0000-4000-8000-000000000003','b9000000-0000-4000-8000-000000000002',month,'PAID',now,now);
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  calls.length=0;
+  const scope={clientId:'a9000000-0000-4000-8000-000000000001',contractId:'b9000000-0000-4000-8000-000000000002',month};
+  const reply=await call('/ask','POST',{module:'closing',text:'Tenho algo pendente?',scope},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.ok(calls.some(entry=>entry.url.endsWith('/chat/completions')),'a rama do provedor foi executada');
+  assert.equal(reply.json().source,'local','o provedor não decide um mês pago');
+  assert.match(reply.json().answer,/pago/);
+});

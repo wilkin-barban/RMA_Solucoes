@@ -215,3 +215,12 @@ test('R1-001/R2-002/R3-002: credenciais e texto sem respaldo caem; a ajuda váli
   assert.equal(answerWithinContext('Há pendências no fechamento.', bare), false, 'sem contrato não se afirma estado');
   assert.equal(answerWithinContext('Revise o rascunho do fechamento.', bare), true, 'mencionar o módulo numa orientação não é afirmar pendência');
 });
+
+test('R2-003/R3-003: o pendente vem do radar, não do código de orientação', () => {
+  const open = buildAskMessages({ ...base, radar: { items: [{ code: 'review_draft', month: '2026-12' }] }, guidance: { month: 'review_draft', visit: null, reminder: 'review_draft' } });
+  const paid = buildAskMessages({ ...base, radar: { items: [] }, guidance: { month: 'paid', visit: null, reminder: null } });
+  const bare = buildAskMessages({ ...base, radar: null, guidance: null });
+  assert.equal(open.context.pending, true, 'pendente real');
+  assert.equal(paid.context.pending, false, 'mês pago não é pendente');
+  assert.equal(bare.context.pending, false, 'sem contrato não se inventa pendente');
+});
