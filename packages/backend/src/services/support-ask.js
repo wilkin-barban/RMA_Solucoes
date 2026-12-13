@@ -87,9 +87,15 @@ export function detectLanguage(text) {
   const es = count(/(\b(el|la|los|las|tengo|hay|pendiente|pendientes|hola|gracias|necesito|quiero|buenos|buenas|d[ií]as|hacer|hoy|qué|cómo|dónde|ayuda|cierre)\b|¿|¡)/g);
   const en = count(/(\b(the|what|how|there|pending|hello|hi|hey|thanks|please|anything|do|does|is|are|my|can|could|want|need|help|closing|contract|review)\b)/g);
   const pt = count(/(\b(tenho|tem|h[aá]|algo|pendente|pendentes|ol[aá]|oi|obrigado|obrigada|preciso|ajuda|favor|fechamento|revisar|como|onde|quando|n[aã]o|sim|voc[eê])\b)/g);
+  const first = pattern => { const m = value.match(pattern); return m ? value.indexOf(m[0]) : Number.MAX_SAFE_INTEGER; };
   if (es > en && es > pt) return 'es';
   if (en > pt && en > es) return 'en';
-  return 'pt';
+  // A tie is not Portuguese by default: the earliest decisive mark wins.
+  const marks = [[es, first(/(\b(el|la|los|las|tengo|hay|pendiente|pendientes|hola|gracias|necesito|quiero|buenos|buenas|d[ií]as|hacer|hoy|qué|cómo|dónde|ayuda|cierre)\b|¿|¡)/g), 'es'],
+    [en, first(/(\b(the|what|how|there|pending|hello|hi|hey|thanks|please|anything|do|does|is|are|my|can|could|want|need|help|closing|contract|review)\b)/g), 'en'],
+    [pt, first(/(\b(tenho|tem|h[aá]|algo|pendente|pendentes|ol[aá]|oi|obrigado|obrigada|preciso|ajuda|favor|fechamento|revisar|como|onde|quando|n[aã]o|sim|voc[eê])\b)/g), 'pt']];
+  marks.sort((a, b) => a[0] === 0 && b[0] === 0 ? a[1] - b[1] : b[0] - a[0]);
+  return marks[0][0] === 0 ? 'pt' : marks[0][2];
 }
 
 export function askContext({ module, guide, radar, guidance }) {
@@ -154,8 +160,11 @@ export function answerWithinContext(answer, context) {
   const claimsPending = /(há pendências|ha pendencias|hay pendientes|hay pendências|there are pending|tem pendências|tenho pendências|pending items|existe uma pendência|existe una pendencia|existe una pendência|há uma pendência|hay una pendiente|there is a pending)/i.test(value);
   const unsupportedPending = Boolean(context?.scoped) && !context?.pending && claimsPending;
   // A credential request is never a supported step, whatever module or language the provider used.
-  const asksSecret = /\b(senha|password|contraseña|contrasena|token|c[oó]digo de recupera[cç][aã]o|recovery code)\b/i.test(value)
-    && /\b(envie|mande|informe|compartilhe|comparta|comparte|digite|escreva|passe|pase|send|share|tell|provide|write|give|type|enter)\b/i.test(value);
+  // Diacritics are folded and verbs matched by stem, so conjugations and accents cannot
+  // walk around a fixed list of forms.
+  const folded = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const asksSecret = /\b(senha|password|contrasena|token|codigo de recuperacao|recovery code)\b/.test(folded)
+    && /\b(env|mand|inform|compart|digit|escrev|passe|pas|send|share|tell|provid|writ|giv|typ|entr)/.test(folded);
   // The answer must stay on the project: it shares a word with the allowed facts or names a project area.
   const project = /(central|noturna|m[oó]dulo|tela|controle|bot[aã]o|registro|lan[cç]amento|fechamento|cliente|contrato|mascote|suporte|pagamento|tarifa|fatura|equipamento|visita|atendimento|pe[cç]as|frota|pend[eê]ncia|painel|tutorial|radar|revis[aã]o|rascunho|escopo|selecione|seleccione|select)/i.test(value);
   const contextWords = new Set((String(context?.text ?? '').toLowerCase().match(/[a-záéíóúãõç]{4,}/g) ?? []));

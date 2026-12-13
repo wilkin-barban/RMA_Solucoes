@@ -224,3 +224,18 @@ test('R2-003/R3-003: o pendente vem do radar, não do código de orientação', 
   assert.equal(paid.context.pending, false, 'mês pago não é pendente');
   assert.equal(bare.context.pending, false, 'sem contrato não se inventa pendente');
 });
+
+test('R1-001: pedidos de credenciales com acentos e conjugações caem', () => {
+  const { context } = buildAskMessages(base);
+  for (const text of ['Envíe su contraseña al soporte.', 'Envie sua senha ao suporte.', 'Please send your password to support.', 'Mande sua senha para o suporte.', 'Comparta su contraseña con el soporte.']) {
+    assert.equal(answerWithinContext(text, context), false, text);
+  }
+  assert.equal(answerWithinContext('Revise o rascunho do fechamento.', context), true, 'a orientação válida continua aceita');
+});
+
+test('R3-005: pendentes em espanhol natural não caem no português', () => {
+  assert.equal(detectLanguage('Tengo algo pendiente, por favor'), 'es');
+  assert.equal(detectLanguage('Por favor, tenho algo pendente?'), 'pt');
+  assert.equal(detectLanguage('Me ajuda a revisar o fechamento?'), 'pt');
+  assert.equal(detectLanguage('Do I have pending items?'), 'en');
+});
