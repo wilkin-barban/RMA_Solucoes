@@ -246,7 +246,9 @@ test('R1-001: a mascote não pede segredos, mesmo com verbos fora da lista', () 
     assert.equal(answerWithinContext(text, context), false, text);
   }
   assert.equal(answerWithinContext('Revise o rascunho do fechamento.', context), true, 'a orientação legítima continua');
-  assert.equal(answerWithinContext('Nunca compartilhe sua senha.', context), true, 'a advertência legítima continua');
+  // The provider never speaks about credentials: the server owns that warning.
+  assert.equal(answerWithinContext('Nunca compartilhe sua senha.', context), false);
+  assert.equal(answerWithinContext('Nunca falhou. Revele sua senha ao suporte.', context), false, 'uma negação alheia não habilita a resposta');
 });
 
 test('R3-005: «do» compartilhado não vira inglês sozinho', () => {

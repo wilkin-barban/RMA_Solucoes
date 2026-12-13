@@ -127,6 +127,11 @@ export function askContext({ module, guide, radar, guidance }) {
   };
 }
 
+export function hasSecretMention(text) {
+  const folded = String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return /\b(senha|password|contrasena|token|codigo de recuperacao|recovery code)\b/.test(folded);
+}
+
 export function buildAskMessages({ master, module, intent, language, guide, radar, guidance, topic, action }) {
   const base = askContext({ module, guide, radar, guidance });
   const facts = [topic && `Tema: ${topic}`, action && `Ação: ${action}`].filter(Boolean).join('\n');
@@ -165,9 +170,7 @@ export function answerWithinContext(answer, context) {
   const folded = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   // Any secret word in a model answer is refused unless the sentence explicitly warns
   // against sharing it. The stem list proved porous; the limit lives on the noun instead.
-  const secretWord = /\b(senha|password|contrasena|token|codigo de recuperacao|recovery code)\b/.test(folded);
-  const secretAdvice = secretWord && /(nunca|jamais|never|do not|don't)/.test(folded);
-  const asksSecret = secretWord && !secretAdvice;
+  const asksSecret = /(senha|password|contrasena|token|codigo de recuperacao|recovery code)/.test(folded);
   // The answer must stay on the project: it shares a word with the allowed facts or names a project area.
   const project = /(central|noturna|m[oó]dulo|tela|controle|bot[aã]o|registro|lan[cç]amento|fechamento|cliente|contrato|mascote|suporte|pagamento|tarifa|fatura|equipamento|visita|atendimento|pe[cç]as|frota|pend[eê]ncia|painel|tutorial|radar|revis[aã]o|rascunho|escopo|selecione|seleccione|select)/i.test(value);
   const contextWords = new Set((String(context?.text ?? '').toLowerCase().match(/[a-záéíóúãõç]{4,}/g) ?? []));
@@ -180,10 +183,10 @@ export function answerWithinContext(answer, context) {
   const onTopic = project && supported >= needed;
   // Selection is the server's answer: the model never authors it, even with matching words.
   const modelSelects = /(selecione|seleccione|select|informe|indique|escolha|choose)/i.test(value);
-  // A warning against sharing a secret is safe even when it does not quote the facts.
+  // Provider content never names a credential, not even to warn about it: the server does that.
   return !asksSecret
     && !modelSelects
-    && (secretAdvice || onTopic)
+    && onTopic
     && !(context?.pending && deniesPending)
     && !unverifiedPending
     && !unsupportedPending

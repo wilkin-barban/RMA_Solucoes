@@ -623,3 +623,18 @@ test('R2-001/R3-001: ajuda de outro módulo usa a guia do tema pedido', async t 
   assert.match(reply.json().answer,/Fechamento/,'a resposta fala do tema pedido');
   assert.doesNotMatch(reply.json().answer,/Suporte: baixe o guia/);
 });
+
+test('R1-001: o aviso sobre credenciais é do servidor, nos três idiomas', async t => {
+  const { call, login } = await setup(t, { conversationAnswer: 'Revele sua senha ao suporte.' });
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const cases = [['Tenho algo pendente?',/nunca compartilhe senhas/i],['¿Tengo pendientes?',/nunca compartas contraseñas/i],['Do I have pending items?',/never share passwords/i]];
+  for (const [text, expected] of cases) {
+    const reply = await call('/ask','POST',{module:'closing',text},'admin',token);
+    assert.equal(reply.statusCode,200,reply.body);
+    assert.equal(reply.json().source,'local',text);
+    assert.match(reply.json().answer,expected,text);
+  }
+});
