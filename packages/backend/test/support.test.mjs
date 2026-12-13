@@ -22,7 +22,7 @@ async function setup(t, options = {}) {
     if (verify && vision && options.visionStatus) return Response.json({error:{message:'PROVIDER DETAIL '+key}}, {status:options.visionStatus});
     if(!verify) await options.onConversation?.();
     if(!verify&&options.conversationStatus)return new Response(null,{status:options.conversationStatus});
-    return Response.json({choices:[{message:{content: verify ? vision ? options.visionAnswer ?? (options.badVision ? 'ROSA' : 'AZUL') : 'OK' : 'Confira o fechamento no painel.'}}]});
+    return Response.json({choices:[{message:{content: verify ? vision ? options.visionAnswer ?? (options.badVision ? 'ROSA' : 'AZUL') : 'OK' : options.conversationAnswer ?? 'Confira o fechamento no painel.'}}]});
   };
   const config = { ...loadConfig({}), supportAdminIds: ['admin'], supportMasterKey: options.noMaster ? '' : Buffer.alloc(32,9).toString('base64') };
   const app = buildApp({db,config,supportFetch:fetch});
@@ -451,4 +451,29 @@ test('an unexpected breakdown failure is not reported as a missing vigência', a
   assert.doesNotMatch(body.answer, /vigência de tarifas/u, 'a broken snapshot never sends the operator to the tariffs');
   assert.match(body.answer, /avise o suporte técnico/u);
   assert.equal(calls.length, before, 'still no provider call');
+});
+
+// The administrator saves a Master Prompt and the free mode must apply it: the review demanded that
+// the configuration really reach the provider instead of being ignored (R2-001, R3-001, R3-002).
+test('free mode sends the saved master prompt to the provider',async t=>{
+  const {call,calls,login}=await setup(t,{conversationAnswer:'Consulte o tutorial do módulo.'});
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const master='PROMPT VERIFICADO PELO ADMINISTRADOR COM FATOS DO PROJETO';
+  assert.equal((await call('/prompt','PUT',{currentPassword:password,content:master},'admin',token)).statusCode,200);
+  calls.length=0;
+  const scope={clientId:'91132556-755c-4449-9154-fe1a6cec03bf',contractId:'9c661f4d-69ce-4aab-aa8c-33957363baf7',month:'2026-12'};
+  const reply=await call('/ask','POST',{module:'closing',text:'Tenho algo pendente?',scope},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.equal(reply.json().source,'provider','o modo livre usa o modelo');
+  const sent=calls.find(c=>c.url.endsWith('/chat/completions'));
+  assert.ok(sent,'o provedor foi chamado');
+  assert.ok(JSON.parse(sent.req.body).messages[0].content.includes(master),'o prompt guardado vai ao provedor');
+  calls.length=0;
+  const chat=await call('/chat','POST',{module:'closing',intent:'workflow'},'admin',token);
+  assert.equal(chat.statusCode,200,chat.body);
+  const demo=calls.find(c=>c.url.endsWith('/chat/completions'));
+  assert.ok(JSON.parse(demo.req.body).messages[0].content.includes(master),'o chat de demonstração também usa o prompt guardado');
 });

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { verifyPassword } from '../auth.js';
 import { deepSeek, decryptKey, encryptKey, guideContent, guidesByLanguage, masterKey } from '../services/support.js';
-import { DEFAULT_MASTER, classifyIntent, detectLanguage, hasPersonalData, helpModule, helpTopic } from '../services/support-ask.js';
+import { DEFAULT_MASTER, answerWithinContext, buildAskMessages, classifyIntent, detectLanguage, hasPersonalData, helpModule, helpTopic } from '../services/support-ask.js';
 
 const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
 const sample = new URL('../services/support-sample.png', import.meta.url);
@@ -281,14 +281,31 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:local.privacy};
       const intent=classifyIntent(text);
       if(intent==='other')return {source:'local',reason:'scope',answer:local.scope};
+      const catalog=guidesByLanguage[language]??guidesByLanguage.es;
+      const guidance=scope?operationalGuidance(db,scope):null;
+      const items=scope?operationalRadar(db).items.filter(item=>item.contractId===scope.contractId&&item.month===scope.month):[];
+      // The administrator's Master Prompt is the configured instruction set, so the free mode asks the
+      // provider with it plus the reviewed facts. The operator's question still never leaves the server:
+      // only its classified intent, the allowed facts and the language travel (R2-001, R3-001, R3-002).
+      const row=active();
+      if(row?.enabled&&admit(request.user.sub,'ask',8)){
+        let key;
+        try{key=decryptKey(row.encrypted,secret,row.model);}catch{key=null;}
+        if(key){
+          const {messages,context}=buildAskMessages({master:promptMaster(),module,intent,language,guide:catalog[module]??guideContent[module],radar:{items},guidance});
+          const result=await limited(reply,()=>provider.chat(key,row.model,messages));
+          if(!result)return;
+          if(result.error)return upstream(reply,result.error);
+          if(!answerWithinContext(result.answer,context))return {source:'local',reason:'clarify',answer:local.clarify};
+          return {source:'provider',answer:result.answer};
+        }
+      }
       if(intent==='help'){
         const target=helpModule(helpTopic(text))??module;
         return {source:'local',reason:'panel',answer:local.help((guidesByLanguage[language]??guidesByLanguage.es)[target]??guideContent[target])};
       }
       if(intent==='status'||intent==='next_step'){
         if(!scope)return {source:'local',reason:'scope',answer:local.select};
-        const guidance=operationalGuidance(db,scope);
-        const items=operationalRadar(db).items.filter(item=>item.contractId===scope.contractId&&item.month===scope.month);
         if(intent==='status'){
           const codes=[...new Set([guidance?.month,guidance?.visit,guidance?.reminder,...items.map(item=>item.code)].filter(Boolean))];
           return {source:'local',reason:'panel',answer:codes.length?local.pending(codes):local.clear};
@@ -298,7 +315,6 @@ export function registerSupport(app,{db,config,fetcher}) {
       }
       if(!admit(request.user.sub,'ask',8))return fail(reply,429,'support_limit');
       if(intent==='greeting')return {source:'local',answer:local.greeting};
-      return {source:'local',reason:'scope',answer:local.scope};
     });
     api.post('/chat',{bodyLimit:1024},async(request,reply)=>{
       const input=chatInput.safeParse(request.body);
@@ -307,7 +323,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!row?.enabled)return fail(reply,503,'support_unavailable');
       if(!admit(request.user.sub,'chat',8))return fail(reply,429,'support_limit');
       const {module,intent}=input.data;
-      const messages=[{role:'system',content:'Responda sempre em português do Brasil, independentemente do idioma da pergunta. Você é a mascote da Central Noturna e conhece o fluxo descrito abaixo. Fale com leveza e clareza, como quem orienta um colega. Cite os nomes dos controles e dê passos curtos quando ajudarem. Se algo estiver fora da orientação, diga que não consegue confirmar. Você explica, nunca executa ações. Não invente registros, valores ou fatos. Use apenas esta orientação do módulo: '+guideContent[module]}];
+      const messages=[{role:'system',content:promptMaster()+'\n\nResponda sempre em português do Brasil, independentemente do idioma da pergunta. Você é a mascote da Central Noturna e conhece o fluxo descrito abaixo. Fale com leveza e clareza, como quem orienta um colega. Cite os nomes dos controles e dê passos curtos quando ajudarem. Se algo estiver fora da orientação, diga que não consegue confirmar. Você explica, nunca executa ações. Não invente registros, valores ou fatos. Use apenas esta orientação do módulo: '+guideContent[module]}];
       messages.push(intent==='image'?await imageMessage('Leia o aviso desta captura fictícia de Fechamento. Explique o que o operador deve fazer sem tocar em registros.',demo):
         {role:'user',content:intent==='rules'?'O que devo conferir e evitar neste módulo?':'Como começo a usar este módulo? Dê passos curtos.'});
       let key;
