@@ -71,7 +71,8 @@ test('S9 team 5: the guard rejects inventions, secrets and destructive steps', (
   assert.equal(answerWithinContext('Há 999 pendências no contrato.', pt), false);
   assert.equal(answerWithinContext('O código é inventado_xyz.', pt), false);
   assert.equal(answerWithinContext('No hay pendientes en el contrato.', es), false);
-  assert.equal(answerWithinContext('Selecione um contrato para eu verificar as pendências.', pt), true);
+  // The model never authors a selection; the route asks for it (review R1-001, R2-002, R3-002).
+  assert.equal(answerWithinContext('Selecione um contrato para eu verificar as pendências.', pt), false);
   assert.equal(answerWithinContext('Revise o rascunho do fechamento.', pt), true);
 });
 
