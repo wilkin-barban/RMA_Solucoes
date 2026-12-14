@@ -8,5 +8,5 @@ services:
 
 networks:
   shared-edge:
-    name: portafolio_default
+    name: ${RMA_EDGE_NETWORK:-portafolio_default}
     external: true

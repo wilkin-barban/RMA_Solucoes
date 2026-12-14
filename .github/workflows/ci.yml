@@ -28,6 +28,31 @@ jobs:
       - run: npm test
       - name: Test paired retention report
         run: python3 -B scripts/test-retention-pairs.py
+      - name: Test deploy network contract
+        run: bash scripts/test-deploy-edge.sh
+      - name: Rehearse the shared-network alias in a throwaway network
+        run: |
+          set -euo pipefail
+          N="rma-ci-edge-${GITHUB_RUN_ID}-${RANDOM}"
+          cleanup() { docker rm -f "${N}-web" "${N}-proxy" >/dev/null 2>&1 || true; docker network rm "$N" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          docker network create "$N" >/dev/null
+          start_web() {
+            docker run -d --name "${N}-web" --network "$N" --network-alias rma-web \
+              --entrypoint sh nginx:alpine \
+              -c 'echo ok > /usr/share/nginx/html/index.html; nginx -g "daemon off;"' >/dev/null
+          }
+          start_web
+          docker run -d --name "${N}-proxy" --network "$N" \
+            --entrypoint sh nginx:alpine -c 'sleep 120' >/dev/null
+          sleep 3
+          docker exec "${N}-proxy" sh -c 'wget -qO- --timeout=5 http://rma-web:80/ | grep -q ok'
+          echo "alias resolves before recreate"
+          docker rm -f "${N}-web" >/dev/null
+          start_web
+          sleep 3
+          docker exec "${N}-proxy" sh -c 'wget -qO- --timeout=5 http://rma-web:80/ | grep -q ok'
+          echo "alias resolves after recreate"
       - name: Test API-only deployment preflight
         run: bash scripts/test-deploy-api-only.sh
       - name: Audit production dependencies

@@ -51,7 +51,10 @@ if RMA_ENV_FILE="$tmp/api.env" "$root/scripts/deploy.sh" --api-onyl; then
   printf 'unknown switch must not fall through to deploy\n' >&2
   exit 1
 fi
-all="$(RMA_DRY_RUN=1 RMA_ENV_FILE="$tmp/api.env" "$root/scripts/deploy.sh")"
+# The default plan is asserted for its shape, not for edge membership: the
+# shared-network preflight belongs to test-deploy-edge.sh and needs a host
+# network this fixture does not provide.
+all="$(RMA_EDGE=0 RMA_DRY_RUN=1 RMA_ENV_FILE="$tmp/api.env" "$root/scripts/deploy.sh")"
 grep -Eq 'build$' <<<"$all"
 grep -Eq 'up -d$' <<<"$all"
 grep -Eq 'tag .*[-]web' <<<"$all"
