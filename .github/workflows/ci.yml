@@ -55,6 +55,13 @@ jobs:
           echo "alias resolves after recreate"
       - name: Test API-only deployment preflight
         run: bash scripts/test-deploy-api-only.sh
+      - name: Support guidance acceptance
+        run: |
+          set -euo pipefail
+          for tool in curl ss node mktemp; do
+            command -v "$tool" >/dev/null || { echo "missing prerequisite: $tool"; exit 1; }
+          done
+          bash scripts/test-ask-guidance.sh
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Validate Compose files
