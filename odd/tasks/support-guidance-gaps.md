@@ -36,3 +36,16 @@ La primera regla enrutaba `account` con `/cnpj/i`: el pedido «Qual é o CNPJ do
 - `packages/backend/src/services/support.js` — guías.
 - `packages/backend/src/routes/support.js` — ruteo y protección.
 - `scripts/test-ask-guidance.sh` — aceptación por el endpoint real.
+
+## Revalidação independente do PR #31
+
+Critérios de aceitação no `POST /api/support/ask`, com operador autenticado e provedor simulado ativo:
+
+- Com **Lançamentos** aberto, um total genérico de vendas recebe `scope`, não o tutorial de visitas. Registrar uma visita continua orientando a seleção de cliente, contrato e mês, o lançamento e a revisão do total.
+- Com **Fechamento** aberto, perguntar se chegou um documento de fornecedor recebe `scope`. Uma divergência de valor ou pergunta de como conferir a fatura recebe orientação de revisão, sem confirmar pagamento.
+- Uma pergunta exclusivamente conceitual sobre CNPJ recebe `guide`. Pedido de número armazenado, mesmo misturado com conceito, recebe `privacy`; dúvida ambígua recebe `clarify`. Nenhum desses caminhos consulta clientes/contratos ou aciona o provedor.
+- As respostas dos caminhos acima têm `source: local`. A verificação usa sessão, dados e provedor sintéticos e valida motivo, conteúdo e contagem de chamadas.
+
+RED reproduzido no head `0939bea`: os negativos dentro do módulo retornavam `guide`; o pedido misto de CNPJ recebia orientação. Variantes legítimas também caíam em `clarify`/`panel`, ou chamavam o provedor. A correção decide esses casos antes do classificador genérico, sem alterar o Prompt Mestre ou a infraestrutura de produção.
+
+Na revisão, novos RED cobriram CRM externo, faturas de energia, edição de atendimento e pedido indireto de CNPJ. A resolução rejeita referências externas, pede esclarecimento na edição em vez de ensinar a criar e exige vínculo com o painel para orientar sobre divergência. O fluxo de uma fatura recebida com valor divergente do painel continua coberto.
