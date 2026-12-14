@@ -4,13 +4,13 @@ const origin = 'https://api.deepseek.com';
 const errors = { 401:'provider_auth', 402:'provider_balance', 429:'provider_limit', 503:'provider_unavailable' };
 export const guideContent = Object.freeze({
   overview: 'Visão geral: confira cliente, contrato e mês antes de interpretar o resumo.',
-  entries: 'Lançamentos: use Novo atendimento; revise os campos e clique em Salvar lançamento. Se o mês estiver bloqueado, não force a alteração; confira o fechamento com o responsável.',
+  entries: 'Lançamentos: comece escolhendo o cliente e o contrato. Depois selecione o mês, use Novo atendimento para registrar a visita e revise o total antes de clicar em Salvar lançamento. O operador faz a alteração; a orientação não altera nada. Se o mês estiver bloqueado, não force a alteração; confira o fechamento com o responsável.',
   equipment: 'Equipamentos: selecione o cliente antes de consultar a frota ou cadastrar uma máquina.',
   parameters: 'Parâmetros: selecione o cliente; confira contratos, datas de vigência e feriados. Não altere histórico para substituir uma regra nova.',
-  closing: 'Fechamento: Rascunho permite revisão. Enviar para conferência muda o estado interno e bloqueia os lançamentos; não envia mensagem ao cliente. Resumo para WhatsApp abre um texto para revisão e envio manual. Confirme o crédito no banco antes de registrar pagamento.',
+  closing: 'Fechamento: Rascunho permite revisão. Se um documento externo divergir do painel, confira a fatura e o estado do fechamento no próprio painel, compare visita por visita e peça a revisão ao responsável; não é possível afirmar a causa sem conferir os registros. Enviar para conferência muda o estado interno e bloqueia os lançamentos; não envia mensagem ao cliente. Resumo para WhatsApp abre um texto para revisão e envio manual. Documento ou fatura não confirmam pagamento: confirme o crédito no banco antes de registrar pagamento.',
   history: 'Histórico: filtre cliente, contrato e mês para conferir fechamentos. Não reabra um mês pago por conta própria; procure suporte.',
   trash: 'Lixeira: confira o que foi removido. Para restaurar um contrato cujo cliente também foi removido, restaure o cliente primeiro. Não esvazie a lixeira sem orientação.',
-  account: 'Minha conta: atualize dados e revise segurança e sessões. Nunca compartilhe sua senha ou um código de recuperação.',
+  account: 'Minha conta: atualize dados e revise segurança e sessões. O CNPJ no cadastro identifica a empresa e liga o cliente ao contrato e à emissão de notas; é um dado do cadastro, não uma consulta. Nunca compartilhe sua senha ou um código de recuperação.',
   support: 'Suporte: baixe o guia oficial da Central Noturna ou consulte o portfólio do suporte técnico.'
 });
 export const guidesByLanguage = Object.freeze({
