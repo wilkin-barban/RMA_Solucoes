@@ -759,7 +759,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
           </button>
           {commandMenu&&<div className="support-command-menu" role="menu" aria-label="Comandos da mascote">
             <button type="button" role="menuitem" data-support-target="support-command-tutorial" onClick={()=>{setCommandMenu(false);runTutorial();}}>Tutorial do módulo</button>
-            <button type="button" role="menuitem" data-support-target="support-command-free" onClick={()=>{setCommandMenu(false);setDraft('/livre ');requestAnimationFrame(()=>document.getElementById('support-question-input')?.focus());}}>Modo livre (IA)</button>
+            <button type="button" role="menuitem" data-support-target="support-command-free" onClick={()=>{setCommandMenu(false);setDraft(previous=>/^\/livre\s/.test(previous)?previous:previous.trim()?`/livre ${previous.trim()}`:'/livre ');requestAnimationFrame(()=>document.getElementById('support-question-input')?.focus());}}>Modo livre (IA)</button>
           </div>}
         </div>
         <textarea id="support-question-input" rows={1} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Pergunte sobre esta tela…"/>
