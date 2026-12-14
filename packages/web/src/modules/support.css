@@ -112,6 +112,12 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-command{display:grid;place-items:center;flex:none;width:2.25rem;height:2.25rem;border:1px solid #33566A;border-radius:.6rem;background:#0A1A24;color:#9FB3BF}
 .support-command:hover{background:#15303D;color:#EAF6FB}
 .support-command:focus-visible{outline:2px solid #fb923c;outline-offset:2px}
+.support-command-wrap{position:relative;display:flex;flex:none}
+.support-command-menu{position:absolute;bottom:calc(100% + .35rem);left:0;z-index:30;display:grid;min-width:12rem;padding:.3rem;border:1px solid #33566A;border-radius:.6rem;background:#0A1A24;box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.support-command-menu button{padding:.5rem .6rem;border:0;border-radius:.4rem;background:transparent;color:#EAF6FB;font:inherit;font-size:.8rem;text-align:left}
+.support-command-menu button:hover,.support-command-menu button:focus-visible{background:#15303D}
+.support-privacy{display:block;margin-top:.25rem;color:#fbbf24;font-size:.7rem}
+.support-privacy-note{margin:.35rem 0 0;color:#fbbf24;font-size:.72rem}
 .support-send{display:grid;place-items:center;flex:none;width:2.25rem;height:2.25rem;border:1px solid #33566A;border-radius:.6rem;background:#1D4A5E;color:#EAF6FB}
 .support-send:hover:not(:disabled){background:#265C73}
 .support-send:disabled{opacity:.45;cursor:not-allowed}
@@ -145,3 +151,8 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-tutorial h3{margin:0;font-size:.95rem}
 .support-tutorial p{margin:0;font-size:.82rem;line-height:1.4}
 .support-tutorial-notice{position:fixed;left:max(1rem,env(safe-area-inset-left));bottom:max(1.6rem,env(safe-area-inset-bottom));margin:0;padding:.5rem .7rem;background:#173546;border-left:3px solid #fb923c;font-size:.8rem;z-index:41}
+.support-prompt-trial{margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--line)}
+.support-prompt-trial.is-approved{border-color:#2f7d4f;background:rgba(47,125,79,.08)}
+.support-prompt-trial.is-rejected{border-color:#a33;background:rgba(170,51,51,.08)}
+.support-prompt-trial.is-rejected p{opacity:.72;font-style:italic}
+.support-prompt-trial small{display:block;margin-top:6px}

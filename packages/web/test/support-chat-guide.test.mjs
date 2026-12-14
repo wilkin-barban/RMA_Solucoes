@@ -99,7 +99,7 @@ test('a janela do tutorial pode ser arrastada pelo cabeçalho', async () => {
   } finally { delete tutorialScripts.support; await mounted.unmount(); globalThis.fetch = original; }
 });
 
-test('o botão de comandos abre o tutorial', async () => {
+test('o botão de comandos abre o menu e o tutorial', async () => {
   tutorialScripts.support = [{ target: 'support-guide-pdf', title: 'Baixar o guia', body: 'O botão fica no painel autenticado.' }];
   const original = globalThis.fetch;
   globalThis.fetch = async () => response([]);
@@ -107,7 +107,25 @@ test('o botão de comandos abre o tutorial', async () => {
   try {
     await open(mounted.container);
     await act(async () => mounted.container.querySelector('.support-command').click());
+    const menu = mounted.container.querySelector('.support-command-menu');
+    assert.ok(menu, 'the command menu opens');
+    await act(async () => [...menu.querySelectorAll('button')].find(button => button.textContent.includes('Tutorial')).click());
     await waitFor(() => mounted.container.querySelector('.support-tutorial'), 'tutorial panel');
     assert.equal(mounted.container.querySelector('#support-question-input'), null, 'the chat closes and the tutorial takes over');
   } finally { delete tutorialScripts.support; await mounted.unmount(); globalThis.fetch = original; }
+});
+
+test('o menu insere /livre e fecha sem enviar', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => response([]);
+  const mounted = await mount(baseProps({ module: 'support' }));
+  try {
+    await open(mounted.container);
+    await act(async () => mounted.container.querySelector('.support-command').click());
+    const menu = mounted.container.querySelector('.support-command-menu');
+    await act(async () => [...menu.querySelectorAll('button')].find(button => button.textContent.includes('Modo livre')).click());
+    assert.equal(mounted.container.querySelector('#support-question-input').value, '/livre ');
+    assert.ok(mounted.container.querySelector('.support-privacy-note'), 'the privacy warning appears before sending');
+    assert.equal(mounted.container.querySelector('.support-command-menu'), null, 'the menu closes after choosing');
+  } finally { await mounted.unmount(); globalThis.fetch = original; }
 });
