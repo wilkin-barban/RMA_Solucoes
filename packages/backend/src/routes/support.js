@@ -345,9 +345,11 @@ export function registerSupport(app,{db,config,fetcher}) {
         closing:/(discrep|diverg|documento|fatura|valor diferente|confer[êe]ncia)/i,
         account:/cnpj/i,
       };
-      // Un pedido de valor sigue siendo privado: nunca se enruta a la guía.
-      const pideDato=/(qual\s+(?:[ée]|seria)\s+(?:o\s+)?cnpj|preciso\s+(?:d[oe]|de)\s+(?:n[úu]mero|cnpj|dado)|me\s+(?:passe|d[êe]|da|diga|informe)|(?:mostre|revele|consulte|busque|list[ee])\b)/i.test(text);
-      if(intent==='other'&&pideDato&&moduleTerms[module]?.test(text)){
+      // Con CNPJ solo se orienta la pregunta de concepto. Cualquier otra mención
+      // (directa o indirecta) es un pedido de valor y va a la negación de privacidad.
+      const mencionaCnpj=/cnpj/i.test(text);
+      const preguntaConcepto=/(por\s*que|porque|para\s+que|o\s+que\s+[ée]|qual\s+(?:a\s+)?(?:fun[çc][ãa]o|finalidade)|serve)/i.test(text);
+      if(intent==='other'&&mencionaCnpj&&!preguntaConcepto){
         return {source:'local',reason:'privacy',answer:local.privacy};
       }
       if(intent==='other'&&moduleTerms[module]?.test(text)){
