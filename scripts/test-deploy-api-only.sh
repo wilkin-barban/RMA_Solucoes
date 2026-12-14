@@ -9,7 +9,10 @@ plan="$(RMA_DRY_RUN=1 RMA_ENV_FILE="$tmp/api.env" "$root/scripts/deploy.sh" --ap
 grep -Fq 'api only' <<<"$plan" || { printf 'RED: --api-only activates the default full-stack plan\n' >&2; exit 1; }
 grep -Eq 'build api$' <<<"$plan"
 grep -Eq 'up -d --no-deps --no-build --pull never api$' <<<"$plan"
-! grep -Eq 'up -d$|tag .*[-]web|prune-disk' <<<"$plan"
+if grep -Eq 'up -d$|tag .*[-]web|prune-disk' <<<"$plan"; then
+  printf 'RED: --api-only plan includes a full-stack operation\n' >&2
+  exit 1
+fi
 
 mkdir "$tmp/bin"
 cat >"$tmp/bin/docker" <<'MOCK'
@@ -55,10 +58,14 @@ grep -Eq 'tag .*[-]web' <<<"$all"
 [[ ! -s "$DOCKER_TEST_LOG" ]]
 printf 'PASS: API-only dry run, static/dynamic/unavailable refusal, flag validation and unchanged default plan\n'
 
-cat >"$tmp/poison.env" <<'ENV'
-JWT_SECRET=$(touch "$DOCKER_TEST_LOG")
-ENV
+env_sentinel="$tmp/env-evaluated"
+[[ ! -e "$env_sentinel" ]]
+printf 'JWT_SECRET=$(touch "%s")\n' "$env_sentinel" >"$tmp/poison.env"
 RMA_DRY_RUN=1 RMA_ENV_FILE="$tmp/missing.env" "$root/scripts/deploy.sh" --api-only >/dev/null
 RMA_DRY_RUN=1 RMA_ENV_FILE="$tmp/poison.env" "$root/scripts/deploy.sh" --api-only >/dev/null
+if [[ -e "$env_sentinel" ]]; then
+  printf 'RED: --api-only plan evaluated the environment file\n' >&2
+  exit 1
+fi
 [[ ! -s "$DOCKER_TEST_LOG" ]]
 printf 'PASS: plan does not require, evaluate or source an env file and never invokes Docker\n'
