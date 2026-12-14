@@ -13,6 +13,31 @@ export const guideContent = Object.freeze({
   account: 'Minha conta: atualize dados e revise segurança e sessões. Nunca compartilhe sua senha ou um código de recuperação.',
   support: 'Suporte: baixe o guia oficial da Central Noturna ou consulte o portfólio do suporte técnico.'
 });
+export const guidesByLanguage = Object.freeze({
+  pt: guideContent,
+  es: Object.freeze({
+    overview: 'Visión general: confirme cliente, contrato y mes antes de interpretar el resumen.',
+    entries: 'Lanzamientos: use Nuevo atendimiento; revise los campos y haga clic en Guardar lanzamiento. Si el mes está bloqueado, no fuerce el cambio; consulte el cierre con el responsable.',
+    equipment: 'Equipos: seleccione el cliente antes de consultar la flota o registrar una máquina.',
+    parameters: 'Parámetros: seleccione el cliente; confirme contratos, fechas de vigencia y feriados. No altere el historial para sustituir una regla nueva.',
+    closing: 'Cierre: Borrador permite revisión. Enviar a conferencia cambia el estado interno y bloquea los lanzamientos; no envía mensaje al cliente. Resumen para WhatsApp abre un texto para revisión y envío manual. Confirme el crédito en el banco antes de registrar el pago.',
+    history: 'Historial: filtre cliente, contrato y mes para consultar cierres. No reabra un mes pagado por cuenta propia; busque soporte.',
+    trash: 'Papelera: consulte lo que se eliminó. Para restaurar un contrato cuyo cliente también se eliminó, restaure primero el cliente. No vacíe la papelera sin orientación.',
+    account: 'Mi cuenta: actualice los datos y revise seguridad y sesiones. Nunca comparta su contraseña ni un código de recuperación.',
+    support: 'Soporte: descargue la guía oficial de Central Noturna o consulte el portafolio del soporte técnico.'
+  }),
+  en: Object.freeze({
+    overview: 'Overview: confirm the customer, contract and month before reading the summary.',
+    entries: 'Entries: use New service; review the fields and click Save entry. If the month is locked, do not force the change; check the closing with the owner.',
+    equipment: 'Equipment: select the customer before checking the fleet or registering a machine.',
+    parameters: 'Parameters: select the customer; confirm contracts, effective dates and holidays. Do not change history to replace a new rule.',
+    closing: 'Closing: Draft allows review. Send for review changes the internal state and locks entries; it does not message the customer. WhatsApp summary opens a text for review and manual sending. Confirm the credit at the bank before recording the payment.',
+    history: 'History: filter customer, contract and month to check closings. Do not reopen a paid month on your own; contact support.',
+    trash: 'Trash: check what was removed. To restore a contract whose customer was also removed, restore the customer first. Do not empty the trash without guidance.',
+    account: 'My account: update your details and review security and sessions. Never share your password or a recovery code.',
+    support: 'Support: download the official Central Noturna guide or check the technical support portfolio.'
+  })
+});
 export const masterKey = raw => typeof raw === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(raw) && Buffer.from(raw,'base64').length === 32 ? Buffer.from(raw,'base64') : null;
 const aad = model => Buffer.from('rma-support-deepseek-v1:'+model);
 export function encryptKey(key, secret, model) {

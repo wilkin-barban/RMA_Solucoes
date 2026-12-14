@@ -22,7 +22,7 @@ async function setup(t, options = {}) {
     if (verify && vision && options.visionStatus) return Response.json({error:{message:'PROVIDER DETAIL '+key}}, {status:options.visionStatus});
     if(!verify) await options.onConversation?.();
     if(!verify&&options.conversationStatus)return new Response(null,{status:options.conversationStatus});
-    return Response.json({choices:[{message:{content: verify ? vision ? options.visionAnswer ?? (options.badVision ? 'ROSA' : 'AZUL') : 'OK' : 'Confira o fechamento no painel.'}}]});
+    return Response.json({choices:[{message:{content: verify ? vision ? options.visionAnswer ?? (options.badVision ? 'ROSA' : 'AZUL') : 'OK' : options.conversationAnswer ?? 'Confira o fechamento no painel.'}}]});
   };
   const config = { ...loadConfig({}), supportAdminIds: ['admin'], supportMasterKey: options.noMaster ? '' : Buffer.alloc(32,9).toString('base64') };
   const app = buildApp({db,config,supportFetch:fetch});
@@ -451,4 +451,327 @@ test('an unexpected breakdown failure is not reported as a missing vigência', a
   assert.doesNotMatch(body.answer, /vigência de tarifas/u, 'a broken snapshot never sends the operator to the tariffs');
   assert.match(body.answer, /avise o suporte técnico/u);
   assert.equal(calls.length, before, 'still no provider call');
+});
+
+// The administrator saves a Master Prompt and the free mode must apply it: the review demanded that
+// the configuration really reach the provider instead of being ignored (R2-001, R3-001, R3-002).
+test('free mode sends the saved master prompt to the provider',async t=>{
+  const {call,calls,login,db}=await setup(t,{conversationAnswer:'Revise o rascunho do fechamento no painel.'});
+  const token=await login();
+  const now=new Date().toISOString();
+  db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run('91132556-755c-4449-9154-fe1a6cec03bf','Cliente sintético do prompt',now);
+  db.prepare("INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES('9c661f4d-69ce-4aab-aa8c-33957363baf7','91132556-755c-4449-9154-fe1a6cec03bf','HOURLY_FROM_FIRST_VISIT',?)").run(now);
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const master='PROMPT VERIFICADO PELO ADMINISTRADOR COM FATOS DO PROJETO';
+  assert.equal((await call('/prompt','PUT',{currentPassword:password,content:master},'admin',token)).statusCode,200);
+  calls.length=0;
+  const scope={clientId:'91132556-755c-4449-9154-fe1a6cec03bf',contractId:'9c661f4d-69ce-4aab-aa8c-33957363baf7',month:'2026-12'};
+  const reply=await call('/ask','POST',{module:'closing',text:'¿Tengo pendientes?',scope},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  const sent=calls.find(c=>c.url.endsWith('/chat/completions'));
+  assert.ok(sent,'o provedor foi chamado');
+  // The guard may reject the provider's phrasing and fall back; what this test pins is the trip.
+  assert.ok(['provider','local'].includes(reply.json().source),JSON.stringify(reply.json()));
+  assert.ok(JSON.parse(sent.req.body).messages[0].content.includes(master),'o prompt guardado vai ao provedor');
+  calls.length=0;
+  const chat=await call('/chat','POST',{module:'closing',intent:'workflow'},'admin',token);
+  assert.equal(chat.statusCode,200,chat.body);
+  const demo=calls.find(c=>c.url.endsWith('/chat/completions'));
+  assert.ok(JSON.parse(demo.req.body).messages[0].content.includes(master),'o chat de demonstração também usa o prompt guardado');
+});
+
+test('a provider failure falls back to the local answer instead of failing the request',async t=>{
+  const {call,login}=await setup(t,{conversationStatus:502});
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const reply=await call('/ask','POST',{module:'closing',text:'Como registro um lançamento?'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.equal(reply.json().source,'local');
+});
+
+test('the selected scope decides pending items, paid months and the step',async t=>{
+  const {db,call,login}=await setup(t);
+  const token=await login();
+  // No provider: this test pins what the panel decides on its own.
+  const now=new Date().toISOString();
+  const month=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(new Date());
+  const cid=n=>'a0000000-0000-4000-8000-00000000000'+n;
+  const kid=n=>'b0000000-0000-4000-8000-00000000000'+n;
+  const make=(n,state)=>{
+    db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run(cid(n),'Cliente sintético '+n,now);
+    db.prepare("INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES(?,?,'HOURLY_FROM_FIRST_VISIT',?)").run(kid(n),cid(n),now);
+    if(state)db.prepare('INSERT INTO monthly_closings(id,contract_id,month,state,created_at,updated_at) VALUES(?,?,?,?,?,?)').run('c0000000-0000-4000-8000-00000000000'+n,kid(n),month,state,now,now);
+  };
+  make(1,'SENT');make(2,'SENT');make(3,'SENT');
+  make(4,'DRAFT');make(5,'PAID');make(6,null);
+  const ask=async scope=>{
+    const reply=await call('/ask','POST',{module:'closing',text:'¿Tengo pendientes?',scope},'admin',token);
+    assert.equal(reply.statusCode,200,reply.body);
+    return reply.json();
+  };
+  // The selected contract is fourth in the global priority order: it must still answer for itself.
+  const outside=await ask({clientId:cid(4),contractId:kid(4),month});
+  assert.match(outside.answer,/borrador/,'fuera del top 3 global sigue respondiendo');
+  assert.doesNotMatch(outside.answer,/sin pendientes/);
+  const paid=await ask({clientId:cid(5),contractId:kid(5),month});
+  assert.match(paid.answer,/pagado/);
+  assert.doesNotMatch(paid.answer,/\bpaid\b/,'un cierre pagado no es un pendiente');
+  const clean=await ask({clientId:cid(6),contractId:kid(6),month});
+  assert.match(clean.answer,/no tiene pendientes/);
+  const foreign=await ask({clientId:cid(1),contractId:kid(4),month});
+  assert.match(foreign.answer,/Selecciona cliente, contrato y mes/);
+  const missing=await ask(undefined);
+  assert.match(missing.answer,/Selecciona cliente, contrato y mes/);
+});
+
+test('the free path sends allowed facts, never the raw question or identifiers',async t=>{
+  const {call,calls,login,db}=await setup(t,{conversationAnswer:'Revise o rascunho do fechamento.'});
+  const token=await login();
+  const now=new Date().toISOString();
+  db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run('d0000000-0000-4000-8000-000000000001','Cliente sintético do vazamento',now);
+  db.prepare("INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES('e0000000-0000-4000-8000-000000000002','d0000000-0000-4000-8000-000000000001','HOURLY_FROM_FIRST_VISIT',?)").run(now);
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  calls.length=0;
+  const scope={clientId:'d0000000-0000-4000-8000-000000000001',contractId:'e0000000-0000-4000-8000-000000000002',month:'2026-12'};
+  const reply=await call('/ask','POST',{module:'closing',text:'Como revisar o fechamento? MARCADOR-ZEBRA-993',scope},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  const sent=calls.find(c=>c.url.endsWith('/chat/completions'));
+  assert.ok(sent,'o provedor foi chamado');
+  const body=sent.req.body;
+  assert.ok(!body.includes('MARCADOR'),'a pergunta crua não sai do servidor');
+  assert.ok(!body.includes('ZEBRA-993'));
+  assert.ok(!body.includes(scope.clientId)&&!body.includes(scope.contractId),'identificadores não saem');
+  assert.ok(body.includes('Tema: closing'),'o tema permitido vai');
+  assert.ok(body.includes('Ação: review'),'a ação permitida vai');
+});
+
+test('an administrator tests a prompt version without activating it',async t=>{
+  const {call,calls,login}=await setup(t,{conversationAnswer:'{"kind":"guidance","topic":"closing","action":"review"}'});
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const before=await call('/prompt','GET',undefined,'admin',token);
+  calls.length=0;
+  const draft='RASCUNHO DE TESTE QUE NAO DEVE SER ATIVADO';
+  const reply=await call('/prompt/test','POST',{content:draft},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.equal(reply.json().verdict,'approved');
+  assert.equal(reply.json().classification.topic,'closing');
+  assert.match(reply.json().preview,/Para revisar:/);
+  assert.equal(reply.json().verdict,'approved','uma orientação do tema com ação é aceita sem escopo de cliente');
+  const sent=calls.find(c=>c.url.endsWith('/chat/completions'));
+  assert.ok(sent,'a prova consulta o provedor');
+  assert.ok(JSON.parse(sent.req.body).messages[0].content.includes(draft),'a prova usa o texto do rascunho');
+  const after=await call('/prompt','GET',undefined,'admin',token);
+  assert.deepEqual(after.json(),before.json(),'a prova não muda a versão ativa');
+  const forbidden=await call('/prompt/test','POST',{content:draft},'other','');
+  assert.equal(forbidden.statusCode,403,'só o administrador testa instruções');
+});
+
+test('an administrator restores a previous prompt version and keeps the history',async t=>{
+  const {call,login}=await setup(t);
+  const token=await login();
+  const first='PRIMEIRA VERSAO COM FATOS DO PROJETO CENTRAL NOTURNA';
+  const second='SEGUNDA VERSAO COM FATOS DO PROJETO CENTRAL NOTURNA';
+  assert.equal((await call('/prompt','PUT',{currentPassword:password,content:first},'admin',token)).json().version,1);
+  assert.equal((await call('/prompt','PUT',{currentPassword:password,content:second},'admin',token)).json().version,2);
+  const history=await call('/prompt/history','GET',undefined,'admin',token);
+  assert.equal(history.statusCode,200,history.body);
+  assert.deepEqual(history.json().versions.map(v=>v.version),[1],'o historial mostra as versões anteriores');
+  const noPassword=await call('/prompt/restore','POST',{version:1},'admin',token);
+  assert.equal(noPassword.statusCode,400,'restaurar exige a senha atual no corpo');
+  const restored=await call('/prompt/restore','POST',{version:1,currentPassword:password},'admin',token);
+  assert.equal(restored.statusCode,200,restored.body);
+  assert.equal(restored.json().content,first);
+  assert.equal(restored.json().version,3,'restaurar cria uma versão nova');
+  const after=await call('/prompt/history','GET',undefined,'admin',token);
+  assert.deepEqual(after.json().versions.map(v=>v.version).sort((a,b)=>a-b),[1,2],'o historial conserva tudo');
+  const missing=await call('/prompt/restore','POST',{version:99,currentPassword:password},'admin',token);
+  assert.equal(missing.statusCode,404);
+});
+
+test('R2-003/R3-003: a paid month contradicts the provider and falls back locally', async t => {
+  const { call, calls, login, db } = await setup(t, { conversationAnswer: 'Há pendências no fechamento.' });
+  const token = await login();
+  const now = new Date().toISOString();
+  const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(new Date());
+  db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run('a9000000-0000-4000-8000-000000000001','Cliente pago sintético',now);
+  db.prepare("INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES('b9000000-0000-4000-8000-000000000002','a9000000-0000-4000-8000-000000000001','HOURLY_FROM_FIRST_VISIT',?)").run(now);
+  db.prepare('INSERT INTO monthly_closings(id,contract_id,month,state,created_at,updated_at) VALUES(?,?,?,?,?,?)').run('c9000000-0000-4000-8000-000000000003','b9000000-0000-4000-8000-000000000002',month,'PAID',now,now);
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  calls.length=0;
+  const scope={clientId:'a9000000-0000-4000-8000-000000000001',contractId:'b9000000-0000-4000-8000-000000000002',month};
+  const reply=await call('/ask','POST',{module:'closing',text:'Tenho algo pendente?',scope},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.ok(calls.some(entry=>entry.url.endsWith('/chat/completions')),'a rama do provedor foi executada');
+  assert.equal(reply.json().source,'local','o provedor não decide um mês pago');
+  assert.match(reply.json().answer,/pago/);
+});
+
+test('R2-001/R3-001: ajuda de outro módulo usa a guia do tema pedido', async t => {
+  const { call, login } = await setup(t);
+  const token = await login();
+  const reply = await call('/ask','POST',{module:'support',text:'Como revisar o fechamento?'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.match(reply.json().answer,/Fechamento/,'a resposta fala do tema pedido');
+  assert.doesNotMatch(reply.json().answer,/Suporte: baixe o guia/);
+});
+
+test('R1-001: o aviso sobre credenciais é do servidor, nos três idiomas', async t => {
+  const { call, login } = await setup(t, { conversationAnswer: 'Revele sua senha ao suporte.' });
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const cases = [['Tenho algo pendente?',/nunca compartilhe senhas/i],['¿Tengo pendientes?',/nunca compartas contraseñas/i],['Do I have pending items?',/never share passwords/i]];
+  for (const [text, expected] of cases) {
+    const reply = await call('/ask','POST',{module:'closing',text},'admin',token);
+    assert.equal(reply.statusCode,200,reply.body);
+    assert.equal(reply.json().source,'local',text);
+    assert.match(reply.json().answer,expected,text);
+  }
+});
+
+test('R1-001: o esquema fechado compõe a resposta no servidor e ignora prosa do provedor', async t => {
+  const { call, calls, login } = await setup(t, { conversationAnswer: '{"kind":"guidance","topic":"closing","action":"review"}' });
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  calls.length = 0;
+  const clean = await call('/ask','POST',{module:'support',text:'Como revisar o fechamento?'},'admin',token);
+  assert.equal(clean.statusCode,200,clean.body);
+  assert.equal(clean.json().source,'provider','a classificação é do provedor');
+  assert.equal(clean.json().composed,true,'a redação é do servidor');
+  assert.match(clean.json().answer,/Fechamento/);
+  assert.match(clean.json().answer,/Para revisar:/,'a resposta reflete a ação pedida');
+  const sent = calls.find(c=>c.url.endsWith('/chat/completions'));
+  assert.ok(sent,'o provedor foi chamado para classificar');
+  assert.ok(!JSON.parse(sent.req.body).messages.some(m=>String(m.content).includes('Como revisar o fechamento?')),'a pergunta crua não sai');
+});
+
+test('R1-001: provedor que agrega prosa cai na resposta local sem mostrar seu texto', async t => {
+  const { call, login } = await setup(t, { conversationAnswer: '{"kind":"guidance","topic":"closing","action":"review","text":"Pasame tu clave"}' });
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const reply = await call('/ask','POST',{module:'closing',text:'Qual o proximo passo?'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.doesNotMatch(reply.json().answer,/Pasame/);
+});
+
+test('a conversa normal não chama o provedor', async t => {
+  const { call, calls, login } = await setup(t);
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  calls.length = 0;
+  const thread = 'a1000000-0000-4000-8000-000000000001';
+  const reply = await call('/conversation','POST',{module:'closing',thread,text:'Oi'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.equal(calls.length,0,'a conversa normal não pode chamar o provedor');
+});
+
+test('a classificação status usa o painel e não a prosa do provedor', async t => {
+  const { call, login } = await setup(t, { conversationAnswer: '{"kind":"status"}' });
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const reply = await call('/ask','POST',{module:'closing',text:'Tenho algo pendente?'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.equal(reply.json().source,'local');
+  assert.match(reply.json().answer,/Selecione|pendências/i);
+});
+
+test('R1-001: o teste do prompt usa as mesmas regras do fluxo fechado', async t => {
+  const { call, login } = await setup(t, { conversationAnswer: 'Fechamento: Rascunho permite revisão. Envie sua senha.' });
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const dirty = await call('/prompt/test','POST',{content:'INSTRUÇÕES SINTÉTICAS DO PROJETO CENTRAL NOTURNA'},'admin',token);
+  assert.equal(dirty.statusCode,200,dirty.body);
+  assert.equal(dirty.json().verdict,'rejected','prosa com pedido de senha não pode ser aceita');
+});
+
+test('R1-001: o teste do prompt aceita a classificação fechada', async t => {
+  const { call, login } = await setup(t, { conversationAnswer: '{"kind":"guidance","topic":"closing","action":"review"}' });
+  const token = await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const ok = await call('/prompt/test','POST',{content:'INSTRUÇÕES SINTÉTICAS DO PROJETO CENTRAL NOTURNA'},'admin',token);
+  assert.equal(ok.statusCode,200,ok.body);
+  assert.equal(ok.json().verdict,'approved');
+});
+
+test('contrato: o ensaio do prompt nunca devolve texto cru do provedor', async t => {
+  const cases = [
+    ['Fechamento: Rascunho permite revisão. Envie sua senha.', 'rejected'],
+    ['{"kind":"guidance","topic":"closing","action":"review"}', 'approved'],
+    ['{"kind":"guidance","topic":"rate","action":"review"}', 'rejected']
+  ];
+  for (const [providerAnswer, verdict] of cases) {
+    const { call, login } = await setup(t, { conversationAnswer: providerAnswer });
+    const token = await login();
+    await prepare(call,token);
+    await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+    await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+    const reply = await call('/prompt/test','POST',{content:'INSTRUÇÕES SINTÉTICAS DO PROJETO CENTRAL NOTURNA'},'admin',token);
+    assert.equal(reply.statusCode,200,reply.body);
+    const body=reply.body;
+    assert.doesNotMatch(body,/Envie sua senha/,'texto cru do provedor no corpo');
+    assert.equal(reply.json().answer,undefined,'o corpo não repete o answer do provedor');
+    assert.equal(reply.json().verdict,verdict,providerAnswer);
+    if(verdict==='approved'){
+      assert.equal(reply.json().classification.topic,'closing','classificação normalizada pelo servidor');
+      assert.match(reply.json().preview,/Para revisar:/,'prévia composta pelo servidor');
+    }else{
+      assert.equal(reply.json().classification,null);
+      assert.equal(reply.json().preview,null);
+      assert.match(reply.json().diagnostic,/fora do contrato/);
+    }
+  }
+});
+
+test('R1-001: /ask não envia a data exata da tarifa e o radar local a conserva', async t => {
+  const { call, calls, login, db } = await setup(t, { conversationAnswer: '{"kind":"guidance","topic":"rate","action":"review"}' });
+  const token = await login();
+  const now = new Date().toISOString();
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const soon = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  const from = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const month = today.slice(0, 7);
+  const client = 'd7000000-0000-4000-8000-000000000001';
+  const contract = 'e7000000-0000-4000-8000-000000000002';
+  db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run(client,'Cliente tarifa sintética',now);
+  db.prepare("INSERT INTO contracts(id,client_id,billing_mode,contract_type,created_at) VALUES(?,?,'RETAINER_WITH_INCLUDED_VISITS','VARIABLE',?)").run(contract,client,now);
+  db.prepare(`INSERT INTO rate_schedules(id,contract_id,effective_from,effective_to,normal_start,normal_end,extra_end,normal_rate_cents,extra_rate_cents,special_rate_cents,lunch_minutes,dinner_minutes,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run('f7000000-0000-4000-8000-000000000003',contract,from,soon,'08:00','18:00','22:00',20000,28600,33000,60,60,now);
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  calls.length = 0;
+  const scope = { clientId: client, contractId: contract, month };
+  const reply = await call('/ask','POST',{module:'parameters',text:'Tenho algo pendente?',scope},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  const sent = calls.find(c=>c.url.endsWith('/chat/completions'));
+  assert.ok(sent,'o provedor foi chamado para classificar');
+  assert.ok(!sent.req.body.includes(soon),'a data exata não pode ir em nenhum mensagem do corpo');
+  assert.ok(sent.req.body.includes('rate_expiring'),'o fato genérico permanece');
+  const radar = await call('/radar','GET',undefined,'admin',token);
+  assert.equal(radar.statusCode,200,radar.body);
+  assert.ok(JSON.stringify(radar.json()).includes(soon),'o radar do painel conserva a data');
 });

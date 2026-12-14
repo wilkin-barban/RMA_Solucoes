@@ -1,10 +1,12 @@
 import { operationalGuidance, operationalRadar, visitBreakdown } from '../services/support-operational.js';
+import { restorePrompt, savePrompt } from '../services/support-prompt.js';
 import { catalogAnswer, conversationPlan, createConversationMemory } from '../services/support-conversation.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { verifyPassword } from '../auth.js';
-import { deepSeek, decryptKey, encryptKey, guideContent, masterKey } from '../services/support.js';
+import { deepSeek, decryptKey, encryptKey, guideContent, guidesByLanguage, masterKey } from '../services/support.js';
+import { DEFAULT_MASTER, answerWithinContext, buildAskMessages, parseProviderAnswer, classifyIntent, helpAction, detectLanguage, hasPersonalData, hasSecretMention, helpModule, helpTopic } from '../services/support-ask.js';
 
 const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
 const sample = new URL('../services/support-sample.png', import.meta.url);
@@ -23,6 +25,31 @@ const conversationInput=z.strictObject({
   module:z.enum(Object.keys(guideContent)),thread:z.uuid(),
   text:z.string().trim().min(1).max(600),scope:operationQuery.optional()
 });
+const CODE_TEXT={
+  paid:{pt:'o mês já está pago',es:'el mes ya está pagado',en:'the month is already paid'},
+  create_closing:{pt:'criar o fechamento do mês',es:'crear el cierre del mes',en:'create the month closing'},
+  review_draft:{pt:'revisar o rascunho do fechamento',es:'revisar el borrador del cierre',en:'review the closing draft'},
+  review_sent:{pt:'confirmar o envio ao cliente',es:'confirmar el envío al cliente',en:'confirm the delivery to the customer'},
+  review_billed:{pt:'verificar o crédito da fatura',es:'verificar el crédito de la factura',en:'verify the invoice credit'},
+  complete_invoice:{pt:'completar os dados da fatura',es:'completar los datos de la factura',en:'complete the invoice data'},
+  register_invoice:{pt:'registrar a fatura',es:'registrar la factura',en:'register the invoice'},
+  mark_billed:{pt:'marcar o mês como faturado',es:'marcar el mes como facturado',en:'mark the month as billed'},
+  verify_credit:{pt:'verificar o crédito do fechamento',es:'verificar el crédito del cierre',en:'verify the closing credit'},
+  rate_expiring:{pt:'revisar a tarifa que vence',es:'revisar la tarifa que vence',en:'review the expiring rate'},
+  paid_locked:{pt:'o mês pago bloqueia a edição da visita',es:'el mes pagado bloquea la edición de la visita',en:'the paid month blocks the visit edition'},
+  month_locked:{pt:'o mês fechado bloqueia a edição da visita',es:'el mes cerrado bloquea la edición de la visita',en:'the closed month blocks the visit edition'},
+  link_equipment:{pt:'vincular o equipamento à visita',es:'vincular el equipo a la visita',en:'link the equipment to the visit'},
+  register_part:{pt:'registrar as peças da visita',es:'registrar las piezas de la visita',en:'register the visit parts'},
+  no_known_block:{pt:'não encontrei bloqueio conhecido nesta visita',es:'no encontré un bloqueo conocido en esta visita',en:'no known block found for this visit'}
+};
+
+const askInput=z.strictObject({
+  module:z.enum(Object.keys(guideContent)),
+  text:z.string().trim().min(1).max(600),scope:operationQuery.optional()
+});
+const promptInput=pass.extend({content:z.string().trim().min(20).max(4000)});
+const promptTestInput=z.strictObject({content:z.string().trim().min(20).max(4000)});
+const promptRestoreInput=pass.extend({version:z.number().int().min(1).max(1000000)});
 const minute=60000;
 
 export function registerSupport(app,{db,config,fetcher}) {
@@ -33,6 +60,12 @@ export function registerSupport(app,{db,config,fetcher}) {
   let providerRevision=0;
   let concurrent=0, minuteSince=Date.now(), minuteUses=0;
   if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_provider (id INTEGER PRIMARY KEY CHECK(id=1), encrypted TEXT NOT NULL, model TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)');
+  if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_prompt (id INTEGER PRIMARY KEY CHECK(id=1), content TEXT NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL)');
+  if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_prompt_history (version INTEGER PRIMARY KEY, content TEXT NOT NULL, updated_at TEXT NOT NULL)');
+  const promptMaster=()=>{
+    if(!secret) return DEFAULT_MASTER;
+    return db.prepare('SELECT content FROM support_prompt WHERE id=1').get()?.content ?? DEFAULT_MASTER;
+  };
   const active=()=>secret && db.prepare('SELECT encrypted,model,enabled FROM support_provider WHERE id=1').get();
   const status=user=>{
     const row=active();
@@ -187,6 +220,58 @@ export function registerSupport(app,{db,config,fetcher}) {
       candidates.clear();
       return reply.code(204).send();
     });
+    api.get('/prompt',async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const row=db.prepare('SELECT content,version,updated_at FROM support_prompt WHERE id=1').get();
+      return {content:row?.content??DEFAULT_MASTER,version:row?.version??0,updatedAt:row?.updated_at??null,customized:Boolean(row)};
+    });
+    api.put('/prompt',{bodyLimit:8192},async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const input=promptInput.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      if(!reauth(request,reply,input.data.currentPassword))return;
+      return savePrompt(db,input.data.content);
+    });
+    api.get('/prompt/history',async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const rows=db.prepare('SELECT version,content,updated_at FROM support_prompt_history ORDER BY version DESC LIMIT 50').all();
+      return {versions:rows.map(row=>({version:row.version,content:row.content,updatedAt:row.updated_at}))};
+    });
+    api.post('/prompt/test',{bodyLimit:8192},async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const input=promptTestInput.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      const row=active();
+      if(!row?.enabled)return fail(reply,503,'support_unavailable');
+      if(!admit(request.user.sub,'prompt-test',4))return fail(reply,429,'support_limit');
+      let key;
+      try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
+      // A dry run of one candidate text: fixed guards, the module guide and a closed topic and
+      // action. It never reads the active version, never stores anything and carries no customer data.
+      const {messages,context}=buildAskMessages({master:input.data.content,module:'closing',intent:'help',language:'pt',guide:guideContent.closing,radar:null,guidance:null,topic:'closing',action:'review'});
+      const result=await limited(reply,()=>provider.chat(key,row.model,messages));
+      if(!result)return;
+      if(result.error)return fail(reply,502,'support_provider');
+      // The panel's dry run returns a server-built result: never the provider's raw text.
+      const rejected='O provedor devolveu conteúdo fora do contrato. Nada dele é mostrado ao operador.';
+      const parsed=parseProviderAnswer(result.answer,{module:'closing',asked:{topic:null,action:null}});
+      if(!parsed)return {verdict:'rejected',diagnostic:rejected,classification:null,preview:null};
+      if(parsed.kind!=='guidance')return {verdict:'rejected',diagnostic:rejected,classification:null,preview:null};
+      const prefix={create:'Para criar:',review:'Para revisar:',send:'Para enviar:',invoice:'Para faturar:'}[parsed.action]??'';
+      const target=helpModule(parsed.topic)??'closing';
+      return {verdict:'approved',diagnostic:null,classification:parsed,preview:prefix+' '+(guideContent[target]??'')};
+    });
+    api.post('/prompt/restore',{bodyLimit:1024},async(request,reply)=>{
+      if(!authorize(request,reply))return;
+      const input=promptRestoreInput.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      if(!reauth(request,reply,input.data.currentPassword))return;
+      // Restoring never rewrites the past: the active version is archived and the restored text
+      // becomes a new version in the same transaction, so the whole history survives.
+      const restored=restorePrompt(db,input.data.version);
+      if(!restored)return fail(reply,404,'support_input');
+      return restored;
+    });
     api.post('/conversation',{bodyLimit:8192},async(request,reply)=>{
       if(!request.user.sid)return fail(reply,401,'unauthorized');
       const input=conversationInput.safeParse(request.body);
@@ -238,6 +323,88 @@ export function registerSupport(app,{db,config,fetcher}) {
       conversations.clear(request.user);
       return {ok:true};
     });
+    api.post('/ask',{bodyLimit:4096},async(request,reply)=>{
+      if(!request.user.sid)return fail(reply,401,'unauthorized');
+      const input=askInput.safeParse(request.body);
+      if(!input.success)return fail(reply,400,'support_input');
+      const {module,text,scope}=input.data;
+      const language=detectLanguage(text);
+      // Codes are the panel's vocabulary; the chat speaks about work, not about identifiers.
+      const phrase=code=>CODE_TEXT[code]?.[language]??code;
+      const local={
+        pt:{privacy:'Remova dados de clientes da pergunta (nome completo, e-mail, telefone ou documento). O modo livre não envia esses dados ao provedor.',scope:'Só consigo ajudar com a Central Noturna: pendências do contrato selecionado, o próximo passo ou o tutorial do módulo. Para outros assuntos, fale com o suporte técnico.',select:'Selecione cliente, contrato e mês para eu verificar as pendências.',pending:list=>`Pendências do escopo selecionado: ${list.join('; ')}.`,nextStep:step=>`Próximo passo indicado pelo painel: ${step}.`,clear:'O escopo selecionado não tem pendências.',act:a=>({create:'Para criar:',review:'Para revisar:',send:'Para enviar:',invoice:'Para faturar:'})[a]??'',paid:'O mês está pago: não há pendências.',secret:'Por segurança, nunca compartilhe senhas, códigos ou tokens pelo chat. Fale com o suporte técnico por um canal oficial.',unavailable:'O modo livre precisa do provedor configurado. Use o tutorial do módulo.',clarify:'Não consegui confirmar essa resposta agora. Tente reformular ou abra o tutorial do módulo.',help:text=>`Orientação do módulo: ${text}`,greeting:'Olá! Posso ajudar com pendências do contrato selecionado, o próximo passo ou o tutorial do módulo.'},
+        es:{privacy:'Quita los datos de clientes de la pregunta (nombre completo, correo, teléfono o documento). El modo libre no envía esos datos al proveedor.',scope:'Solo puedo ayudar con la Central Noturna: pendientes del contrato seleccionado, el próximo paso o el tutorial del módulo. Para otros temas, habla con soporte técnico.',select:'Selecciona cliente, contrato y mes para verificar los pendientes.',pending:list=>`Pendientes del escopo seleccionado: ${list.join('; ')}.`,nextStep:step=>`Próximo paso indicado por el panel: ${step}.`,clear:'El escopo seleccionado no tiene pendientes.',act:a=>({create:'Para crear:',review:'Para revisar:',send:'Para enviar:',invoice:'Para facturar:'})[a]??'',paid:'El mes está pagado: no hay pendientes.',secret:'Por seguridad, nunca compartas contraseñas, códigos ni tokens por el chat. Habla con soporte técnico por un canal oficial.',unavailable:'El modo libre necesita el proveedor configurado. Usa el tutorial del módulo.',clarify:'No pude confirmar esa respuesta ahora. Reformula la pregunta o abre el tutorial del módulo.',help:text=>`Orientación del módulo: ${text}`,greeting:'¡Hola! Puedo ayudar con pendientes del contrato seleccionado, el próximo paso o el tutorial del módulo.'},
+        en:{privacy:'Remove customer data from the question (full name, e-mail, phone or document). Free mode does not send it to the provider.',scope:'I can only help with Central Noturna: pending items for the selected contract, the next step or the module tutorial. For anything else, contact support.',select:'Select a customer, contract and month so I can check pending items.',pending:list=>`Pending items in the selected scope: ${list.join('; ')}.`,nextStep:step=>`Next step from the panel: ${step}.`,clear:'The selected scope has no pending items.',act:a=>({create:'To create:',review:'To review:',send:'To send:',invoice:'To invoice:'})[a]??'',paid:'The month is paid: there are no pending items.',secret:'For your safety, never share passwords, codes or tokens in this chat. Contact technical support through an official channel.',unavailable:'Free mode needs the configured provider. Use the module tutorial.',clarify:'I could not confirm that answer now. Rephrase the question or open the module tutorial.',help:text=>`Module guidance: ${text}`,greeting:'Hello! I can help with pending items for the selected contract, the next step or the module tutorial.'}
+      }[language];
+      if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:local.privacy};
+      const intent=classifyIntent(text);
+      if(intent==='other')return {source:'local',reason:'scope',answer:local.scope};
+      // Help must name a reviewed topic and a closed action; guessing would answer a different
+      // question, and the raw text never travels to decide it.
+      const help=intent==='help'?{topic:helpTopic(text),action:helpAction(text)}:null;
+      // One module for the requested topic, shared by the provider and the local fallback.
+      const guideModule=(help?.topic?helpModule(help.topic):null)??module;
+      if(help&&(!help.topic||!help.action))return {source:'local',reason:'clarify',answer:local.clarify};
+      const catalog=guidesByLanguage[language]??guidesByLanguage.es;
+      const guidance=scope?operationalGuidance(db,scope):null;
+      // An absent selection and a foreign one both need the operator to select again; only the
+      // panel decides that, never the provider.
+      if(scope&&!guidance)return {source:'local',reason:'scope',answer:local.select};
+      // Filter inside the query so the limit applies to the selected scope, not to the whole fleet.
+      const items=scope?operationalRadar(db,new Date(),scope).items:[];
+      // The administrator's Master Prompt is the configured instruction set, so the free mode asks the
+      // provider with it plus the reviewed facts. The operator's question still never leaves the server:
+      // only its classified intent, the allowed facts and the language travel (R2-001, R3-001, R3-002).
+      const row=active();
+      if(row?.enabled&&admit(request.user.sub,'ask',8)){
+        let key;
+        try{key=decryptKey(row.encrypted,secret,row.model);}catch{key=null;}
+        if(key){
+          const {messages,context}=buildAskMessages({master:promptMaster(),module,intent,language,guide:catalog[guideModule]??guideContent[guideModule],radar:{items},guidance,topic:help?.topic,action:help?.action});
+          const result=await limited(reply,()=>provider.chat(key,row.model,messages));
+          if(!result)return;
+          // A provider failure must not cost the operator the local answer the spec promises.
+          // A provider answer that names a credential is replaced by the server's own warning.
+          if(!result.error&&hasSecretMention(result.answer))return {source:'local',reason:'secret',answer:local.secret};
+          // The model only classifies; every visible sentence is composed here from reviewed facts.
+          const schema=result.error?null:parseProviderAnswer(result.answer,{module,asked:{topic:help?.topic??helpTopic(text),action:help?.action??helpAction(text)}});
+          if(schema?.kind==='refusal')return {source:'local',reason:'scope',answer:local.scope};
+          if(schema?.kind==='guidance'){
+            const target=helpModule(schema.topic)??module;
+            return {source:'provider',composed:true,answer:local.act(schema.action)+' '+local.help((catalog[target]??guideContent[target]))};
+          }
+          // Status and next step read the panel, never the provider's prose.
+          if(schema?.kind==='status'||schema?.kind==='next_step'){
+            const kind=schema.kind;
+            if(!scope)return {source:'local',reason:'scope',answer:local.select};
+            if(kind==='status'){
+              const codes=[...new Set(items.map(item=>item.code))];
+              return {source:'local',reason:'panel',answer:codes.length?local.pending(codes.map(phrase)):(guidance.month==='paid'?local.paid:local.clear)};
+            }
+            if(guidance.month==='paid')return {source:'local',reason:'panel',answer:local.paid};
+            const step=guidance.month??guidance.visit??guidance.reminder??items[0]?.code??null;
+            return {source:'local',reason:'panel',answer:step?local.nextStep(phrase(step)):local.clear};
+          }
+        }
+      }
+      if(intent==='help'){
+        const target=helpModule(help.topic)??module;
+        return {source:'local',reason:'panel',answer:local.help((guidesByLanguage[language]??guidesByLanguage.es)[target]??guideContent[target])};
+      }
+      if(intent==='status'||intent==='next_step'){
+        if(!scope)return {source:'local',reason:'scope',answer:local.select};
+        if(intent==='status'){
+          const codes=[...new Set(items.map(item=>item.code))];
+          if(!codes.length)return {source:'local',reason:'panel',answer:guidance.month==='paid'?local.paid:local.clear};
+          return {source:'local',reason:'panel',answer:local.pending(codes.map(phrase))};
+        }
+        if(guidance.month==='paid')return {source:'local',reason:'panel',answer:local.paid};
+        const step=guidance.month??guidance.visit??guidance.reminder??items[0]?.code??null;
+        return {source:'local',reason:'panel',answer:step?local.nextStep(phrase(step)):local.clear};
+      }
+      if(!admit(request.user.sub,'ask',8))return fail(reply,429,'support_limit');
+      if(intent==='greeting')return {source:'local',answer:local.greeting};
+    });
     api.post('/chat',{bodyLimit:1024},async(request,reply)=>{
       const input=chatInput.safeParse(request.body);
       if(!input.success)return fail(reply,400,'support_input');
@@ -245,7 +412,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!row?.enabled)return fail(reply,503,'support_unavailable');
       if(!admit(request.user.sub,'chat',8))return fail(reply,429,'support_limit');
       const {module,intent}=input.data;
-      const messages=[{role:'system',content:'Responda sempre em português do Brasil, independentemente do idioma da pergunta. Você é a mascote da Central Noturna e conhece o fluxo descrito abaixo. Fale com leveza e clareza, como quem orienta um colega. Cite os nomes dos controles e dê passos curtos quando ajudarem. Se algo estiver fora da orientação, diga que não consegue confirmar. Você explica, nunca executa ações. Não invente registros, valores ou fatos. Use apenas esta orientação do módulo: '+guideContent[module]}];
+      const messages=[{role:'system',content:promptMaster()+'\n\nResponda sempre em português do Brasil, independentemente do idioma da pergunta. Você é a mascote da Central Noturna e conhece o fluxo descrito abaixo. Fale com leveza e clareza, como quem orienta um colega. Cite os nomes dos controles e dê passos curtos quando ajudarem. Se algo estiver fora da orientação, diga que não consegue confirmar. Você explica, nunca executa ações. Não invente registros, valores ou fatos. Use apenas esta orientação do módulo: '+guideContent[module]}];
       messages.push(intent==='image'?await imageMessage('Leia o aviso desta captura fictícia de Fechamento. Explique o que o operador deve fazer sem tocar em registros.',demo):
         {role:'user',content:intent==='rules'?'O que devo conferir e evitar neste módulo?':'Como começo a usar este módulo? Dê passos curtos.'});
       let key;
