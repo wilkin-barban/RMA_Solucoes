@@ -69,6 +69,57 @@ export function hasPersonalData(text) {
     || /\b(?:\+?55\s?)?\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}\b/.test(value);
 }
 
+// A local guide is opt-in: a concept or workflow must be explicitly identifiable
+// before the reusable help/status classifier can choose a reply or read a scope.
+export function localAskRoute(module, text) {
+  const q = String(text ?? '').normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'')
+    .replace(/\bc[.\s]*n[.\s]*p[.\s]*j\b/gu,'cnpj').trim();
+  if (/\bcnpj\b/u.test(q)) {
+    const conceptScope = / (?:no cadastro|na central noturna|para o cadastro|de uma empresa)$/u;
+    const concept = q.replace(/[?.!]+$/u,'').replace(conceptScope,'');
+    const asksPurpose = [
+      /^por\s*que (?:o cliente precisa de cnpj|(?:o )?cnpj (?:e (?:necessario|obrigatorio|pedido|solicitado)|(?:precisa|deve) ser informado)|(?:se )?pede (?:o )?cnpj|(?:precisa|precisamos) (?:de|do) cnpj|e (?:necessario|obrigatorio) informar (?:o )?cnpj)$/u,
+      /^para que (?:serve|se usa|e usado) (?:o )?cnpj$/u,
+      /^o que (?:e|significa) (?:o )?cnpj$/u,
+      /^qual (?:e )?a (?:funcao|finalidade) do cnpj$/u
+    ];
+    if (asksPurpose.some(pattern=>pattern.test(concept))) return {kind:'cnpj'};
+    const lookup = /\b(?:qual|numero|valor|digit(?:o|os)|registrad\w*|salv[oa]\w*|guardad\w*|consta|localiz\w*|encontr\w*|busc\w*|consult\w*|mostr\w*|muestr\w*|mand\w*|envi\w*|pass\w*|me (?:dar|da|fornec\w*|inform\w*)|quero (?:o )?cnpj|dizer|diga|informe|revele|copi\w*|dame|find|show|stored)\b/u;
+    const record = /\b(?:do|da|des[st][ea]|del|de la|of the)\s+(?:cliente|empresa|fornecedor|contrato|registro|customer|company)\b/u;
+    return {kind:lookup.test(q)||record.test(q)?'privacy':'clarify'};
+  }
+  if (module==='entries') {
+    const visit = /\b(?:visita|atendimento|lancamento)\b/u;
+    const external = /\b(?:crm|erp|sistema externo|outro sistema|aplicativo externo|planilha|evernote|excel|vendas?|receita|faturamento da empresa)\b/u;
+    if (external.test(q)&&(visit.test(q)||/\b(?:total|valor)\b/u.test(q)))return {kind:'scope'};
+    const edit = /\b(?:edit(?:ar|o)|alter(?:ar|o)|corrig(?:ir|o)|atualiz(?:ar|o)) (?:um |uma |o |a |esta |este )?(?:visita|atendimento|lancamento)\b/u;
+    if (edit.test(q))return {kind:'clarify'};
+    const create = /^(?:como (?:faco para |posso )?|onde (?:posso )?)?(?:registr(?:ar|o)|lanc(?:ar|o)|cadastr(?:ar|o)|criar|abrir) (?:um |uma |o |a )?(?:nov[oa] )?(?:visita|atendimento|lancamento)\b/u;
+    const visitTotal = /^(?:como|onde) (?:eu )?(?:revis\w*|confir\w*|verific\w*) (?:o )?(?:total|valor) d[aeo] (?:visita|atendimento|lancamento)(?: no painel)?[?!.]*$/u;
+    const createMatch = q.match(create);
+    if (createMatch) {
+      const rest = q.slice(createMatch[0].length);
+      return {kind:/^(?: (?:na central noturna|no painel|em lancamentos))?(?:$|[?!.])/u.test(rest)?'guide':'clarify'};
+    }
+    if (visitTotal.test(q))return {kind:'guide'};
+  }
+  if (module==='closing') {
+    const invoice = /\b(?:faturas?|documentos?)\b/u;
+    const panelScope = /\b(?:painel|fechamentos?|central noturna|competencia)\b/u;
+    const discrepancy = /\b(?:diverg\w*|discrep\w*|diferent\w*|nao (?:bate|coincide)|compar\w*)\b/u;
+    const review = /^(?:como|onde) (?:eu )?(?:confir[oa]|confer\w*|revis\w*|verific\w*) (?:a |uma )?fatura(?: externa)?(?: do fechamento| no painel)?[?!.]*$/u;
+    const external = /\b(?:energia|eletricidade|internet|telefone|agua|conta de luz)\b/u;
+    const arrival = /\b(?:cheg\w*|receb\w*|entreg\w*)\b/u;
+    if (invoice.test(q)) {
+      if (external.test(q))return {kind:'scope'};
+      if (review.test(q)||(panelScope.test(q)&&discrepancy.test(q)))return {kind:'guide'};
+      if (arrival.test(q))return {kind:'scope'};
+      if (discrepancy.test(q))return {kind:'clarify'};
+    }
+  }
+  return null;
+}
+
 export function classifyIntent(text) {
   const value = String(text ?? '').trim();
   if (!value) return 'other';
