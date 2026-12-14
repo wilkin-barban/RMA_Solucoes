@@ -127,7 +127,7 @@ class DeployPilot(unittest.TestCase):
             log = root / "docker.log"
             env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}",
                        RMA_ENV_FILE=str(env_file), RMA_PRUNE_SCRIPT="/bin/true",
-                       RMA_PAIRED_REPORT="1", RMA_EDGE="1", RMA_DRY_RUN="0",
+                       RMA_PAIRED_REPORT="1", RMA_EDGE="0", RMA_DRY_RUN="0",
                        RMA_RETENTION_STATE_DIR=str(lock), RMA_REPORT_TIMEOUT="5",
                        TEST_DOCKER_LOG=str(log), TEST_ROWS=rows(),
                        TEST_TAGS=history([("20261208T180000Z", 1, 2)]))
