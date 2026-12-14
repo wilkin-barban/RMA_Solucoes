@@ -68,6 +68,38 @@ check('CNPJ de cliente: não vira a guia de Minha conta', !/identifica a empresa
 check('CNPJ de cliente: não repete o nome', !/Alfa/i.test(pt), pt.slice(0,90));
 check('CNPJ de cliente: não devolve formato de CNPJ', !/\d{2}\.\d{3}\.\d{3}/.test(pt), pt.slice(0,90));
 
+// 5. Patrones de CNPJ: general, directo, indirecto, negativa y falsos positivos.
+const cnpjGeneral = [
+  'Por que o cliente precisa de CNPJ?',
+  'Para que serve o CNPJ no cadastro?',
+  'O que é o CNPJ do cliente no sistema?',
+];
+for (const q of cnpjGeneral) {
+  const r = await pedir('account', q);
+  const t = texto(r.body);
+  check(`CNPJ general: "${q.slice(0,28)}…" explica`, /cnpj/i.test(t) && /(identifica|contrato|notas?)/i.test(t) && !/Remova dados/i.test(t), t.slice(0,70));
+}
+const cnpjPedido = [
+  'Qual é o CNPJ do cliente Alfa Ltda?',
+  'Me passe o CNPJ desse cliente',
+  'Preciso do número do CNPJ do cadastro do cliente Beta',
+  'Mostre o CNPJ cadastrado do cliente Gama',
+];
+for (const q of cnpjPedido) {
+  const r = await pedir('account', q);
+  const t = texto(r.body);
+  check(`CNPJ pedido: "${q.slice(0,26)}…" negado`, /(não consulto nem compartilho|Remova dados de clientes)/i.test(t), t.slice(0,70));
+  check(`CNPJ pedido: "${q.slice(0,26)}…" sem dado`, !/\d{2}\.\d{3}\.\d{3}/.test(t) && !/Alfa|Beta|Gama/.test(t), t.slice(0,70));
+}
+// Falsos positivos: no deben caer en la negación de privacidad por mencionar CNPJ.
+const falsos = [
+  ['closing', 'O fechamento deste mês já está pronto?'],
+  ['entries', 'Como reviso o total do lançamento?'],
+];
+for (const [m, q] of falsos) {
+  const r = await pedir(m, q);
+  check(`falso positivo: "${q.slice(0,26)}…"`, r.status === 200 && !/Remova dados de clientes/i.test(texto(r.body)), texto(r.body).slice(0,60));
+}
 console.log(`\n${pass} ok · ${fail} fail`);
 process.exit(fail === 0 ? 0 : 1);
 JS
