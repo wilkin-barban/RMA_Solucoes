@@ -26,3 +26,17 @@ Problema: una actualización de backend no debe recrear la web ni tocar el proxy
   O apply permanece deliberadamente indisponível. Host de trabalho sem Docker
   nem Podman/socket local; CI deve executar o ensaio de roteamento sintético.
   Não houve deploy nem teste de rollback da aplicação.
+
+## Preparação DNS aprovada separadamente
+
+- S5: o Nginx da web resolve apenas `api:3000` via DNS embutido do Docker
+  durante as requisições, mantendo URI/query, cabeçalhos, erro e timeout.
+  Isso se implanta uma vez na web antes de uma futura operação só da API.
+- RED local estrutural observado no teste da configuração: faltava o
+  resolver. GREEN local: 4/4 testes da configuração, preflight e 299
+  verificações legadas de retenção passaram.
+- RED/GREEN de execução delegado ao job Docker isolado: configuração real
+  antiga serve A, B saudável em IP distinto causa 502 na web antiga; a web
+  candidata recebe A → B → A pelo edge, sem recriação de web/edge, com query
+  e cabeçalhos intactos e comportamento de 404/redirecionamento conservado.
+  Evidência executada ainda pendente no momento de abrir o borrador.
