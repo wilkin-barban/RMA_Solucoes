@@ -22,8 +22,27 @@ PRUNE_SCRIPT="${RMA_PRUNE_SCRIPT:-$ROOT/scripts/prune-disk.sh}"
 PAIRED_REPORT="${RMA_PAIRED_REPORT:-0}"
 PAIR_SCRIPT="$ROOT/scripts/report-retention-pairs.py"
 
-if [[ "${RMA_EDGE:-0}" == "1" ]]; then
+# DRY_RUN is not read by this script; a bare DRY_RUN=1 used to look like a dry run
+# while the real deployment ran. Reject it explicitly instead of ignoring it.
+if [[ -n "${DRY_RUN+x}" && -z "${RMA_DRY_RUN+x}" ]]; then
+  printf 'deploy: DRY_RUN is not read by this script and would have run a real deployment. Use RMA_DRY_RUN=1 for a dry run.\n' >&2
+  exit 1
+fi
+
+# The public proxy reaches the web container by the name rma-web on the shared
+# portafolio_default network. Recreating the web without that network leaves the
+# proxy with nothing to resolve and the public site returns 502, so production
+# joins it by default; RMA_EDGE=0 opts out explicitly for local work.
+RMA_EDGE="${RMA_EDGE:-1}"
+EDGE_NETWORK="${RMA_EDGE_NETWORK:-portafolio_default}"
+if [[ "$RMA_EDGE" == "1" ]]; then
+  if ! docker network inspect "$EDGE_NETWORK" >/dev/null 2>&1; then
+    printf 'deploy: shared network %s does not exist; the public proxy resolves rma-web there and would return 502. Create it or set RMA_EDGE=0 for a local-only stack.\n' "$EDGE_NETWORK" >&2
+    exit 1
+  fi
   COMPOSE_FILES+=(-f "$ROOT/docker-compose.edge.yml")
+else
+  printf 'deploy: warning: RMA_EDGE=0 disables the shared network; the public proxy will not reach this web container\n' >&2
 fi
 
 fail() { printf 'deploy: %s\n' "$*" >&2; exit 1; }
