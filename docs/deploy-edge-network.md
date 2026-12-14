@@ -45,6 +45,15 @@ docker network connect --alias rma-web portafolio_default rma-solucoes-web
 - `RMA_EDGE_NETWORK` permite apuntar a otro nombre de red (pruebas).
 - `DRY_RUN` sin el prefijo `RMA_` se rechaza: no lo lee nadie y antes producía
   un despliegue real silencioso. El simulacro es `RMA_DRY_RUN=1`.
+- `RMA_EDGE` y `RMA_DRY_RUN` solo aceptan `0` o `1`. Cualquier otro valor
+  (`true`, `yes`, un typo, vacío) aborta antes de Docker: no se adivina si el
+  operador quiso desactivar el edge o hacer un simulacro.
+- Tras el `up` y con ambos contenedores sanos, el despliegue verifica el
+  camino completo antes de etiquetar: desde la web,
+  `http://127.0.0.1/api/health` debe responder, y con `RMA_EDGE=1` el alias
+  `rma-web` debe estar presente en la red compartida. Si algo de eso falla, el
+  despliegue termina en error, sin etiquetas de rollback y sin rollback
+  automático.
 
 El rollback usa los **mismos** archivos Compose que el despliegue, de modo que
 la web recuperada vuelve a unirse a la red compartida con su alias.
@@ -79,5 +88,9 @@ obligatorio: sin él la web vuelve sin el alias y el 502 regresa.
 ## Verificación
 
 `scripts/test-deploy-edge.sh` cubre el contrato: el render incluye la red y el
-alias solo en web, la web conserva la red interna y la API queda fuera; `DRY_RUN`
-se rechaza; y con una red inexistente el despliegue aborta sin ejecutar `build`/`up`.
+alias solo en web, la web conserva la red interna y la API queda fuera (con su
+healthcheck declarado en Compose); `DRY_RUN` y los valores inválidos de
+`RMA_EDGE`/`RMA_DRY_RUN` se rechazan antes de Docker; con una red inexistente el
+despliegue aborta sin ejecutar `build`/`up`; y un despliegue simulado completo
+verifica web→API y el alias antes de etiquetar, fallando sin etiquetas si
+cualquiera de los dos no responde.

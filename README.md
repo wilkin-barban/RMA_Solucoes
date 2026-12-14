@@ -17,18 +17,43 @@ npm test
 
 Run `npm run build` before `npm test` or `npm run check:openapi`: the tests and OpenAPI generator use the built workspaces. After modifying shared contracts, regenerate the specification with `npm run openapi --workspace @rma/contracts`. Cross-field time-band ordering, effective date ordering and minute-sum invariants are enforced by the shared Zod schemas and documented in OpenAPI descriptions; a JSON Schema validator alone does not enforce those invariants. Billing-mode and attendance conditionals are also represented in the generated OpenAPI schema. The site tests inspect the generated output. The contact assistant forwards a prepared message to WhatsApp; the future chat backend is not connected.
 
-## Standalone container
+## Containers (web + API)
 
-Build and run the static website independently with `docker compose up -d --build`. The default bind is `127.0.0.1:8088`; override it with the `WEB_BIND` and `WEB_PORT` environment variables. The future API port is `3015`, and the public URL is `https://rmasolucoes.duckdns.org`; the API is not implemented yet. For the shared VPS edge only, use `docker compose -f docker-compose.yml -f docker-compose.edge.yml up -d --build`; its optional override connects to the existing `portafolio_default` network. TLS terminates at the edge, not inside the web container.
+The stack has two services. The **web** container (Nginx) serves the public
+site at `/` and the operator panel at `/app/`, and proxies `/api/` to the
+**API** container (Fastify, `packages/backend`). The API listens on port
+`3000` inside its container only: it publishes no host port and never joins
+the shared edge network, so it is reachable only through the web container.
+The web bind defaults to `127.0.0.1:8088`; override it with `WEB_BIND` and
+`WEB_PORT`. The public URL is `https://rmasolucoes.duckdns.org`; TLS
+terminates at the shared VPS edge proxy, not inside the web container. That
+proxy reaches the web container as `rma-web` on the existing
+`portafolio_default` network, which `docker-compose.edge.yml` joins (web
+only, with that alias).
 
-The API requires `JWT_SECRET` and fails closed without it. Keep that value outside the repository in a private env file, for example `~/.config/rma-solucoes/api.env` with mode `600`, and recreate the containers with:
+The API requires `JWT_SECRET` (at least 32 characters in production) and
+fails closed without it, so a bare `docker compose up -d --build` does not
+work on its own. Keep that value outside the repository in a private env
+file, for example `~/.config/rma-solucoes/api.env` with mode `600`, and
+deploy through the script, which reads that file, joins the shared edge
+network by default, verifies that the web reaches the API through
+`/api/health` and that the `rma-web` alias is present, and only then tags
+the deployed images:
 
 ```sh
-scripts/deploy.sh          # local stack; reads ~/.config/rma-solucoes/api.env
-RMA_EDGE=1 scripts/deploy.sh   # also applies docker-compose.edge.yml
+scripts/deploy.sh              # production shape: edge network joined by default
+RMA_EDGE=0 scripts/deploy.sh   # local-only stack, no shared edge network
 RMA_DRY_RUN=1 scripts/deploy.sh  # print the commands without running them
 RMA_DRY_RUN=1 scripts/deploy.sh --api-only  # planejar apenas a API (não aplica)
 ```
+
+`RMA_EDGE` and `RMA_DRY_RUN` only accept `0` or `1`; any other value (for
+example `true`) aborts the deploy instead of being guessed. See
+[docs/deploy-edge-network.md](docs/deploy-edge-network.md) for the shared
+network contract. To run the stack by hand locally instead of through the
+script, pass the env file explicitly and opt out of the edge network:
+`docker compose --env-file ~/.config/rma-solucoes/api.env up -d --build`
+(the base Compose file alone does not join `portafolio_default`).
 
 O modo `--api-only` ainda não aplica mudanças. Veja o [runbook de implantação somente da API](docs/deploy-api-only.md) para os bloqueios e os critérios que precisam ser comprovados antes de habilitá-lo.
 
@@ -148,4 +173,4 @@ RMA_Solucoes/
 
 ## Next Step
 
-Run the public-site checks above. The backend, operational application, and future chat integration remain separate implementation phases.
+Run the checks above (`npm run check` covers build, OpenAPI and tests). The backend and the operational panel are implemented and deployed as the web + API stack described above; the future chat integration remains a separate phase.

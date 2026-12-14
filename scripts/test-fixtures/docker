@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Doble de Docker para pruebas de despliegue.
 # NO habla con ningún daemon: no hay acceso real desde aquí.
-# Única operación permitida: `compose -f ... config` (render puro, sintético).
-# Todo lo demás se rechaza y se registra.
+# Operación siempre permitida: `compose -f ... config` (render puro, sintético)
+# y el `network inspect` simulado del preflight.
+# Con DOCKER_TEST_SIMULATE_DEPLOY=1 simula además un despliegue completo ya
+# sano (compose build/up, health, exec de verificación, image tag) para probar
+# el contrato post-deploy sin daemon. Sin esa variable, todo lo demás se
+# rechaza y se registra, como antes.
 set -uo pipefail
 LOG="${DOCKER_TEST_LOG:?DOCKER_TEST_LOG no definido}"
 printf '%s RMA_EDGE_NETWORK=%s\n' "$*" "${RMA_EDGE_NETWORK:-unset}" >> "$LOG"
 cmd="${1:-}"; shift || true
+simulate="${DOCKER_TEST_SIMULATE_DEPLOY:-0}"
 
 case "$cmd" in
   network)
@@ -26,8 +31,47 @@ case "$cmd" in
           JWT_SECRET=test-only-not-a-secret \
           /usr/bin/docker compose "$@" ;;
       *)
+        if [ "$simulate" = "1" ]; then
+          case " $* " in
+            *" build"|*" build "*|*" up -d"|*" up -d "*) exit 0 ;;
+          esac
+        fi
         printf 'DOCKER_DOUBLE: mutación Compose bloqueada: %s\n' "$*" >&2; exit 98 ;;
     esac ;;
+  inspect)
+    if [ "$simulate" = "1" ]; then
+      case " $* " in
+        *NetworkSettings.Networks*)
+          net="${DOCKER_TEST_NET_NAME:-portafolio_default}"
+          if [ "${DOCKER_TEST_ALIAS:-1}" = "1" ]; then
+            printf '%s:rma-web rma-solucoes-web ;rma_solucoes_default:web rma-solucoes-web ;\n' "$net"
+          else
+            printf '%s:rma-solucoes-web ;rma_solucoes_default:web rma-solucoes-web ;\n' "$net"
+          fi
+          exit 0 ;;
+        *State.Health*)
+          printf 'healthy\n'
+          exit 0 ;;
+      esac
+    fi
+    printf 'DOCKER_DOUBLE: comando no permitido (%s): no hay daemon real disponible\n' "$cmd" >&2
+    exit 96 ;;
+  exec)
+    if [ "$simulate" = "1" ] && [ "$*" = "rma-solucoes-web wget -q -O /dev/null http://127.0.0.1/api/health" ]; then
+      if [ "${DOCKER_TEST_WEB_API_HEALTH:-1}" = "1" ]; then
+        exit 0
+      fi
+      printf 'wget: server returned error: HTTP/1.1 502 Bad Gateway\n' >&2
+      exit 1
+    fi
+    printf 'DOCKER_DOUBLE: comando no permitido (%s): no hay daemon real disponible\n' "$cmd" >&2
+    exit 96 ;;
+  image)
+    if [ "$simulate" = "1" ] && [ "${1:-}" = "tag" ]; then
+      exit 0
+    fi
+    printf 'DOCKER_DOUBLE: comando no permitido (%s): no hay daemon real disponible\n' "$cmd" >&2
+    exit 96 ;;
   *)
     printf 'DOCKER_DOUBLE: comando no permitido (%s): no hay daemon real disponible\n' "$cmd" >&2
     exit 96 ;;
