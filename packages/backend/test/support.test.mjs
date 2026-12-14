@@ -745,3 +745,33 @@ test('contrato: o ensaio do prompt nunca devolve texto cru do provedor', async t
     }
   }
 });
+
+test('R1-001: /ask não envia a data exata da tarifa e o radar local a conserva', async t => {
+  const { call, calls, login, db } = await setup(t, { conversationAnswer: '{"kind":"guidance","topic":"rate","action":"review"}' });
+  const token = await login();
+  const now = new Date().toISOString();
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const soon = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  const from = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const month = today.slice(0, 7);
+  const client = 'd7000000-0000-4000-8000-000000000001';
+  const contract = 'e7000000-0000-4000-8000-000000000002';
+  db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run(client,'Cliente tarifa sintética',now);
+  db.prepare("INSERT INTO contracts(id,client_id,billing_mode,contract_type,created_at) VALUES(?,?,'RETAINER_WITH_INCLUDED_VISITS','VARIABLE',?)").run(contract,client,now);
+  db.prepare(`INSERT INTO rate_schedules(id,contract_id,effective_from,effective_to,normal_start,normal_end,extra_end,normal_rate_cents,extra_rate_cents,special_rate_cents,lunch_minutes,dinner_minutes,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run('f7000000-0000-4000-8000-000000000003',contract,from,soon,'08:00','18:00','22:00',20000,28600,33000,60,60,now);
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  calls.length = 0;
+  const scope = { clientId: client, contractId: contract, month };
+  const reply = await call('/ask','POST',{module:'parameters',text:'Tenho algo pendente?',scope},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  const sent = calls.find(c=>c.url.endsWith('/chat/completions'));
+  assert.ok(sent,'o provedor foi chamado para classificar');
+  assert.ok(!sent.req.body.includes(soon),'a data exata não pode ir em nenhum mensagem do corpo');
+  assert.ok(sent.req.body.includes('rate_expiring'),'o fato genérico permanece');
+  const radar = await call('/radar','GET',undefined,'admin',token);
+  assert.equal(radar.statusCode,200,radar.body);
+  assert.ok(JSON.stringify(radar.json()).includes(soon),'o radar do painel conserva a data');
+});
