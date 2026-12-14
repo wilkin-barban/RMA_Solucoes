@@ -47,6 +47,10 @@ chk 'import json,sys; d=json.load(sys.stdin); n=d["services"]["api"].get("networ
   && ok 'api fuera de la red compartida' || no 'api NO debe estar en la red compartida'
 chk 'import json,sys; d=json.load(sys.stdin); a=(d["services"]["web"].get("networks") or {}).get("shared-edge") or {}; sys.exit(0 if "rma-web" in (a.get("aliases") or []) else 1)' \
   && ok 'alias rma-web solo en web' || no 'alias rma-web ausente en web'
+json_alt="$(JWT_SECRET=test-not-a-secret RMA_EDGE_NETWORK=alt-edge docker compose -p rma_test \
+  -f docker-compose.yml -f docker-compose.edge.yml config --format json 2>/dev/null)"
+printf '%s' "$json_alt" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d["networks"]["shared-edge"]["name"]=="alt-edge" else 1)' \
+  && ok 'RMA_EDGE_NETWORK elige la red renderizada' || no 'RMA_EDGE_NETWORK ignorado en el render'
 
 # 2. El despliegue REAL por defecto (sin RMA_EDGE) selecciona el override en sus llamadas Compose.
 run_deploy 1 RMA_DRY_RUN=1
@@ -93,6 +97,13 @@ run_deploy 0 RMA_DRY_RUN=1
 rc=$?
 if [ "$rc" -ne 0 ] && grep -q 'portafolio_default' "$WORK/out.txt"; then ok 'aborta si falta la red externa, con su nombre'; else no "no aborta sin red (rc=$rc)"; fi
 grep -qE 'compose.*( build| up)' "$DOCKER_TEST_LOG" && no 'ejecutó build/up sin red' || ok 'sin red no ejecuta build/up'
+run_deploy 1 DOCKER_TEST_NET_NAME=alt-edge RMA_DRY_RUN=1 RMA_EDGE_NETWORK=alt-edge
+rc=$?
+[ "$rc" -eq 0 ] && grep -q 'network inspect alt-edge' "$DOCKER_TEST_LOG" \
+  && ok 'el preflight inspecciona la red solicitada' || no "el preflight no inspecciona la red solicitada (rc=$rc)"
+run_deploy 0 RMA_DRY_RUN=1 RMA_EDGE_NETWORK=alt-edge
+rc=$?
+if [ "$rc" -ne 0 ] && grep -q 'alt-edge' "$WORK/out.txt"; then ok 'aborta nombrando la red solicitada'; else no "no nombra la red solicitada (rc=$rc)"; fi
 
 # 7. Rollback web-only documentado: usa el override y --no-deps, y no toca la API.
 RB="$(sed -n '/## Rollback solo de la web/,/^## /p' docs/deploy-edge-network.md)"

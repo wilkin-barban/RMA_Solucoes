@@ -77,10 +77,9 @@ fi
 # proxy with nothing to resolve and the public site returns 502, so production
 # joins it by default; RMA_EDGE=0 opts out explicitly for local work.
 RMA_EDGE="${RMA_EDGE:-1}"
-# The edge override pins the network name, so the preflight checks that exact
-# network. A configurable name here would inspect a different network than the
-# one the override joins.
-EDGE_NETWORK="portafolio_default"
+# The preflight and the edge override read the same variable, so the network
+# inspected here is the one Compose joins.
+EDGE_NETWORK="${RMA_EDGE_NETWORK:-portafolio_default}"
 if [[ "$RMA_EDGE" == "1" ]]; then
   if ! docker network inspect "$EDGE_NETWORK" >/dev/null 2>&1; then
     printf 'deploy: shared network %s does not exist; the public proxy resolves rma-web there and would return 502. Create it or set RMA_EDGE=0 for a local-only stack.\n' "$EDGE_NETWORK" >&2
