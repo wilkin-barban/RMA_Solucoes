@@ -130,6 +130,12 @@ local('account',[
 ]);
 local('support',[
  ['support-guide-pdf','Baixar guia em PDF','Baixa o guia oficial da Central Noturna. Use para revisar os fluxos fora da tela.','descargar manual|descargar guía pdf|manual en pdf'],
+ ['support-prompt-save','Salvar instruções','Ativa uma nova versão do Prompt Mestre com a senha atual. Use depois de testar o texto.','salvar instruções|guardar instruções|prompt mestre'],
+ ['support-prompt-test','Testar sem salvar','Envia uma versão candidata ao provedor sem ativá-la e sem tocar na versão em uso.','testar instruções|provar prompt|prompt sem salvar'],
+ ['support-prompt-draft','Carregar como rascunho','Traz uma versão anterior para o campo sem ativá-la. Use para revisar e testar antes de restaurar.','carregar rascunho|revisar versão|versão como rascunho'],
+ ['support-prompt-restore','Restaurar versão','Reativa uma versão anterior do Prompt Mestre com a senha atual e cria uma versão nova, sem apagar o histórico.','restaurar versão|voltar instruções|prompt anterior'],
+ ['support-command-tutorial','Tutorial do módulo','Abre o tutorial da mascote no módulo atual. Use quando quiser aprender o fluxo passo a passo.','tutorial do módulo|abrir tutorial|como usar o módulo'],
+ ['support-command-free','Modo livre (IA)','Liga o modo livre do chat para uma pergunta aberta. A pergunta não sai do servidor; só intenção, idioma e fatos.','modo livre|pergunta aberta|chat com ia'],
  ['support-config','Iniciar configuração','Inicia a configuração de DeepSeek para quem tem permissão. Prepare a chave e faça os testes no formulário, não no chat.','configurar deepseek|conectar deepseek'],
  ['support-key','Trocar chave','Substitui a chave do provedor pelo fluxo autorizado. Use em caso de rotação ou credencial inválida; nunca cole uma chave no chat.','cambiar clave deepseek|rotar chave'],
  ['support-ai-on','Ativar IA','Habilita a assistência depois que o provedor estiver configurado. Use quando a configuração estiver pronta.','activar ia|habilitar deepseek'],
