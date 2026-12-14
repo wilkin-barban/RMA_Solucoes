@@ -11,10 +11,11 @@ edge_net="$name-edge-net"
 web="$name-web"
 legacy="$name-legacy"
 api="$name-api"
+retired="$name-retired-address"
 edge="$name-edge"
 image=nginx:1.27-alpine
 cleanup() {
-  docker rm -f "$edge" "$web" "$legacy" "$api" >/dev/null 2>&1 || true
+  docker rm -f "$edge" "$web" "$legacy" "$api" "$retired" >/dev/null 2>&1 || true
   docker network rm "$edge_net" "$net" >/dev/null 2>&1 || true
   rm -rf -- "$tmp"
 }
@@ -119,13 +120,26 @@ wait_marker A 81
 
 docker rm -f "$api" >/dev/null
 boot_api B 172.29.241.12
+# Keep the old address routable but make connections to API port 3000 fail
+# immediately. Without a live endpoint at this address, Docker's unresolved
+# ARP may outlast wget and give no HTTP result. This holder has no API alias
+# and runs the stock nginx listener on port 80 only.
+docker run -d --name "$retired" --network "$net" --ip 172.29.241.11 "$image" >/dev/null
+for _ in {1..20}; do
+  if docker exec "$retired" wget -q -T 2 -O /dev/null http://127.0.0.1/; then break; fi
+  sleep 1
+done
+docker exec "$retired" wget -q -T 2 -O /dev/null http://127.0.0.1/
 # The RED control needs a healthy replacement API and an actual 502, not a
 # missing test container, DNS fixture failure or generic timeout.
-if static_resp="$(docker exec "$edge" wget -S -q -T 8 -O - http://127.0.0.1:81/api/health 2>&1)"; then
+if static_resp="$(docker exec "$edge" wget -S -T 8 -O - http://127.0.0.1:81/api/health 2>&1)"; then
   echo 'Expected legacy proxy to fail after the address switch' >&2
   exit 1
 fi
-grep -E 'HTTP/1\.[01] 502' <<<"$static_resp"
+if ! grep -E 'HTTP/1\.[01] 502' <<<"$static_resp"; then
+  printf 'Legacy upstream failed without the required HTTP 502:\n%s\n' "$static_resp" >&2
+  exit 1
+fi
 printf 'Expected RED control: legacy Nginx still used the old IP\n'
 wait_marker B 80
 
@@ -138,7 +152,7 @@ redirect_resp="$(docker exec "$edge" wget -S -q -T 3 -O - http://127.0.0.1:80/ap
   [[ "$redirect_resp" == *"HTTP/1.1 302"* ]]
 grep -Ei 'Location: https?://test\.example(:80)?/api/health' <<<"$redirect_resp"
 
-docker rm -f "$api" >/dev/null
+docker rm -f "$api" "$retired" >/dev/null
 boot_api A 172.29.241.11
 wait_marker A 80
 [[ "$(inspect_web "$web")" == "$web_before" && "$(inspect_web "$edge")" == "$edge_before" ]]
