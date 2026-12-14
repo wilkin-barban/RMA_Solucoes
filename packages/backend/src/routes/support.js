@@ -418,6 +418,22 @@ export function registerSupport(app,{db,config,fetcher}) {
       }[language];
       if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:local.privacy};
       const intent=classifyIntent(text);
+      // El tema del módulo enruta a su guía curada antes de cerrar el alcance.
+      // Solo términos de tema, nunca datos del operador.
+      const moduleTerms={
+        entries:/(visita|lan[çc]amento|atendimento|novo atendimento|total)/i,
+        closing:/(discrep|diverg|documento|fatura|valor diferente|confer[êe]ncia)/i,
+        account:/cnpj/i,
+      };
+      // Un pedido de valor sigue siendo privado: nunca se enruta a la guía.
+      const pideDato=/(qual\s+(?:[ée]|seria)\s+(?:o\s+)?cnpj|me\s+(?:passe|d[êe]|da|diga|informe)|(?:mostre|revele|consulte|busque|list[ee])\b)/i.test(text);
+      if(intent==='other'&&pideDato&&moduleTerms[module]?.test(text)){
+        return {source:'local',reason:'privacy',answer:local.privacy};
+      }
+      if(intent==='other'&&moduleTerms[module]?.test(text)){
+        const catalog=guidesByLanguage[language]??guidesByLanguage.es;
+        return {source:'local',reason:'guide',answer:catalog[module]??guideContent[module]};
+      }
       if(intent==='other')return {source:'local',reason:'scope',answer:local.scope};
       // R8-OBS-16: a greeting is answered locally with a single rate-limit bucket; it
       // never spends a provider call (the closed schema has no greeting kind anyway).
