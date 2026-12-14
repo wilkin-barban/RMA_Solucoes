@@ -426,7 +426,7 @@ export function registerSupport(app,{db,config,fetcher}) {
         account:/cnpj/i,
       };
       // Un pedido de valor sigue siendo privado: nunca se enruta a la guía.
-      const pideDato=/(qual\s+(?:[ée]|seria)\s+(?:o\s+)?cnpj|me\s+(?:passe|d[êe]|da|diga|informe)|(?:mostre|revele|consulte|busque|list[ee])\b)/i.test(text);
+      const pideDato=/(qual\s+(?:[ée]|seria)\s+(?:o\s+)?cnpj|preciso\s+(?:d[oe]|de)\s+(?:n[úu]mero|cnpj|dado)|me\s+(?:passe|d[êe]|da|diga|informe)|(?:mostre|revele|consulte|busque|list[ee])\b)/i.test(text);
       if(intent==='other'&&pideDato&&moduleTerms[module]?.test(text)){
         return {source:'local',reason:'privacy',answer:local.privacy};
       }
