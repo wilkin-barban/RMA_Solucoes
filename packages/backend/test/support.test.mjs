@@ -775,3 +775,108 @@ test('R1-001: /ask não envia a data exata da tarifa e o radar local a conserva'
   assert.equal(radar.statusCode,200,radar.body);
   assert.ok(JSON.stringify(radar.json()).includes(soon),'o radar do painel conserva a data');
 });
+
+test('PR31: POST /ask rejects unrelated totals and document arrival inside the matching modules', async t => {
+  const {call,calls,login}=await setup(t);
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  for(const [module,text] of [
+    ['entries','Qual o total de vendas da empresa este ano?'],
+    ['closing','O documento do fornecedor chegou?'],
+    ['closing','Como verifico se o documento do fornecedor chegou?'],
+    ['entries','Como verifico o total de vendas da empresa?'],
+    ['entries','Como registrar uma visita no meu CRM externo?'],
+    ['closing','Como comparar faturas de energia?'],
+    ['closing','A fatura de energia chegou com valor diferente?']
+  ]) await t.test(text,async()=>{
+    const before=calls.length;
+    const reply=await call('/ask','POST',{module,text},'admin',token);
+    assert.equal(reply.statusCode,200);
+    const {source,reason,answer}=reply.json();
+    assert.equal(reason,'scope');
+    assert.equal(source,'local');
+    assert.match(answer,/Só consigo ajudar com a Central Noturna/);
+    assert.equal(calls.length,before);
+  });
+});
+
+test('PR31: POST /ask explains CNPJ but never reads or sends a stored-value request', async t => {
+  const {call,calls,db,login}=await setup(t);
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const stamp=new Date().toISOString();
+  const clientId='f0000000-0000-4000-8000-000000000001', contractId='f0000000-0000-4000-8000-000000000002';
+  db.prepare('INSERT INTO clients(id,name,cnpj,created_at) VALUES(?,?,?,?)').run(clientId,'Fantasia Sintética','00000000000001',stamp);
+  db.prepare("INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES(?,?,'HOURLY_FROM_FIRST_VISIT',?)").run(contractId,clientId,stamp);
+  for(const [module,text,expected] of [
+    ['account','Por que o cliente precisa de CNPJ?','guide'],
+    ['parameters','Para que serve o CNPJ no cadastro?','guide'],
+    ['support','Por que é necessário informar o CNPJ?','guide'],
+    ['account','O que significa o CNPJ de uma empresa?','guide'],
+    ['account','Qual o CNPJ do cliente Alfa?','privacy'],
+    ['account','Número do CNPJ do cliente Gama','privacy'],
+    ['account','Pode me dar o CNPJ?','privacy'],
+    ['account','Por que precisa de CNPJ e qual é o do cliente?','privacy'],
+    ['closing','Para que serve o CNPJ? Pode me dizer o número que está salvo?','privacy'],
+    ['account','Como localizo o CNPJ que consta no cadastro?','privacy'],
+    ['account','Para que serve o C.N.P.J. e qual é o cadastrado?','privacy'],
+    ['account','Confira o documento 00.000.000/0000-01','privacy'],
+    ['account','CNPJ no cadastro?','clarify']
+  ])await t.test(text,async()=>{
+    const before=calls.length;
+    const prepare=db.prepare;
+    const businessQueries=[];
+    db.prepare=function(sql){if(/\b(?:clients|contracts|monthly_closings)\b/i.test(sql))businessQueries.push(sql);return prepare.call(this,sql);};
+    let reply;
+    try{reply=await call('/ask','POST',{module,text,scope:{clientId,contractId,month:'2026-12'}},'admin',token);}
+    finally{db.prepare=prepare;}
+    assert.equal(reply.statusCode,200);
+    const {source,reason,answer}=reply.json();
+    assert.equal(reason,expected);
+    assert.equal(source,'local');
+    if(expected==='guide')assert.match(answer,/CNPJ.*identifica a empresa/i);
+    else if(expected==='privacy')assert.match(answer,/Remova dados de clientes/);
+    else assert.match(answer,/Tente reformular/);
+    assert.doesNotMatch(answer,/Alfa|Gama|Fantasia Sintética|00000000000001|00\.000\.000/);
+    assert.equal(calls.length,before);
+    assert.deepEqual(businessQueries,[]);
+  });
+});
+
+test('PR31: POST /ask maintains visit steps and verifies discrepancies without confirming payment', async t => {
+  const {call,calls,login}=await setup(t);
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const before=calls.length;
+  await t.test('edição não dá os passos de um novo atendimento',async()=>{
+    const reply=await call('/ask','POST',{module:'entries',text:'Como editar um atendimento que já foi lançado?'},'admin',token);
+    assert.equal(reply.statusCode,200);
+    const {source,reason,answer}=reply.json();
+    assert.equal(reason,'clarify');
+    assert.equal(source,'local');
+    assert.doesNotMatch(answer,/Novo atendimento|Salvar lançamento/);
+    assert.equal(calls.length,before);
+  });
+  for(const [module,text] of [
+    ['entries','Como faço para registrar uma visita?'],
+    ['entries','Como faço para registrar uma visita? Do cliente ao contrato, escolher o mês, lançar a visita e revisar o total.'],
+    ['closing','O documento do fornecedor mostra um valor diferente do painel. Isso confirma o pagamento?'],
+    ['closing','Como confiro a fatura?'],
+    ['closing','A fatura recebida tem um valor diferente do painel. Como confiro?']
+  ])await t.test(text,async()=>{
+    const reply=await call('/ask','POST',{module,text},'admin',token);
+    assert.equal(reply.statusCode,200);
+    const {source,reason,answer}=reply.json();
+    assert.equal(reason,'guide');
+    assert.equal(source,'local');
+    if(module==='entries')assert.match(answer,/escolhendo o cliente e o contrato.*mês.*Novo atendimento.*revise o total.*Salvar lançamento/i);
+    else assert.match(answer,/confira a fatura.*compare visita por visita.*não confirmam pagamento.*crédito no banco/i);
+    assert.equal(calls.length,before);
+  });
+});

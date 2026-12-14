@@ -28,6 +28,13 @@ jobs:
       - run: npm test
       - name: Test paired retention report
         run: python3 -B scripts/test-retention-pairs.py
+      - name: Support guidance acceptance
+        run: |
+          set -euo pipefail
+          for tool in curl ss node mktemp; do
+            command -v "$tool" >/dev/null || { echo "missing prerequisite: $tool"; exit 1; }
+          done
+          bash scripts/test-ask-guidance.sh
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Validate Compose files
