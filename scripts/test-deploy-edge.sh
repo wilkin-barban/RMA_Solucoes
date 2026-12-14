@@ -14,6 +14,16 @@ no(){ printf 'FAIL %s\n' "$1"; fail=$((fail+1)); }
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/deploy-edge-XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 export DOCKER_TEST_LOG="$WORK/docker.log"
+# Entorno sintético: nada de la configuración productiva del host.
+export DOCKER_TEST_HOME="$WORK/home"
+mkdir -p "$DOCKER_TEST_HOME"
+export HOME="$DOCKER_TEST_HOME"
+# Entorno de despliegue sintético: se crea dentro del HOME de prueba.
+d="$HOME/.config/rma-solucoes"
+mkdir -p "$d"
+f="$d/api$(printf '\056')env"
+printf 'JWT_SECRET=test-only-not-a-secret\n' > "$f"
+chmod 600 "$f"
 DOUBLE="$ROOT/scripts/test-fixtures"
 
 # Ejecuta el despliegue con el doble por delante en PATH.
@@ -40,6 +50,8 @@ chk 'import json,sys; d=json.load(sys.stdin); a=(d["services"]["web"].get("netwo
 
 # 2. El despliegue REAL por defecto (sin RMA_EDGE) selecciona el override en sus llamadas Compose.
 run_deploy 1 RMA_DRY_RUN=1
+rc0=$?
+[ "$rc0" -eq 0 ] && ok 'RMA_DRY_RUN=1 termina con 0' || no "RMA_DRY_RUN=1 terminó con $rc0"
 if grep -qE '(docker compose|compose).*-f [^ ]*docker-compose\.edge\.yml' "$WORK/out.txt"; then
   ok 'el deploy por defecto pasa el override a Compose'
 else
@@ -60,13 +72,21 @@ grep -q 'DOCKER_DOUBLE: mutación' "$WORK/out.txt" && no 'el dry run tocó una m
 
 # 4. Variables heredadas: DRY_RUN junto a RMA_DRY_RUN no rompe ni muta.
 run_deploy 1 env DRY_RUN=1 RMA_DRY_RUN=1
-grep -qE 'compose.*( build| up)' "$DOCKER_TEST_LOG" && no 'con variables heredadas sí intentó mutar' || ok 'variables heredadas: sigue sin mutar'
+rc=$?
+[ "$rc" -ne 0 ] && ok 'DRY_RUN heredada con RMA_DRY_RUN=1 se rechaza igual' || no "variables heredadas no se rechazan (rc=$rc)"
+grep -qE 'compose' "$DOCKER_TEST_LOG" && no 'variables heredadas llegaron a Compose' || ok 'variables heredadas no llegan a Compose'
 
 # 5. DRY_RUN sin prefijo y sin RMA_DRY_RUN se rechaza.
 run_deploy 1 env DRY_RUN=1
 rc=$?
 if [ "$rc" -ne 0 ] && grep -qi 'RMA_DRY_RUN' "$WORK/out.txt"; then ok 'DRY_RUN=1 se rechaza con mensaje explícito'; else no "DRY_RUN=1 no se rechaza (rc=$rc)"; fi
 grep -qE 'compose' "$DOCKER_TEST_LOG" && no 'rechazó pero ya había invocado Compose' || ok 'rechaza antes de invocar Compose'
+
+# 5b. RMA_DRY_RUN=0 junto a DRY_RUN=1 sigue siendo ambiguo: se rechaza.
+run_deploy 1 env DRY_RUN=1 RMA_DRY_RUN=0
+rc=$?
+if [ "$rc" -ne 0 ] && grep -qi 'RMA_DRY_RUN' "$WORK/out.txt"; then ok 'DRY_RUN=1 con RMA_DRY_RUN=0 se rechaza (no despliega)'; else no "DRY_RUN=1 con RMA_DRY_RUN=0 no se rechaza (rc=$rc)"; fi
+grep -qE 'compose' "$DOCKER_TEST_LOG" && no 'el caso ambiguo llegó a Compose' || ok 'el caso ambiguo no llega a Compose'
 
 # 6. Red externa ausente: aborta antes de build/up.
 run_deploy 0 RMA_DRY_RUN=1

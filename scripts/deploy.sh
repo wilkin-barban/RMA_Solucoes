@@ -11,6 +11,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${RMA_ENV_FILE:-$HOME/.config/rma-solucoes/api.env}"
 COMPOSE_FILES=(-f "$ROOT/docker-compose.yml")
+# Se captura si DRY_RUN venía heredada ANTES de asignarla: la asignación de abajo
+# la define siempre, así que comprobarla después no distingue herencia de default.
+DRY_RUN_HEREDADA="${DRY_RUN+set}"
 DRY_RUN="${RMA_DRY_RUN:-0}"
 # Compose derives the project name from the directory name, which would change
 # image names, labels and volume names if this checkout were moved or copied.
@@ -24,8 +27,8 @@ PAIR_SCRIPT="$ROOT/scripts/report-retention-pairs.py"
 
 # DRY_RUN is not read by this script; a bare DRY_RUN=1 used to look like a dry run
 # while the real deployment ran. Reject it explicitly instead of ignoring it.
-if [[ -n "${DRY_RUN+x}" && -z "${RMA_DRY_RUN+x}" ]]; then
-  printf 'deploy: DRY_RUN is not read by this script and would have run a real deployment. Use RMA_DRY_RUN=1 for a dry run.\n' >&2
+if [[ "$DRY_RUN_HEREDADA" = "set" ]]; then
+  printf 'deploy: DRY_RUN is not read by this script and would have run a real deployment. Use RMA_DRY_RUN=1 for a dry run; unset DRY_RUN.\n' >&2
   exit 1
 fi
 

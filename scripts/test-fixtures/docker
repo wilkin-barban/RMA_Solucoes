@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Doble de Docker para pruebas de despliegue.
-# Registra cada invocación y BLOQUEA toda mutación: no habla con ningún daemon.
-# Solo responde a lo que el preflight necesita y delega `compose ... config`.
+# NO habla con ningún daemon: no hay acceso real desde aquí.
+# Única operación permitida: `compose -f ... config` (render puro, sintético).
+# Todo lo demás se rechaza y se registra.
 set -uo pipefail
 LOG="${DOCKER_TEST_LOG:?DOCKER_TEST_LOG no definido}"
 printf '%s\n' "$*" >> "$LOG"
@@ -9,26 +10,25 @@ cmd="${1:-}"; shift || true
 
 case "$cmd" in
   network)
-    sub="${1:-}"; name="${2:-}"
-    if [ "$sub" = "inspect" ]; then
-      # La red del override es fija: solo existe si la prueba lo declara.
-      [ "${DOCKER_TEST_NET_EXISTS:-0}" = "1" ] && [ "$name" = "${DOCKER_TEST_NET_NAME:-portafolio_default}" ] && exit 0
-      printf 'Error: network %s not found\n' "$name" >&2
-      exit 1
+    # Simulado: no consulta el daemon.
+    if [ "${1:-}" = "inspect" ] && [ "${2:-}" = "${DOCKER_TEST_NET_NAME:-portafolio_default}" ] && [ "${DOCKER_TEST_NET_EXISTS:-0}" = "1" ]; then
+      exit 0
     fi
-    printf 'DOCKER_DOUBLE: mutación de red bloqueada: %s\n' "$*" >&2; exit 97 ;;
+    printf 'Error: network %s not found\n' "${2:-}" >&2
+    exit 1 ;;
   compose)
     case " $* " in
       *" config "*)
-        # Render puro: delega al cliente real, que no toca el daemon.
-        exec /usr/bin/docker compose "$@" ;;
+        # Render sin daemon, con entorno sintético y sin leer configuración productiva.
+        exec env -i \
+          PATH=/usr/bin:/bin \
+          HOME="${DOCKER_TEST_HOME:?HOME sintético no definido}" \
+          JWT_SECRET=test-only-not-a-secret \
+          /usr/bin/docker compose "$@" ;;
       *)
         printf 'DOCKER_DOUBLE: mutación Compose bloqueada: %s\n' "$*" >&2; exit 98 ;;
     esac ;;
-  image)
-    printf 'DOCKER_DOUBLE: mutación de imagen bloqueada: %s\n' "$*" >&2; exit 99 ;;
-  ps)
-    exec /usr/bin/docker ps "$@" ;;
   *)
-    printf 'DOCKER_DOUBLE: comando no permitido: %s %s\n' "$cmd" "$*" >&2; exit 96 ;;
+    printf 'DOCKER_DOUBLE: comando no permitido (%s): no hay daemon real disponible\n' "$cmd" >&2
+    exit 96 ;;
 esac
