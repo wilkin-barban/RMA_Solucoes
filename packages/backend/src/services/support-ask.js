@@ -105,7 +105,7 @@ export function askContext({ module, guide, radar, guidance }) {
   const items = Array.isArray(radar?.items) ? radar.items : [];
   if (items.length) {
     lines.push('Pendências do radar (somente códigos e meses): ' + items.map(item =>
-      `${item.code}${item.month ? ' em ' + item.month : ''}${item.until ? ' até ' + item.until : ''}`
+      `${item.code}${item.month ? ' em ' + item.month : ''}`
     ).join('; ') + '.');
   }
   if (guidance) {

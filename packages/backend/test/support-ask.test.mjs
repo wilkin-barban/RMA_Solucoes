@@ -257,3 +257,12 @@ test('R3-005: «do» compartilhado não vira inglês sozinho', () => {
   assert.equal(detectLanguage('¿Tengo pendientes?'), 'es');
   assert.equal(detectLanguage('Tengo algo pendiente, por favor'), 'es');
 });
+
+test('R1-001: a data exata de vencimento não sai para o provedor, mas o radar a mantém', () => {
+  const base = { master: 'INSTRUÇÕES SINTÉTICAS', module: 'closing', intent: 'status', language: 'pt', guide: 'Fechamento: Rascunho permite revisão.', guidance: null };
+  const radar = { items: [{ code: 'rate_expiring', month: '2026-12', until: '2026-12-20' }] };
+  const { context } = buildAskMessages({ ...base, radar });
+  assert.doesNotMatch(context.text, /2026-12-20/, 'a data exata não pode ir ao provedor');
+  assert.match(context.text, /rate_expiring/, 'o fato genérico permanece');
+  assert.equal(radar.items[0].until, '2026-12-20', 'o radar do painel conserva a data');
+});
