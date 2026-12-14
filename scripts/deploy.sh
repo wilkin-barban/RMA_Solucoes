@@ -14,7 +14,9 @@ COMPOSE_FILES=(-f "$ROOT/docker-compose.yml")
 # Se captura si DRY_RUN venía heredada ANTES de asignarla: la asignación de abajo
 # la define siempre, así que comprobarla después no distingue herencia de default.
 DRY_RUN_HEREDADA="${DRY_RUN+set}"
-DRY_RUN="${RMA_DRY_RUN:-0}"
+# Sin ":-": un valor vacío explícito no es un default, es un valor inválido
+# que la validación de abajo rechaza en vez de adivinar qué quiso decir.
+DRY_RUN="${RMA_DRY_RUN-0}"
 # Compose derives the project name from the directory name, which would change
 # image names, labels and volume names if this checkout were moved or copied.
 # The project is therefore pinned explicitly, and the tagged repositories are
@@ -33,6 +35,16 @@ if [[ "$DRY_RUN_HEREDADA" = "set" ]]; then
 fi
 
 fail() { printf 'deploy: %s\n' "$*" >&2; exit 1; }
+
+# Solo 0|1, antes de cualquier build/up o escritura. Un valor como "true",
+# "yes" o un typo no puede caer en la rama contraria a la que el operador
+# cree haber elegido: RMA_DRY_RUN=true ejecutaría un despliegue real y
+# RMA_EDGE=true recrearía la web sin la red compartida (502 público).
+[[ "$DRY_RUN" == "0" || "$DRY_RUN" == "1" ]] ||
+  fail "RMA_DRY_RUN must be 0 or 1 (got '${DRY_RUN}'); refusing to guess whether this is a dry run"
+RMA_EDGE="${RMA_EDGE-1}"
+[[ "$RMA_EDGE" == "0" || "$RMA_EDGE" == "1" ]] ||
+  fail "RMA_EDGE must be 0 or 1 (got '${RMA_EDGE}'); refusing to guess whether to join the shared network"
 
 API_ONLY=0
 if [[ "${1:-}" == "--api-only" ]]; then
@@ -76,7 +88,7 @@ fi
 # portafolio_default network. Recreating the web without that network leaves the
 # proxy with nothing to resolve and the public site returns 502, so production
 # joins it by default; RMA_EDGE=0 opts out explicitly for local work.
-RMA_EDGE="${RMA_EDGE:-1}"
+# (RMA_EDGE is defaulted and validated as 0|1 near the top of this script.)
 # The preflight and the edge override read the same variable, so the network
 # inspected here is the one Compose joins.
 EDGE_NETWORK="${RMA_EDGE_NETWORK:-portafolio_default}"
@@ -138,8 +150,13 @@ run docker compose --project-name "$COMPOSE_PROJECT" --env-file "$ENV_FILE" "${C
 run docker compose --project-name "$COMPOSE_PROJECT" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d
 
 if [[ "$DRY_RUN" == "1" ]]; then
-  # Same shape as the real run, printed instead of executed: one immutable UTC
-  # tag per service, then the retention report (never --apply from a deploy).
+  # Same shape as the real run, printed instead of executed: the end-to-end
+  # verification, one immutable UTC tag per service, then the retention
+  # report (never --apply from a deploy).
+  printf '+ docker exec rma-solucoes-web wget -q -O /dev/null http://127.0.0.1/api/health\n'
+  if [[ "$RMA_EDGE" == "1" ]]; then
+    printf '+ docker inspect rma-solucoes-web  # verify the rma-web alias on shared network %s\n' "$EDGE_NETWORK"
+  fi
   deploy_utc="$(date -u +%Y%m%dT%H%M%SZ)"
   for svc in "${SERVICES[@]}"; do
     printf '+ docker image tag %s:latest %s:%s\n' "$svc" "$svc" "$deploy_utc"
@@ -167,6 +184,40 @@ done
 
 if [[ "$healthy" != "1" ]]; then
   fail "services did not become healthy (api=$api_health web=$web_health); no automatic rollback or database restore was attempted; check migration status and the verified recovery procedure before retrying"
+fi
+
+# Healthy containers are not the whole contract: the web healthcheck only
+# asks for /, so the stack can be "healthy" while /api/ 502s through the web
+# or while the public proxy cannot resolve rma-web. Verify both paths before
+# tagging a rollback point for this deploy; a failure here fails the deploy
+# without masking it, and no automatic rollback is attempted.
+web_api_ok=0
+for attempt in $(seq 1 5); do
+  if docker exec rma-solucoes-web wget -q -O /dev/null http://127.0.0.1/api/health 2>/dev/null; then
+    web_api_ok=1
+    break
+  fi
+  [[ "$attempt" == "5" ]] || sleep 2
+done
+[[ "$web_api_ok" == "1" ]] ||
+  fail "web cannot reach the API through http://127.0.0.1/api/health from inside rma-solucoes-web; the stack is running but /api/ would fail through the web, so no rollback tags were created and no automatic rollback was attempted"
+printf 'deploy: web reaches the API through /api/health\n'
+
+if [[ "$RMA_EDGE" == "1" ]]; then
+  web_networks="$(docker inspect --format '{{range $name, $net := .NetworkSettings.Networks}}{{$name}}:{{range $net.Aliases}}{{.}} {{end}};{{end}}' rma-solucoes-web 2>/dev/null)" ||
+    fail "could not inspect rma-solucoes-web networks to verify the rma-web alias on shared network $EDGE_NETWORK; no rollback tags were created and no automatic rollback was attempted"
+  alias_ok=0
+  IFS=';' read -ra network_segments <<<"$web_networks"
+  for segment in "${network_segments[@]}"; do
+    if [[ "$segment" == "$EDGE_NETWORK:"* ]]; then
+      case " ${segment#*:} " in
+        *" rma-web "*) alias_ok=1 ;;
+      esac
+    fi
+  done
+  [[ "$alias_ok" == "1" ]] ||
+    fail "rma-solucoes-web has no rma-web alias on shared network $EDGE_NETWORK (networks: $web_networks); the public proxy would return 502, so no rollback tags were created and no automatic rollback was attempted"
+  printf 'deploy: rma-web alias present on shared network %s\n' "$EDGE_NETWORK"
 fi
 
 # Record what is deployed: <repo>:latest becomes <repo>:<UTC timestamp> (S4).

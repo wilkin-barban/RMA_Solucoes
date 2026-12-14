@@ -51,6 +51,8 @@ json_alt="$(JWT_SECRET=test-not-a-secret RMA_EDGE_NETWORK=alt-edge docker compos
   -f docker-compose.yml -f docker-compose.edge.yml config --format json 2>/dev/null)"
 printf '%s' "$json_alt" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d["networks"]["shared-edge"]["name"]=="alt-edge" else 1)' \
   && ok 'RMA_EDGE_NETWORK elige la red renderizada' || no 'RMA_EDGE_NETWORK ignorado en el render'
+chk 'import json,sys; d=json.load(sys.stdin); t=" ".join((d["services"]["api"].get("healthcheck") or {}).get("test") or []); sys.exit(0 if "127.0.0.1:3000/api/health" in t else 1)' \
+  && ok 'api declara healthcheck en Compose' || no 'api sin healthcheck en Compose'
 
 # 2. El despliegue REAL por defecto (sin RMA_EDGE) selecciona el override en sus llamadas Compose.
 run_deploy 1 RMA_DRY_RUN=1
@@ -117,6 +119,92 @@ RB="$(sed -n '/## Rollback solo de la web/,/^## /p' docs/deploy-edge-network.md)
 printf '%s' "$RB" | grep -q 'docker-compose.edge.yml' && ok 'rollback web-only incluye el override' || no 'rollback sin override'
 printf '%s' "$RB" | grep -q -- '--no-deps web' && ok 'rollback web-only usa --no-deps web' || no 'rollback sin --no-deps web'
 printf '%s' "$RB" | grep -qE 'compose.*(down|up -d api)' && no 'rollback toca la API' || ok 'rollback no toca la API'
+
+# 8. Valores inválidos de RMA_EDGE / RMA_DRY_RUN: se rechazan antes de Docker.
+# "true" no puede significar lo contrario de lo que el operador cree haber
+# elegido (desactivar el edge o desplegar de verdad creyendo que es simulacro).
+for bad in true yes 2 ''; do
+  run_deploy 1 RMA_DRY_RUN=1 "RMA_EDGE=$bad"
+  rc=$?
+  if [ "$rc" -ne 0 ] && grep -q 'RMA_EDGE must be 0 or 1' "$WORK/out.txt" && [ ! -s "$DOCKER_TEST_LOG" ]; then
+    ok "RMA_EDGE='$bad' se rechaza antes de Docker"
+  else
+    no "RMA_EDGE='$bad' no se rechaza antes de Docker (rc=$rc)"
+  fi
+  run_deploy 1 "RMA_DRY_RUN=$bad"
+  rc=$?
+  if [ "$rc" -ne 0 ] && grep -q 'RMA_DRY_RUN must be 0 or 1' "$WORK/out.txt" && [ ! -s "$DOCKER_TEST_LOG" ]; then
+    ok "RMA_DRY_RUN='$bad' se rechaza antes de Docker"
+  else
+    no "RMA_DRY_RUN='$bad' no se rechaza antes de Docker (rc=$rc)"
+  fi
+done
+# La misma validación cubre --api-only: un simulacro mal escrito no entra en vivo.
+: > "$DOCKER_TEST_LOG"
+( PATH="$DOUBLE:$PATH" RMA_DRY_RUN=true bash scripts/deploy.sh --api-only ) >"$WORK/out.txt" 2>&1
+rc=$?
+if [ "$rc" -ne 0 ] && grep -q 'RMA_DRY_RUN must be 0 or 1' "$WORK/out.txt" && [ ! -s "$DOCKER_TEST_LOG" ]; then
+  ok 'RMA_DRY_RUN=true con --api-only se rechaza antes de Docker'
+else
+  no "RMA_DRY_RUN=true con --api-only no se rechaza (rc=$rc)"
+fi
+
+# 9. El dry run anuncia la verificación extremo a extremo que haría el real.
+run_deploy 1 RMA_DRY_RUN=1
+grep -q 'docker exec rma-solucoes-web wget .*127.0.0.1/api/health' "$WORK/out.txt" \
+  && ok 'el dry run anuncia la verificación web->API' || no 'el dry run no anuncia la verificación web->API'
+grep -q 'verify the rma-web alias on shared network portafolio_default' "$WORK/out.txt" \
+  && ok 'el dry run anuncia la verificación del alias edge' || no 'el dry run no anuncia la verificación del alias'
+run_deploy 1 RMA_DRY_RUN=1 RMA_EDGE=0
+grep -q 'docker exec rma-solucoes-web wget .*127.0.0.1/api/health' "$WORK/out.txt" \
+  && ok 'con RMA_EDGE=0 el dry run sigue anunciando web->API' || no 'con RMA_EDGE=0 falta web->API en el dry run'
+grep -q 'verify the rma-web alias' "$WORK/out.txt" \
+  && no 'con RMA_EDGE=0 el dry run anuncia alias que no verificará' || ok 'con RMA_EDGE=0 el dry run no anuncia alias'
+
+# 10. Despliegue simulado completo: verifica web->API y alias antes de etiquetar.
+printf '#!/usr/bin/env bash\nexit 0\n' > "$WORK/prune-ok.sh"
+chmod +x "$WORK/prune-ok.sh"
+run_deploy 1 DOCKER_TEST_SIMULATE_DEPLOY=1 "RMA_PRUNE_SCRIPT=$WORK/prune-ok.sh"
+rc=$?
+[ "$rc" -eq 0 ] && ok 'despliegue simulado termina con 0' || no "despliegue simulado terminó con $rc"
+grep -q 'web reaches the API through /api/health' "$WORK/out.txt" \
+  && ok 'verifica web->API por /api/health' || no 'no verifica web->API'
+grep -q 'rma-web alias present on shared network portafolio_default' "$WORK/out.txt" \
+  && ok 'verifica el alias rma-web en la red compartida' || no 'no verifica el alias rma-web'
+exec_line="$(grep -n 'exec rma-solucoes-web wget' "$DOCKER_TEST_LOG" | head -1 | cut -d: -f1)"
+tag_line="$(grep -n 'image tag' "$DOCKER_TEST_LOG" | head -1 | cut -d: -f1)"
+if [ -n "$exec_line" ] && [ -n "$tag_line" ] && [ "$exec_line" -lt "$tag_line" ]; then
+  ok 'la verificación va antes de etiquetar'
+else
+  no 'la verificación no va antes de etiquetar'
+fi
+
+# 11. Si web no alcanza la API, el despliegue falla y no etiqueta.
+run_deploy 1 DOCKER_TEST_SIMULATE_DEPLOY=1 DOCKER_TEST_WEB_API_HEALTH=0 "RMA_PRUNE_SCRIPT=$WORK/prune-ok.sh"
+rc=$?
+if [ "$rc" -ne 0 ] && grep -q 'web cannot reach the API' "$WORK/out.txt"; then
+  ok 'web sin API hace fallar el despliegue'
+else
+  no "web sin API no hace fallar el despliegue (rc=$rc)"
+fi
+grep -q 'image tag' "$DOCKER_TEST_LOG" && no 'etiquetó pese a fallar web->API' || ok 'sin web->API no etiqueta'
+
+# 12. Si falta el alias edge, el despliegue falla y no etiqueta.
+run_deploy 1 DOCKER_TEST_SIMULATE_DEPLOY=1 DOCKER_TEST_ALIAS=0 "RMA_PRUNE_SCRIPT=$WORK/prune-ok.sh"
+rc=$?
+if [ "$rc" -ne 0 ] && grep -q 'no rma-web alias on shared network portafolio_default' "$WORK/out.txt"; then
+  ok 'sin alias rma-web el despliegue falla'
+else
+  no "sin alias rma-web el despliegue no falla (rc=$rc)"
+fi
+grep -q 'image tag' "$DOCKER_TEST_LOG" && no 'etiquetó pese a faltar el alias' || ok 'sin alias no etiqueta'
+
+# 13. Con RMA_EDGE=0 no se exige alias y el despliegue simulado pasa.
+run_deploy 1 DOCKER_TEST_SIMULATE_DEPLOY=1 DOCKER_TEST_ALIAS=0 RMA_EDGE=0 "RMA_PRUNE_SCRIPT=$WORK/prune-ok.sh"
+rc=$?
+[ "$rc" -eq 0 ] && ok 'con RMA_EDGE=0 el despliegue simulado pasa sin alias' || no "con RMA_EDGE=0 el despliegue simulado falló (rc=$rc)"
+grep -q 'NetworkSettings.Networks' "$DOCKER_TEST_LOG" \
+  && no 'con RMA_EDGE=0 inspeccionó redes para el alias' || ok 'con RMA_EDGE=0 no inspecciona el alias'
 
 printf '\n%d ok · %d fail\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

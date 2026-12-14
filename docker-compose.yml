@@ -37,6 +37,15 @@ services:
       - rma-data:/app/data
       - rma-audit:/app/audit
     restart: unless-stopped
+    # Declared here, where web's depends_on: service_healthy consumes it, and
+    # aligned with the HEALTHCHECK in docker/Dockerfile.api. The API publishes
+    # no host port; this only probes it from inside its own container.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 volumes:
   rma-data:
