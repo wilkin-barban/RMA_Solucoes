@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Doble de Docker para pruebas de despliegue.
+# Registra cada invocación y BLOQUEA toda mutación: no habla con ningún daemon.
+# Solo responde a lo que el preflight necesita y delega `compose ... config`.
+set -uo pipefail
+LOG="${DOCKER_TEST_LOG:?DOCKER_TEST_LOG no definido}"
+printf '%s\n' "$*" >> "$LOG"
+cmd="${1:-}"; shift || true
+
+case "$cmd" in
+  network)
+    sub="${1:-}"; name="${2:-}"
+    if [ "$sub" = "inspect" ]; then
+      # La red del override es fija: solo existe si la prueba lo declara.
+      [ "${DOCKER_TEST_NET_EXISTS:-0}" = "1" ] && [ "$name" = "${DOCKER_TEST_NET_NAME:-portafolio_default}" ] && exit 0
+      printf 'Error: network %s not found\n' "$name" >&2
+      exit 1
+    fi
+    printf 'DOCKER_DOUBLE: mutación de red bloqueada: %s\n' "$*" >&2; exit 97 ;;
+  compose)
+    case " $* " in
+      *" config "*)
+        # Render puro: delega al cliente real, que no toca el daemon.
+        exec /usr/bin/docker compose "$@" ;;
+      *)
+        printf 'DOCKER_DOUBLE: mutación Compose bloqueada: %s\n' "$*" >&2; exit 98 ;;
+    esac ;;
+  image)
+    printf 'DOCKER_DOUBLE: mutación de imagen bloqueada: %s\n' "$*" >&2; exit 99 ;;
+  ps)
+    exec /usr/bin/docker ps "$@" ;;
+  *)
+    printf 'DOCKER_DOUBLE: comando no permitido: %s %s\n' "$cmd" "$*" >&2; exit 96 ;;
+esac
