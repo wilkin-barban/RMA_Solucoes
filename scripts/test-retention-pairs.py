@@ -117,7 +117,7 @@ class DeployPilot(unittest.TestCase):
                 "with open(os.environ['TEST_DOCKER_LOG'],'a') as f: f.write(' '.join(a)+'\\n')\n"
                 "if a[0]=='inspect': print(os.environ['TEST_ROWS'] if len(a)==5 else 'healthy')\n"
                 "elif a[:2]==['image','ls']: print(os.environ['TEST_TAGS'])\n"
-                "elif a[0]=='compose' or a[:2]==['image','tag']: pass\n"
+                "elif a[0]=='compose' or a[:2]==['image','tag'] or a[0]=='exec': pass\n"
                 "else: sys.exit(97)\n"
             )
             fake.chmod(0o700)
