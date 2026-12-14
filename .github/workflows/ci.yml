@@ -28,6 +28,8 @@ jobs:
       - run: npm test
       - name: Test paired retention report
         run: python3 -B scripts/test-retention-pairs.py
+      - name: Test API-only deployment preflight
+        run: bash scripts/test-deploy-api-only.sh
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Validate Compose files
@@ -36,3 +38,12 @@ jobs:
         run: |
           docker compose -f docker-compose.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.edge.yml config --quiet
+
+  api-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify web re-resolves API through isolated Docker edge
+        run: |
+          git fetch --no-tags --depth=1 origin 26353463455a5ceb222ab303cf7aa727da571d2b
+          timeout --kill-after=5s 120s bash scripts/test-api-upstream-isolated.sh --isolated-test-daemon

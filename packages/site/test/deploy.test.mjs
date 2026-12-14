@@ -40,7 +40,12 @@ test('web nginx serves static content and isolates cache security headers', asyn
   // Part photos are shown from a blob: URL created by the panel, so the image policy must allow it.
   assert.match(config, /Content-Security-Policy[^\n]*img-src 'self' data: blob:/);
   assert.match(config, /try_files \$uri \$uri\/ \/app\/index\.html/);
-  assert.match(config, /proxy_pass http:\/\/api:3000/);
+  assert.match(config, /resolver 127\.0\.0\.11 valid=5s ipv6=off;/);
+  assert.match(config, /resolver_timeout 2s;/);
+  assert.match(config, /set \$rma_api http:\/\/api:3000;/);
+  assert.match(config, /proxy_pass \$rma_api;/);
+  assert.doesNotMatch(config, /proxy_pass http:\/\/api:3000/);
+  assert.match(config, /proxy_redirect http:\/\/api:3000\/ \/;/);
   const app = await read('packages/backend/src/app.js');
   const apiLimit = app.match(/bodyLimit:\s*(\d+)\s*\*\s*1024\s*\*\s*1024/);
   const nginxLimit = config.match(/client_max_body_size\s+(\d+)M\s*;/i);

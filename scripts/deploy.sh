@@ -28,6 +28,13 @@ fi
 
 fail() { printf 'deploy: %s\n' "$*" >&2; exit 1; }
 
+API_ONLY=0
+if [[ "${1:-}" == "--api-only" ]]; then
+  API_ONLY=1
+  shift
+fi
+[[ $# == 0 ]] || fail "usage: scripts/deploy.sh [--api-only]"
+
 # Fail before any build/up: a conflicting project override would deploy into a
 # different compose project while the tags below still pointed at rma_solucoes.
 for override in RMA_COMPOSE_PROJECT COMPOSE_PROJECT_NAME; do
@@ -35,6 +42,29 @@ for override in RMA_COMPOSE_PROJECT COMPOSE_PROJECT_NAME; do
     fail "${override}=${!override} conflicts with the fixed compose project ${COMPOSE_PROJECT}; unset it or set it to exactly ${COMPOSE_PROJECT}"
   fi
 done
+
+# Phase 1 of API-only delivery intentionally has no write path. Neither a
+# healthy API nor the old image by itself proves that web can resolve a new IP
+# or that startup and rollback are compatible with the existing data.
+if [[ "$API_ONLY" == "1" ]]; then
+  compose=(docker compose --project-name "$COMPOSE_PROJECT" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}")
+  if [[ "$DRY_RUN" == "1" ]]; then
+    printf 'deploy: api only (plan; live execution disabled)\n'
+    printf '  Preconditions: dynamic upstream verified through web after an API IP change; no startup migration; previous image and matching configuration retained.\n'
+    printf '  Proposed, not executed: %s\n' "${compose[*]} build api" "${compose[*]} up -d --no-deps --no-build --pull never api"
+    printf '  Verification: new API image and health through web; unchanged web ID, edge alias, network and volumes.\n'
+    printf '  Reversal: previous API image and configuration only; never restore a database implicitly.\n'
+    exit 0
+  fi
+  # nginx -T is only the config on disk, not proof of the active workers'
+  # routing. Suppress the raw output (it is not part of this operation's log).
+  web="$(docker exec rma-solucoes-web nginx -T 2>/dev/null)" ||
+    fail "api only: could not verify web configuration; no changes made"
+  if grep -Eq '^[[:space:]]*proxy_pass[[:space:]]+http://api:3000[[:space:]]*;' <<<"$web"; then
+    fail "api only: web uses a static API upstream and may retain the previous container IP; no changes made"
+  fi
+  fail "api only: live DNS, migration-free startup and compatible rollback are not proven; no changes made"
+fi
 
 [[ -f "$ENV_FILE" ]] || fail "missing environment file: $ENV_FILE (create it with JWT_SECRET=... and chmod 600)"
 [[ -r "$ENV_FILE" ]] || fail "environment file is not readable: $ENV_FILE"
