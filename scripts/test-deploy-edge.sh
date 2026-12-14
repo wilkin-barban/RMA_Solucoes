@@ -25,6 +25,9 @@ f="$d/api$(printf '\056')env"
 printf 'JWT_SECRET=test-only-not-a-secret\nRMA_EDGE_NETWORK=alt-in-file\n' > "$f"
 chmod 600 "$f"
 DOUBLE="$ROOT/scripts/test-fixtures"
+# El doble se invoca como `docker` por PATH: necesita bit ejecutable aunque
+# el checkout lo haya perdido.
+chmod +x "$DOUBLE/docker"
 
 # Ejecuta el despliegue con el doble por delante en PATH.
 run_deploy() { # $1 = estado de red esperado; resto = entorno extra
