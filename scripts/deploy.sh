@@ -80,6 +80,9 @@ RMA_EDGE="${RMA_EDGE:-1}"
 # The preflight and the edge override read the same variable, so the network
 # inspected here is the one Compose joins.
 EDGE_NETWORK="${RMA_EDGE_NETWORK:-portafolio_default}"
+# Compose interpolates its own --env-file, so export the value resolved here:
+# the shell value wins there, keeping the preflight and Compose on one network.
+export RMA_EDGE_NETWORK="$EDGE_NETWORK"
 if [[ "$RMA_EDGE" == "1" ]]; then
   if ! docker network inspect "$EDGE_NETWORK" >/dev/null 2>&1; then
     printf 'deploy: shared network %s does not exist; the public proxy resolves rma-web there and would return 502. Create it or set RMA_EDGE=0 for a local-only stack.\n' "$EDGE_NETWORK" >&2

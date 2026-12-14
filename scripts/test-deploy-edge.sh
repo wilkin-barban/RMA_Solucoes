@@ -22,7 +22,7 @@ export HOME="$DOCKER_TEST_HOME"
 d="$HOME/.config/rma-solucoes"
 mkdir -p "$d"
 f="$d/api$(printf '\056')env"
-printf 'JWT_SECRET=test-only-not-a-secret\n' > "$f"
+printf 'JWT_SECRET=test-only-not-a-secret\nRMA_EDGE_NETWORK=alt-in-file\n' > "$f"
 chmod 600 "$f"
 DOUBLE="$ROOT/scripts/test-fixtures"
 
@@ -104,6 +104,13 @@ rc=$?
 run_deploy 0 RMA_DRY_RUN=1 RMA_EDGE_NETWORK=alt-edge
 rc=$?
 if [ "$rc" -ne 0 ] && grep -q 'alt-edge' "$WORK/out.txt"; then ok 'aborta nombrando la red solicitada'; else no "no nombra la red solicitada (rc=$rc)"; fi
+run_deploy 1 RMA_DRY_RUN=1
+rc=$?
+if [ "$rc" -eq 0 ] && grep -q 'network inspect portafolio_default RMA_EDGE_NETWORK=portafolio_default' "$DOCKER_TEST_LOG"; then
+  ok 'el valor resuelto se exporta a Compose'
+else
+  no "el valor resuelto no se exporta a Compose (rc=$rc)"
+fi
 
 # 7. Rollback web-only documentado: usa el override y --no-deps, y no toca la API.
 RB="$(sed -n '/## Rollback solo de la web/,/^## /p' docs/deploy-edge-network.md)"

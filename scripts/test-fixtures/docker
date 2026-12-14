@@ -5,7 +5,7 @@
 # Todo lo demás se rechaza y se registra.
 set -uo pipefail
 LOG="${DOCKER_TEST_LOG:?DOCKER_TEST_LOG no definido}"
-printf '%s\n' "$*" >> "$LOG"
+printf '%s RMA_EDGE_NETWORK=%s\n' "$*" "${RMA_EDGE_NETWORK:-unset}" >> "$LOG"
 cmd="${1:-}"; shift || true
 
 case "$cmd" in
