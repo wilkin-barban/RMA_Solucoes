@@ -26,7 +26,7 @@ Em **3. Testar modelo**, acompanhe o resultado no cartão de cada prova. A inter
 
 ## Validação
 
-A prova de apontamento em navegador real é `npm run test:e2e`; antes, instale o Chromium com `npx playwright install chromium`. Essa prova é independente de `npm run check`.
+As provas em navegador real rodam no job `e2e` do CI a cada push/PR para `main` e também podem ser executadas localmente; antes, instale o Chromium com `npx playwright install chromium`. São duas configurações, e as duas fazem parte da prova: `npm run test:e2e` (mascote: movimento, apontamento, tutorial e viewport móvel 390×844) e `npx playwright test --config playwright.support.config.mjs` (versões do Prompt Mestre e chat com provedor simulado, em portas próprias). Os servidores são sintéticos e locais; nada chega ao DeepSeek. Essas provas são independentes de `npm run check`.
 
 Usar o Node 22.23.4 do CI:
 
