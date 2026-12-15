@@ -176,3 +176,34 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 
 .support-config{max-width:56rem}
 .support-prompt .support-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+
+/* Idle repertoire: one short act at a time, inside the launcher box. */
+.support-mascot-idle-prop{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1}
+.support-mascot-art[data-idle-act] .support-mascot-motion{animation-duration:3.6s;animation-timing-function:ease-in-out;animation-iteration-count:1}
+.support-mascot-art[data-idle-act="gauge"] .support-mascot-motion{animation-name:support-mascot-idle-gauge}
+.support-mascot-art[data-idle-act="wrench"] .support-mascot-motion{animation-name:support-mascot-idle-wrench}
+.support-mascot-art[data-idle-act="visor"] .support-mascot-motion{animation-name:support-mascot-idle-visor}
+.support-mascot-art[data-idle-act="yawn"] .support-mascot-motion{animation-name:support-mascot-idle-yawn}
+.support-mascot-art[data-idle-act="checklist"] .support-mascot-motion{animation-name:support-mascot-idle-checklist}
+.support-mascot-art[data-idle-act="valve"] .support-mascot-motion{animation-name:support-mascot-idle-valve}
+@keyframes support-mascot-idle-gauge{0%,100%{transform:rotate(0)}25%{transform:rotate(4deg) translate(1px,1px)}45%{transform:rotate(2deg)}55%,70%{transform:rotate(5deg) translate(1px,0)}85%{transform:rotate(-2deg)}}
+@keyframes support-mascot-idle-wrench{0%,100%{transform:rotate(0)}30%{transform:rotate(-6deg) translateY(1px)}45%{transform:rotate(-8deg)}60%{transform:rotate(3deg) translateY(-2px)}75%{transform:rotate(0) scale(1.04)}}
+@keyframes support-mascot-idle-visor{0%,100%{transform:rotate(0)}20%,35%{transform:rotate(-7deg)}55%,70%{transform:rotate(7deg)}85%{transform:rotate(0) translateY(-2px)}}
+@keyframes support-mascot-idle-yawn{0%,100%{transform:scale(1)}35%{transform:scale(1.05,.94) translateY(2px)}55%{transform:scale(.96,1.07) translateY(-3px)}70%,80%{transform:rotate(-4deg)}75%,85%{transform:rotate(4deg)}}
+@keyframes support-mascot-idle-checklist{0%,100%{transform:rotate(0)}30%,60%{transform:rotate(4deg) translate(1px,1px)}80%{transform:rotate(-3deg) translateY(-2px)}}
+@keyframes support-mascot-idle-valve{0%,100%{transform:rotate(0)}35%,65%{transform:rotate(-5deg)}80%{transform:rotate(2deg) translateY(-2px)}}
+.support-mascot-gauge-needle{transform-origin:138px 118px;animation:support-mascot-needle 3.4s ease-in-out 1}
+@keyframes support-mascot-needle{0%{transform:rotate(-55deg)}35%{transform:rotate(38deg)}48%{transform:rotate(18deg)}58%,72%{transform:rotate(42deg)}88%,100%{transform:rotate(30deg)}}
+.support-mascot-wrench{transform-origin:122px 128px;animation:support-mascot-wrench-turn 3.6s ease-in-out 1}
+@keyframes support-mascot-wrench-turn{0%,100%{transform:rotate(0)}30%{transform:rotate(-16deg)}45%{transform:rotate(-20deg)}62%{transform:rotate(14deg)}78%{transform:rotate(6deg)}}
+.support-mascot-sparkle{transform-origin:center;animation:support-mascot-sparkle 1.1s ease-in-out 3}
+.support-mascot-sparkle--late{animation-delay:.45s}
+@keyframes support-mascot-sparkle{0%,100%{opacity:0;transform:scale(.5)}50%{opacity:1;transform:scale(1.15)}}
+.support-mascot-zzz{animation:support-mascot-zzz 3.8s ease-out 1}
+.support-mascot-zzz--late{animation-delay:.7s}
+@keyframes support-mascot-zzz{0%{opacity:0;transform:translateY(8px)}30%,70%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
+.support-mascot-check{stroke-dasharray:40;stroke-dashoffset:40;animation:support-mascot-check-draw 3.6s ease-in-out 1 forwards}
+@keyframes support-mascot-check-draw{0%,35%{stroke-dashoffset:40}65%,100%{stroke-dashoffset:0}}
+.support-mascot-valve{transform-origin:140px 112px;animation:support-mascot-valve-turn 3.4s ease-in-out 1}
+@keyframes support-mascot-valve-turn{0%{transform:rotate(0)}55%{transform:rotate(120deg)}75%{transform:rotate(105deg)}100%{transform:rotate(120deg)}}
+@media(prefers-reduced-motion:reduce){.support-mascot-idle-prop{display:none}}

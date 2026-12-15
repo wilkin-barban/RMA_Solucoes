@@ -25,6 +25,7 @@ test.describe('movimento reduzido', () => {
     await signInAndOpenSupport(page);
     const running = (await animationRows(page)).filter(row => row.name !== 'none' && row.duration !== '0s');
     expect(running).toEqual([]);
+    await expect(page.locator("[data-idle-act]")).toHaveCount(0);
   });
 });
 
@@ -37,5 +38,7 @@ test.describe('movimento normal', () => {
     const breathe = rows.filter(row => row.name === 'support-mascot-breathe');
     expect(breathe.length).toBeGreaterThan(0);
     expect(breathe.every(row => row.duration !== '0s')).toBe(true);
+    // Idle acts only start after 20-40 s of real idle time, never on load.
+    await expect(page.locator("[data-idle-act]")).toHaveCount(0);
   });
 });
