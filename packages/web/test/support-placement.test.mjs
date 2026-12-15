@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chatPlacement, launcherSizeForViewport } from '../src/modules/support-placement.mjs';
+import { chatPlacement, defaultLauncherPosition, launcherSizeForViewport, nudgePlacement, resizeLauncherPosition, restoreLauncherPosition, serializeLauncherPosition } from '../src/modules/support-placement.mjs';
 
 test('dragging the mascot shifts the chat instead of pinning it to the corner',()=>{
  const viewport={left:0,top:0,width:1100,height:760};
@@ -34,4 +34,48 @@ test('launcher size grows for legibility with a narrow-viewport cap',()=>{
  assert.equal(launcherSizeForViewport(641),88);
  assert.equal(launcherSizeForViewport(640),76);
  assert.equal(launcherSizeForViewport(390),76);
+});
+
+test('resize re-anchors the default home to the corner instead of stranding it mid-screen',()=>{
+ const wide={width:1920,height:959}, narrow={width:500,height:959};
+ const home=defaultLauncherPosition(wide);
+ assert.deepEqual(home,[1920-88-20,959-88-20]);
+ const shrunk=resizeLauncherPosition(home,wide,narrow,false);
+ assert.deepEqual(shrunk,defaultLauncherPosition(narrow),'narrow viewport keeps the corner home');
+ assert.deepEqual(resizeLauncherPosition(shrunk,narrow,wide,false),home,'1920 -> 500 -> 1920 returns to the corner');
+});
+
+test('resize keeps a dragged position proportional and clamped inside the viewport',()=>{
+ const wide={width:1920,height:959}, narrow={width:500,height:700};
+ const dragged=[960,480];
+ const shrunk=resizeLauncherPosition(dragged,wide,narrow,true);
+ assert.ok(shrunk[0]>=8&&shrunk[0]+76<=492&&shrunk[1]>=8&&shrunk[1]+76<=692,'clamped inside the narrow viewport');
+ const back=resizeLauncherPosition(shrunk,narrow,wide,true);
+ assert.ok(Math.abs(back[0]-dragged[0])<=2&&Math.abs(back[1]-dragged[1])<=2,'round trip restores the dragged spot');
+ const cornerDrag=resizeLauncherPosition([1812,851],wide,narrow,true);
+ assert.ok(cornerDrag[0]>380&&cornerDrag[1]>560,'a dragged corner stays near the corner, not mid-screen');
+});
+
+test('saved positions survive reload proportionally and legacy arrays still load',()=>{
+ const wide={width:1920,height:959}, narrow={width:500,height:959};
+ const saved=serializeLauncherPosition([960,480],wide);
+ const restored=restoreLauncherPosition(saved,narrow);
+ assert.equal(restored.custom,true);
+ assert.ok(restored.pos[0]>=8&&restored.pos[0]+76<=492);
+ assert.deepEqual(restoreLauncherPosition(saved,wide).pos,[960,480]);
+ assert.deepEqual(restoreLauncherPosition([520,60],wide),{pos:[520,60],custom:true},'legacy absolute position');
+ assert.deepEqual(restoreLauncherPosition([99999,99999],narrow).pos,[500-76-8,959-76-8],'legacy position clamps');
+ assert.equal(restoreLauncherPosition(null,wide).custom,false,'no saved position means default home');
+ assert.deepEqual(restoreLauncherPosition(null,wide).pos,defaultLauncherPosition(wide));
+});
+
+test('the speech bubble uses its real CSS width and grows toward the free side',()=>{
+ const viewport={left:0,top:0,width:1920,height:959};
+ const corner=nudgePlacement(defaultLauncherPosition(viewport),viewport);
+ assert.equal(corner.width,272,'matches min(17rem,100vw-2rem) in support.css');
+ assert.equal(corner.left+corner.width,1920-20,'right edge aligns with the mascot, no extra card covered');
+ const leftSide=nudgePlacement([20,800],viewport);
+ assert.equal(leftSide.left,20,'left-half mascot opens rightwards');
+ const narrow=nudgePlacement(defaultLauncherPosition({width:500,height:959}),{left:0,top:0,width:500,height:959});
+ assert.ok(narrow.left>=8&&narrow.left+narrow.width<=492,'bubble stays inside a 500px viewport');
 });
