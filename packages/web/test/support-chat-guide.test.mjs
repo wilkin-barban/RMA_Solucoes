@@ -29,7 +29,7 @@ test('um guion abre o painel do tutorial e Escape o cancela', async () => {
     await submit(mounted.container, '/tuto');
     const panel = await waitFor(() => mounted.container.querySelector('.support-tutorial'), 'tutorial panel');
     assert.match(panel.textContent, /Baixar o guia/);
-    assert.match(panel.textContent, /não está disponível nesta vista/, 'a step without a reachable target says so');
+    assert.match(panel.textContent, /Procurando este controle na tela/, 'a step without a reachable target says so');
     await act(async () => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     assert.equal(mounted.container.querySelector('.support-tutorial'), null, 'Escape cancels the tutorial');
   } finally { delete tutorialScripts.support; await mounted.unmount(); globalThis.fetch = original; }

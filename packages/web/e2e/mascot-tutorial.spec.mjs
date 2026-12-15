@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 
 // Curated scripts (R8-H04) open with the scope selectors the screen really renders,
 // then walk the module controls: advance step by step until the named one is reached.
@@ -18,7 +19,14 @@ test('o tutorial guiado percorre Lançamentos, aponta o primeiro controle e canc
   };
   const { accessToken } = await post('/auth/login', { email: 'e2e@example.invalid', password: 'test-password-only' });
   const client = await post('/clients', { name: 'Cliente Tutorial', cnpj: '11222333000343' }, accessToken);
-  await post('/contracts', { clientId: client.id, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' }, accessToken);
+  const contract = await post('/contracts', { clientId: client.id, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' }, accessToken);
+  await post(`/contracts/${contract.id}/rates`, { effectiveFrom: '2020-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 }, accessToken);
+  // Two rows: per-row controls (Peças/Editar) repeat, which used to make the
+  // tutorial step ambiguous and leave the mascot parked without pointing.
+  const month = new Date().toISOString().slice(0, 7);
+  for (const day of ['02', '03']) {
+    await post('/entries', { clientUuid: randomUUID(), contractId: contract.id, date: `${month}-${day}`, attendance: 'BILLED', start: '08:00', end: '09:00', equipmentIds: [], materials: [] }, accessToken);
+  }
 
   await page.goto('/app/');
   await page.getByLabel('E-mail', { exact: true }).fill('e2e@example.invalid');
@@ -41,6 +49,15 @@ test('o tutorial guiado percorre Lançamentos, aponta o primeiro controle e canc
 
   await panel.getByRole('button', { name: 'Seguinte' }).click();
   await expect(panel).toContainText('Registrar lançamento');
+  // Disabled-but-visible controls are still pointed at in the tutorial.
+  await expect(page.locator('[data-support-marked="true"]')).toHaveText(/Registrar lançamento|Salvar lançamento/);
+  await panel.getByRole('button', { name: 'Seguinte' }).click();
+  await expect(panel).toContainText('Peças do lançamento');
+  // Repeated per-row Peças buttons: the first visible one is marked and the
+  // pointing arm is rendered instead of the mascot standing in the corner.
+  await expect(page.locator('[data-support-marked="true"]')).toHaveText(/Peças/);
+  await expect(page.locator('.rma-mascot .support-mascot-precision')).toBeVisible();
+  await expect(panel).not.toContainText('não está disponível');
 
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);

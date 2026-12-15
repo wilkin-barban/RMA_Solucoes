@@ -88,3 +88,24 @@ test('a modal made invisible by an ancestor opacity does not block the guide', a
   assert.equal(modalOpen({ querySelectorAll: () => [{ getClientRects: () => [1], closest: () => null, parentElement: null }], defaultView: { getComputedStyle: () => ({ display: 'block', visibility: 'hidden', opacity: '1' }) } }), false, 'the modal itself hidden');
   assert.equal(modalOpen(cascading({ display: 'block', visibility: 'visible', opacity: '1' }).doc), true, 'a visible ancestor keeps the modal real');
 });
+
+test('tutorial resolution points at the first row control and at disabled controls',()=>{
+  const mk=()=>({disabled:false,closest:()=>null,matches:()=>false,getClientRects:()=>[{}],
+    getBoundingClientRect:()=>({left:10,right:200,top:20,bottom:80}),contains:()=>false});
+  const first=mk(), second=mk();
+  const root={dataset:{supportScreen:'entries'},
+    querySelectorAll:()=>[first,second],
+    ownerDocument:{elementFromPoint:()=>first,elementsFromPoint:()=>[first],
+      documentElement:{clientWidth:300,clientHeight:200},
+      defaultView:{getComputedStyle:()=>({visibility:'visible',pointerEvents:'auto',opacity:'1'})}}};
+  assert.equal(resolveGuideTarget(root,'entries','entries-edit',true),null,'chat guide stays strict on ambiguity');
+  assert.equal(resolveGuideTarget(root,'entries','entries-edit',true,null,{allowFirst:true}),first);
+  first.disabled=true;
+  assert.equal(resolveGuideTarget(root,'entries','entries-edit',true,null,{allowFirst:true}),null);
+  assert.equal(resolveGuideTarget(root,'entries','entries-edit',true,null,{allowFirst:true,allowDisabled:true}),first,
+    'a disabled control is still explained by pointing at it');
+  // The tutorial panel covering the target centre must not cancel pointing.
+  const panel={closest:sel=>sel.includes('support-tutorial')?{}:null,contains:()=>false};
+  root.ownerDocument.elementsFromPoint=()=>[panel,first];
+  assert.equal(resolveGuideTarget(root,'entries','entries-edit',true,null,{allowFirst:true,allowDisabled:true}),first);
+});

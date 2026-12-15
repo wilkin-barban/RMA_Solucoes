@@ -1,5 +1,5 @@
 // Temporary anchor for the guide. It is intentionally independent of the operator's saved position.
-const margin=8, gap=16;
+const margin=8, gap=8;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 export function guideDock(target, launcher, viewport) {
   const {left,top,right,bottom}=target, {width:w,height:h}=launcher;
@@ -13,8 +13,19 @@ export function guideDock(target, launcher, viewport) {
     {x,y:top-gap-h,direction:'down'}, {x,y:bottom+gap,direction:'up'}
   ].filter(p=>p.x>=minX&&p.x<=maxX&&p.y>=minY&&p.y<=maxY);
   const distance=p=>Math.hypot(p.x-launcher.left,p.y-launcher.top);
-  const dock=options.sort((a,b)=>distance(a)-distance(b))[0];
-  return dock?{...dock,x:clamp(Math.round(dock.x),minX,maxX),y:clamp(Math.round(dock.y),minY,maxY)}:null;
+  // Prefer a side dock: a horizontal arm reads far better than a vertical one,
+  // and the glove is drawn pointing sideways. Vertical only when no side fits.
+  const side=options.filter(p=>p.direction==='left'||p.direction==='right');
+  const pool=side.length?side:options;
+  const dock=pool.sort((a,b)=>distance(a)-distance(b))[0];
+  if(dock)return {...dock,x:clamp(Math.round(dock.x),minX,maxX),y:clamp(Math.round(dock.y),minY,maxY)};
+  // No side fits without covering the control (full-width rows, small screens):
+  // dock in the nearest free corner area instead of vanishing, still pointing.
+  const cx=(left+right)/2, cy=(top+bottom)/2;
+  const fx=clamp(cx-w/2,minX,maxX), fy=clamp(bottom+gap,minY,maxY);
+  const above=clamp(top-gap-h,minY,maxY);
+  const useBelow=Math.abs(fy+ h/2-cy)<=Math.abs(above+h/2-cy);
+  return {x:Math.round(fx),y:Math.round(useBelow?fy:above),direction:useBelow?'up':'down',fallback:true};
 }
 
 // Touch the near edge of the registered control, just inside its outline.

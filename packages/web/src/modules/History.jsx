@@ -40,7 +40,7 @@ export default function History({ shared }) {
   }
   return <section aria-labelledby="history-title">
     <div className="module-head"><h1 id="history-title">Histórico</h1><HelpButton moduleId="history" /></div>
-    <div className="panel mb-4 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-5">
+    <div data-support-target="history-filters" className="panel mb-4 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-5">
       <label className="text-xs text-[#9FB3BF]">Cliente ou CNPJ<input className="field mt-1" value={filters.client} onChange={e => update('client', e.target.value)} /></label>
       <label className="text-xs text-[#9FB3BF]">Ano<input className="field mt-1" inputMode="numeric" maxLength={4} value={filters.year} onChange={e => update('year', e.target.value)} /></label>
       <label className="text-xs text-[#9FB3BF]">Contrato<select className="field mt-1" value={filters.contractId} onChange={e => update('contractId', e.target.value)}><option value="">Todos</option>{contracts.map(contract => <option key={contract.id} value={contract.id}>{clientName(contract.clientId) || 'Cliente'} · {contract.id.slice(0, 8)}</option>)}</select></label>

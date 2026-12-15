@@ -37,7 +37,11 @@ export function modalOpen(doc){
     return !hiddenByStyle(node);
   });
 }
-export function inspectGuideTarget(root,module,id){
+// Tutorial mode (allowFirst/allowDisabled): a guided step must still point at the
+// first visible row control and at a disabled control (explaining it is the point);
+// the chat guide keeps the strict unique+enabled rule so it never highlights the
+// wrong record or a dead action.
+export function inspectGuideTarget(root,module,id,options={}){
  const entry=guideEntry(module,id);
  if(!root||root.dataset.supportScreen!==module||!entry||entry.explainOnly)return {status:'missing'};
  // R8-H04: chat command-menu anchors live outside <main>; searching only main made
@@ -59,21 +63,23 @@ export function inspectGuideTarget(root,module,id){
    const selected=visible.filter(node=>node.closest('[data-support-active-row="true"]'));
    if(selected.length===1)visible=selected;
  }
+ if(visible.length>1&&options.allowFirst)visible=[visible[0]];
  if(visible.length!==1)return {status:visible.length?'ambiguous':'missing'};
  const node=visible[0],style=doc.defaultView.getComputedStyle(node);
- if(node.disabled||node.matches(':disabled')||node.closest('[aria-disabled="true"]')||style.pointerEvents==='none')return {status:'disabled'};
+ if(!options.allowDisabled&&(node.disabled||node.matches(':disabled')||node.closest('[aria-disabled="true"]')||style.pointerEvents==='none'))return {status:'disabled'};
  return {status:'ready',node};
 }
-export function resolveGuideTarget(root,module,id,inViewport=false,mascot=null){
- const result=inspectGuideTarget(root,module,id);
+export function resolveGuideTarget(root,module,id,inViewport=false,mascot=null,options={}){
+ const result=inspectGuideTarget(root,module,id,options);
  if(result.status!=='ready')return null;
  const node=result.node,doc=root.ownerDocument??node.ownerDocument;
  if(inViewport){
     const {left,right,top,bottom}=node.getBoundingClientRect();
     const x=(left+right)/2,y=(top+bottom)/2;
     if(x<0||y<0||x>=doc.documentElement.clientWidth||y>=doc.documentElement.clientHeight)return null;
-    const hit=mascot&&typeof doc.elementsFromPoint==='function'
-      ?doc.elementsFromPoint(x,y).find(item=>!mascot.contains(item))
+    const overlay=item=>mascot?.contains(item)||item.closest?.('.support-tutorial,.support-guide-status,.rma-mascot');
+    const hit=typeof doc.elementsFromPoint==='function'
+      ?doc.elementsFromPoint(x,y).find(item=>!overlay(item))
       :doc.elementFromPoint(x,y);
     if(!hit||(hit!==node&&!node.contains(hit)))return null;
  }

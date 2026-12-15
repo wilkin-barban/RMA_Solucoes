@@ -32,17 +32,30 @@ export function pointingGeometry(dock) {
   if(!dock || ![dock.x,dock.y,dock.pointX,dock.pointY,dock.width,dock.height].every(Number.isFinite)||
     dock.width<=0||dock.height<=0||!['left','right','up','down'].includes(dock.direction))return null;
   const x=(dock.pointX-dock.x)*180/dock.width, y=(dock.pointY-dock.y)*180/dock.height;
-  const sx=dock.direction==='left'?47:133, sy=106;
+  // Shoulder on the side the arm leaves from; vertical pointing leaves from the
+  // lower/upper rim near the centre so the arm does not cross the face.
+  const sx=dock.direction==='left'?47:dock.direction==='right'?133:112;
+  const sy=dock.direction==='up'?128:dock.direction==='down'?52:106;
   const dx=x-sx, dy=y-sy, length=Math.hypot(dx,dy);
   if(length<1)return null;
   const ux=dx/length, uy=dy/length;
   const native=Math.hypot(pointingGlove.tip[0]-pointingGlove.wrist[0],pointingGlove.tip[1]-pointingGlove.wrist[1]);
-  const handLength=Math.max(21,Math.min(35,length*.63));
-  const angle=(Math.atan2(dy,dx)-Math.atan2(pointingGlove.tip[1]-pointingGlove.wrist[1],pointingGlove.tip[0]-pointingGlove.wrist[0]))*180/Math.PI;
+  // A bigger glove reads at launcher size; the old 21-35 local units rendered
+  // as an 8-13 px hand on a long thin arm.
+  const handLength=Math.max(34,Math.min(48,length*.72));
+  // Mirror the glove when pointing left/down so the thumb stays on top instead
+  // of rotating the right-hand glove upside down.
+  const flip=dock.direction==='left'||dock.direction==='down';
+  const gloveX=(pointingGlove.tip[0]-pointingGlove.wrist[0])*(flip?-1:1);
+  const gloveY=pointingGlove.tip[1]-pointingGlove.wrist[1];
+  const angle=(Math.atan2(dy,dx)-Math.atan2(gloveY,gloveX))*180/Math.PI;
   const wristX=x-ux*handLength, wristY=y-uy*handLength;
-  // The vertical drawing bends near the rim instead of crossing the face.
-  const bend=dock.direction==='up'||dock.direction==='down'?37:8;
+  // Gentle elbow: control point offset perpendicular to the arm, capped, so
+  // the arm curves like an arm instead of hooking sideways near the shoulder.
+  const bend=Math.min(13,length*.14);
+  const side=dock.direction==='left'||dock.direction==='up'?-1:1;
+  const ctrlX=(sx+wristX)/2+(-uy)*bend*side, ctrlY=(sy+wristY)/2+(ux)*bend*side;
   const round=n=>Math.round(n*1000)/1000;
-  return {x,y,angle,scale:handLength/native,
-    arm:'M'+sx+' '+sy+' Q'+(sx+(dock.direction==='left'?-bend:bend))+' '+round((sy+wristY)/2)+' '+round(wristX)+' '+round(wristY)};
+  return {x,y,angle,flip,scale:handLength/native,wrist:[round(wristX),round(wristY)],
+    arm:'M'+sx+' '+sy+' Q'+round(ctrlX)+' '+round(ctrlY)+' '+round(wristX)+' '+round(wristY)};
 }

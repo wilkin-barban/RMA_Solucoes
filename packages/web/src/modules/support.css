@@ -15,7 +15,7 @@
 .support-prompt textarea:focus-visible{outline:2px solid #fb923c;outline-offset:1px}
 .rma-mascot{position:fixed;z-index:15;display:flex;align-items:end;gap:.15rem}
 body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
-.rma-mascot:not([data-manual-motion="true"]){transition:left 460ms cubic-bezier(.22,.7,.24,1),top 460ms cubic-bezier(.22,.7,.24,1)}
+.rma-mascot:not([data-manual-motion="true"]){transition:left 300ms cubic-bezier(.22,.7,.24,1),top 300ms cubic-bezier(.22,.7,.24,1)}
 .rma-mascot[data-guide-no-room="true"] .support-launcher{opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.rma-mascot:not([data-manual-motion="true"]){transition:none}}
 .support-launcher{touch-action:none;cursor:grab;background:transparent;border:0;padding:0;border-radius:.8rem;display:grid;place-items:center;width:68px;height:68px}
@@ -69,7 +69,7 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 @keyframes support-mascot-explain{0%,100%{transform:rotate(0)}30%{transform:rotate(-14deg)}67%{transform:rotate(8deg)}}
 @keyframes support-mascot-mouth-on{0%,100%{opacity:0}18%,84%{opacity:1}}
 @keyframes support-mascot-syllables{0%,100%{transform:scaleY(1)}19%,73%{transform:scaleY(.42)}46%{transform:scaleY(1.06)}}
-.support-mascot-precision{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1;animation:support-mascot-reach .2s .48s ease-out both}
+.support-mascot-precision{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1;animation:support-mascot-reach .18s .28s ease-out both}
 @keyframes support-mascot-reach{from{opacity:0}to{opacity:1}}
 .support-mascot-chevron{position:absolute;width:1rem;height:1rem;animation:support-mascot-indicate 1.55s ease-in-out infinite}
 .support-mascot-art[data-direction="right"] .support-mascot-chevron{right:0;top:39%}
