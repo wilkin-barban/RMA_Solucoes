@@ -24,3 +24,28 @@ test('a mascote e o chat funcionam em 390x844', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByLabel('Sua pergunta')).toHaveCount(0);
 });
+
+test('redimensionar 1920 -> 500 -> 1920 devolve a mascote ao canto inferior direito', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 959 });
+  await page.goto('/app/');
+  await page.getByLabel('E-mail', { exact: true }).fill('e2e@example.invalid');
+  await page.getByLabel('Senha', { exact: true }).fill('test-password-only');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.locator('main[data-support-screen]')).toBeVisible();
+  const mascot = page.locator('.rma-mascot');
+  await expect(mascot).toBeVisible();
+  const corner = async (width, height) => {
+    const box = await mascot.boundingBox();
+    expect(box.x + box.width).toBeGreaterThan(width - 40);
+    expect(box.y + box.height).toBeGreaterThan(height - 40);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+  };
+  await corner(1920, 959);
+  await page.setViewportSize({ width: 500, height: 959 });
+  await page.waitForTimeout(300);
+  await corner(500, 959);
+  await page.setViewportSize({ width: 1920, height: 959 });
+  await page.waitForTimeout(300);
+  await corner(1920, 959);
+});

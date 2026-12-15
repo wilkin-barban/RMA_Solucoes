@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, baseProps, document, mount, mountSupport, open, response, tick, waitFor, window } from './support-chat-harness.mjs';
+import { restoreLauncherPosition } from '../src/modules/support-placement.mjs';
 
 test('o launcher responde a clique direito, arraste e Escape sem abrir o chat', async () => {
   const original = globalThis.fetch;
@@ -22,7 +23,8 @@ test('o launcher responde a clique direito, arraste e Escape sem abrir o chat', 
       launcher.dispatchEvent(pointer('pointermove', 130, 120));
       launcher.dispatchEvent(pointer('pointerup', 130, 120));
     });
-    assert.deepEqual(JSON.parse(window.localStorage.getItem('rma.support.position.chat-user')), [30, 20], 'the drag position is remembered for this operator');
+    const saved=JSON.parse(window.localStorage.getItem('rma.support.position.chat-user'));
+    assert.deepEqual(restoreLauncherPosition(saved,{width:window.innerWidth,height:window.innerHeight}).pos,[30,20],'the drag position is remembered for this operator');
     await act(async () => launcher.click());
     assert.equal(mounted.container.querySelector('#support-question-input'), null, 'releasing a drag does not open the chat');
     await act(async () => launcher.click());

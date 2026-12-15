@@ -7,7 +7,7 @@ import { GuideBeacon, RadarItems, useRadar } from './SupportTools.jsx';
 import { guideOptions, inspectGuideTarget, issueMessage, radarKey, resolveGuideTarget } from './support-assistance.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { chatPlacement, launcherSizeForViewport, nudgePlacement } from './support-placement.mjs';
+import { chatPlacement, clampLauncherPosition, nudgePlacement, resizeLauncherPosition, restoreLauncherPosition, serializeLauncherPosition } from './support-placement.mjs';
 import { aiIsAvailable, browserMascotStorage, claimNamingInvite, clearMascotName, mascotDisplayName, mascotGreeting, namingInviteDue, normalizeMascotName, readMascotName, saveMascotName } from './support-identity.mjs';
 import { canOpenClosing, guidanceMessage, operationalModules, reminderScope } from './support-reminders.mjs';
 import { createTutorialGate, parseTutorialCommand, stepAfter, tutorialDismissKey, tutorialScripts } from './support-tutorial.mjs';
@@ -286,15 +286,14 @@ function ProbeResult({kind,result}) {
   </>;
 }
 
-const bounded = (x,y,w=window.innerWidth,h=window.innerHeight) => { const s=launcherSizeForViewport(w); return [Math.max(8,Math.min(w-s-8,x)),Math.max(8,Math.min(h-s-8,y))]; };
-// R8-OBS-13: keep the default home clear of the scrollbar.
-const defaultPos=()=>{ const s=launcherSizeForViewport(window.innerWidth); return bounded(window.innerWidth-s-20,window.innerHeight-s-20); };
+const windowViewport=()=>({width:window.innerWidth,height:window.innerHeight});
+const bounded=(x,y)=>clampLauncherPosition([x,y],windowViewport());
+// A saved position is a dragged (custom) one; no saved position means the
+// default corner home, which re-anchors on resize instead of being clamped
+// into the middle of the screen by the old absolute coordinates.
 function getPosition(id){
-  try{
-    const p=JSON.parse(localStorage.getItem('rma.support.position.'+id));
-    if(Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))return bounded(...p);
-  }catch{}
-  return defaultPos();
+  try{return restoreLauncherPosition(JSON.parse(localStorage.getItem('rma.support.position.'+id)),windowViewport());}
+  catch{return restoreLauncherPosition(null,windowViewport());}
 }
 function useOperational(scope,revision,paused){
   const {clientId,contractId,month,entryId}=scope??{};
@@ -326,7 +325,9 @@ function useOperational(scope,revision,paused){
 
 export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,configEpoch,scope,revision,reminderGate,onOpenClosing,context,issue,onUnavailable,radarGate,onOpenRadar,aiAvailable,statusError,idleRandom,idleDelayMs}) {
   const [chatGesture,setChatGesture]=useState(null);
-  const [pos,setPos]=useState(()=>getPosition(userId)), [open,setOpen]=useState(false);
+  const [initialPosition]=useState(()=>getPosition(userId));
+  const [pos,setPos]=useState(initialPosition.pos), [open,setOpen]=useState(false);
+  const customPosition=useRef(initialPosition.custom), lastViewport=useRef(windowViewport());
   const launcher=useRef(null), start=useRef(null), ignoreClick=useRef(false);
   const advisoryRef=useRef(null), [advisory,setAdvisory]=useState(null);
   const current=useOperational(operationalModules.has(module)?scope:null,revision,blocked);
@@ -486,7 +487,12 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
     if(blocked||!current.pageVisible||open)setAdvisory(null);
   },[blocked,current.pageVisible,open,current.id]);
   useEffect(()=>{
-    const move=()=>{setPos(p=>bounded(...p));setViewportSize({left:0,top:0,width:window.innerWidth,height:window.innerHeight});};
+    const move=()=>{
+      const next=windowViewport(), previous=lastViewport.current;
+      lastViewport.current=next;
+      setPos(p=>resizeLauncherPosition(p,previous,next,customPosition.current));
+      setViewportSize({left:0,top:0,...next});
+    };
     window.addEventListener('resize',move);
     return ()=>window.removeEventListener('resize',move);
   },[]);
@@ -573,8 +579,9 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
     return ()=>{clearTimeout(timer);if(clearTimer)clearTimeout(clearTimer);};
   },[idleAllowed,idleCycle,idleRandom,idleDelayMs]);
   function persist(value) {
+    customPosition.current=true;
     setPos(value);
-    try{localStorage.setItem('rma.support.position.'+userId,JSON.stringify(value));}catch{}
+    try{localStorage.setItem('rma.support.position.'+userId,JSON.stringify(serializeLauncherPosition(value,windowViewport())));}catch{}
   }
   function down(event) {
     if(event.button!==0)return;
