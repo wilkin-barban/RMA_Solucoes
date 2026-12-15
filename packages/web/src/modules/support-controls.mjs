@@ -104,7 +104,7 @@ local('closing',[
  ['closing-add-cnpj','Adicionar/Corrigir CNPJ do cliente','Abre o cadastro para corrigir o CNPJ exigido pelo registro. Confira o documento do cliente; não envie CNPJs no chat.','agregar cnpj|corregir cnpj',{labels:['Adicionar CNPJ do cliente','Corrigir CNPJ do cliente']}]
 ]);
 local('history',[
- ['history-filters','Filtros do histórico','Selecionam cliente, contrato, período, modalidade e situação do pagamento sem mudar os registros. Use para localizar uma competência.','filtrar historial|filtrar histórico',note],
+ ['history-filters','Filtros do histórico','Selecionam cliente, contrato, período, modalidade e situação do pagamento sem mudar os registros. Use para localizar uma competência.','filtrar historial|filtrar histórico',{}],
  ['history-clear','Limpar filtros','Restaura os filtros do histórico para voltar à lista geral. Não exclui dados.','limpiar filtros|quitar filtros'],
  ['history-client-filter','Remover filtro do cliente','Volta a mostrar os outros clientes, mantendo os demais filtros. Use quando terminar de consultar um cliente.','quitar filtro del cliente',{labels:['Remover filtro','Limpar filtro']}],
  ['history-open-month','Abrir mês','Abre o fechamento da linha escolhida. Confira o cliente e o mês na tabela para não abrir outro registro.','abrir mes del historial|abrir mês',repeated(['Abrir mês'])],

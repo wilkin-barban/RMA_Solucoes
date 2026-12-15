@@ -41,6 +41,8 @@ export function GuideBeacon({request,module,onDone,onDock,launcher,quiet=false})
     const anchor=launcher.current, mascot=anchor?.closest('.rma-mascot');
     const home=anchor?.getBoundingClientRect();
     let target, timer, frame, expires, waitTimer, stopped=false;
+    const persistent=Boolean(request.persistent);
+    const resolveOpts=persistent?{allowFirst:true,allowDisabled:true}:{};
     const deadline=Date.now()+GUIDE_APPEAR_WINDOW_MS;
     const viewport=()=> {
       const v=window.visualViewport;
@@ -51,7 +53,7 @@ export function GuideBeacon({request,module,onDone,onDock,launcher,quiet=false})
     // itself can transiently cross it, but never ignore a modal or any other obstruction.
     const blocked=()=>document.visibilityState==='hidden'||modalOpen(document);
     const valid=()=>{
-      if(!target||blocked()||resolveGuideTarget(root,module,request.id,true,mascot)!==target)return false;
+      if(!target||blocked()||resolveGuideTarget(root,module,request.id,true,mascot,resolveOpts)!==target)return false;
       const box=target.getBoundingClientRect(), v=viewport();
       const x=(box.left+box.right)/2,y=(box.top+box.bottom)/2;
       return x>=v.left&&x<v.left+v.width&&y>=v.top&&y<v.top+v.height;
@@ -59,7 +61,7 @@ export function GuideBeacon({request,module,onDone,onDock,launcher,quiet=false})
     function clear(){
       stopped=true;
       target?.removeAttribute('data-support-marked');
-      onDock(null);cancelAnimationFrame(frame);clearInterval(timer);clearTimeout(expires);clearTimeout(waitTimer);
+      onDock(null);if(typeof cancelAnimationFrame==='function')cancelAnimationFrame(frame);clearInterval(timer);clearTimeout(expires);clearTimeout(waitTimer);
       document.removeEventListener('visibilitychange',cancel);
       document.removeEventListener('keydown',escape);
       window.removeEventListener('wheel',cancel);
@@ -77,13 +79,21 @@ export function GuideBeacon({request,module,onDone,onDock,launcher,quiet=false})
     function mark(){
       target.setAttribute('data-support-marked','true');
       setMarked(true);dock();
-      timer=setInterval(()=>{if(!valid())cancel();else dock();},120);
-      expires=setTimeout(cancel,8000);
+      timer=setInterval(()=>{
+        if(blocked()){if(!persistent)cancel();return;}
+        // Re-resolve: rows re-render, controls enable/disable, the operator scrolls.
+        const again=resolveGuideTarget(root,module,request.id,false,null,resolveOpts);
+        if(again&&again!==target){target.removeAttribute('data-support-marked');target=again;target.setAttribute('data-support-marked','true');}
+        if(!again){if(persistent){onDock(null);return;}cancel();return;}
+        dock();
+      },160);
+      // A tutorial step points until the operator moves on; only the chat guide expires.
+      if(!persistent)expires=setTimeout(cancel,8000);
     }
     function locate(){
       if(blocked()){cancel();return;}
-      target=resolveGuideTarget(root,module,request.id);
-      if(!target&&request.wait&&Date.now()<deadline){waitTimer=setTimeout(locate,100);return;}
+      target=resolveGuideTarget(root,module,request.id,false,null,resolveOpts);
+      if(!target&&(persistent||(request.wait&&Date.now()<deadline))){waitTimer=setTimeout(locate,persistent?350:100);return;}
       if(!target){expires=setTimeout(cancel,6000);return;}
       const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const v=viewport(), rect=target.getBoundingClientRect();
@@ -93,21 +103,23 @@ export function GuideBeacon({request,module,onDone,onDock,launcher,quiet=false})
       const until=stableSince+1400;
       function settled(now){
         if(stopped)return;
-        if(blocked()||resolveGuideTarget(root,module,request.id)!==target){cancel();return;}
+        if(blocked()||resolveGuideTarget(root,module,request.id,false,null,resolveOpts)!==target){if(persistent){waitTimer=setTimeout(locate,400);return;}cancel();return;}
         const box=target.getBoundingClientRect();
         if(!previous||Math.abs(previous.top-box.top)>.5||Math.abs(previous.left-box.left)>.5){
           previous=box;stableSince=now;
         }
         if(valid()&&(reduced||now-stableSince>=100)){mark();return;}
-        if(now<until)frame=requestAnimationFrame(settled);
-        else expires=setTimeout(cancel,6000);
+        if(now<until)frame=typeof requestAnimationFrame==='function'?requestAnimationFrame(settled):setTimeout(()=>settled(performance.now()),16);
+        else if(persistent){waitTimer=setTimeout(locate,400);}else expires=setTimeout(cancel,6000);
       }
-      frame=requestAnimationFrame(settled);
+      frame=typeof requestAnimationFrame==='function'?requestAnimationFrame(settled):setTimeout(()=>settled(performance.now()),16);
     }
     document.addEventListener('keydown',escape);
     document.addEventListener('visibilitychange',cancel);
-    window.addEventListener('wheel',cancel,{passive:true});
-    window.addEventListener('touchstart',cancel,{passive:true});
+    if(!persistent){
+      window.addEventListener('wheel',cancel,{passive:true});
+      window.addEventListener('touchstart',cancel,{passive:true});
+    }
     locate();
     return clear;
   },[request,module,onDone,onDock,launcher,option]);

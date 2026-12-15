@@ -69,3 +69,16 @@ test('drift reports every scripted target that is no longer reachable', () => {
   assert.deepEqual(drift, [{ module: 'entries', index: 1, target: 'gone', status: 'missing' }]);
   assert.deepEqual(tutorialDrift(scripts, 'entries', () => 'ready'), []);
 });
+
+test('conditional explain steps point when the control exists, sensitive ones never do',()=>{
+  const closing=Object.fromEntries(tutorialScripts.closing.map(s=>[s.title,s]));
+  assert.equal(closing['Marcar como faturado'].target,'closing-bill');
+  assert.equal(closing['Registrar pagamento'].target,null,'sensitive payment step stays spoken');
+  const support=Object.fromEntries(tutorialScripts.support.map(s=>[s.title,s]));
+  assert.equal(support['Iniciar configuração'].target,'support-config');
+  assert.equal(support['Salvar instruções'].target,'support-prompt-save');
+  const history=tutorialScripts.history[0];
+  assert.equal(history.target,'history-filters');
+  const trash=tutorialScripts.trash.find(s=>s.explain);
+  assert.equal(trash.target,null,'destructive purge stays spoken');
+});

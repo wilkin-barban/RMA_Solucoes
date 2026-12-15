@@ -55,9 +55,9 @@ function PreciseHand({point}) {
   return <svg className="support-mascot-precision" viewBox="0 0 180 180" aria-hidden="true" focusable="false"
     data-tip-x={point.x} data-tip-y={point.y}>
     <defs><clipPath id={id+'-clip'}><path d={pointingGlove.cut}/></clipPath></defs>
-    <path d={point.arm} fill="none" stroke="#653a2c" strokeWidth="8" strokeLinecap="round"/>
-    <path d={point.arm} fill="none" stroke="#d59a72" strokeWidth="5.3" strokeLinecap="round"/>
-    <g transform={'translate('+point.x+' '+point.y+') rotate('+point.angle+') scale('+point.scale+') translate(-'+pointingGlove.tip.join(' -')+')'}>
+    <path d={point.arm} fill="none" stroke="#653a2c" strokeWidth="11" strokeLinecap="round"/>
+    <path d={point.arm} fill="none" stroke="#d59a72" strokeWidth="7.4" strokeLinecap="round"/>
+    <g transform={'translate('+point.x+' '+point.y+') rotate('+point.angle+') scale('+(point.flip?-point.scale:point.scale)+' '+point.scale+') translate(-'+pointingGlove.tip.join(' -')+')'}>
       <image href={atlas} x="0" y="-180" width="540" height="540" clipPath={'url(#'+id+'-clip)'}/>
     </g>
   </svg>;

@@ -359,8 +359,10 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
     if(notice)setTutorialNotice(notice);
   }
   function aimTutorial(step,targetModule){
-    const root=document.querySelector('main[data-support-screen]');
-    if(step?.target&&inspectGuideTarget(root,targetModule,step.target).status==='ready')setGuide({id:step.target,context,source:'tutorial'});
+    // Always hand the step to the beacon: it waits for conditional controls,
+    // points at the first row control and at disabled controls, and keeps
+    // pointing for the whole step instead of giving up at the first check.
+    if(step?.target)setGuide({id:step.target,context,source:'tutorial',wait:true,persistent:true});
     else endGuide();
   }
   function startTutorial(targetModule){
@@ -399,7 +401,7 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
   }
   const readyGuide=guide&&guide.context===context?guide:null;
   const tutorialStep=tutorial?.steps[tutorial.index];
-  const tutorialPointing=Boolean(tutorialStep?.target&&readyGuide?.id===tutorialStep.target);
+  const tutorialPointing=Boolean(tutorialStep?.target&&readyGuide?.id===tutorialStep.target&&dock?.direction);
   const aim=readyGuide?dock:null;
   const layout=aim&&!aim.hidden?[aim.x,aim.y]:pos;
   const radarKeys=(radar.items??[]).map(radarKey);
@@ -627,7 +629,7 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
       <h3>{tutorialStep?.title}</h3>
       <p>{tutorialStep?.body}</p>
     </div>
-    {tutorialStep?.target&&!tutorialPointing&&<p role="status">Este controle não está disponível nesta vista agora; siga o passo para encontrá-lo.</p>}
+    {tutorialStep?.target&&!tutorialPointing&&<p role="status">Procurando este controle na tela… se ele não aparecer nesta vista, siga o passo para encontrá-lo.</p>}
     {!tutorialStep?.target&&<p role="status">Este ponto é explicado sem destaque: ele não é um controle da tela.</p>}
     <div className="support-actions">
       <button data-support-explain="tutorial-prev" type="button" className="btn" disabled={tutorial.index===0} onClick={()=>moveTutorial(-1)}>Anterior</button>

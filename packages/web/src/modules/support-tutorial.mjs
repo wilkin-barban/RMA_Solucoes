@@ -15,10 +15,11 @@ import { controlCatalog, panelLabels } from './support-controls.mjs';
 const SCOPE_MODULES = new Set(['overview', 'entries', 'equipment', 'closing']);
 const NO_HELP_MODULES = new Set(['trash']);
 
-// Curated, ordered control ids per module. `explain:` entries are spoken summaries
-// for conditional areas (configuration wizard, prompt editor) whose controls only
-// exist in some states/permissions; pointing at them would announce controls the
-// screen may not have.
+// Curated, ordered control ids per module. `explain:` entries are conditional
+// areas (configuration wizard, prompt editor, billing state): the mascot points
+// at the control when it is actually on screen and degrades to a spoken summary
+// when it is not, instead of standing still on every such step. Sensitive or
+// destructive explain-only controls (purge, end session) never get a target.
 const CURATED = {
   overview: ['overview-client-wizard', 'overview-entry-wizard', 'overview-closing-wizard',
     'overview-status', 'overview-calculation', 'overview-history'],
@@ -45,7 +46,7 @@ function stepFor(spec) {
   const explain = spec.startsWith('explain:');
   const item = byId(explain ? spec.slice('explain:'.length) : spec);
   if (!item) return null;
-  return { target: explain || item.explainOnly ? null : item.id, title: item.label, body: item.tip };
+  return { target: item.explainOnly || item.sensitive ? null : item.id, explain, title: item.label, body: item.tip };
 }
 
 function scriptFor(module) {
