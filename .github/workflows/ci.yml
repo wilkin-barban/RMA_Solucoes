@@ -89,6 +89,7 @@ jobs:
       - name: Install Chromium system dependencies
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
+      - run: npm run build --workspace @rma/contracts
       - name: Mascot e2e (motion, pointing, tutorial, mobile 390x844)
         run: npm run test:e2e
       - name: Support e2e (prompt versions, local chat, simulated provider)
