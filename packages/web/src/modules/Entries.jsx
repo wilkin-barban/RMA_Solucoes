@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, closedMonthMessage, parameterError } from '../api.js';
 import { buildPhotoPreview } from '../photoPreview.js';
 import { VisitCalculation } from './Overview.jsx';
-import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, mergedCostInput, monthLabel, parseBrlCents, settleCostInput, settleDateInput, timeReading, visitDays, visitDaysReading } from '../format.js';
+import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, mergedCostInput, monthLabel, parseBrlCents, settleCostInput, settleDateInput, visitDays, visitDaysReading } from '../format.js';
 import Scope from '../components/Scope.jsx';
-import BrDateField from '../components/BrDateField.jsx';
+import BrDateField, { BrTimeField } from '../components/BrDateField.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
@@ -32,16 +32,9 @@ const costRefusal = value => {
 };
 const costLimitRefusal = value => `O valor ${String(value ?? '').trim()} passa do limite de R$ 1.000.000,00. ${COST_LIMIT}`;
 
-/** The pt-BR reading of a control sits in its own labelled, secondary line: it mirrors the value the
- * field already holds, so it must never look like a second editable control. */
-function FieldReading({ value }) {
-  if (!value) return null;
-  return <span className="field-reading field-reading-secondary"><span className="field-reading-label">Leitura pt-BR</span><span className="field-reading-value tabular">{value}</span></span>;
-}
-
 export function PreviewContext({ breakdown, status, preview, date, attendance, month, editingId }) {
-  if (status === 'loading') return <p className="mt-2 text-[#9FB3BF]">Atualizando contexto mensal…</p>;
-  if (!breakdown) return <p className="mt-2 text-[#9FB3BF]">Contexto mensal indisponível. Tente novamente.</p>;
+  if (status === 'loading') return <p className="mt-2 text-muted">Atualizando contexto mensal…</p>;
+  if (!breakdown) return <p className="mt-2 text-muted">Contexto mensal indisponível. Tente novamente.</p>;
   // Each modality measures the month with its own words: a fixed contract has a monthly fee and no
   // included-visit quota, so it must not borrow the retainer vocabulary or print a "1 de 0" ratio.
   const fixed = breakdown.modality === 'FIXED_MONTHLY';
@@ -57,7 +50,7 @@ export function PreviewContext({ breakdown, status, preview, date, attendance, m
     : retainer
       ? `Contexto de ${month}, antes desta prévia: abono mensal ${brl(breakdown.retainerFeeCents)}; visitas incluídas utilizadas: ${includedUsed} de ${breakdown.includedVisits}; visitas excedentes: ${charged}.`
       : `Contexto de ${month}, antes desta prévia: sem abono mensal nem cota de visitas; visitas cobradas: ${charged}.`;
-  return <div className="mt-2 leading-relaxed text-[#CFE0E9]">
+  return <div className="mt-2 leading-relaxed text-soft">
     <p>{context}</p>
     {date.slice(0, 7) !== month ? <p>A data da visita pertence a outro mês. Selecione esse mês para consultar sua posição e contexto.</p> : breakdown.modality === 'RETAINER_WITH_INCLUDED_VISITS' && attendance === 'BILLED' && (() => {
       // The visit being edited is already in the month, so it must not be counted as one more: the
@@ -309,21 +302,21 @@ export default function Entries({ shared }) {
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
         <div className="panel p-4">
           <h2 className="mb-3 text-sm font-semibold" data-support-target={editing ? undefined : "entries-new"}>{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
-          {monthClosed && <p className="mb-3 text-sm text-[#E6B78B]" role="status">{ENTRIES_CLOSED}</p>}
+          {monthClosed && <p className="mb-3 text-sm text-warn" role="status">{ENTRIES_CLOSED}</p>}
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
             <fieldset className="contents" disabled={monthClosed || !month}>
             <BrDateField id="entry-date" label="Data" value={form.date} onChange={updateDate} onBlur={settleDate} />
-            <div className="sm:col-span-2 text-sm text-[#E6B78B]" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
-            <label className="text-xs text-[#9FB3BF]">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
+            <div className="sm:col-span-2 text-sm text-warn" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
+            <label className="text-xs text-muted">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
               <option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option>
             </select></label>
-            {fixed && <label className="text-xs text-[#9FB3BF]">Tratamento da cobrança<select className="field mt-1" required value={form.chargeTreatment} onChange={event => update('chargeTreatment', event.target.value)}><option value="">Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
+            {fixed && <label className="text-xs text-muted">Tratamento da cobrança<select className="field mt-1" required value={form.chargeTreatment} onChange={event => update('chargeTreatment', event.target.value)}><option value="">Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
             {form.attendance !== 'ABSENCE' && <>
-              <label className="text-xs text-[#9FB3BF]">Início<input className="field mt-1" type="time" required value={form.start} onChange={event => update('start', event.target.value)} /><FieldReading value={timeReading(form.start)} /></label>
-              <label className="text-xs text-[#9FB3BF]">Fim<input className="field mt-1" type="time" required value={form.end} onChange={event => update('end', event.target.value)} /><FieldReading value={timeReading(form.end)} /></label>
+              <BrTimeField label="Início" value={form.start} onChange={next => update('start', next)} />
+              <BrTimeField label="Fim" value={form.end} onChange={next => update('end', next)} />
             </>}
             <fieldset className="sm:col-span-2">
-              <legend className="mb-1 text-xs text-[#9FB3BF]">Pausas e feriado</legend>
+              <legend className="mb-1 text-xs text-muted">Pausas e feriado</legend>
               <div className="flex flex-wrap gap-4 text-xs">
                 <label className="flex items-center gap-2"><input type="checkbox" checked={form.lunch} onChange={event => update('lunch', event.target.checked)} /> Almoço (1h)</label>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={form.dinner} onChange={event => update('dinner', event.target.checked)} /> Janta (1h)</label>
@@ -331,7 +324,7 @@ export default function Entries({ shared }) {
               </div>
             </fieldset>
             <fieldset className="sm:col-span-2">
-              <legend className="mb-1 text-xs text-[#9FB3BF]">Equipamentos</legend>
+              <legend className="mb-1 text-xs text-muted">Equipamentos</legend>
               <div className="flex flex-wrap gap-3 text-xs">
                 {equipments.map(equipment => (
                   <label key={equipment.id} className="flex items-center gap-2">
@@ -339,31 +332,31 @@ export default function Entries({ shared }) {
                     {equipment.name}
                   </label>
                 ))}
-                {equipments.length === 0 && <span className="text-[#9FB3BF]">Nenhum equipamento cadastrado.</span>}
+                {equipments.length === 0 && <span className="text-muted">Nenhum equipamento cadastrado.</span>}
               </div>
             </fieldset>
-            <label className="text-xs text-[#9FB3BF] sm:col-span-2">Observação<textarea className="field mt-1" rows={2} maxLength={2000} value={form.note} onChange={event => update('note', event.target.value)} /></label>
+            <label className="text-xs text-muted sm:col-span-2">Observação<textarea className="field mt-1" rows={2} maxLength={2000} value={form.note} onChange={event => update('note', event.target.value)} /></label>
             <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button data-support-target="entries-cancel" className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" data-support-target="entries-save" type="submit" disabled={busy || monthClosed}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
             </fieldset>
           </form>
-          {previewError && <p className="mt-4 text-sm text-[#E6B78B]" role="status">{previewError}
+          {previewError && <p className="mt-4 text-sm text-warn" role="status">{previewError}
             {/* OBS-03: a refused preview for another month must also say the date is not in this month. */}
             {form.date.slice(0, 7) !== month && /^\d{4}-\d{2}-\d{2}$/.test(form.date) && <> A data {dateBR(form.date)} pertence a outro mês ({monthLabel(form.date.slice(0, 7))}). Selecione esse mês para calcular a prévia.</>}
           </p>}
           {preview && (
-            <div className="mt-4 rounded-lg border border-[#2B4B59] bg-[#102B37] p-3 text-xs" aria-live="polite">
-              <p className="mb-1 font-semibold text-[#CFE0E9]">Como este total foi calculado — prévia da visita</p>
+            <div className="mt-4 rounded-lg border border-line-strong bg-card-deep p-3 text-xs" aria-live="polite">
+              <p className="mb-1 font-semibold text-soft">Como este total foi calculado — prévia da visita</p>
               <PreviewContext breakdown={summary?.breakdown} status={summaryStatus} preview={preview} date={form.date} attendance={form.attendance} month={month} editingId={editing?.id} />
               {form.attendance === 'ABSENCE'
-                ? <p className="text-[#CFE0E9]">Ausência em {dateBR(form.date)}: sem horários de início e fim, fora das visitas do mês e sem cobrança.</p>
+                ? <p className="text-soft">Ausência em {dateBR(form.date)}: sem horários de início e fim, fora das visitas do mês e sem cobrança.</p>
                 : <VisitCalculation modality={modality} visit={{ ...preview, date: form.date, start: form.start, end: form.end, attendance: form.attendance, holidays: visitCalendar }} />}
-              <p className="tabular text-[#9FB3BF]">Normal {hours(preview.normalMinutes)} · Extra {hours(preview.extraMinutes)} · Especial {hours(preview.specialMinutes)} · Total {hours(preview.totalMinutes)}</p>
-              <p className="tabular mt-1 text-base font-semibold text-[#8ED9B6]">{brl(preview.amountCents)}</p>
+              <p className="tabular text-muted">Normal {hours(preview.normalMinutes)} · Extra {hours(preview.extraMinutes)} · Especial {hours(preview.specialMinutes)} · Total {hours(preview.totalMinutes)}</p>
+              <p className="tabular mt-1 text-base font-semibold text-success">{brl(preview.amountCents)}</p>
             </div>
           )}
         </div>
         <div className="panel min-w-0 overflow-hidden">
-          <h2 className="border-b border-[#274755] px-4 py-3 text-sm font-semibold">Lançamentos de {month}</h2>
+          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Lançamentos de {month}</h2>
           {!month ? <div className="p-4"><Empty>Informe um mês válido para consultar os lançamentos.</Empty></div> : !entries && <div className="p-4"><Loading /></div>}
           {entries && entries.length === 0 && <div className="p-4"><Empty>Nenhum lançamento neste mês.</Empty></div>}
           {entries && entries.length > 0 && (
@@ -395,7 +388,7 @@ function EntryDays({ date, start, end, holidays }) {
   // One visit, one row: the second line only exposes the calendar-day division of the same window.
   const days = visitDays(date, start, end);
   if (days.length < 2) return null;
-  return <span className="entry-days mt-0.5 block whitespace-normal text-[11px] text-[#9FB3BF]">Por dia: {visitDaysReading(days, holidays)}</span>;
+  return <span className="entry-days mt-0.5 block whitespace-normal text-xs text-muted">Por dia: {visitDaysReading(days, holidays)}</span>;
 }
 
 // R4-H02: a holiday toggle refreshes the whole month, and a refreshed row used to come back as a
@@ -426,11 +419,11 @@ export function EntryAmount({ id, refreshKey }) {
   if (state.status === 'error') return <span className="entry-amount">
     {state.amount != null && <span className="tabular">{brl(state.amount)}</span>}
     <button data-support-target="entries-recalculate" type="button" className="entry-amount-error" onClick={load} title={state.message} aria-label={`Recalcular o valor deste lançamento: ${state.message}`}>Erro · recalcular</button>
-    <span role="alert" className="mt-0.5 block whitespace-normal text-[11px] text-[#FCA5A5]">{state.message}</span>
+    <span role="alert" className="mt-0.5 block whitespace-normal text-xs text-danger-text">{state.message}</span>
   </span>;
   return <span className="tabular">
     {state.amount == null ? '…' : brl(state.amount)}
-    {state.status === 'updating' && <span role="status" className="ml-1 text-[11px] text-[#9FB3BF]">atualizando</span>}
+    {state.status === 'updating' && <span role="status" className="ml-1 text-xs text-muted">atualizando</span>}
   </span>;
 }
 
@@ -494,9 +487,9 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
     if (await dialog.confirm(`Excluir a peça ${part.name} e suas fotos?`, 'Excluir peça')) await mutate(() => api.deletePart(part.id));
   }
   return <section className="parts-panel" aria-label={`Peças do lançamento de ${dateBR(entry.date)}`}>
-    <header className="parts-panel-head"><h3 className="font-semibold">Peças · {dateBR(entry.date)}</h3><span className="text-xs text-[#9FB3BF]">{parts ? `${parts.length} peça(s)` : ''}</span></header>
+    <header className="parts-panel-head"><h3 className="font-semibold">Peças · {dateBR(entry.date)}</h3><span className="text-xs text-muted">{parts ? `${parts.length} peça(s)` : ''}</span></header>
     {closingMessage && <p role="status" className="my-2 text-xs">{closingMessage}</p>}
-    {error && <p role="alert" className="my-2 text-xs text-[#FCA5A5]">{error}</p>}
+    {error && <p role="alert" className="my-2 text-xs text-danger-text">{error}</p>}
     {!parts && !error && <Loading />}
     {parts?.length === 0 && <p className="my-2 text-xs">Nenhuma peça neste lançamento.</p>}
     {parts?.map(part => <article key={part.id} className="part-card">
@@ -508,7 +501,7 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
         </div>
         <div className="actions-row">
           <button data-support-target="entries-edit-part" type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => { setEditing(part.id); setForm({ name: part.name, cost: brlInput(part.costCents), notes: part.notes ?? '', equipmentId: part.equipmentId }); }}>Editar peça</button>
-          <button data-support-target="entries-remove-part" type="button" className="btn text-xs" disabled={!writable || busy} onClick={() => remove(part)}>Excluir peça</button>
+          <button data-support-target="entries-remove-part" type="button" className="btn btn-danger text-xs" disabled={!writable || busy} onClick={() => remove(part)}>Excluir peça</button>
         </div>
       </div>
       <PartPhotos partId={part.id} partName={part.name} writable={writable} busy={busy} mutate={mutate} reportIssue={reportIssue} />
@@ -565,7 +558,7 @@ function PartPhotos({ partId, partName, writable, busy, mutate, reportIssue }) {
     await change(kind, 'delete', async () => { await api.deletePartPhoto(partId, photo.id); await reload(); });
   }
   return <div className="part-photos">
-    {error && <p role="alert" className="text-xs text-[#FCA5A5]">{error}</p>}
+    {error && <p role="alert" className="text-xs text-danger-text">{error}</p>}
     {!photos && !error && <p className="text-xs">Carregando fotos…</p>}
     <div className="photo-columns">
       {['BEFORE', 'AFTER'].map(kind => {
@@ -579,7 +572,7 @@ function PartPhotos({ partId, partName, writable, busy, mutate, reportIssue }) {
           {list.length > 0 && <ul className="photo-grid">
             {list.map(photo => <li key={photo.id} className="photo-item">
               <PhotoThumbnail partId={partId} photo={photo} reportIssue={reportIssue} />
-              <button data-support-explain="entries-remove-photo" type="button" className="btn text-xs" disabled={!writable || busy || Boolean(pending)} onClick={() => remove(kind, photo)}>Excluir {label.toLowerCase()}</button>
+              <button data-support-explain="entries-remove-photo" type="button" className="btn btn-danger text-xs" disabled={!writable || busy || Boolean(pending)} onClick={() => remove(kind, photo)}>Excluir {label.toLowerCase()}</button>
             </li>)}
           </ul>}
           <label className={`photo-upload${!writable || busy || pending || !photos || full ? ' is-disabled' : ''}`}>

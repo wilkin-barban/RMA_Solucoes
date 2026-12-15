@@ -21,15 +21,15 @@ export default function RatesPanel({
   return (
     <div className="panel min-w-0 p-4">
       <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h3 data-support-target="parameters-rates" className="text-sm font-semibold text-[#E6EEF3]">Tarifas por vigência</h3>
+        <h3 data-support-target="parameters-rates" className="text-sm font-semibold text-text">Tarifas por vigência</h3>
       </div>
-      <p className="mb-3 text-xs leading-relaxed text-[#99B3BF]">
+      <p className="mb-3 text-xs leading-relaxed text-muted">
         Estas tarifas valem só para este contrato. Outros clientes e contratos têm as suas próprias vigências.
         Cada vigência vale da data «Vigente desde» até você cadastrar a seguinte, e nunca altera meses já fechados.
       </p>
 
-      {activeContract?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' && <p className="mb-3 text-xs leading-relaxed text-[#CFE0E9]">No abono, estas tarifas calculam somente as visitas excedentes; as visitas incluídas fazem parte do valor mensal.</p>}
-      {activeContract?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' && rates?.length === 0 && <p className="mb-3 text-xs leading-relaxed text-[#E6B78B]" role="status">Este contrato de abono não possui vigência. O abono e as visitas incluídas podem ser fechados sem tarifa, mas cadastre uma vigência antes de cobrar visitas excedentes.</p>}
+      {activeContract?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' && <p className="mb-3 text-xs leading-relaxed text-soft">No abono, estas tarifas calculam somente as visitas excedentes; as visitas incluídas fazem parte do valor mensal.</p>}
+      {activeContract?.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' && rates?.length === 0 && <p className="mb-3 text-xs leading-relaxed text-warn" role="status">Este contrato de abono não possui vigência. O abono e as visitas incluídas podem ser fechados sem tarifa, mas cadastre uma vigência antes de cobrar visitas excedentes.</p>}
       <div className="overflow-x-auto" role="region" aria-label="Histórico de tarifas por vigência" tabIndex={0}>
         <table className="table">
           <thead>
@@ -52,7 +52,7 @@ export default function RatesPanel({
             {rates?.map(item => {
               if (editing?.id === item.id) {
                 return (
-                  <tr key={item.id} className="bg-[#122A36]">
+                  <tr key={item.id} className="bg-card-deep">
                     <td colSpan={7} className="p-3">
                       <form onSubmit={onSave} className="grid items-start gap-2 sm:grid-cols-4">
                         <RateFields value={editing} onChange={onChangeEditing} />
@@ -77,7 +77,7 @@ export default function RatesPanel({
                   <td className="num">{brl(item.normalRateCents)}</td>
                   <td className="num">{brl(item.extraRateCents)}</td>
                   <td className="num">{brl(item.specialRateCents)}</td>
-                  <td className="tabular text-[#9FB3BF]">
+                  <td className="tabular text-muted">
                     {item.normalStart}–{item.normalEnd} · {item.extraEnd}
                   </td>
                   <td>
@@ -92,7 +92,7 @@ export default function RatesPanel({
                         Editar
                       </button>
                       <button data-support-explain="parameters-delete-rate"
-                        className="btn text-xs"
+                        className="btn btn-danger text-xs"
                         type="button"
                         aria-label={`Excluir vigência de ${dateBR(item.effectiveFrom)}`}
                         onClick={() => onDelete(item)}

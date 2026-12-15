@@ -234,7 +234,7 @@ export default function Closing({ shared }) {
         </div>
       </div>
       <Scope shared={scopeShared} />
-      {paymentLocked && <p className="mb-4 text-xs leading-relaxed text-[#E6B78B]" role="status">Há um pagamento pendente ou não confirmado neste fechamento. Conclua, reenvie ou verifique a situação antes de trocar cliente, contrato ou mês, reabrir ou avançar.</p>}
+      {paymentLocked && <p className="mb-4 text-xs leading-relaxed text-warn" role="status">Há um pagamento pendente ou não confirmado neste fechamento. Conclua, reenvie ou verifique a situação antes de trocar cliente, contrato ou mês, reabrir ou avançar.</p>}
       {!summary && !error && month && <Loading />}
       {summary && (
         <div className="grid items-start gap-4 xl:grid-cols-[1.2fr_1fr]">
@@ -244,22 +244,22 @@ export default function Closing({ shared }) {
               <span className={`status status-${closing?.state ?? summary.state}`} title={`Situação ${closing?.state ?? summary.state}`}>{stateLabels[closing?.state ?? summary.state] ?? (closing?.state ?? summary.state)}</span>
             </div>
             <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              <div><dt className="text-xs text-[#9FB3BF]">Normal</dt><dd className="tabular">{hours(summary.totals.normalMinutes)}</dd></div>
-              <div><dt className="text-xs text-[#9FB3BF]">Extra</dt><dd className="tabular">{hours(summary.totals.extraMinutes)}</dd></div>
-              <div><dt className="text-xs text-[#9FB3BF]">Especial</dt><dd className="tabular">{hours(summary.totals.specialMinutes)}</dd></div>
-              <div><dt className="text-xs text-[#9FB3BF]">Total</dt><dd className="tabular font-semibold text-[#8ED9B6]">{brl(summary.totals.amountCents)}</dd></div>
+              <div><dt className="text-xs text-muted">Normal</dt><dd className="tabular">{hours(summary.totals.normalMinutes)}</dd></div>
+              <div><dt className="text-xs text-muted">Extra</dt><dd className="tabular">{hours(summary.totals.extraMinutes)}</dd></div>
+              <div><dt className="text-xs text-muted">Especial</dt><dd className="tabular">{hours(summary.totals.specialMinutes)}</dd></div>
+              <div><dt className="text-xs text-muted">Total</dt><dd className="tabular font-semibold text-success">{brl(summary.totals.amountCents)}</dd></div>
             </dl>
             <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={closing?.state ?? summary.state} onOpenEntries={() => shared.openModule('entries')} navigationLocked={paymentLocked} embedded />
-            {invoiceDiverges && <p className="mt-4 text-sm text-[#E6B78B]" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
+            {invoiceDiverges && <p className="mt-4 text-sm text-warn" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               {!closing && <button className="btn btn-primary" type="button" data-support-target="closing-create" onClick={create} disabled={busy || paymentLocked}>Criar rascunho</button>}
               {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':closing.state==='SENT'?'closing-bill':'closing-advance'} onClick={advance} disabled={busy || paymentLocked}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
               {closing && <button className="btn" type="button" data-support-target="closing-pdf" onClick={openPdf}>Abrir PDF A4</button>}
-              {message && <a data-support-target="closing-whatsapp" className="btn" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" title="Abre o WhatsApp com o resumo do mês para você revisar antes de enviar">Resumo para WhatsApp</a>}
+              {message && <a data-support-target="closing-whatsapp" className="btn btn-whatsapp" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" title="Abre o WhatsApp com o resumo do mês para você revisar antes de enviar">Resumo para WhatsApp</a>}
             </div>
             {closing && closing.state !== 'DRAFT' && (
-              <form onSubmit={reopen} className="mt-4 flex flex-wrap items-end gap-2 border-t border-[#274755] pt-3">
-                <label className="flex-1 text-xs text-[#9FB3BF]">Reabrir com motivo registrado<input className="field mt-1" required minLength={1} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
+              <form onSubmit={reopen} className="mt-4 flex flex-wrap items-end gap-2 border-t border-line pt-3">
+                <label className="field-cap flex-1 text-xs text-muted">Reabrir com motivo registrado<input className="field mt-1" required minLength={1} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
                 <button data-support-target="closing-reopen" className="btn" type="submit" disabled={busy || paymentLocked}>Reabrir</button>
               </form>
             )}
@@ -294,7 +294,7 @@ export default function Closing({ shared }) {
                 onLockChange={handleLockChange}
               />
             : detailError
-              ? <p className="text-sm text-[#FCA5A5]" role="alert">Não foi possível carregar o pagamento deste fechamento. Atualize a página e tente novamente.</p>
+              ? <p className="text-sm text-danger-text" role="alert">Não foi possível carregar o pagamento deste fechamento. Atualize a página e tente novamente.</p>
               : <div><Loading label="Carregando pagamento…" /><button data-support-target="closing-verify-payment" className="btn mt-3 text-xs" type="button" onClick={refreshDetail}>Tentar carregar o pagamento novamente</button></div>}
         </div>
       )}
@@ -303,15 +303,15 @@ export default function Closing({ shared }) {
 }
 
 function History({ detail, error, onRetry }) {
-  if (error) return <div><p className="text-sm text-[#FCA5A5]" role="alert">{error}</p><button data-support-target="global-retry" className="btn mt-3 text-xs" type="button" onClick={onRetry}>Tentar novamente</button></div>;
+  if (error) return <div><p className="text-sm text-danger-text" role="alert">{error}</p><button data-support-target="global-retry" className="btn mt-3 text-xs" type="button" onClick={onRetry}>Tentar novamente</button></div>;
   if (!detail) return <Loading label="Carregando histórico…" />;
   return (
     <ol className="space-y-2 text-xs">
       {detail.events.map((event, index) => (
         <li key={`${event.createdAt}-${index}`} className="history-event">
           <span className="history-dot" aria-hidden="true" />
-          <span className="history-copy"><span className="font-semibold">{event.action === 'CREATE' ? 'Rascunho criado' : event.action === 'REOPEN' ? 'Fechamento reaberto' : event.action === 'PAYMENT' ? 'Pagamento registrado' : event.action === 'INVOICE_REGISTERED' ? 'Fatura registrada' : event.action === 'INVOICE_CORRECTED' ? 'Fatura corrigida' : 'Mudança de situação'}</span>{event.toState && !['INVOICE_REGISTERED', 'INVOICE_CORRECTED'].includes(event.action) ? <span className="history-transition">{event.fromState ? `${stateLabels[event.fromState] ?? event.fromState} → ` : ''}{stateLabels[event.toState] ?? event.toState}</span> : null}{event.actorName ? <span className="block text-[#9FB3BF]">{event.actorName}</span> : null}{event.reason ? <span className="block text-[#9FB3BF]">{event.reason}</span> : null}</span>
-          <time className="tabular whitespace-nowrap text-[#9FB3BF]" dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString('pt-BR')}</time>
+          <span className="history-copy"><span className="font-semibold">{event.action === 'CREATE' ? 'Rascunho criado' : event.action === 'REOPEN' ? 'Fechamento reaberto' : event.action === 'PAYMENT' ? 'Pagamento registrado' : event.action === 'INVOICE_REGISTERED' ? 'Fatura registrada' : event.action === 'INVOICE_CORRECTED' ? 'Fatura corrigida' : 'Mudança de situação'}</span>{event.toState && !['INVOICE_REGISTERED', 'INVOICE_CORRECTED'].includes(event.action) ? <span className="history-transition">{event.fromState ? `${stateLabels[event.fromState] ?? event.fromState} → ` : ''}{stateLabels[event.toState] ?? event.toState}</span> : null}{event.actorName ? <span className="block text-muted">{event.actorName}</span> : null}{event.reason ? <span className="block text-muted">{event.reason}</span> : null}</span>
+          <time className="tabular whitespace-nowrap text-muted" dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString('pt-BR')}</time>
         </li>
       ))}
     </ol>

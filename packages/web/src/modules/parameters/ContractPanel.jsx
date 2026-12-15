@@ -22,14 +22,14 @@ export default function ContractPanel({
 }) {
   return (
     <div className="panel p-4">
-      <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-[#1E3D4B] pb-2">
-        <h2 className="text-sm font-semibold text-[#E6EEF3]">
+      <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-line-soft pb-2">
+        <h2 className="text-sm font-semibold text-text">
           Contratos {activeClient ? `de ${activeClient.name}` : ''}
         </h2>
-        <span className="text-xs text-[#9FB3BF]">Um por modalidade comercial</span>
+        <span className="text-xs text-muted">Um por modalidade comercial</span>
       </div>
 
-      <p className="mb-3 text-xs leading-relaxed text-[#9FB3BF]">
+      <p className="mb-3 text-xs leading-relaxed text-muted">
         A modalidade comercial (por hora ou abono), visitas incluídas e abono mensal pertencem ao contrato selecionado deste cliente.
       </p>
 
@@ -42,12 +42,12 @@ export default function ContractPanel({
             <li
               key={contract.id}
               className={`rounded-lg border p-3 ${
-                isSelected ? 'border-[#3C8A6A] bg-[#122A26]' : 'border-[#1D3A47] bg-[#0F2430]'
+                isSelected ? 'border-success-line bg-success-bg' : 'border-line-soft bg-field'
               }`}
             >
               {isEditing ? (
                 <form onSubmit={onSave} className="space-y-3">
-                  <p className="text-xs text-[#9FB3BF]">Tipo atual: {contract.contractType === 'FIXED_MONTHLY' ? 'Mensal fixo' : 'Variável'}</p>
+                  <p className="text-xs text-muted">Tipo atual: {contract.contractType === 'FIXED_MONTHLY' ? 'Mensal fixo' : 'Variável'}</p>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <ContractFields value={editing} onChange={onChangeEditing} />
                   </div>
@@ -64,25 +64,25 @@ export default function ContractPanel({
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-[#E6EEF3]">{contractLabel(contract)}</span>
+                      <span className="font-semibold text-text">{contractLabel(contract)}</span>
                       {isSelected ? (
-                        <span className="rounded bg-[#1B4332] px-1.5 py-0.5 text-[10px] font-semibold text-[#8ED9B6]">
+                        <span className="rounded bg-success-bg px-1.5 py-0.5 text-xs font-semibold text-success">
                           selecionado
                         </span>
                       ) : (
                         <button data-support-target="parameters-select-contract"
                           type="button"
-                          className="text-[11px] text-[#4C8FB0] underline hover:text-[#8ED9B6]"
+                          className="text-xs text-link underline hover:text-success"
                           onClick={() => onActivate(contract.id)}
                         >
                           selecionar
                         </button>
                       )}
                     </div>
-                    <span className="tabular text-[11px] text-[#9FB3BF]">{contractReference(contract)}</span>
+                    <span className="tabular text-xs text-muted">{contractReference(contract)}</span>
                   </div>
 
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#CFE0E9]">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-soft">
                     <div>
                       {contract.contractType === 'FIXED_MONTHLY' ? <span>Mensalidade: {brl(contract.monthlyFeeCents)} · Prazo: {contract.paymentTermDays ?? 30} dias</span> : contract.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? (
                         <span>
@@ -90,7 +90,7 @@ export default function ContractPanel({
                           <strong>Abono mensal:</strong> {brl(contract.retainerFeeCents)}
                         </span>
                       ) : (
-                        <span className="text-[#9FB3BF]">Cobrança direta de todas as horas trabalhadas</span>
+                        <span className="text-muted">Cobrança direta de todas as horas trabalhadas</span>
                       )}
                     </div>
                     <div className="actions-row actions-row-start">
@@ -110,7 +110,7 @@ export default function ContractPanel({
         )}
       </ul>
 
-      <form onSubmit={onCreate} className="grid items-end gap-2 border-t border-[#1D3A47] pt-3 sm:grid-cols-2">
+      <form onSubmit={onCreate} className="grid items-end gap-2 border-t border-line-soft pt-3 sm:grid-cols-2">
         <ContractFields value={newContract} onChange={onChangeNew} />
         <button data-support-target="parameters-contract" className="btn btn-primary contract-create-button" type="submit" disabled={!clientId}>
           Criar contrato

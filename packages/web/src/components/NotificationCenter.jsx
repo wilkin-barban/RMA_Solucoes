@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 
-const severityClass = { danger: 'text-[#FCA5A5]', warning: 'text-[#E6B78B]' };
+const severityClass = { danger: 'text-danger-text', warning: 'text-warn' };
 const ruleLabels = {
   overdue_payment: 'Pagamento atrasado',
   payment_due_soon: 'Vencimento próximo',
@@ -74,26 +74,26 @@ export default function NotificationCenter({ onOpenClosing }) {
   return <div className="relative" ref={boxRef}>
     <button type="button" className="notification-trigger" data-support-target="global-notifications" aria-label={count ? `Notificações (${count} não lidas)` : 'Notificações'} aria-expanded={open} onClick={() => { setOpen(!open); if (!open) load(); }}>
       <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.2a4.3 4.3 0 00-4.3 4.3v3L3.2 12h11.6l-1.5-2.5v-3A4.3 4.3 0 009 2.2zM7.4 14.2a1.7 1.7 0 003.2 0" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      {count > 0 && <span className="ml-1 rounded-full bg-[#F59E0B] px-1.5 text-[10px] font-semibold text-[#0B1F2A]" aria-hidden="true">{count}</span>}
+      {count > 0 && <span className="ml-1 rounded-full bg-warn px-1.5 text-xs font-semibold text-field" aria-hidden="true">{count}</span>}
     </button>
-    {open && <div className="absolute right-0 z-20 mt-2 w-[min(92vw,26rem)] rounded-lg border border-[#274755] bg-[#0F2632] p-3 shadow-xl" role="dialog" aria-label="Central de notificações">
+    {open && <div className="absolute right-0 z-20 mt-2 w-[min(92vw,26rem)] rounded-lg border border-line bg-field p-3 shadow-xl" role="dialog" aria-label="Central de notificações">
       <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold">Notificações</h2><button data-support-target="global-notification-close" type="button" className="text-xs underline" onClick={() => setOpen(false)}>Fechar</button></div>
-      {error && <p role="alert" className="text-xs text-[#FCA5A5]">Não foi possível atualizar as notificações. <button data-support-target="global-notification-retry" type="button" className="underline" onClick={load}>Tentar novamente</button></p>}
-      {!error && items == null && <p role="status" className="text-xs text-[#9FB3BF]">Carregando notificações…</p>}
-      {!error && items?.length === 0 && <p className="text-xs text-[#9FB3BF]">Nenhuma pendência no momento.</p>}
+      {error && <p role="alert" className="text-xs text-danger-text">Não foi possível atualizar as notificações. <button data-support-target="global-notification-retry" type="button" className="underline" onClick={load}>Tentar novamente</button></p>}
+      {!error && items == null && <p role="status" className="text-xs text-muted">Carregando notificações…</p>}
+      {!error && items?.length === 0 && <p className="text-xs text-muted">Nenhuma pendência no momento.</p>}
       {items?.length > 0 && <ul className="max-h-80 space-y-2 overflow-y-auto">
-        {items.map(item => <li key={item.id} className="rounded border border-[#1D3A47] p-2 text-xs">
+        {items.map(item => <li key={item.id} className="rounded border border-line-soft p-2 text-xs">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className={`font-semibold ${severityClass[item.severity] ?? 'text-[#CFE0E9]'}`}>{item.title}</p>
-              <p className="text-[11px] text-[#9FB3BF]">{ruleLabels[item.rule] ?? item.rule}</p>
-              <p className="mt-1 text-[#CFE0E9]">{item.message}</p>
+              <p className={`font-semibold ${severityClass[item.severity] ?? 'text-soft'}`}>{item.title}</p>
+              <p className="text-xs text-muted">{ruleLabels[item.rule] ?? item.rule}</p>
+              <p className="mt-1 text-soft">{item.message}</p>
             </div>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
-            {item.closingId && <button data-support-target="global-notification-closing" type="button" className="btn text-[11px]" onClick={() => { onOpenClosing?.(item); setOpen(false); }}>Abrir fechamento</button>}
-            {!item.closingId && item.contractId && <button data-support-target="global-notification-contract" type="button" className="btn text-[11px]" onClick={() => { onOpenClosing?.(item); setOpen(false); }}>Abrir contrato</button>}
-            <button data-support-target="global-dismiss-notification" type="button" className="btn text-[11px]" disabled={busy} onClick={() => dismiss(item)}>Dispensar</button>
+            {item.closingId && <button data-support-target="global-notification-closing" type="button" className="btn text-xs" onClick={() => { onOpenClosing?.(item); setOpen(false); }}>Abrir fechamento</button>}
+            {!item.closingId && item.contractId && <button data-support-target="global-notification-contract" type="button" className="btn text-xs" onClick={() => { onOpenClosing?.(item); setOpen(false); }}>Abrir contrato</button>}
+            <button data-support-target="global-dismiss-notification" type="button" className="btn text-xs" disabled={busy} onClick={() => dismiss(item)}>Dispensar</button>
           </div>
         </li>)}
       </ul>}

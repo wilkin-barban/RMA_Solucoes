@@ -64,7 +64,7 @@ export default function Support({ userId, preference, onToggle, settings, onConf
   }
   return (
     <div className="support-page">
-      <div className="support-page-head">
+      <div className="module-head">
         <h1>Suporte</h1>
         {/* R8-OBS-13: Suporte was the only module without an Ajuda button. */}
         <button data-support-target="global-help" type="button" className="btn" aria-expanded={helpOpen} onClick={()=>setHelpOpen(open=>!open)}>Ajuda</button>
@@ -83,7 +83,7 @@ export default function Support({ userId, preference, onToggle, settings, onConf
         </section>
         <section className="panel support-card">
           <h2>Guia da Central Noturna</h2><p>Primeiros passos · PDF da versão instalada.{guideVersion && ' Revisão: '+guideVersion}</p>
-          <button data-support-target="support-guide-pdf" className="btn" onClick={downloadGuide} disabled={downloading}>{downloading?'Preparando…':'Baixar guia em PDF'}</button>
+          <button data-support-target="support-guide-pdf" className="btn btn-primary" onClick={downloadGuide} disabled={downloading}>{downloading?'Preparando…':'Baixar guia em PDF'}</button>
         </section>
         <MascotPreferences key={userId} userId={userId} aiAvailable={aiIsAvailable(settings)} visible={preference}
           onToggle={onToggle} configured={settings?.configured} loading={!settings&&!settingsError} unavailable={Boolean(settingsError)} />
@@ -143,12 +143,14 @@ function SupportPrompt(){
     finally{setWorking(false);}
   }
   return <form className="support-form support-prompt" onSubmit={submit} autoComplete="off">
-    <h3>Instruções da mascote (Prompt Mestre)</h3>
+    <h3>Instruções da mascote</h3>
     <p>Estas instruções definem o papel e o enquadramento do modelo, antes das regras fixas de segurança. Elas não controlam o texto que o operador vê: a resposta visível é redigida pelo sistema com os fatos do painel.</p>
     <label>Instruções<textarea rows={6} maxLength={4000} value={state.content} onChange={event=>setState(previous=>({...previous,content:event.target.value}))} disabled={working}/></label>
     <label>Senha atual da Central Noturna<input name="password" type="password" autoComplete="current-password" maxLength={200} required value={password} onChange={event=>setPassword(event.target.value)} disabled={working}/></label>
-    <button data-support-target="support-prompt-test" type="button" className="btn" onClick={test} disabled={working||state.content.trim().length<20}>Testar sem salvar</button>
-    <button data-support-target="support-prompt-save" type="submit" className="btn" disabled={working||state.content.trim().length<20}>Salvar instruções</button>
+    <div className="support-actions">
+      <button data-support-target="support-prompt-test" type="button" className="btn" onClick={test} disabled={working||state.content.trim().length<20}>Testar sem salvar</button>
+      <button data-support-target="support-prompt-save" type="submit" className="btn btn-primary" disabled={working||state.content.trim().length<20}>Salvar instruções</button>
+    </div>
     <small>{state.customized?`Personalizada · versão ${state.version}`:'Usando o texto padrão.'}</small>
     {saved&&<p role="status">{saved}</p>}{error&&<p role="alert">{error}</p>}
     {trial&&<div className={`support-prompt-trial ${trial.verdict==='approved'?'is-approved':'is-rejected'}`} data-support-target="support-prompt-trial" role="status">
@@ -215,10 +217,10 @@ function SupportWizard({settings,onChanged}) {
   return (
     <section className="panel support-card support-config" aria-labelledby="support-config-title">
       <h2 id="support-config-title">Configurar DeepSeek</h2>
-      <p>{settings.configured?'Chave configurada · '+settings.model:'Nenhuma chave configurada'}{' · IA '}{settings.enabled?'ativada':'desativada'}</p>
+      <p>{settings.configured?'Chave configurada':'Nenhuma chave configurada'}{' · IA '}{settings.enabled?'ativada':'desativada'}{settings.configured&&settings.model?<small className="block text-muted">Modelo: {settings.model}</small>:null}</p>
       {step===0 && !action && <div className="support-actions">
         <button data-support-target={settings.configured?'support-key':'support-config'} className="btn" disabled={working} onClick={()=>{setError('');setStep(1.5);}}>{settings.configured?'Trocar chave':'Iniciar configuração'}</button>
-        {settings.configured && <><button data-support-target={settings.enabled?'support-ai-off':'support-ai-on'} className="btn" disabled={working} onClick={()=>{setError('');setAction('toggle');}}>{settings.enabled?'Desativar IA':'Ativar IA'}</button><button data-support-explain="support-remove-key" className="btn" disabled={working} onClick={()=>{setError('');setAction('remove');}}>Remover chave</button></>}
+        {settings.configured && <><button data-support-target={settings.enabled?'support-ai-off':'support-ai-on'} className="btn" disabled={working} onClick={()=>{setError('');setAction('toggle');}}>{settings.enabled?'Desativar IA':'Ativar IA'}</button><button data-support-explain="support-remove-key" className="btn btn-danger" disabled={working} onClick={()=>{setError('');setAction('remove');}}>Remover chave</button></>}
       </div>}
       {step===1.5 && <form className="support-form" onSubmit={submitSecret} autoComplete="off">
         <h3>1. Chave de API</h3>
@@ -938,7 +940,7 @@ function MascotPreferences({userId,aiAvailable,visible,onToggle,configured,loadi
           maxLength={32} autoComplete="off" aria-invalid={Boolean(nameError)} placeholder="a mascote" /></label>
         <div className="support-actions">
           <button data-support-target="support-name" type="submit" className="btn" disabled={nameDraft===nickname}>Salvar nome</button>
-          {nickname&&<button data-support-explain="support-name-clear" type="button" className="btn" onClick={clearName}>Apagar nome</button>}
+          {nickname&&<button data-support-explain="support-name-clear" type="button" className="btn btn-danger" onClick={clearName}>Apagar nome</button>}
         </div>
         {nameError&&<p role="alert">{nameError}</p>}
       </form>

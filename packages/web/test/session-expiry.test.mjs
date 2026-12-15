@@ -1641,8 +1641,8 @@ test('R5: select clients without a contract, restore the overview and create the
     assert.match(rail(), /Abono \+ visitas/);
     await nav('Lixeira');
     const footer = container.querySelector('section[aria-label="Resumo do contrato selecionado"]');
-    assert.match(footer.textContent, /Contrato selecionadoLIXEIRANenhum contrato cadastrado/);
-    assert.match(rail(), /Nenhum contrato cadastrado/);
+    assert.match(footer.textContent, /Contrato selecionadoLIXEIRANenhum contrato selecionado neste módulo/);
+    assert.match(rail(), /Nenhum contrato selecionado neste módulo/);
     assert.doesNotMatch(rail(), /Por hora|Abono \+ visitas/);
 
     await nav('Parâmetros');

@@ -33,7 +33,7 @@ for (const example of examples) {
     const contract = { ...example, id: 'contract1', clientId: 'client1', includedVisits: 2 };
     const shared = { clients: [{ id: 'client1', name: 'Cliente' }], contracts: [contract], visibleContracts: [contract], clientId: 'client1', contractId: contract.id, month: '2026-01', setClientId() {}, setContractId() {}, setMonth() {} };
     const scopeHtml = render(tree(scope.default, { shared }));
-    assert.ok(scopeHtml.includes(`${example.label} · contract`), scopeHtml);
+    assert.ok(scopeHtml.includes(example.label) && !scopeHtml.includes('contract1 ·'), scopeHtml); // R9-H09: no hash in the label
     // Hook indexes follow App's declaration order: 0 user, 1 active module, 2 clientId, 3 contractId,
     // 4 per-module scopes, 5 month, 6 dataRevision, then clients, contracts and the disclosure flag.
     const appStates = []; Object.assign(appStates, { 0: { name: 'User' }, 1: 'overview', 2: 'client1', 3: contract.id, 4: {}, 9: shared.clients, 10: [contract], 15: false });

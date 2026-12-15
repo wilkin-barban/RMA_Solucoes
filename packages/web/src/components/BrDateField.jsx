@@ -11,7 +11,7 @@ import { dateInputBR, maskDateBR, monthInputBR, maskMonthBR, parseDateBR, parseM
  *
  * `notice` is rendered beside the field when the operator leaves an impossible date, so the refusal
  * is visible where the value was typed. `onBlur` stays free for the caller. */
-export default function BrDateField({ kind = 'date', id, label, value, required = true, labelClassName = 'text-xs text-[#9FB3BF]', inputClassName = 'field mt-1 tabular', onChange, onBlur }) {
+export default function BrDateField({ kind = 'date', id, label, value, required = true, labelClassName = 'text-xs text-muted', inputClassName = 'field mt-1 tabular', onChange, onBlur }) {
   // One field, two readings: a full date and a month scope share the same behaviour, so they cannot
   // drift apart. The month reading exists because a native month control prints in browser language.
   const month = kind === 'month';
@@ -70,7 +70,35 @@ export default function BrDateField({ kind = 'date', id, label, value, required 
         onBlur={settle}
         aria-invalid={notice ? 'true' : undefined}
       />
-      {notice && <span className="field-reading field-reading-secondary" role="status">{notice}</span>}
+      {notice && <span className="field-notice" role="status">{notice}</span>}
+    </label>
+  );
+}
+
+/** A time field that prints HH:MM itself (R9-H13): the native time control follows the browser
+ * locale («08:00 a.m.») and needed a duplicated pt-BR reading under it. This field is the single
+ * reading; the stored value stays `HH:MM` for the payload. */
+export function BrTimeField({ label, value, required = true, labelClassName = 'text-xs text-muted', inputClassName = 'field mt-1 tabular', onChange }) {
+  const [draft, setDraft] = useState(value ?? '');
+  const reported = useRef(value ?? '');
+  useEffect(() => {
+    if ((value ?? '') === reported.current) return;
+    reported.current = value ?? '';
+    setDraft(value ?? '');
+  });
+  const change = raw => {
+    const digits = raw.replace(/\D/g, '').slice(0, 4);
+    const text = digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+    setDraft(text);
+    const valid = /^([01]\d|2[0-3]):[0-5]\d$/.test(text) ? text : '';
+    reported.current = valid;
+    onChange(valid);
+  };
+  return (
+    <label className={labelClassName}>
+      {label}
+      <input className={inputClassName} type="text" inputMode="numeric" autoComplete="off" placeholder="HH:MM"
+        required={required} value={draft} onChange={event => change(event.currentTarget.value)} />
     </label>
   );
 }

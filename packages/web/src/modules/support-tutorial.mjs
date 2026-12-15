@@ -70,7 +70,8 @@ function scriptFor(module) {
 
 export const tutorialScripts = Object.fromEntries(Object.keys(panelLabels).map(module => [module, scriptFor(module)]));
 
-/** Invitation gate (R8-H05): one offer per module per session, and an explicit
+/** Invitation gate (R8-H05, R9-H05): one offer per session in total — the popover must not
+ * reappear module after module over the work area — and an explicit
  * "Agora não" is remembered for every module, persisted per operator in
  * session storage so it survives module changes and mascot remounts. */
 export function createTutorialGate(options = {}) {
@@ -81,7 +82,7 @@ export function createTutorialGate(options = {}) {
   try { dismissed = Boolean(key && storage?.getItem(key) === '1'); } catch { dismissed = false; }
   return {
     offer(module) {
-      if (!module || dismissed || seen.has(module) || seen.size >= 256) return false;
+      if (!module || dismissed || seen.size >= 1) return false;
       seen.add(module);
       return true;
     },

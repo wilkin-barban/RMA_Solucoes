@@ -212,7 +212,7 @@ export default function Equipment({ shared }) {
         <span className="equipment-note-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M12 10v6M12 7v.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></span>
         <div>
           <h2 className="text-sm font-semibold">A frota pertence ao cliente</h2>
-          <p className="mt-1 text-xs text-[#CFE0E9]">O equipamento identifica <strong>onde</strong> o serviço foi feito e não altera o valor da visita. O vínculo com contratos aparece nas visitas.</p>
+          <p className="mt-1 text-xs text-soft">O equipamento identifica <strong>onde</strong> o serviço foi feito e não altera o valor da visita. O vínculo com contratos aparece nas visitas.</p>
           <ul className="equipment-note-list">
             <li>O valor vem do contrato: vigência, horas, refeições e feriado.</li>
             <li>Marcar a máquina em Lançamentos vincula o atendimento ao ativo e preserva o histórico.</li>
@@ -223,8 +223,8 @@ export default function Equipment({ shared }) {
 
       <div className="equipment-toolbar mb-4">
         <label className="equipment-search">Buscar máquina<input className="field" type="search" placeholder="Nome do equipamento" value={search} onChange={event => setSearch(event.target.value)} /></label>
-        <label className="text-xs text-[#9FB3BF]">Contrato no histórico<select className="field mt-1" value={contractFilter} onChange={event => setContractFilter(event.target.value)}><option value="all">Todos os contratos</option>{clientContracts.map(contract => <option key={contract.id} value={contract.id}>{contractLabel(contract.id)}</option>)}</select></label>
-        <label className="text-xs text-[#9FB3BF]">Ordenar por<select className="field mt-1" value={sort} onChange={event => setSort(event.target.value)}>{sortOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+        <label className="text-xs text-muted">Contrato no histórico<select className="field mt-1" value={contractFilter} onChange={event => setContractFilter(event.target.value)}><option value="all">Todos os contratos</option>{clientContracts.map(contract => <option key={contract.id} value={contract.id}>{contractLabel(contract.id)}</option>)}</select></label>
+        <label className="text-xs text-muted">Ordenar por<select className="field mt-1" value={sort} onChange={event => setSort(event.target.value)}>{sortOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
       </div>
 
       <div className="equipment-filters mb-4" role="group" aria-label="Filtrar frota">
@@ -240,12 +240,12 @@ export default function Equipment({ shared }) {
       <form onSubmit={create} className="panel equipment-form mb-4">
         <div className="equipment-form-copy">
           <h2 className="text-sm font-semibold">Adicionar equipamento</h2>
-          <p className="mt-1 text-xs text-[#9FB3BF]">A máquina fica disponível para seleção nos lançamentos deste cliente.</p>
+          <p className="mt-1 text-xs text-muted">A máquina fica disponível para seleção nos lançamentos deste cliente.</p>
         </div>
         <div className="equipment-form-fields">
-          <label className="text-xs text-[#9FB3BF]">Máquina<input className="field mt-1" required maxLength="200" placeholder="Ex.: Forno Turbo 1" value={name} onChange={event => setName(event.target.value)} /></label>
-          <label className="text-xs text-[#9FB3BF]">Categoria<select className="field mt-1" value={category} onChange={event => setCategory(event.target.value)}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-          <button data-support-target="equipment-add" className="btn btn-primary" type="submit">Adicionar à frota</button>
+          <label className="text-xs text-muted">Máquina<input className="field mt-1" required maxLength="200" placeholder="Ex.: Forno Turbo 1" value={name} onChange={event => setName(event.target.value)} /></label>
+          <label className="text-xs text-muted">Categoria<select className="field mt-1" value={category} onChange={event => setCategory(event.target.value)}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+          <button data-support-target="equipment-add" className="btn btn-primary" type="submit" disabled={!name.trim()}>Adicionar à frota</button>
         </div>
       </form>
 
@@ -255,7 +255,7 @@ export default function Equipment({ shared }) {
             <span className={`equipment-category equipment-category--${selected.category}`}><CategoryIcon category={selected.category} /></span>
             <div>
               <div className="flex flex-wrap items-center gap-2"><h2 id="equipment-detail-title" className="text-sm font-semibold">{selected.name}</h2><span className={`equipment-status${usageOf(detail ?? selected).visits ? ' has-history' : ''}`}>{usageOf(detail ?? selected).visits ? 'Em uso' : 'Sem histórico'}</span></div>
-              <p className="mt-1 text-xs text-[#9FB3BF]">{labelFor(selected.category)} · edição e histórico</p>
+              <p className="mt-1 text-xs text-muted">{labelFor(selected.category)} · edição e histórico</p>
             </div>
           </div>
           <button data-support-target="equipment-close" type="button" className="btn text-xs" onClick={() => setSelectedId(null)}>Fechar</button>
@@ -267,15 +267,15 @@ export default function Equipment({ shared }) {
           <form id="equipment-edit-form" onSubmit={update} className="equipment-detail-section">
             <div className="equipment-section-head"><h3>Identificação</h3><span>Nome e categoria</span></div>
             <div className="equipment-edit-fields">
-              <label className="text-xs text-[#9FB3BF]">Nome<input className="field mt-1" required maxLength="200" value={editForm?.name ?? ''} onChange={event => { setEditNotice(''); setEditForm(previous => ({ ...previous, name: event.target.value })); }} /></label>
-              <label className="text-xs text-[#9FB3BF]">Categoria<select className="field mt-1" value={editForm?.category ?? selected.category} onChange={event => { setEditNotice(''); setEditForm(previous => ({ ...previous, category: event.target.value })); }}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+              <label className="text-xs text-muted">Nome<input className="field mt-1" required maxLength="200" value={editForm?.name ?? ''} onChange={event => { setEditNotice(''); setEditForm(previous => ({ ...previous, name: event.target.value })); }} /></label>
+              <label className="text-xs text-muted">Categoria<select className="field mt-1" value={editForm?.category ?? selected.category} onChange={event => { setEditNotice(''); setEditForm(previous => ({ ...previous, category: event.target.value })); }}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
             </div>
           </form>
 
           <div className="equipment-detail-section equipment-history">
             <div className="equipment-section-head"><h3>Histórico de visitas</h3><span>{usageOf(detail ?? selected).visits} {usageOf(detail ?? selected).visits === 1 ? 'visita' : 'visitas'}</span></div>
             {detailBusy && <Loading label="Carregando histórico…" />}
-            {detailError && <p className="text-xs text-[#FCA5A5]" role="alert">{detailError}</p>}
+            {detailError && <p className="text-xs text-danger-text" role="alert">{detailError}</p>}
             {detail && !detailBusy && detail.visits.length === 0 && <p className="equipment-history-empty">Nenhuma visita registrada para este equipamento.</p>}
             {detail && !detailBusy && detail.visits.length > 0 && <ul className="equipment-visits">{detail.visits.map(visit => <li key={visit.id}><span><strong className="tabular">{dateBR(visit.date)}</strong> · {visit.start ?? '—'}–{visit.end ?? '—'} · {hours(visit.workedMinutes)}</span><span>{contractLabel(visit.contractId)}</span></li>)}</ul>}
           </div>
@@ -313,8 +313,8 @@ export default function Equipment({ shared }) {
               <span className={`equipment-category equipment-category--${item.category}`}><CategoryIcon category={item.category} /></span>
               <div className="equipment-card-copy">
                 <div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-semibold">{item.name}</h2><span className={`equipment-status${usage.visits ? ' has-history' : ''}`}>{usage.visits ? 'Em uso' : 'Sem histórico'}</span></div>
-                <p className="mt-1 text-xs text-[#9FB3BF]">{labelFor(item.category)}</p>
-                <p className="mt-2 text-xs text-[#CFE0E9]">{usage.visits ? `${usage.visits} ${usage.visits === 1 ? 'visita' : 'visitas'} · última ${dateBR(usage.lastVisit)}` : 'Nenhuma visita registrada'}</p>
+                <p className="mt-1 text-xs text-muted">{labelFor(item.category)}</p>
+                <p className="mt-2 text-xs text-soft">{usage.visits ? `${usage.visits} ${usage.visits === 1 ? 'visita' : 'visitas'} · última ${dateBR(usage.lastVisit)}` : 'Nenhuma visita registrada'}</p>
               </div>
             </div>
             <div className="equipment-card-actions">
