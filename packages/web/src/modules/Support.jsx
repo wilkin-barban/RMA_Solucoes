@@ -7,7 +7,7 @@ import { GuideBeacon, RadarItems, useRadar } from './SupportTools.jsx';
 import { guideOptions, inspectGuideTarget, issueMessage, radarKey, resolveGuideTarget } from './support-assistance.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { chatPlacement, nudgePlacement } from './support-placement.mjs';
+import { chatPlacement, launcherSizeForViewport, nudgePlacement } from './support-placement.mjs';
 import { aiIsAvailable, browserMascotStorage, claimNamingInvite, clearMascotName, mascotDisplayName, mascotGreeting, namingInviteDue, normalizeMascotName, readMascotName, saveMascotName } from './support-identity.mjs';
 import { canOpenClosing, guidanceMessage, operationalModules, reminderScope } from './support-reminders.mjs';
 import { createTutorialGate, parseTutorialCommand, stepAfter, tutorialDismissKey, tutorialScripts } from './support-tutorial.mjs';
@@ -286,9 +286,9 @@ function ProbeResult({kind,result}) {
   </>;
 }
 
-const bounded = (x,y,w=window.innerWidth,h=window.innerHeight) => [Math.max(8,Math.min(w-76,x)),Math.max(8,Math.min(h-76,y))];
+const bounded = (x,y,w=window.innerWidth,h=window.innerHeight) => { const s=launcherSizeForViewport(w); return [Math.max(8,Math.min(w-s-8,x)),Math.max(8,Math.min(h-s-8,y))]; };
 // R8-OBS-13: keep the default home clear of the scrollbar.
-const defaultPos=()=>bounded(window.innerWidth-96,window.innerHeight-96);
+const defaultPos=()=>{ const s=launcherSizeForViewport(window.innerWidth); return bounded(window.innerWidth-s-20,window.innerHeight-s-20); };
 function getPosition(id){
   try{
     const p=JSON.parse(localStorage.getItem('rma.support.position.'+id));

@@ -69,37 +69,39 @@ function PreciseHand({point}) {
 function IdleProp({act}) {
   const common={className:'support-mascot-idle-prop support-mascot-idle-prop--'+act,viewBox:'0 0 180 180','aria-hidden':'true',focusable:'false'};
   if(act==='gauge')return <svg {...common}>
-    <circle cx="138" cy="118" r="27" fill="#12384a" stroke="#ffb86e" strokeWidth="5"/>
-    <path d="M118 132a24 24 0 0 1 40 0" fill="none" stroke="#7fd08c" strokeWidth="5" strokeLinecap="round"/>
-    <g className="support-mascot-gauge-needle"><path d="M138 118 152 102" stroke="#ff7a59" strokeWidth="5" strokeLinecap="round"/></g>
-    <circle cx="138" cy="118" r="5" fill="#ffb86e"/>
+    <circle cx="138" cy="118" r="34" fill="#12384a" stroke="#ffb86e" strokeWidth="7"/>
+    <path d="M112 136a30 30 0 0 1 52 0" fill="none" stroke="#7fd08c" strokeWidth="7" strokeLinecap="round"/>
+    <g className="support-mascot-gauge-needle"><path d="M138 118 158 96" stroke="#ff7a59" strokeWidth="7" strokeLinecap="round"/></g>
+    <circle cx="138" cy="118" r="7" fill="#ffb86e"/>
   </svg>;
   if(act==='wrench')return <svg {...common}>
     <g className="support-mascot-wrench">
-      <path d="M118 132 150 92" stroke="#c7d3da" strokeWidth="11" strokeLinecap="round"/>
-      <path d="M150 92a15 15 0 1 1 14-18l-9 10 8 8z" fill="#c7d3da"/>
+      <path d="M112 140 148 94" stroke="#0d2a38" strokeWidth="19" strokeLinecap="round"/>
+      <path d="M112 140 148 94" stroke="#d7e4ea" strokeWidth="14" strokeLinecap="round"/>
+      <path d="M148 94a20 20 0 1 1 19-24l-12 13 11 11z" fill="#d7e4ea" stroke="#0d2a38" strokeWidth="4" strokeLinejoin="round"/>
     </g>
-    <polygon points="160,66 172,74 172,90 160,98 148,90 148,74" fill="none" stroke="#ffb86e" strokeWidth="6"/>
+    <polygon points="158,58 174,68 174,88 158,98 142,88 142,68" fill="#12384a" stroke="#ffb86e" strokeWidth="8" strokeLinejoin="round"/>
   </svg>;
   if(act==='visor')return <svg {...common}>
-    <path className="support-mascot-sparkle" d="M128 44l4 12 12 4-12 4-4 12-4-12-12-4 12-4z" fill="#ffe1a8"/>
-    <path className="support-mascot-sparkle support-mascot-sparkle--late" d="M52 36l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="#ffe1a8"/>
+    <path className="support-mascot-sparkle" d="M130 34l6 18 18 6-18 6-6 18-6-18-18-6 18-6z" fill="#ffe1a8" stroke="#b97a1e" strokeWidth="3" strokeLinejoin="round"/>
+    <path className="support-mascot-sparkle support-mascot-sparkle--late" d="M48 26l5 14 14 5-14 5-5 14-5-14-14-5 14-5z" fill="#ffe1a8" stroke="#b97a1e" strokeWidth="3" strokeLinejoin="round"/>
   </svg>;
   if(act==='yawn')return <svg {...common}>
-    <text className="support-mascot-zzz" x="126" y="52" fontSize="30" fontWeight="700" fill="#ffb86e">z</text>
-    <text className="support-mascot-zzz support-mascot-zzz--late" x="146" y="34" fontSize="22" fontWeight="700" fill="#ffd9a8">z</text>
+    <text className="support-mascot-zzz" x="118" y="58" fontSize="46" fontWeight="800" fill="#ffb86e" stroke="#0d2a38" strokeWidth="6" paintOrder="stroke">z</text>
+    <text className="support-mascot-zzz support-mascot-zzz--late" x="144" y="36" fontSize="34" fontWeight="800" fill="#ffd9a8" stroke="#0d2a38" strokeWidth="5" paintOrder="stroke">z</text>
   </svg>;
   if(act==='checklist')return <svg {...common}>
-    <rect x="118" y="84" width="48" height="62" rx="7" fill="#f4ead8" stroke="#12384a" strokeWidth="4"/>
-    <path d="M128 102h28M128 118h28M128 134h18" stroke="#8aa0ab" strokeWidth="5" strokeLinecap="round"/>
-    <path className="support-mascot-check" d="M126 116l8 9 16-18" fill="none" stroke="#3f9e57" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round"/>
+    <rect x="108" y="74" width="62" height="80" rx="9" fill="#f4ead8" stroke="#12384a" strokeWidth="6"/>
+    <path d="M120 96h38M120 116h38M120 136h24" stroke="#7d97a5" strokeWidth="7" strokeLinecap="round"/>
+    <path className="support-mascot-check" d="M118 114l11 12 22-25" fill="none" stroke="#2e8b47" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>;
   if(act==='valve')return <svg {...common}>
     <g className="support-mascot-valve">
-      <circle cx="140" cy="112" r="25" fill="none" stroke="#ff7a59" strokeWidth="8"/>
-      <path d="M140 87v50M115 112h50M122 94l36 36M158 94l-36 36" stroke="#ff7a59" strokeWidth="7" strokeLinecap="round"/>
+      <circle cx="140" cy="112" r="33" fill="none" stroke="#0d2a38" strokeWidth="15"/>
+      <circle cx="140" cy="112" r="33" fill="none" stroke="#ff7a59" strokeWidth="10"/>
+      <path d="M140 79v66M107 112h66M117 89l46 46M163 89l-46 46" stroke="#ff7a59" strokeWidth="9" strokeLinecap="round"/>
     </g>
-    <circle cx="140" cy="112" r="8" fill="#ffb86e"/>
+    <circle cx="140" cy="112" r="11" fill="#ffb86e" stroke="#0d2a38" strokeWidth="4"/>
   </svg>;
   return null;
 }

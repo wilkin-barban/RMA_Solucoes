@@ -11,9 +11,9 @@ test('R8-H05: the invitation bubble follows the mascot and never covers the laun
   assert.notEqual(corner.left, dragged.left, 'bubble moves with the mascot');
   assert.notEqual(corner.top, dragged.top);
   for (const [anchor, bubble] of [[[1190, 710], corner], [[300, 400], dragged]]) {
-    const overlapX = bubble.left < anchor[0] + 68 && bubble.left + bubble.width > anchor[0];
+    const overlapX = bubble.left < anchor[0] + 88 && bubble.left + bubble.width > anchor[0];
     const overlapY = bubble.top < anchor[1] + 150 && bubble.top + 150 > anchor[1];
-    assert.ok(!(overlapX && bubble.top + 150 > anchor[1] && bubble.top < anchor[1] + 68), 'bubble does not sit on the launcher');
+    assert.ok(!(overlapX && bubble.top + 150 > anchor[1] && bubble.top < anchor[1] + 88), 'bubble does not sit on the launcher');
     assert.ok(bubble.left >= 8 && bubble.left + bubble.width <= 1272 && bubble.top >= 8);
     void overlapY;
   }
