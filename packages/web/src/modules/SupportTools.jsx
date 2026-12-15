@@ -66,7 +66,8 @@ export function GuideBeacon({request,module,onDone,onDock,launcher,quiet=false})
       window.removeEventListener('touchstart',cancel);
     }
     function cancel(){if(stopped)return;clear();onDone();}
-    function escape(event){if(event.key==='Escape')cancel();}
+    // R8-OBS-10: a modal/wizard/viewer owns Escape while open.
+    function escape(event){if(event.key==='Escape'&&!modalOpen(document))cancel();}
     function dock(){
       if(!home)return;
       const rect=target.getBoundingClientRect(), v=viewport(), position=guideDock(rect,home,v);

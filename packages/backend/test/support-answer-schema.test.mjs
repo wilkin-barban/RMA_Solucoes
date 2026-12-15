@@ -40,3 +40,16 @@ test('sem tema pedido, só o módulo atual é orientável', () => {
     { kind: 'guidance', topic: 'closing', action: 'review' });
   assert.equal(parseProviderAnswer('{"kind":"guidance","topic":"rate","action":"review"}', { module: 'closing', asked }), null);
 });
+
+test('R8-OBS-03: el kind debe coincidir con la intención clasificada localmente', () => {
+  const guidance = '{"kind":"guidance","topic":"closing","action":"review"}';
+  assert.deepEqual(parseProviderAnswer(guidance, { module: 'closing', intent: 'help' }),
+    { kind: 'guidance', topic: 'closing', action: 'review' });
+  assert.equal(parseProviderAnswer(guidance, { module: 'closing', intent: 'status' }), null);
+  assert.equal(parseProviderAnswer(guidance, { module: 'closing', intent: 'next_step' }), null);
+  assert.deepEqual(parseProviderAnswer('{"kind":"status"}', { module: 'closing', intent: 'status' }), { kind: 'status' });
+  assert.equal(parseProviderAnswer('{"kind":"status"}', { module: 'closing', intent: 'help' }), null);
+  assert.equal(parseProviderAnswer('{"kind":"refusal"}', { module: 'closing', intent: 'help' }), null,
+    'una negativa no sustituye la respuesta local de una intención válida');
+  assert.equal(parseProviderAnswer('{"kind":"status"}', { module: 'closing', intent: 'greeting' }), null);
+});

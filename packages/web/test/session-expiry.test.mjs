@@ -142,7 +142,13 @@ const installLocks = () => {
 let lockRegistry = installLocks();
 /** A crashed tab: its in-flight attempt and its lock disappear; storage and its guard remain. */
 const crashTab = () => { lockRegistry = installLocks(); };
-const withoutLocks = async run => { delete globalThis.navigator.locks; try { return await run(); } finally { lockRegistry = installLocks(); } };
+// Shadowing with `undefined`, never `delete`: Node 24 exposes a native `navigator.locks`
+// on the prototype, so deleting the fake installed above would un-shadow the real
+// LockManager and the "no lock" tests would silently run with one (R8-H06).
+const withoutLocks = async run => {
+  Object.defineProperty(globalThis.navigator, 'locks', { value: undefined, configurable: true });
+  try { return await run(); } finally { lockRegistry = installLocks(); }
+};
 
 /** Every asynchronous step this file waits for is an event, never a guess about how many turns of the
  * event loop a busy machine needs to reach it. The registering code resolves the step the moment it is
@@ -210,6 +216,10 @@ test.afterEach(() => {
   clearSession();
   window.localStorage.clear();
   window.sessionStorage.clear();
+  // No wait, lock fake or DOM node of one test may answer inside the next (R8-H06).
+  closeBarriers(...pendingBarriers);
+  lockRegistry = installLocks();
+  document.body.replaceChildren();
 });
 
 // --- The session policy of the API client (transient vs definitive) ---------------------------

@@ -16,26 +16,28 @@ test('step navigation respects the sequence edges', () => {
   assert.equal(stepAfter(0, 1, 1), null);
 });
 
-test('every module script covers every catalogue control and the shared chrome', () => {
+test('R8-H04: scripts are curated, ordered, summarised and only mention controls the screen has', () => {
+  const scopeModules = new Set(['overview', 'entries', 'equipment', 'closing']);
   for (const module of Object.keys(panelLabels)) {
     const script = tutorialScripts[module];
-    assert.ok(script.length > 5, `${module} has a broad script`);
-    const here = item => item.module === module || item.screens?.includes(module);
-    const targets = new Set(script.map(step => step.target).filter(Boolean));
-    for (const entry of controlCatalog.filter(item => here(item) && !item.explainOnly)) {
-      assert.ok(targets.has(entry.id), `${module}: ${entry.id} is covered`);
+    assert.ok(script.length >= 7 && script.length <= 14, `${module}: summarised (${script.length} steps)`);
+    const targets = script.map(step => step.target).filter(Boolean);
+    for (const id of ['scope-client', 'scope-contract', 'scope-month']) {
+      assert.equal(targets.includes(id), scopeModules.has(module), `${module}: scope step ${id} only where the scope bar renders`);
     }
-    for (const id of ['nav-' + module, 'scope-client', 'scope-contract', 'scope-month', 'global-help', 'global-notifications', 'global-logout']) {
-      assert.ok(targets.has(id), `${module}: ${id} is covered`);
-    }
+    assert.equal(targets.includes('global-help'), module !== 'trash', `${module}: Ajuda step only where the button exists`);
+    assert.ok(!targets.some(id => id.startsWith('support-command-')), `${module}: no chat command-menu steps`);
+    assert.ok(targets.includes('nav-' + module) && targets.includes('global-notifications') && targets.includes('global-logout'));
     for (const step of script) {
       assert.ok(step.title?.trim() && step.body?.trim(), `${module}: every step carries operator text`);
       if (step.target) assert.ok(!controlCatalog.find(item => item.id === step.target)?.explainOnly, `${module}: ${step.target} is signalable`);
     }
-    for (const entry of controlCatalog.filter(item => here(item) && item.explainOnly)) {
-      assert.ok(script.some(step => !step.target && step.title === entry.label), `${module}: ${entry.id} stays as an explanation`);
-    }
+    const last = script.at(-1);
+    assert.equal(last.target, null);
+    assert.match(last.title, /concluído/i, `${module}: final conclusion step (R8-OBS-08)`);
   }
+  assert.ok(tutorialScripts.support.length <= 12, 'Suporte tutorial much shorter than 35');
+  assert.equal(tutorialScripts.support[0].target, 'support-guide-pdf', 'Suporte starts with the guide, no jump to prompt save');
 });
 
 test('the tutorial gate offers each module once per session', () => {
@@ -45,6 +47,20 @@ test('the tutorial gate offers each module once per session', () => {
   assert.equal(gate.offer('closing'), true);
   assert.equal(gate.offer(null), false);
   assert.equal(gate.offer(''), false);
+});
+
+test('R8-H05: Agora não is remembered across modules and remounts (per operator/session)', () => {
+  const entries = new Map();
+  const storage = { getItem: k => entries.get(k) ?? null, setItem: (k, v) => entries.set(k, v) };
+  const gate = createTutorialGate({ storage, key: 'rma.support.tutorial-dismissed.op-1' });
+  assert.equal(gate.offer('entries'), true);
+  gate.dismiss();
+  assert.equal(gate.offer('closing'), false, 'dismissal covers other modules');
+  const remounted = createTutorialGate({ storage, key: 'rma.support.tutorial-dismissed.op-1' });
+  assert.equal(remounted.dismissed(), true);
+  assert.equal(remounted.offer('overview'), false, 'persisted for the session');
+  const otherOperator = createTutorialGate({ storage, key: 'rma.support.tutorial-dismissed.op-2' });
+  assert.equal(otherOperator.offer('overview'), true, 'per operator');
 });
 
 test('drift reports every scripted target that is no longer reachable', () => {

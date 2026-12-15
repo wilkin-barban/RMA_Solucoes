@@ -135,13 +135,18 @@ const ANSWER_FIELDS = Object.freeze({
   refusal: ['kind']
 });
 
+// R8-OBS-03: the locally classified intent fixes the only kind the provider may return,
+// so the model cannot turn a status question into guidance (or a refusal) by itself.
+const INTENT_KIND = Object.freeze({ help: 'guidance', status: 'status', next_step: 'next_step' });
+
 // The provider may only choose closed identifiers. Its prose never becomes the visible answer.
-export function parseProviderAnswer(text, { module, asked } = {}) {
+export function parseProviderAnswer(text, { module, asked, intent } = {}) {
   let raw;
   try { raw = JSON.parse(String(text ?? '')); } catch { return null; }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const kind = raw.kind;
   if (typeof kind !== 'string' || !Object.hasOwn(ANSWER_FIELDS, kind)) return null;
+  if (intent !== undefined && INTENT_KIND[intent] !== kind) return null;
   const keys = Object.keys(raw).sort();
   const expected = [...ANSWER_FIELDS[kind]].sort();
   if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) return null;

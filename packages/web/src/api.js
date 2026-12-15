@@ -685,7 +685,6 @@ export const api = {
   supportSave: body => request('/support/config', { method: 'PUT', body, retry: false }),
   supportRemove: body => request('/support/config', { method: 'DELETE', body, retry: false }),
   supportEnabled: body => request('/support/enabled', { method: 'PUT', body, retry: false }),
-  supportChat: body => request('/support/chat', { method: 'POST', body, retry: false }),
   supportConversation: body => request('/support/conversation', { method: 'POST', body, retry: false }),
   supportConversationClose: () => request('/support/conversation', { method: 'DELETE', retry: false }),
   supportAsk: body => request('/support/ask', { method: 'POST', body, retry: false }),

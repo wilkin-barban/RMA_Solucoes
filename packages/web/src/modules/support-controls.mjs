@@ -121,7 +121,7 @@ local('trash',[
 local('account',[
  ['account-profile','Salvar dados','Grava o perfil da conta. Se houver troca de e-mail, siga a confirmação de senha indicada no formulário.','guardar perfil|salvar perfil|alterar e-mail'],
  ['account-password','Alterar senha','Troca a senha após validar a senha atual e os campos. Digite as senhas apenas no formulário, nunca no chat.','cambiar contraseña|trocar senha'],
- ['account-session','Encerrar sessão','Revoga a sessão escolhida. Identifique o dispositivo antes de agir; encerrar a atual também sai do painel.','cerrar otra sesión|revogar sessão|encerrar',{requiresRecord:true,sensitive:true}],
+ ['account-session','Encerrar sessão','Revoga a sessão escolhida. Identifique o dispositivo antes de agir; encerrar a atual também sai do painel. Sessões vencidas não aparecem numa carga nova da página; se ela já estava aberta ao vencer, a sessão aparece marcada como expirada e sem botão de encerrar.','cerrar otra sesión|revogar sessão|encerrar',{requiresRecord:true,sensitive:true}],
  ['account-mfa','Ativar verificação em duas etapas','Começa a configuração de autenticação adicional. Tenha o aplicativo autenticador e guarde os códigos de recuperação fora do chat.','activar dos factores|ativar mfa|activar 2fa'],
  ['account-mfa-confirm','Confirmar ativação','Valida o código do autenticador e conclui a configuração. Só confirme quando o aplicativo estiver pronto; não compartilhe o código.','confirmar activación de mfa',note],
  ['account-recovery','Gerar novos códigos de recuperação','Inicia a troca dos códigos de recuperação. Guarde os novos em local seguro e não cole nenhum código aqui.','generar códigos de recuperación'],
@@ -244,7 +244,11 @@ local('*',[
  ['mascot-tutorial-dismiss','Agora não','Dispensa o convite do tutorial nesta sessão. Você pode abri-lo depois com /tuto.','agora não|dispensar tutorial',note],
  ['tutorial-prev','Anterior','Volta ao passo anterior do tutorial do módulo sem alterar o painel.','passo anterior|voltar no tutorial',note],
  ['tutorial-next','Seguinte','Avança para o próximo passo do tutorial do módulo sem executar a ação destacada.','próximo passo|avançar no tutorial',note],
- ['tutorial-exit','Sair do tutorial','Encerra o tutorial guiado e mantém o módulo como está.','sair do tutorial|cancelar tutorial',note]
+ ['tutorial-exit','Sair do tutorial','Encerra o tutorial guiado e mantém o módulo como está.','sair do tutorial|cancelar tutorial',note],
+ ['mascot-radar-retry','Tentar atualizar o radar','Repete a leitura do radar de pendências quando ela falha. Não resolve nem ignora pendências.','reintentar radar|atualizar radar',note],
+ ['mascot-wait-cancel','Cancelar espera','Encerra a espera por uma resposta da mascote e mantém sua pergunta no campo para enviar de novo.','cancelar espera|cancelar respuesta',note],
+ ['support-name-clear','Apagar nome da mascote','Apaga o nome escolhido e volta a chamá-la apenas de a mascote.','borrar nombre de mascota|apagar nome',note],
+ ['mascot-naming-dismiss','Agora não nomear','Dispensa por agora o convite para dar um nome à mascote.','agora não nomear|no nombrar ahora',note]
 ]);
 export const controlCatalog=Object.freeze(items);
 const here=(e,module)=>e.module===module||e.screens?.includes(module);

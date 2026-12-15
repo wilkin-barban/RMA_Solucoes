@@ -7,10 +7,10 @@ import { GuideBeacon, RadarItems, useRadar } from './SupportTools.jsx';
 import { guideOptions, inspectGuideTarget, issueMessage, radarKey, resolveGuideTarget } from './support-assistance.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { chatPlacement } from './support-placement.mjs';
-import { browserMascotStorage, claimNamingInvite, mascotGreeting, mascotIsAvailable, normalizeMascotName, readMascotName, saveMascotName } from './support-identity.mjs';
+import { chatPlacement, nudgePlacement } from './support-placement.mjs';
+import { aiIsAvailable, browserMascotStorage, claimNamingInvite, clearMascotName, mascotDisplayName, mascotGreeting, namingInviteDue, normalizeMascotName, readMascotName, saveMascotName } from './support-identity.mjs';
 import { canOpenClosing, guidanceMessage, operationalModules, reminderScope } from './support-reminders.mjs';
-import { createTutorialGate, parseTutorialCommand, stepAfter, tutorialScripts } from './support-tutorial.mjs';
+import { createTutorialGate, parseTutorialCommand, stepAfter, tutorialDismissKey, tutorialScripts } from './support-tutorial.mjs';
 import { parseAskCommand } from './support-commands.mjs';
 
 const pdfName = 'central-noturna-guia-primeiros-passos.pdf';
@@ -31,7 +31,11 @@ const errors = {
   provider_unavailable:'O provedor não respondeu como esperado.',
   guide_unavailable:'O guia não está disponível nesta versão.'
 };
-const messageFor = error => errors[error?.payload?.error] ?? 'Não foi possível concluir. Tente novamente.';
+// R8-OBS-11: a network failure without a code is not the generic failure.
+const messageFor = error => errors[error?.payload?.error] ??
+  ((error instanceof TypeError || (!error?.status && !error?.payload)) && error?.message !== 'invalid_pdf'
+    ? 'Sem conexão com o servidor. Confira a rede e tente novamente; seu texto continua no campo.'
+    : 'Não foi possível concluir. Tente novamente.');
 export function mascotPreference(userId) {
   try { return localStorage.getItem('rma.support.mascot.'+userId) !== 'off'; }
   catch { return true; }
@@ -41,6 +45,7 @@ export function rememberMascot(userId, on) {
 }
 export default function Support({ userId, preference, onToggle, settings, onConfigChanged, settingsError, reloadSettings }) {
   const [error,setError]=useState(''), [downloading,download]=useState(false), [guideVersion,setGuideVersion]=useState('');
+  const [helpOpen,setHelpOpen]=useState(false);
   async function downloadGuide(){
     download(true);setError('');
     try{
@@ -59,8 +64,17 @@ export default function Support({ userId, preference, onToggle, settings, onConf
   }
   return (
     <div className="support-page">
-      <h1>Suporte</h1>
+      <div className="support-page-head">
+        <h1>Suporte</h1>
+        {/* R8-OBS-13: Suporte was the only module without an Ajuda button. */}
+        <button data-support-target="global-help" type="button" className="btn" aria-expanded={helpOpen} onClick={()=>setHelpOpen(open=>!open)}>Ajuda</button>
+      </div>
       <p>Guia, suporte técnico e ajuda para operar a Central Noturna.</p>
+      {helpOpen && <section className="panel support-card support-help" aria-label="Ajuda do módulo Suporte">
+        <h2>Como usar esta tela</h2>
+        <p>Baixe o guia em PDF, fale com o suporte técnico, ative ou oculte a mascote e dê um nome a ela. A mascote, o guia local e o tutorial funcionam sem IA; o DeepSeek só é necessário para o modo livre do chat. Quem administra o painel configura o provedor no cartão Configurar DeepSeek.</p>
+        <button data-support-explain="mascot-tutorial-open" type="button" className="btn" onClick={()=>{setHelpOpen(false);window.dispatchEvent(new CustomEvent('rma-support-tutorial'));}}>Ver tutorial guiado</button>
+      </section>}
       <div className="support-grid">
         <section className="panel support-card">
           <h2>Suporte técnico</h2><p>Wilkin Barbán Rosabal · Desenvolvedor da Central Noturna</p>
@@ -71,11 +85,11 @@ export default function Support({ userId, preference, onToggle, settings, onConf
           <h2>Guia da Central Noturna</h2><p>Primeiros passos · PDF da versão instalada.{guideVersion && ' Revisão: '+guideVersion}</p>
           <button data-support-target="support-guide-pdf" className="btn" onClick={downloadGuide} disabled={downloading}>{downloading?'Preparando…':'Baixar guia em PDF'}</button>
         </section>
-        <MascotPreferences key={userId} userId={userId} available={mascotIsAvailable(settings)} visible={preference}
+        <MascotPreferences key={userId} userId={userId} aiAvailable={aiIsAvailable(settings)} visible={preference}
           onToggle={onToggle} configured={settings?.configured} loading={!settings&&!settingsError} unavailable={Boolean(settingsError)} />
       </div>
       {error && <p role="alert">{error}</p>}
-      {settingsError && <p role="alert">Não foi possível verificar a configuração do DeepSeek. <button data-support-target="support-retry" className="btn" onClick={reloadSettings}>Tentar novamente</button></p>}
+      {settingsError && <p role="alert">Não foi possível verificar a configuração do DeepSeek. A mascote, o guia local e o tutorial continuam disponíveis; só o modo livre com IA pode ficar indisponível. <button data-support-target="support-retry" className="btn" onClick={reloadSettings}>Tentar novamente</button></p>}
       {settings && (settings.canManage ? <SupportWizard settings={settings} onChanged={onConfigChanged}/> :
         <section className="panel support-card" aria-labelledby="support-config-unavailable">
           <h2 id="support-config-unavailable">DeepSeek</h2>
@@ -201,7 +215,7 @@ function SupportWizard({settings,onChanged}) {
   return (
     <section className="panel support-card support-config" aria-labelledby="support-config-title">
       <h2 id="support-config-title">Configurar DeepSeek</h2>
-      <p>{settings.configured?'Chave configurada · '+settings.model:'Nenhuma chave configurada'} · IA {settings.enabled?'ativada':'desativada'}</p>
+      <p>{settings.configured?'Chave configurada · '+settings.model:'Nenhuma chave configurada'}{' · IA '}{settings.enabled?'ativada':'desativada'}</p>
       {step===0 && !action && <div className="support-actions">
         <button data-support-target={settings.configured?'support-key':'support-config'} className="btn" disabled={working} onClick={()=>{setError('');setStep(1.5);}}>{settings.configured?'Trocar chave':'Iniciar configuração'}</button>
         {settings.configured && <><button data-support-target={settings.enabled?'support-ai-off':'support-ai-on'} className="btn" disabled={working} onClick={()=>{setError('');setAction('toggle');}}>{settings.enabled?'Desativar IA':'Ativar IA'}</button><button data-support-explain="support-remove-key" className="btn" disabled={working} onClick={()=>{setError('');setAction('remove');}}>Remover chave</button></>}
@@ -270,7 +284,8 @@ function ProbeResult({kind,result}) {
 }
 
 const bounded = (x,y,w=window.innerWidth,h=window.innerHeight) => [Math.max(8,Math.min(w-76,x)),Math.max(8,Math.min(h-76,y))];
-const defaultPos=()=>bounded(window.innerWidth-76,window.innerHeight-76);
+// R8-OBS-13: keep the default home clear of the scrollbar.
+const defaultPos=()=>bounded(window.innerWidth-96,window.innerHeight-96);
 function getPosition(id){
   try{
     const p=JSON.parse(localStorage.getItem('rma.support.position.'+id));
@@ -306,7 +321,7 @@ function useOperational(scope,revision,paused){
   return {id,result:snapshot?.id===id?snapshot?.result:null,failed:snapshot?.id===id&&snapshot?.failed,pageVisible,reload:()=>setRefresh(n=>n+1)};
 }
 
-export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,configEpoch,scope,revision,reminderGate,onOpenClosing,context,issue,onUnavailable,radarGate,onOpenRadar}) {
+export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,configEpoch,scope,revision,reminderGate,onOpenClosing,context,issue,onUnavailable,radarGate,onOpenRadar,aiAvailable,statusError}) {
   const [chatGesture,setChatGesture]=useState(null);
   const [pos,setPos]=useState(()=>getPosition(userId)), [open,setOpen]=useState(false);
   const launcher=useRef(null), start=useRef(null), ignoreClick=useRef(false);
@@ -320,7 +335,20 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
   const [tutorialPos,setTutorialPos]=useState(null);
   const [tutorialNudge,setTutorialNudge]=useState(null);
   const tutorialSeen=useRef(new Set()), tutorialGate=useRef(null);
-  if(!tutorialGate.current)tutorialGate.current=createTutorialGate();
+  if(!tutorialGate.current){
+    let storage=null; try{storage=window.sessionStorage;}catch{}
+    tutorialGate.current=createTutorialGate({storage,key:tutorialDismissKey(userId)});
+  }
+  // R8-H03: chat history/draft/thread live here, above the chat and above any
+  // session/context notice, so closing, guiding, changing module/scope or a
+  // banner never destroys them.
+  const [chatDraft,setChatDraft]=useState(''), [chatTurns,setChatTurns]=useState([]);
+  const [chatProblem,setChatProblem]=useState('');
+  const chatThread=useRef(null), chatSpeech=useRef(0), chatLastControl=useRef(null);
+  const [viewportSize,setViewportSize]=useState(()=>({left:0,top:0,width:window.innerWidth,height:window.innerHeight}));
+  const [radarFailureDismissed,setRadarFailureDismissed]=useState(false);
+  const tutorialPanel=useRef(null);
+  const nickname=readMascotName(browserMascotStorage(),userId);
   const aimGuide=useCallback(next=>{
     setDock(prev=>prev?.x===next?.x&&prev?.y===next?.y&&prev?.hidden===next?.hidden&&prev?.direction===next?.direction&&prev?.pointX===next?.pointX&&prev?.pointY===next?.pointY&&prev?.width===next?.width&&prev?.height===next?.height?prev:next);
     if(next)setManualMotion(false);
@@ -378,6 +406,10 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
   const radarStamp=JSON.stringify(radarKeys);
   const radarItems=radar.items?.filter(item=>radarNotice?.includes(radarKey(item)))??[];
   const showRadar=module==='overview'&&!blocked&&!open&&current.pageVisible&&radarItems.length>0&&!readyGuide;
+  // R8-OBS-11: radar failures are signalled, not silent.
+  const showRadarFailure=module==='overview'&&!blocked&&!open&&current.pageVisible&&radar.failed&&!radarFailureDismissed&&!readyGuide&&!showRadar;
+  useEffect(()=>{if(!radar.failed)setRadarFailureDismissed(false);},[radar.failed]);
+  const bubbleStyle=nudgePlacement(layout,viewportSize);
   useEffect(()=>{
     if(module!=='overview'||blocked||open||!current.pageVisible||readyGuide||radarStamp==='[]'||!radarGate)return;
     const settle=setTimeout(()=>{
@@ -446,26 +478,35 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
     if(blocked||!current.pageVisible||open)setAdvisory(null);
   },[blocked,current.pageVisible,open,current.id]);
   useEffect(()=>{
-    const move=()=>setPos(p=>bounded(...p));
+    const move=()=>{setPos(p=>bounded(...p));setViewportSize({left:0,top:0,width:window.innerWidth,height:window.innerHeight});};
     window.addEventListener('resize',move);
     return ()=>window.removeEventListener('resize',move);
   },[]);
-  useEffect(()=>{
-    if(blocked){setOpen(false);}
-  },[blocked]);
+  // R8-H03: blocked (modal) hides the mascot but keeps chat state/open intact.
   useEffect(()=>{
     if(!tutorial)return;
     const onKey=event=>{
-      if(event.key!=='Escape')return;
-      event.preventDefault();event.stopPropagation();
-      cancelTutorial('Tutorial cancelado.');
+      if(event.key!=='Escape'||event.defaultPrevented)return;
+      // R8-OBS-10: a wizard/viewer/modal owns Escape while it is open; the
+      // tutorial must not swallow it (no capture, no stopPropagation).
+      if(blocked||document.querySelector('[aria-modal="true"]'))return;
+      cancelTutorial('Tutorial encerrado.');
     };
-    document.addEventListener('keydown',onKey,true);
-    return ()=>document.removeEventListener('keydown',onKey,true);
-  },[tutorial]);
+    document.addEventListener('keydown',onKey);
+    return ()=>document.removeEventListener('keydown',onKey);
+  },[tutorial,blocked]);
+  // R8-OBS-08: focus the tutorial panel when it opens (not on every step).
+  useEffect(()=>{if(tutorial)tutorialPanel.current?.focus?.({preventScroll:true});},[Boolean(tutorial)]);
+  // Support page Ajuda -> guided tutorial (R8-OBS-13).
   useEffect(()=>{
-    if(tutorial&&(blocked||tutorial.module!==module||tutorial.context!==context))cancelTutorial('Tutorial cancelado por mudança de vista.');
-  },[blocked,module,context,tutorial]);
+    const start=()=>{if(module==='support')startTutorial('support');};
+    window.addEventListener('rma-support-tutorial',start);
+    return ()=>window.removeEventListener('rma-support-tutorial',start);
+  });
+  useEffect(()=>{
+    if(tutorial&&tutorial.module!==module)cancelTutorial('Tutorial encerrado por mudança de módulo.');
+    // A modal (blocked) only hides/inerts the panel below; it does not cancel it.
+  },[module,tutorial]);
   useEffect(()=>{
     if(!tutorialNotice)return;
     const timer=setTimeout(()=>setTutorialNotice(''),6000);
@@ -483,10 +524,18 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
       if(document.visibilityState==='hidden'||document.querySelector('[aria-modal="true"]'))return;
       if(!tutorialGate.current.offer(module))return;
       setTutorialNudge(module);
-    },600);
+    },1800);
     return ()=>clearTimeout(settle);
   },[blocked,open,tutorial,module,current.pageVisible,readyGuide,showRadar,nudge]);
   useEffect(()=>{setTutorialNudge(null);},[module]);
+  // R8-H05: the invitation auto-closes and never lingers over actions.
+  useEffect(()=>{
+    if(!tutorialNudge)return;
+    const timer=setTimeout(()=>{
+      if(!advisoryRef.current?.contains(document.activeElement))setTutorialNudge(null);
+    },12000);
+    return ()=>clearTimeout(timer);
+  },[tutorialNudge]);
   useEffect(()=>{if(blocked||open||tutorial)setTutorialNudge(null);},[blocked,open,tutorial]);
   useEffect(()=>{
     if(blocked||(!open))return;
@@ -526,53 +575,76 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
       setManualMotion(true);endGuide();persist(bounded(rect.left+x,rect.top+y));
     }
   }
-  if(blocked)return null;
-  return <><aside className="rma-mascot" aria-label="Mascote da Central Noturna" style={{left:layout[0],top:layout[1]}} data-guide-travel={readyGuide&&!manualMotion?'true':undefined}
+  // R8-H03/OBS-10: while a modal blocks, stay mounted (state preserved) but
+  // hidden, inert and out of the tab order; the chat itself is not rendered.
+  return <><aside className="rma-mascot" aria-label="Mascote da Central Noturna" aria-hidden={blocked||undefined} inert={blocked?true:undefined}
+    style={{left:layout[0],top:layout[1],visibility:blocked?'hidden':undefined}} data-guide-travel={readyGuide&&!manualMotion?'true':undefined}
     data-manual-motion={manualMotion?'true':undefined} data-guide-no-room={aim?.hidden?'true':undefined} onKeyDown={handleKey}>
-    <button data-support-explain={open?'mascot-chat-close':'mascot-chat-open'} type="button" ref={launcher} className="support-launcher" aria-label={open?'Fechar mascote':'Abrir mascote'} aria-expanded={open}
+    <button data-support-explain={open?'mascot-chat-close':'mascot-chat-open'} type="button" ref={launcher} className="support-launcher"
+      aria-label={(open?'Fechar ':'Abrir ')+mascotDisplayName(nickname)+'. Arraste ou use as setas do teclado para mover a mascote.'}
+      title="Arraste ou use as setas do teclado para mover · clique com o botão direito para Suporte"
+      tabIndex={blocked||aim?.hidden?-1:undefined} aria-hidden={aim?.hidden||undefined} aria-expanded={open}
       onPointerDown={down} onPointerMove={e=>at(e,false)} onPointerUp={e=>at(e,true)} onPointerCancel={()=>{start.current=null;ignoreClick.current=false;}}
       onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}setManualMotion(true);endGuide();setOpen(v=>!v);}}
       onContextMenu={e=>{e.preventDefault();endGuide();setOpen(false);onOpenSupport();}}>
       <MascotArt mode={aim?.direction?'pointing':showRadar||nudge?'notice':open?(chatGesture?.mode??'listening'):'idle'} direction={aim?.direction} dock={aim} gestureKey={chatGesture?.key}/>
     </button>
-    {readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onDock={aimGuide} onDone={endGuide} launcher={launcher} quiet={Boolean(tutorial)}/>}
-    {showRadar&&<section className="panel support-nudge" ref={advisoryRef} aria-label="Radar de pendências">
+    {!blocked&&readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onDock={aimGuide} onDone={endGuide} launcher={launcher} quiet={Boolean(tutorial)}/>}
+    {showRadar&&<section className="panel support-nudge" style={bubbleStyle} ref={advisoryRef} aria-label="Radar de pendências">
       <strong role="status">Radar de pendências</strong>
       <RadarItems items={radarItems} onOpen={radarOpen}/>
       <button data-support-explain="mascot-radar-close" type="button" className="btn" onClick={()=>{setRadarNotice(null);launcher.current?.focus();}}>Fechar radar</button>
     </section>}
-    {nudge && <section className="panel support-nudge" ref={advisoryRef} aria-label="Lembrete da mascote">
+    {showRadarFailure&&<section className="panel support-nudge" style={bubbleStyle} ref={advisoryRef} aria-label="Radar de pendências indisponível">
+      <p role="alert">Não foi possível atualizar o radar de pendências agora. O restante do painel continua disponível.</p>
+      <div className="support-actions">
+        <button data-support-explain="mascot-radar-retry" type="button" className="btn" onClick={()=>radar.reload()}>Tentar novamente</button>
+        <button data-support-explain="mascot-notice-close" type="button" className="btn" onClick={()=>setRadarFailureDismissed(true)}>Fechar aviso</button>
+      </div>
+    </section>}
+    {nudge && <section className="panel support-nudge" style={bubbleStyle} ref={advisoryRef} aria-label="Lembrete da mascote">
       <p role="status">{guidanceMessage(nudge.code)}</p>
       <div className="support-actions">
         {canOpenClosing(nudge.code)&&<button data-support-explain="mascot-radar-open-closing" className="btn" onClick={()=>{setAdvisory(null);onOpenClosing();}}>Abrir Fechamento</button>}
         <button data-support-explain="mascot-notice-close" className="btn" onClick={()=>{setAdvisory(null);launcher.current?.focus();}}>Fechar aviso</button>
       </div>
     </section>}
-    {open && <MascotChat key={context+':'+configEpoch} scope={scope} issue={issue} onUnavailable={onUnavailable} anchor={pos} userId={userId} profileName={profileName} module={module} onGuide={showGuide} onGesture={setChatGesture} onTutorial={()=>startTutorial(module)} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
+    {open && !blocked && <MascotChat scope={scope} issue={issue} onUnavailable={onUnavailable} anchor={pos} userId={userId} profileName={profileName} module={module}
+      aiAvailable={aiAvailable} statusError={statusError}
+      draft={chatDraft} setDraft={setChatDraft} turns={chatTurns} setTurns={setChatTurns}
+      problem={chatProblem} setProblem={setChatProblem}
+      thread={chatThread} speech={chatSpeech} lastControl={chatLastControl}
+      onGuide={showGuide} onGesture={setChatGesture} onTutorial={()=>startTutorial(module)} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
   </aside>
-  {tutorial&&<section className="panel support-tutorial" role="region" aria-label="Tutorial guiado" style={tutorialPos?{left:tutorialPos.x,top:tutorialPos.y,bottom:'auto'}:undefined}>
+  {tutorial&&<section className="panel support-tutorial" role="region" aria-label="Tutorial guiado" ref={tutorialPanel} tabIndex={-1}
+    aria-hidden={blocked||undefined} inert={blocked?true:undefined}
+    style={{...(tutorialPos?{left:tutorialPos.x,top:tutorialPos.y,bottom:'auto'}:{}),visibility:blocked?'hidden':undefined}}>
     <div className="support-tutorial-head" onPointerDown={startTutorialDrag}>
       <span className="support-tutorial-grip" aria-hidden="true"><svg viewBox="0 0 12 18" width="10" height="14" fill="currentColor"><circle cx="3" cy="3" r="1.3"/><circle cx="9" cy="3" r="1.3"/><circle cx="3" cy="9" r="1.3"/><circle cx="9" cy="9" r="1.3"/><circle cx="3" cy="15" r="1.3"/><circle cx="9" cy="15" r="1.3"/></svg></span>
       <p className="support-tutorial-step">Passo {tutorial.index+1} de {tutorial.steps.length}</p>
     </div>
-    <h3>{tutorialStep?.title}</h3>
-    <p>{tutorialStep?.body}</p>
+    <div aria-live="polite" aria-atomic="true">
+      <h3>{tutorialStep?.title}</h3>
+      <p>{tutorialStep?.body}</p>
+    </div>
     {tutorialStep?.target&&!tutorialPointing&&<p role="status">Este controle não está disponível nesta vista agora; siga o passo para encontrá-lo.</p>}
     {!tutorialStep?.target&&<p role="status">Este ponto é explicado sem destaque: ele não é um controle da tela.</p>}
     <div className="support-actions">
-      <button data-support-explain="tutorial-prev" type="button" className="btn" onClick={()=>moveTutorial(-1)}>Anterior</button>
-      {tutorial.index+1<tutorial.steps.length&&<button data-support-explain="tutorial-next" type="button" className="btn btn-primary" onClick={()=>moveTutorial(1)}>Seguinte</button>}
-      <button data-support-explain="tutorial-exit" type="button" className="btn" onClick={()=>cancelTutorial('Tutorial cancelado.')}>Sair do tutorial</button>
+      <button data-support-explain="tutorial-prev" type="button" className="btn" disabled={tutorial.index===0} onClick={()=>moveTutorial(-1)}>Anterior</button>
+      {tutorial.index+1<tutorial.steps.length
+        ? <button data-support-explain="tutorial-next" type="button" className="btn btn-primary" onClick={()=>moveTutorial(1)}>Seguinte</button>
+        : <button data-support-explain="tutorial-next" type="button" className="btn btn-primary" onClick={()=>cancelTutorial('Tutorial concluído.')}>Concluir tutorial</button>}
+      <button data-support-explain="tutorial-exit" type="button" className="btn" onClick={()=>cancelTutorial('Tutorial encerrado.')}>Sair do tutorial</button>
     </div>
   </section>}
-  {tutorialNudge&&!tutorial&&!showRadar&&!nudge&&!readyGuide&&<section className="panel support-nudge" aria-label="Tutorial da mascote">
-    <p role="status">Posso te mostrar como usar esta tela? Escreva /tuto ou toque em Ver tutorial.</p>
+  {!blocked&&tutorialNudge&&!tutorial&&!showRadar&&!nudge&&!readyGuide&&<section className="panel support-nudge support-nudge--tutorial" style={bubbleStyle} ref={advisoryRef} aria-label="Tutorial da mascote">
+    <p role="status"><strong>Tutorial</strong>{' — Posso te mostrar como usar esta tela? Escreva /tuto ou toque em Ver tutorial.'}</p>
     <div className="support-actions">
       <button data-support-explain="mascot-tutorial-open" type="button" className="btn" onClick={()=>{if(!startTutorial(module))setTutorialNudge(null);}}>Ver tutorial</button>
-      <button data-support-explain="mascot-tutorial-dismiss" type="button" className="btn" onClick={()=>setTutorialNudge(null)}>Agora não</button>
+      <button data-support-explain="mascot-tutorial-dismiss" type="button" className="btn" onClick={()=>{tutorialGate.current.dismiss();setTutorialNudge(null);launcher.current?.focus();}}>Agora não</button>
     </div>
   </section>}
-  {tutorialNotice&&<p className="support-tutorial-notice" role="status">{tutorialNotice}</p>}
+  {!blocked&&tutorialNotice&&<p className="support-tutorial-notice" role="status">{tutorialNotice}</p>}
   </>;
 }
 function visibleViewport() {
@@ -603,12 +675,11 @@ const chatTime = value => new Date(value).toLocaleTimeString('pt-BR',{hour:'2-di
 const chatTypingDelay = text => (typeof text==='string'&&text.length>80)?Math.min(800,300+text.length*4):0;
 const chatReducedMotion = () => typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function MascotAvatar(){return <span className="support-message-avatar" aria-hidden="true"><svg viewBox="0 0 18 18" width="12" height="12" fill="none"><circle cx="9" cy="9" r="3" stroke="currentColor" strokeWidth="1.5"/><path d="M9 2.2v2.2M9 13.6v2.2M2.2 9h2.2M13.6 9h2.2M4.2 4.2l1.6 1.6M12.2 12.2l1.6 1.6M13.8 4.2l-1.6 1.6M5.8 12.2l-1.6 1.6" stroke="currentColor" strokeWidth="1.4"/></svg></span>;}
-function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,onClose,onGuide,onGesture,onTutorial}) {
-  const [problem,setProblem]=useState(''), [busy,setBusy]=useState(false), [typing,setTyping]=useState(false);
-  const [draft,setDraft]=useState(''), [turns,setTurns]=useState([]);
+function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,onClose,onGuide,onGesture,onTutorial,aiAvailable,statusError,draft,setDraft,turns,setTurns,problem,setProblem,thread,speech,lastControl}) {
+  const [busy,setBusy]=useState(false), [typing,setTyping]=useState(false);
   const [commandMenu,setCommandMenu]=useState(false);
   const freeMode=Boolean(parseAskCommand(draft));
-  const speech=useRef(0), lastControl=useRef(null);
+  const aiOff=aiAvailable===false;
   const mode=busy?'thinking':problem?'error':turns.at(-1)?.reason==='clarify'?'notice':turns.length?'answer':'listening';
   const gestureKey=turns.at(-1)?.serial;
   useEffect(()=>{
@@ -616,22 +687,35 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     return ()=>onGesture(null);
   },[mode,gestureKey,onGesture]);
   const [viewport,setViewport]=useState(visibleViewport);
-  const thread=useRef(null), transcript=useRef(null), submitting=useRef(false), pendingFetch=useRef(null);
-  const close=useRef(null), alive=useRef(true);
+  const transcript=useRef(null), submitting=useRef(false), pendingFetch=useRef(null);
+  const close=useRef(null), alive=useRef(true), questionInput=useRef(null);
+  const commandButton=useRef(null), commandMenuRef=useRef(null), waitToken=useRef(0);
   const nickname=readMascotName(browserMascotStorage(),userId);
   const {direction,...position}=chatPlacement(anchor,viewport);
   useEffect(()=>{
     alive.current=true;
-    close.current?.focus();
-    return ()=>{
-      alive.current=false;
-      if(!thread.current)return;
-      // A DELETE racing an in-flight POST would be undone by that POST; wait for it, and retry once
-      // instead of silently ignoring a failed close. The five-minute TTL remains the last resort.
-      const send=()=>api.supportConversationClose().catch(()=>{setTimeout(()=>{void api.supportConversationClose().catch(()=>{});},1500);});
-      (pendingFetch.current??Promise.resolve()).then(send,send);
-    };
+    // R8-OBS-09: focus the question field on open, not "Fechar".
+    questionInput.current?.focus();
+    // R8-H03: closing/reopening (or a guide/modal) must not destroy the server
+    // thread either; it lives in the parent and expires by its own TTL.
+    return ()=>{alive.current=false;};
   },[]);
+  useEffect(()=>{if(commandMenu)commandMenuRef.current?.querySelector('[role="menuitem"]')?.focus();},[commandMenu]);
+  // R8-OBS-11: bounded, cancellable wait. The API wrapper has no AbortSignal,
+  // so cancelling/timeout abandons the wait and ignores the late answer.
+  function boundedWait(request){
+    const token=++waitToken.current;
+    return Promise.race([
+      Promise.resolve(request).then(value=>({value,token})),
+      new Promise((_,reject)=>setTimeout(()=>reject(Object.assign(new Error('support_wait_timeout'),{waitTimeout:true,token})),20000))
+    ]);
+  }
+  function cancelWait(){
+    waitToken.current++;
+    submitting.current=false;setBusy(false);setTyping(false);
+    setProblem('Espera cancelada. Sua pergunta continua no campo; envie de novo quando quiser.');
+    questionInput.current?.focus();
+  }
   useEffect(()=>{
     const v=window.visualViewport;
     const update=()=>setViewport(visibleViewport());
@@ -650,27 +734,26 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
   }
   async function askModel(question){
     if(!question){setProblem('Escreva a pergunta depois de /livre. Exemplo: /livre Tenho algo pendente?');return;}
+    if(aiOff){setProblem('O modo livre precisa do DeepSeek configurado e ativado em Suporte. O guia local e o tutorial continuam disponíveis sem IA.');return;}
     submitting.current=true;setBusy(true);setProblem('');
+    const token=waitToken.current+1;
     try{
       const {clientId,contractId,month,entryId}=scope??{};
       const cleanScope=clientId&&contractId&&month?{clientId,contractId,month,...(entryId?{entryId}:{})}:null;
-      const response=await api.supportAsk({module,text:question,...(cleanScope?{scope:cleanScope}:{})});
-      if(!alive.current)return;
+      const {value:response}=await boundedWait(api.supportAsk({module,text:question,...(cleanScope?{scope:cleanScope}:{})}));
+      if(waitToken.current!==token)return; // cancelled while waiting
       setDraft('');
       const serial=++speech.current;
-      const delay=chatReducedMotion()?0:chatTypingDelay(response.answer);
-      if(delay){setTyping(true);await new Promise(resolve=>setTimeout(resolve,delay));if(!alive.current)return;setTyping(false);}
+      const delay=alive.current&&!chatReducedMotion()?chatTypingDelay(response.answer):0;
+      if(delay){setTyping(true);await new Promise(resolve=>setTimeout(resolve,delay));if(alive.current)setTyping(false);}
       setTurns(previous=>[...previous.slice(-5),{source:['model','provider'].includes(response.source)?'model':'local',serial,question:`/livre ${question}`,at:Date.now(),answer:response.answer,composed:response.composed===true,privacy:['model','provider'].includes(response.source)&&response.composed!==true}]);
     }catch(e){
-      if(alive.current){
-        setProblem(messageFor(e));
-        const serial=++speech.current;
-        setTurns(previous=>[...previous.slice(-5),{source:'local',serial,question:`/livre ${question}`,at:Date.now(),answer:'Não consegui falar com o modelo agora. Sua pergunta continua no campo; tente de novo ou use o tutorial do módulo.'}]);
-        if(e?.payload?.error==='support_unavailable')void onUnavailable();
-      }
+      if(waitToken.current!==token&&!e?.waitTimeout)return;
+      // R8-OBS-11: one visible error, not a banner plus a duplicate turn.
+      setProblem(e?.waitTimeout?'A resposta demorou demais e a espera foi encerrada. Sua pergunta continua no campo; tente de novo.':messageFor(e));
+      if(e?.payload?.error==='support_unavailable')void onUnavailable();
     }finally{
-      submitting.current=false;
-      if(alive.current){setTyping(false);setBusy(false);}
+      if(waitToken.current===token){submitting.current=false;if(alive.current){setTyping(false);setBusy(false);}}
     }
   }
   async function sendQuestion(event){
@@ -693,15 +776,24 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       return;
     }
     lastControl.current=null;
+    // R8-H02: without AI, answer from the local guide instead of a dead end.
+    if(aiOff){
+      const serial=++speech.current;
+      setDraft('');setProblem('');
+      setTurns(previous=>[...previous.slice(-5),{source:'local',serial,question:text,at:Date.now(),
+        answer:'Não encontrei isso no guia local desta tela. Pergunte onde fica um controle pelo nome, escreva /tuto para o tutorial guiado, ou configure o DeepSeek em Suporte para o modo livre.'}]);
+      return;
+    }
     submitting.current=true;setBusy(true);setProblem('');
+    const token=waitToken.current+1;
     try{
       thread.current??=crypto.randomUUID();
       const {clientId,contractId,month,entryId}=scope??{};
       const cleanScope=clientId&&contractId&&month?{clientId,contractId,month,...(entryId?{entryId}:{})}:null;
       const request=api.supportConversation({module,thread:thread.current,text,...(cleanScope?{scope:cleanScope}:{})});
       pendingFetch.current=request;
-      const response=await request;
-      if(!alive.current)return;
+      const {value:response}=await boundedWait(request);
+      if(waitToken.current!==token)return; // cancelled while waiting
       setDraft('');
       if(response.guide&&guideOptions(module).some(option=>option.id===response.guide)){onGuide(response.guide,response.source);return;}
       const detail=response.diagnostic&&response.diagnostic===issue?.kind?issueMessage(issue.code):null;
@@ -710,15 +802,39 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       lastControl.current=control;
       const serial=++speech.current;
       const turn={...response,detail,control,serial,question:response.protected?'Pergunta omitida por privacidade.':(response.questionLabel||text),at:Date.now()};
-      const delay=chatReducedMotion()?0:chatTypingDelay(response.answer);
-      if(delay){setTyping(true);await new Promise(resolve=>setTimeout(resolve,delay));if(!alive.current)return;setTyping(false);}
+      const delay=alive.current&&!chatReducedMotion()?chatTypingDelay(response.answer):0;
+      if(delay){setTyping(true);await new Promise(resolve=>setTimeout(resolve,delay));if(alive.current)setTyping(false);}
       setTurns(previous=>[...previous.slice(-5),turn]);
-    }catch(e){if(alive.current){setProblem(messageFor(e));if(e?.payload?.error==='support_unavailable')void onUnavailable();}}
-    finally{pendingFetch.current=null;submitting.current=false;if(alive.current){setTyping(false);setBusy(false);}}
+    }catch(e){
+      if(waitToken.current!==token&&!e?.waitTimeout)return;
+      if(e?.payload?.error==='support_unavailable'){
+        // Local fallback turn is the single visible explanation (no duplicate banner).
+        const serial=++speech.current;
+        setTurns(previous=>[...previous.slice(-5),{source:'local',serial,question:text,at:Date.now(),
+          answer:'A IA está indisponível agora, mas o guia local continua: pergunte onde fica um controle pelo nome ou escreva /tuto para o tutorial.'}]);
+        setDraft('');
+        void onUnavailable();
+      } else {
+        setProblem(e?.waitTimeout?'A resposta demorou demais e a espera foi encerrada. Sua pergunta continua no campo; tente de novo.':messageFor(e));
+      }
+    }
+    finally{pendingFetch.current=null;if(waitToken.current===token){submitting.current=false;if(alive.current){setTyping(false);setBusy(false);}}}
+  }
+  function commandMenuKey(event){
+    const items=[...(commandMenuRef.current?.querySelectorAll('[role="menuitem"]')??[])];
+    const index=items.indexOf(document.activeElement);
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setCommandMenu(false);commandButton.current?.focus();}
+    else if(event.key==='ArrowDown'){event.preventDefault();items[(index+1)%items.length]?.focus();}
+    else if(event.key==='ArrowUp'){event.preventDefault();items[(index-1+items.length)%items.length]?.focus();}
+    else if(event.key==='Home'){event.preventDefault();items[0]?.focus();}
+    else if(event.key==='End'){event.preventDefault();items.at(-1)?.focus();}
+    else if(event.key==='Tab'){setCommandMenu(false);}
   }
   return <section className="panel support-flyout" data-direction={direction} style={position} aria-labelledby="support-chat-title">
-    <div className="support-chat-head"><MascotArt mode={mode} gestureKey={gestureKey}/><h2 id="support-chat-title">Conversa com a mascote</h2><button data-support-explain="mascot-chat-close" ref={close} className="btn" onClick={onClose}>Fechar</button></div>
+    <div className="support-chat-head"><MascotArt mode={mode} gestureKey={gestureKey}/><h2 id="support-chat-title">Conversa com {mascotDisplayName(nickname)}</h2><button data-support-explain="mascot-chat-close" ref={close} className="btn" onClick={onClose}>Fechar</button></div>
     <p className="support-greeting">{mascotGreeting(profileName,nickname)}</p>
+    {statusError&&<p className="support-problem" role="status">Não foi possível verificar o DeepSeek. O guia local e o tutorial continuam disponíveis.</p>}
+    {!statusError&&aiOff&&<p className="support-problem" role="status">IA não configurada ou desativada: guia local e tutorial disponíveis; o modo livre precisa do DeepSeek em Suporte.</p>}
     {turns.length>0&&<div className="support-transcript" ref={transcript} role="log" aria-label="Respostas da mascote" tabIndex={0}>
       {turns.map((turn,index)=><div className="support-message-group" key={index}>
         <div className="support-message support-message--user">
@@ -752,61 +868,76 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     </div>}
     <form className="support-form support-conversation" onSubmit={sendQuestion}>
       <label className="support-sr-only" htmlFor="support-question-input">Sua pergunta</label>
+      {commandMenu&&<div className="support-command-menu" role="menu" aria-label="Comandos da mascote" ref={commandMenuRef} onKeyDown={commandMenuKey}>
+        <button type="button" role="menuitem" data-support-target="support-command-tutorial" onClick={()=>{setCommandMenu(false);runTutorial();}}>Tutorial do módulo</button>
+        <button type="button" role="menuitem" data-support-target="support-command-free" onClick={()=>{setCommandMenu(false);setDraft(previous=>/^\/livre\s/.test(previous)?previous:previous.trim()?`/livre ${previous.trim()}`:'/livre ');setTimeout(()=>questionInput.current?.focus(),0);}}>Modo livre (IA)</button>
+      </div>}
       <div className="support-composer">
         <div className="support-command-wrap">
-          <button data-support-explain="mascot-command" type="button" className="support-command" aria-label="Comandos da mascote" title="Comandos da mascote" aria-haspopup="menu" aria-expanded={commandMenu} onClick={()=>setCommandMenu(open=>!open)}>
+          <button data-support-explain="mascot-command" type="button" ref={commandButton} className="support-command" aria-label="Comandos da mascote" title="Comandos da mascote" aria-haspopup="menu" aria-expanded={commandMenu}
+            onClick={()=>setCommandMenu(open=>!open)}
+            onKeyDown={event=>{if(event.key==='Escape'&&commandMenu){event.preventDefault();event.stopPropagation();setCommandMenu(false);}}}>
             <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M12.5 3.5l-5 13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
           </button>
-          {commandMenu&&<div className="support-command-menu" role="menu" aria-label="Comandos da mascote">
-            <button type="button" role="menuitem" data-support-target="support-command-tutorial" onClick={()=>{setCommandMenu(false);runTutorial();}}>Tutorial do módulo</button>
-            <button type="button" role="menuitem" data-support-target="support-command-free" onClick={()=>{setCommandMenu(false);setDraft(previous=>/^\/livre\s/.test(previous)?previous:previous.trim()?`/livre ${previous.trim()}`:'/livre ');requestAnimationFrame(()=>document.getElementById('support-question-input')?.focus());}}>Modo livre (IA)</button>
-          </div>}
         </div>
-        <textarea id="support-question-input" rows={1} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Pergunte sobre esta tela…"/>
+        <textarea id="support-question-input" ref={questionInput} rows={1} maxLength={600} value={draft} onChange={event=>setDraft(event.target.value)} readOnly={busy} placeholder="Pergunte sobre esta tela…"
+          onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent?.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit();}}}/>
         <button data-support-explain="mascot-chat-send" type="submit" className="support-send" aria-label="Enviar pergunta" disabled={busy||!draft.trim()}>
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M3 10h12M11 5l5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
         </button>
       </div>
     </form>
-    {freeMode&&<p className="support-privacy-note" role="note">Modo livre: o DeepSeek recebe apenas a intenção e os fatos do sistema; sua pergunta não é enviada.</p>}
-    {busy&&<p className="support-status" role="status">Preparando orientação…</p>}
+    {freeMode&&<p className="support-privacy-note" role="note">{aiOff?'Modo livre indisponível sem DeepSeek configurado e ativado. Sem o /livre, o guia local responde.':'Modo livre: o DeepSeek recebe apenas a intenção e os fatos do sistema; sua pergunta não é enviada.'}</p>}
+    {busy&&<p className="support-status" role="status">Preparando orientação… <button data-support-explain="mascot-wait-cancel" type="button" className="btn" onClick={cancelWait}>Cancelar espera</button></p>}
     {problem&&<p className="support-problem" role="alert">{problem}</p>}
   </section>;
 }
 
-function MascotPreferences({userId,available,visible,onToggle,configured,loading,unavailable}) {
+function MascotPreferences({userId,aiAvailable,visible,onToggle,configured,loading,unavailable}) {
   const [nickname,setNickname]=useState(()=>readMascotName(browserMascotStorage(),userId));
   const [nameDraft,setNameDraft]=useState(nickname), [nameError,setNameError]=useState('');
-  const [invitation,setInvitation]=useState(false);
-  useEffect(()=>{
-    if(available&&visible&&claimNamingInvite(browserMascotStorage(),userId))setInvitation(true);
-    else if(!available||!visible)setInvitation(false);
-  },[userId,available,visible]);
+  // R8-OBS-12: peek only; visiting Suporte does not consume the invitation.
+  const [invitation,setInvitation]=useState(()=>namingInviteDue(browserMascotStorage(),userId));
   function saveName(event){
     event.preventDefault();
-    if(!available)return;
+    // R8-OBS-12: an empty name erases it, back to plain "a mascote".
+    if(!nameDraft.trim()){clearName();return;}
     const value=normalizeMascotName(nameDraft);
     if(!value){setNameError('Escolha um nome de 2 a 32 caracteres, sem símbolos especiais.');return;}
     if(!saveMascotName(browserMascotStorage(),userId,value)){
       setNameError('Não consegui guardar o nome neste navegador. Você pode tentar de novo.');return;
     }
+    claimNamingInvite(browserMascotStorage(),userId);
     setNickname(value);setNameDraft(value);setNameError('');setInvitation(false);
+  }
+  function clearName(){
+    if(!clearMascotName(browserMascotStorage(),userId)){
+      setNameError('Não consegui apagar o nome neste navegador. Você pode tentar de novo.');return;
+    }
+    setNickname('');setNameDraft('');setNameError('');
   }
   return <section className="panel support-card" aria-labelledby="mascot-preferences">
     <h2 id="mascot-preferences">Mascote</h2>
-    <p>{available?'Converse em português sobre a tela em que você está.':
-      loading?'Verificando o DeepSeek…':unavailable?'Mascote indisponível: não foi possível verificar o DeepSeek.':
-        configured?'Ative a IA em Configurar DeepSeek para liberar a mascote.':'Configure a chave e o modelo em Configurar DeepSeek para liberar a mascote.'}</p>
-    <fieldset disabled={!available}>
+    {/* R8-H02: local help works without AI; only free mode needs DeepSeek. */}
+    <p>{aiAvailable?'Converse em português sobre a tela em que você está.':
+      loading?'A mascote e o guia local estão disponíveis. Verificando o DeepSeek para o modo livre…':
+      unavailable?'A mascote e o guia local estão disponíveis. Não foi possível verificar o DeepSeek para o modo livre.':
+      configured?'A mascote e o guia local estão disponíveis. Ative a IA em Configurar DeepSeek para o modo livre.':
+        'A mascote e o guia local estão disponíveis. Configure o DeepSeek apenas se quiser o modo livre com IA.'}</p>
+    <p>Nome atual: <strong>{mascotDisplayName(nickname)}</strong></p>
+    <fieldset>
       <label className="support-mascot-toggle">
-        <input type="checkbox" role="switch" checked={visible && available} onChange={event=>onToggle(event.target.checked)} />
-        Ativar mascote
+        <input type="checkbox" role="switch" checked={visible} onChange={event=>onToggle(event.target.checked)} />
+        {' Ativar mascote'}
       </label>
       <form className="support-form" onSubmit={saveName}>
-        {invitation&&!nickname&&<p>Quando quiser, você pode me dar um nome.</p>}
+        {invitation&&!nickname&&<p>Quando quiser, você pode me dar um nome. <button data-support-explain="mascot-naming-dismiss" type="button" className="btn" onClick={()=>{claimNamingInvite(browserMascotStorage(),userId);setInvitation(false);}}>Agora não</button></p>}
         <label>Nome da mascote<input value={nameDraft} onChange={event=>{setNameDraft(event.target.value);setNameError('');}}
-          maxLength={32} autoComplete="off" aria-invalid={Boolean(nameError)} /></label>
-        <button data-support-target="support-name" type="submit" className="btn" disabled={!nameDraft.trim()||nameDraft===nickname}>Salvar nome</button>
+          maxLength={32} autoComplete="off" aria-invalid={Boolean(nameError)} placeholder="a mascote" /></label>
+        <div className="support-actions">
+          <button data-support-target="support-name" type="submit" className="btn" disabled={nameDraft===nickname}>Salvar nome</button>
+          {nickname&&<button data-support-explain="support-name-clear" type="button" className="btn" onClick={clearName}>Apagar nome</button>}
+        </div>
         {nameError&&<p role="alert">{nameError}</p>}
       </form>
     </fieldset>

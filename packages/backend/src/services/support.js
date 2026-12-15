@@ -39,6 +39,54 @@ export const guidesByLanguage = Object.freeze({
   })
 });
 export const masterKey = raw => typeof raw === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(raw) && Buffer.from(raw,'base64').length === 32 ? Buffer.from(raw,'base64') : null;
+// R8-OBS-16: "not configured" and "configured but malformed" must not look the same in the
+// logs. The value itself is never logged; only this state is.
+export const masterKeyState = raw => raw === undefined || raw === null || raw === '' ? 'absent' : masterKey(raw) ? 'configured' : 'malformed';
+
+// R8-OBS-02: a candidate key is actively evicted when its TTL ends, not merely refused on
+// the next access, so an abandoned wizard does not retain it in memory indefinitely.
+export function createCandidateStore({ ttlMs = 5 * 60_000, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  const items = new Map(), timers = new Map();
+  const cancel = id => { if (timers.has(id)) { clearTimer(timers.get(id)); timers.delete(id); } };
+  return {
+    get size() { return items.size; },
+    get: id => items.get(id),
+    has: id => items.has(id),
+    set(id, item) {
+      cancel(id);
+      items.set(id, item);
+      const timer = setTimer(() => { if (items.get(id) === item) items.delete(id); timers.delete(id); }, ttlMs);
+      timer?.unref?.();
+      timers.set(id, timer);
+      return this;
+    },
+    delete(id) { cancel(id); return items.delete(id); },
+    clear() { for (const id of [...timers.keys()]) cancel(id); items.clear(); },
+    [Symbol.iterator]: () => items[Symbol.iterator]()
+  };
+}
+
+// R8-H07: chat traffic and administrator configuration have separate provider budgets, so
+// operators cannot starve the setup wizard (or the other way round) inside one minute.
+// This is a rate/concurrency budget only: no concrete daily/monthly cost ceiling has been
+// defined yet (pending product decision), so usage is accounted and alerted, not capped by money.
+export function createProviderBuckets(specs, now = Date.now) {
+  const buckets = new Map(Object.entries(specs).map(([name, spec]) => [name,
+    { ...spec, concurrent: 0, minuteSince: now(), minuteUses: 0 }]));
+  return {
+    // Returns a release function, or null when this bucket is full for now.
+    tryAcquire(name) {
+      const bucket = buckets.get(name);
+      if (!bucket) return null;
+      const stamp = now();
+      if (stamp - bucket.minuteSince >= 60_000) { bucket.minuteSince = stamp; bucket.minuteUses = 0; }
+      if (bucket.concurrent >= bucket.concurrency || bucket.minuteUses >= bucket.limit) return null;
+      bucket.concurrent++; bucket.minuteUses++;
+      let released = false;
+      return () => { if (!released) { released = true; bucket.concurrent--; } };
+    }
+  };
+}
 const aad = model => Buffer.from('rma-support-deepseek-v1:'+model);
 export function encryptKey(key, secret, model) {
   const iv = randomBytes(12);
@@ -79,7 +127,7 @@ export function deepSeek(fetcher) {
       });
       if (!response.ok) {
         await response.body?.cancel().catch(()=>{});
-        return {error:probe && [400,415,422].includes(response.status) ? 'provider_request' : errors[response.status] ?? 'provider_unavailable'};
+        return {error:probe && [400,415,422].includes(response.status) ? 'provider_request' : errors[response.status] ?? 'provider_unavailable', providerStatus:response.status};
       }
       return {body:await boundedJson(response)};
     } catch (error) { return {error:error?.name === 'TimeoutError' ? 'provider_timeout':'provider_unavailable'}; }
@@ -98,7 +146,14 @@ export function deepSeek(fetcher) {
       if (typeof message?.content!=='string'||!message.content.trim()) return {error:'provider_unavailable'};
       const answer=message.content.trim().slice(0,1600);
       if(answer.includes(key)) return {error:'provider_unavailable'};
-      return {answer};
+      // R8-H07 accounting: keep only bounded non-negative token counters the provider
+      // actually reported; never invent usage when the response carries none.
+      const count = value => Number.isSafeInteger(value) && value >= 0 ? Math.min(value, 10_000_000) : null;
+      const raw = result.body?.usage;
+      const usage = raw && typeof raw === 'object' ? {
+        promptTokens: count(raw.prompt_tokens), completionTokens: count(raw.completion_tokens), totalTokens: count(raw.total_tokens)
+      } : null;
+      return {answer, ...(usage && Object.values(usage).some(value => value !== null) ? {usage} : {})};
     }
   };
 }

@@ -35,8 +35,7 @@ test('assistant interface offers the guide, the contact and no arbitrary attachm
   assert.equal(available.container.querySelector('input[type="file"]'),null,'no free file upload');
   assert.doesNotMatch(text,/Ocultar nesta sessão|Desativar para mim|Ferramentas da mascote|Opções da mascote/);
  } finally { await React.act(async()=>available.root.unmount()); available.container.remove(); }
- // The mascot switch reflects availability: enabled when the provider is configured, and its fieldset
- // blocks the controls when it is not.
+ // R8-H02: the mascot switch/name are local preferences, enabled with or without AI.
  const ready=await renderSupport({canManage:true,configured:true,enabled:true});
  try {
   const toggle=ready.container.querySelector('input[type="checkbox"][role="switch"]');
@@ -47,7 +46,8 @@ test('assistant interface offers the guide, the contact and no arbitrary attachm
  const blocked=await renderSupport({canManage:true,configured:false,enabled:false});
  try {
   const fieldset=blocked.container.querySelector('fieldset');
-  assert.equal(fieldset?.disabled,true,'without a configured provider the controls are blocked');
+  assert.equal(fieldset?.disabled,false,'without a configured provider the local controls stay enabled (R8-H02)');
+  assert.match(blocked.container.textContent,/guia local estão disponíveis/);
  } finally { await React.act(async()=>blocked.root.unmount()); blocked.container.remove(); }
  const view=await read('../src/modules/Support.jsx');
  // Events and reduced motion are exercised on the real surfaces instead: support-chat.test.mjs drives
@@ -75,16 +75,17 @@ test('support links the portfolio home and explains unavailable provider adminis
  } finally { await React.act(async()=>admin.root.unmount()); admin.container.remove(); }
 });
 
-test('mascot settings and launcher fail closed until DeepSeek is configured and enabled',async()=>{
+test('R8-H02: mascot settings stay available without DeepSeek; only free mode needs AI',async()=>{
  const unavailable=await renderSupport({canManage:false,configured:true,enabled:false});
- try { assert.equal(unavailable.container.querySelector('[role="switch"]').checked,false); assert.equal(unavailable.container.querySelector('fieldset').disabled,true); }
+ try { assert.equal(unavailable.container.querySelector('[role="switch"]').checked,true); assert.equal(unavailable.container.querySelector('fieldset').disabled,false); }
  finally { await React.act(async()=>unavailable.root.unmount()); unavailable.container.remove(); }
  const available=await renderSupport({canManage:false,configured:true,enabled:true});
  try { assert.equal(available.container.querySelector('[role="switch"]').checked,true); assert.equal(available.container.querySelector('fieldset').disabled,false); }
  finally { await React.act(async()=>available.root.unmount()); available.container.remove(); }
- const {mascotIsAvailable}=await import('../src/modules/support-identity.mjs');
- for(const row of [null,{}, {configured:false,enabled:true},{configured:true,enabled:false}]) assert.equal(mascotIsAvailable(row),false);
- assert.equal(mascotIsAvailable({configured:true,enabled:true}),true);
+ const {mascotIsAvailable,aiIsAvailable}=await import('../src/modules/support-identity.mjs');
+ for(const row of [null,{}, {configured:false,enabled:true},{configured:true,enabled:false},{configured:true,enabled:true}]) assert.equal(mascotIsAvailable(row),true,'local mascot always available');
+ for(const row of [null,{}, {configured:false,enabled:true},{configured:true,enabled:false}]) assert.equal(aiIsAvailable(row),false);
+ assert.equal(aiIsAvailable({configured:true,enabled:true}),true);
 });
 
 test('DeepSeek probe results stay distinct and both proofs are required',async()=>{

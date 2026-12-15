@@ -1,23 +1,21 @@
 import { operationalGuidance, operationalRadar, visitBreakdown } from '../services/support-operational.js';
-import { restorePrompt, savePrompt } from '../services/support-prompt.js';
+import { restorePrompt, savePrompt, scanPromptContent } from '../services/support-prompt.js';
 import { catalogAnswer, conversationPlan, createConversationMemory } from '../services/support-conversation.js';
-import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { verifyPassword } from '../auth.js';
-import { deepSeek, decryptKey, encryptKey, guideContent, guidesByLanguage, masterKey } from '../services/support.js';
-import { DEFAULT_MASTER, answerWithinContext, buildAskMessages, parseProviderAnswer, classifyIntent, helpAction, detectLanguage, hasPersonalData, hasSecretMention, helpModule, helpTopic } from '../services/support-ask.js';
+import { createCandidateStore, createProviderBuckets, deepSeek, decryptKey, encryptKey, guideContent, guidesByLanguage, masterKey, masterKeyState } from '../services/support.js';
+import { DEFAULT_MASTER, buildAskMessages, parseProviderAnswer, classifyIntent, helpAction, detectLanguage, hasPersonalData, hasSecretMention, helpModule, helpTopic } from '../services/support-ask.js';
 
 const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
 const sample = new URL('../services/support-sample.png', import.meta.url);
-const demo = new URL('../services/support-demo.png', import.meta.url);
 const password = z.string().min(1).max(200);
 const pass = z.strictObject({currentPassword:password});
 const candidateInput = pass.extend({apiKey:z.string().regex(/^[A-Za-z0-9_-]{12,200}$/).refine(s=>!/\s/.test(s))});
 const model = z.string().regex(/^[A-Za-z0-9._-]{1,100}$/).refine(s=>!/\s/.test(s));
 const selection=z.strictObject({model});
 const probe=selection.extend({kind:z.enum(['text','vision'])});
-const chatInput=z.strictObject({module:z.enum(Object.keys(guideContent)),intent:z.enum(['workflow','rules','image'])});
 const operationQuery=z.strictObject({
   clientId:z.uuid(),contractId:z.uuid(),month:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),entryId:z.uuid().optional()
 });
@@ -54,25 +52,71 @@ const minute=60000;
 
 export function registerSupport(app,{db,config,fetcher}) {
   const secret=masterKey(config.supportMasterKey);
+  // R8-OBS-16: a malformed master key is logged distinctly from an absent one (never its value).
+  if(masterKeyState(config.supportMasterKey)==='malformed')
+    app.log.warn({code:'support_master_key_malformed'},'support master key is configured but malformed; provider configuration is unavailable');
   const adminIds=new Set(config.supportAdminIds ?? []);
   const provider=deepSeek(fetcher);
-  const candidates=new Map(), attempts=new Map(), conversations=createConversationMemory();
-  let providerRevision=0;
-  let concurrent=0, minuteSince=Date.now(), minuteUses=0;
+  const candidates=createCandidateStore(), attempts=new Map(), conversations=createConversationMemory();
+  // R8-H07: separate minute/concurrency budgets for operator chat and admin configuration.
+  const buckets=createProviderBuckets({chat:{limit:30,concurrency:2},config:{limit:12,concurrency:1}});
+  let guideCache=null;
   if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_provider (id INTEGER PRIMARY KEY CHECK(id=1), encrypted TEXT NOT NULL, model TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)');
   if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_prompt (id INTEGER PRIMARY KEY CHECK(id=1), content TEXT NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL)');
   if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_prompt_history (version INTEGER PRIMARY KEY, content TEXT NOT NULL, updated_at TEXT NOT NULL)');
+  // R8-H07 accounting (calls and provider-reported tokens per UTC day and route) plus the
+  // last provider fault an administrator should see. No concrete cost ceiling is defined
+  // yet: that budget/cutoff is a pending product decision, so nothing here caps by money.
+  if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_usage (day TEXT NOT NULL, route TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, prompt_tokens INTEGER NOT NULL DEFAULT 0, completion_tokens INTEGER NOT NULL DEFAULT 0, total_tokens INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day,route))');
+  if(secret) db.exec('CREATE TABLE IF NOT EXISTS support_provider_alert (id INTEGER PRIMARY KEY CHECK(id=1), code TEXT NOT NULL, route TEXT NOT NULL, at TEXT NOT NULL)');
   const promptMaster=()=>{
     if(!secret) return DEFAULT_MASTER;
     return db.prepare('SELECT content FROM support_prompt WHERE id=1').get()?.content ?? DEFAULT_MASTER;
   };
   const active=()=>secret && db.prepare('SELECT encrypted,model,enabled FROM support_provider WHERE id=1').get();
+  const providerAlert=()=>secret?db.prepare('SELECT code,route,at FROM support_provider_alert WHERE id=1').get()??null:null;
+  const usageToday=()=>{
+    const day=new Date().toISOString().slice(0,10);
+    const row=secret?db.prepare('SELECT COALESCE(SUM(calls),0) AS calls,COALESCE(SUM(prompt_tokens),0) AS promptTokens,COALESCE(SUM(completion_tokens),0) AS completionTokens,COALESCE(SUM(total_tokens),0) AS totalTokens,COALESCE(SUM(errors),0) AS errors FROM support_usage WHERE day=?').get(day):null;
+    return {day,calls:row?.calls??0,promptTokens:row?.promptTokens??0,completionTokens:row?.completionTokens??0,totalTokens:row?.totalTokens??0,errors:row?.errors??0};
+  };
   const status=user=>{
     const row=active();
-    return {canManage:Boolean(secret&&user.sid&&adminIds.has(user.sub)),configured:Boolean(row),enabled:Boolean(row?.enabled),model:row?.model??null};
+    const canManage=Boolean(secret&&user.sid&&adminIds.has(user.sub));
+    // R8-OBS-06: non-administrators only learn what the mascot needs (configured/enabled);
+    // the model, usage accounting and provider alert are administrator-only.
+    return {canManage,configured:Boolean(row),enabled:Boolean(row?.enabled),model:canManage?row?.model??null:null,
+      ...(canManage?{providerUsage:usageToday(),providerAlert:providerAlert(),costCeilingConfigured:false}:{})};
+  };
+  // R8-H07/R8-OBS-04: every provider call is accounted, and auth/balance/limit faults
+  // raise a persistent admin-visible alert plus a distinguishable log line, even when the
+  // operator only sees the local fallback. Secrets and provider bodies are never recorded.
+  const recordProvider=(request,route,result)=>{
+    if(!secret||!result)return;
+    try{
+      const day=new Date().toISOString().slice(0,10), usage=result.usage??{};
+      db.prepare(`INSERT INTO support_usage VALUES (?,?,1,?,?,?,?) ON CONFLICT(day,route) DO UPDATE SET
+        calls=calls+1,prompt_tokens=prompt_tokens+excluded.prompt_tokens,completion_tokens=completion_tokens+excluded.completion_tokens,
+        total_tokens=total_tokens+excluded.total_tokens,errors=errors+excluded.errors`)
+        .run(day,route,usage.promptTokens??0,usage.completionTokens??0,usage.totalTokens??0,result.error?1:0);
+      if(result.error){
+        if(['provider_auth','provider_balance','provider_limit'].includes(result.error)){
+          db.prepare('INSERT INTO support_provider_alert VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET code=excluded.code,route=excluded.route,at=excluded.at')
+            .run(result.error,route,new Date().toISOString());
+          (request?.log??app.log).warn({code:result.error,route,providerStatus:result.providerStatus??null},'support provider needs administrator attention');
+        }
+      }else db.prepare('DELETE FROM support_provider_alert WHERE id=1').run();
+    }catch(problem){(request?.log??app.log).warn({err:problem,route},'support provider usage could not be recorded');}
+  };
+  // R8-OBS-05: configuration changes leave an audit trail (who/when/what) in the existing
+  // audit_events table, without the key, the prompt text or any other secret.
+  const recordAudit=(request,action,entityId=null)=>{
+    try{db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(randomUUID(),'support',entityId,action,request.user.sub,new Date().toISOString());}
+    catch(problem){request.log.warn({err:problem,action},'support audit event could not be recorded');}
   };
   const fail=(reply,status,error)=>reply.code(status).send({error});
-  const upstream=(reply,error)=>fail(reply,['provider_auth','provider_request'].includes(error)?422:error==='provider_timeout'?504:error==='provider_limit'?429:502,error);
+  const upstream=(reply,error)=>fail(reply,['provider_auth','provider_request'].includes(error)?422:error==='provider_balance'?402:error==='provider_timeout'?504:error==='provider_limit'?429:502,error);
   const admit=(id,kind,limit,window=minute)=>{
     const now=Date.now();
     for(const [k,v] of attempts) if(v.until<=now) attempts.delete(k);
@@ -91,12 +135,11 @@ export function registerSupport(app,{db,config,fetcher}) {
     if(!user||!verifyPassword(currentPassword,user.password_hash)){fail(reply,403,'support_reauth');return false;}
     return true;
   };
-  const limited=async(reply,task)=>{
-    const now=Date.now();
-    if(now-minuteSince>=minute){minuteSince=now;minuteUses=0;}
-    if(concurrent>=2||minuteUses>=30){fail(reply,429,'support_limit');return null;}
-    concurrent++;minuteUses++;
-    try{return await task();}finally{concurrent--;}
+  const BUCKET_FULL=Symbol('bucket-full');
+  const limited=async(reply,task,bucket='chat',{failReply=true}={})=>{
+    const release=buckets.tryAcquire(bucket);
+    if(!release){if(failReply)fail(reply,429,'support_limit');return failReply?null:BUCKET_FULL;}
+    try{return await task();}finally{release();}
   };
   const candidateFor=request=>{
     const item=candidates.get(request.user.sid);
@@ -109,19 +152,34 @@ export function registerSupport(app,{db,config,fetcher}) {
   app.register(async api=>{
     api.addHook('onRequest',app.authenticate);
     api.addHook('onRequest',async(_request,reply)=>{reply.header('Cache-Control','no-store');});
+    // R8-OBS-06: routes that project panel data require a session-bound token; a legacy
+    // token without sid is refused there. /status, /help and /guide stay reachable with a
+    // legacy token (status is minimal, help/guide are static reviewed content).
+    api.addHook('preHandler',async(request,reply)=>{
+      const route=request.routeOptions?.url;
+      if(['/api/support/operational','/api/support/radar','/api/support/notices'].includes(route)&&!request.user?.sid)
+        return fail(reply,401,'unauthorized');
+    });
     api.get('/status',async request=>status(request.user));
     api.get('/help/:module',async(request,reply)=>{
       const name=request.params.module;
       if(!Object.hasOwn(guideContent,name))return fail(reply,404,'support_module');
       return {guidance:guideContent[name]};
     });
-    api.get('/guide',async(_request,reply)=>{
+    api.get('/guide',async(request,reply)=>{
+      // R8-OBS-16: per-user rate limit, and the 6 MB PDF is read once and cached until
+      // the file's mtime/size change, instead of being re-read on every download.
+      if(!admit(request.user.sub,'guide',6))return fail(reply,429,'support_limit');
       try{
-        const bytes=await readFile(guide);
-        if(bytes.subarray(0,5).toString()!=='%PDF-') return fail(reply,404,'guide_unavailable');
+        const info=await stat(guide);
+        if(!guideCache||guideCache.mtimeMs!==info.mtimeMs||guideCache.size!==info.size){
+          const bytes=await readFile(guide);
+          if(bytes.subarray(0,5).toString()!=='%PDF-') return fail(reply,404,'guide_unavailable');
+          guideCache={bytes,mtimeMs:info.mtimeMs,size:info.size,version:createHash('sha256').update(bytes).digest('hex').slice(0,12)};
+        }
         return reply.type('application/pdf').header('X-Content-Type-Options','nosniff')
-          .header('X-RMA-Guide-Version',createHash('sha256').update(bytes).digest('hex').slice(0,12))
-          .header('Content-Disposition','attachment; filename="central-noturna-guia-primeiros-passos.pdf"').send(bytes);
+          .header('X-RMA-Guide-Version',guideCache.version)
+          .header('Content-Disposition','attachment; filename="central-noturna-guia-primeiros-passos.pdf"').send(guideCache.bytes);
       }catch(error){if(error.code==='ENOENT')return fail(reply,404,'guide_unavailable');throw error;}
     });
     api.get('/operational',async(request,reply)=>{
@@ -147,7 +205,8 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(candidates.size>=32)return fail(reply,429,'support_limit');
       const item={user:request.user.sub,key:input.data.apiKey,expires:Date.now()+5*minute,models:[],selected:null,proofs:new Set()};
       candidates.set(sid,item);
-      const result=await limited(reply,()=>provider.models(item.key));
+      const result=await limited(reply,()=>provider.models(item.key),'config');
+      recordProvider(request,'candidate',result);
       if(candidateFor(request)!==item)return fail(reply,409,'support_candidate');
       if(!result||result.error||!result.models.length){
         candidates.delete(sid);
@@ -163,13 +222,16 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!input.success)return fail(reply,400,'support_input');
       const c=candidateFor(request);
       if(!c||!c.models.includes(input.data.model)||c.testing)return fail(reply,409,'support_candidate');
+      // R8-OBS-16: the probe endpoint also has a per-user limit, not only the global bucket.
+      if(!admit(request.user.sub,'candidate-test',10))return fail(reply,429,'support_limit');
       const choice=input.data.model, kind=input.data.kind;
       if(c.selected!==choice){c.proofs.clear();c.selected=choice;}
       c.proofs.delete(kind);
       c.testing=true;
       try{
         const messages=[kind==='text'?{role:'user',content:'Em pt-BR, responda apenas OK.'}:await imageMessage('Qual é a cor do quadrado central? Em pt-BR, responda apenas o nome da cor.')];
-        const result=await limited(reply,()=>provider.chat(c.key,choice,messages,true));
+        const result=await limited(reply,()=>provider.chat(c.key,choice,messages,true),'config');
+        recordProvider(request,'candidate-test',result);
         if(!result)return;
         if(candidateFor(request)!==c)return fail(reply,409,'support_candidate');
         if(result.error)return upstream(reply,result.error);
@@ -195,8 +257,8 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!c||c.testing||c.selected!==input.data.model||!c.proofs.has('text')||!c.proofs.has('vision'))return fail(reply,409,'support_candidate');
       const enabled=Number(active()?.enabled??0);
       db.prepare('INSERT INTO support_provider VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET encrypted=excluded.encrypted, model=excluded.model').run(encryptKey(c.key,secret,c.selected),c.selected,enabled);
-      providerRevision++;
       candidates.clear();
+      recordAudit(request,'support.config_saved',c.selected);
       return status(request.user);
     });
     api.put('/enabled',{bodyLimit:2048},async(request,reply)=>{
@@ -206,7 +268,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!reauth(request,reply,input.data.currentPassword))return;
       if(!active())return fail(reply,409,'support_unconfigured');
       db.prepare('UPDATE support_provider SET enabled=? WHERE id=1').run(Number(input.data.enabled));
-      providerRevision++;
+      recordAudit(request,input.data.enabled?'support.enabled':'support.disabled');
       if(!input.data.enabled)candidates.clear();
       return status(request.user);
     });
@@ -215,8 +277,8 @@ export function registerSupport(app,{db,config,fetcher}) {
       const input=pass.safeParse(request.body);
       if(!input.success)return fail(reply,400,'support_input');
       if(!reauth(request,reply,input.data.currentPassword))return;
-      db.prepare('DELETE FROM support_provider WHERE id=1').run();
-      providerRevision++;
+      const removed=db.prepare('DELETE FROM support_provider WHERE id=1').run();
+      if(removed.changes)recordAudit(request,'support.config_deleted');
       candidates.clear();
       return reply.code(204).send();
     });
@@ -229,32 +291,41 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(!authorize(request,reply))return;
       const input=promptInput.safeParse(request.body);
       if(!input.success)return fail(reply,400,'support_input');
+      // R8-OBS-01: refuse secrets/personal data before they can egress on every call.
+      const sensitive=scanPromptContent(input.data.content);
+      if(sensitive)return reply.code(422).send({error:'support_prompt_sensitive',reason:sensitive});
       if(!reauth(request,reply,input.data.currentPassword))return;
-      return savePrompt(db,input.data.content);
+      const saved=savePrompt(db,input.data.content);
+      recordAudit(request,'support.prompt_saved',String(saved.version));
+      return saved;
     });
     api.get('/prompt/history',async(request,reply)=>{
       if(!authorize(request,reply))return;
-      const rows=db.prepare('SELECT version,content,updated_at FROM support_prompt_history ORDER BY version DESC LIMIT 50').all();
+      const rows=db.prepare('SELECT version,content,updated_at FROM support_prompt_history ORDER BY version DESC LIMIT 20').all();
       return {versions:rows.map(row=>({version:row.version,content:row.content,updatedAt:row.updated_at}))};
     });
     api.post('/prompt/test',{bodyLimit:8192},async(request,reply)=>{
       if(!authorize(request,reply))return;
       const input=promptTestInput.safeParse(request.body);
       if(!input.success)return fail(reply,400,'support_input');
+      const sensitive=scanPromptContent(input.data.content);
+      if(sensitive)return reply.code(422).send({error:'support_prompt_sensitive',reason:sensitive});
       const row=active();
       if(!row?.enabled)return fail(reply,503,'support_unavailable');
       if(!admit(request.user.sub,'prompt-test',4))return fail(reply,429,'support_limit');
       let key;
-      try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
+      try{key=decryptKey(row.encrypted,secret,row.model);}catch{request.log.warn({code:'support_key_undecryptable',route:'prompt-test'},'support provider key could not be decrypted');return fail(reply,503,'support_key_undecryptable');}
       // A dry run of one candidate text: fixed guards, the module guide and a closed topic and
       // action. It never reads the active version, never stores anything and carries no customer data.
       const {messages,context}=buildAskMessages({master:input.data.content,module:'closing',intent:'help',language:'pt',guide:guideContent.closing,radar:null,guidance:null,topic:'closing',action:'review'});
-      const result=await limited(reply,()=>provider.chat(key,row.model,messages));
+      const result=await limited(reply,()=>provider.chat(key,row.model,messages),'config');
+      recordProvider(request,'prompt-test',result);
       if(!result)return;
-      if(result.error)return fail(reply,502,'support_provider');
+      // R8-OBS-04: keep 401/402/429 distinguishable for the administrator.
+      if(result.error)return upstream(reply,result.error);
       // The panel's dry run returns a server-built result: never the provider's raw text.
       const rejected='O provedor devolveu conteúdo fora do contrato. Nada dele é mostrado ao operador.';
-      const parsed=parseProviderAnswer(result.answer,{module:'closing',asked:{topic:null,action:null}});
+      const parsed=parseProviderAnswer(result.answer,{module:'closing',intent:'help',asked:{topic:null,action:null}});
       if(!parsed)return {verdict:'rejected',diagnostic:rejected,classification:null,preview:null};
       if(parsed.kind!=='guidance')return {verdict:'rejected',diagnostic:rejected,classification:null,preview:null};
       const prefix={create:'Para criar:',review:'Para revisar:',send:'Para enviar:',invoice:'Para faturar:'}[parsed.action]??'';
@@ -266,20 +337,24 @@ export function registerSupport(app,{db,config,fetcher}) {
       const input=promptRestoreInput.safeParse(request.body);
       if(!input.success)return fail(reply,400,'support_input');
       if(!reauth(request,reply,input.data.currentPassword))return;
+      // A version archived before the scan existed must not re-activate sensitive text.
+      const archived=db.prepare('SELECT content FROM support_prompt_history WHERE version=?').get(input.data.version);
+      if(archived&&scanPromptContent(archived.content))
+        return reply.code(422).send({error:'support_prompt_sensitive',reason:scanPromptContent(archived.content)});
       // Restoring never rewrites the past: the active version is archived and the restored text
-      // becomes a new version in the same transaction, so the whole history survives.
+      // becomes a new version in the same transaction (archive pruned to the newest 20).
       const restored=restorePrompt(db,input.data.version);
       if(!restored)return fail(reply,404,'support_input');
+      recordAudit(request,'support.prompt_restored',String(restored.version));
       return restored;
     });
     api.post('/conversation',{bodyLimit:8192},async(request,reply)=>{
       if(!request.user.sid)return fail(reply,401,'unauthorized');
       const input=conversationInput.safeParse(request.body);
       if(!input.success)return fail(reply,400,'support_input');
-      const row=active(), revision=providerRevision;
-      if(!row?.enabled)return fail(reply,503,'support_unavailable');
-      let key;
-      try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
+      // R8-H02: this catalogue is 100% local, so it must not require the provider to be
+      // configured/enabled nor decrypt its key; it works before setup and if the master
+      // key rotated. Only the session-bound token and the per-user limit apply.
       if(!admit(request.user.sub,'conversation',16))return fail(reply,429,'support_limit');
       const {module,thread,text,scope}=input.data, user=request.user;
       const context=JSON.stringify([module,scope?.clientId,scope?.contractId,scope?.month,scope?.entryId]);
@@ -314,7 +389,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       // The catalogued answer is served as the panel wrote it. Three review rounds showed that deciding
       // whether the provider's prose is really Portuguese cannot be done reliably with a word list
       // (review R2-001, R2-002, R3-001, R3-002), so the model's text is not used here at all: the
-      // provider stays behind the administrator's guided demo and this chat answers from the reviewed
+      // provider stays behind the free mode (/ask) and this chat answers from the reviewed
       // local facts. Nothing is sent to the provider on this path.
       return {source:'local',answer:catalogAnswer(plan.topic),...extra};
     });
@@ -339,6 +414,12 @@ export function registerSupport(app,{db,config,fetcher}) {
       if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:local.privacy};
       const intent=classifyIntent(text);
       if(intent==='other')return {source:'local',reason:'scope',answer:local.scope};
+      // R8-OBS-16: a greeting is answered locally with a single rate-limit bucket; it
+      // never spends a provider call (the closed schema has no greeting kind anyway).
+      if(intent==='greeting'){
+        if(!admit(request.user.sub,'ask',8))return fail(reply,429,'support_limit');
+        return {source:'local',answer:local.greeting};
+      }
       // Help must name a reviewed topic and a closed action; guessing would answer a different
       // question, and the raw text never travels to decide it.
       const help=intent==='help'?{topic:helpTopic(text),action:helpAction(text)}:null;
@@ -358,32 +439,39 @@ export function registerSupport(app,{db,config,fetcher}) {
       const row=active();
       if(row?.enabled&&admit(request.user.sub,'ask',8)){
         let key;
-        try{key=decryptKey(row.encrypted,secret,row.model);}catch{key=null;}
+        try{key=decryptKey(row.encrypted,secret,row.model);}catch{
+          key=null;
+          request.log.warn({code:'support_key_undecryptable',route:'ask'},'support provider key could not be decrypted; local fallback');
+        }
         if(key){
           const {messages,context}=buildAskMessages({master:promptMaster(),module,intent,language,guide:catalog[guideModule]??guideContent[guideModule],radar:{items},guidance,topic:help?.topic,action:help?.action});
-          const result=await limited(reply,()=>provider.chat(key,row.model,messages));
-          if(!result)return;
-          // A provider failure must not cost the operator the local answer the spec promises.
-          // A provider answer that names a credential is replaced by the server's own warning.
-          if(!result.error&&hasSecretMention(result.answer))return {source:'local',reason:'secret',answer:local.secret};
-          // The model only classifies; every visible sentence is composed here from reviewed facts.
-          const schema=result.error?null:parseProviderAnswer(result.answer,{module,asked:{topic:help?.topic??helpTopic(text),action:help?.action??helpAction(text)}});
-          if(schema?.kind==='refusal')return {source:'local',reason:'scope',answer:local.scope};
-          if(schema?.kind==='guidance'){
-            const target=helpModule(schema.topic)??module;
-            return {source:'provider',composed:true,answer:local.act(schema.action)+' '+local.help((catalog[target]??guideContent[target]))};
-          }
-          // Status and next step read the panel, never the provider's prose.
-          if(schema?.kind==='status'||schema?.kind==='next_step'){
-            const kind=schema.kind;
-            if(!scope)return {source:'local',reason:'scope',answer:local.select};
-            if(kind==='status'){
-              const codes=[...new Set(items.map(item=>item.code))];
-              return {source:'local',reason:'panel',answer:codes.length?local.pending(codes.map(phrase)):(guidance.month==='paid'?local.paid:local.clear)};
+          const result=await limited(reply,()=>provider.chat(key,row.model,messages),'chat',{failReply:false});
+          // A full chat bucket or a provider fault falls back to the local answer below
+          // instead of failing the operator; the fault is accounted/alerted for the admin.
+          if(result!==BUCKET_FULL)recordProvider(request,'ask',result);
+          if(result&&result!==BUCKET_FULL){
+            // A provider failure must not cost the operator the local answer the spec promises.
+            // A provider answer that names a credential is replaced by the server's own warning.
+            if(!result.error&&hasSecretMention(result.answer))return {source:'local',reason:'secret',answer:local.secret};
+            // The model only classifies; every visible sentence is composed here from reviewed facts.
+            const schema=result.error?null:parseProviderAnswer(result.answer,{module,intent,asked:{topic:help?.topic??helpTopic(text),action:help?.action??helpAction(text)}});
+            if(schema?.kind==='refusal')return {source:'local',reason:'scope',answer:local.scope};
+            if(schema?.kind==='guidance'){
+              const target=helpModule(schema.topic)??module;
+              return {source:'provider',composed:true,answer:local.act(schema.action)+' '+local.help((catalog[target]??guideContent[target]))};
             }
-            if(guidance.month==='paid')return {source:'local',reason:'panel',answer:local.paid};
-            const step=guidance.month??guidance.visit??guidance.reminder??items[0]?.code??null;
-            return {source:'local',reason:'panel',answer:step?local.nextStep(phrase(step)):local.clear};
+            // Status and next step read the panel, never the provider's prose.
+            if(schema?.kind==='status'||schema?.kind==='next_step'){
+              const kind=schema.kind;
+              if(!scope)return {source:'local',reason:'scope',answer:local.select};
+              if(kind==='status'){
+                const codes=[...new Set(items.map(item=>item.code))];
+                return {source:'local',reason:'panel',answer:codes.length?local.pending(codes.map(phrase)):(guidance.month==='paid'?local.paid:local.clear)};
+              }
+              if(guidance.month==='paid')return {source:'local',reason:'panel',answer:local.paid};
+              const step=guidance.month??guidance.visit??guidance.reminder??items[0]?.code??null;
+              return {source:'local',reason:'panel',answer:step?local.nextStep(phrase(step)):local.clear};
+            }
           }
         }
       }
@@ -402,27 +490,7 @@ export function registerSupport(app,{db,config,fetcher}) {
         const step=guidance.month??guidance.visit??guidance.reminder??items[0]?.code??null;
         return {source:'local',reason:'panel',answer:step?local.nextStep(phrase(step)):local.clear};
       }
-      if(!admit(request.user.sub,'ask',8))return fail(reply,429,'support_limit');
-      if(intent==='greeting')return {source:'local',answer:local.greeting};
-    });
-    api.post('/chat',{bodyLimit:1024},async(request,reply)=>{
-      const input=chatInput.safeParse(request.body);
-      if(!input.success)return fail(reply,400,'support_input');
-      const row=active();
-      if(!row?.enabled)return fail(reply,503,'support_unavailable');
-      if(!admit(request.user.sub,'chat',8))return fail(reply,429,'support_limit');
-      const {module,intent}=input.data;
-      const messages=[{role:'system',content:promptMaster()+'\n\nResponda sempre em português do Brasil, independentemente do idioma da pergunta. Você é a mascote da Central Noturna e conhece o fluxo descrito abaixo. Fale com leveza e clareza, como quem orienta um colega. Cite os nomes dos controles e dê passos curtos quando ajudarem. Se algo estiver fora da orientação, diga que não consegue confirmar. Você explica, nunca executa ações. Não invente registros, valores ou fatos. Use apenas esta orientação do módulo: '+guideContent[module]}];
-      messages.push(intent==='image'?await imageMessage('Leia o aviso desta captura fictícia de Fechamento. Explique o que o operador deve fazer sem tocar em registros.',demo):
-        {role:'user',content:intent==='rules'?'O que devo conferir e evitar neste módulo?':'Como começo a usar este módulo? Dê passos curtos.'});
-      let key;
-      try{key=decryptKey(row.encrypted,secret,row.model);}catch{return fail(reply,503,'support_unavailable');}
-      const result=await limited(reply,()=>provider.chat(key,row.model,messages));
-      if(!result)return;
-      if(result.error)return upstream(reply,result.error);
-      const current=active();
-      if(!current?.enabled||current.encrypted!==row.encrypted)return fail(reply,503,'support_unavailable');
-      return {answer:result.answer};
+      return {source:'local',reason:'clarify',answer:local.clarify};
     });
   },{prefix:'/api/support'});
 }

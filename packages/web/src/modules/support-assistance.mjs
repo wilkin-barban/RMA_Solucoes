@@ -40,7 +40,10 @@ export function modalOpen(doc){
 export function inspectGuideTarget(root,module,id){
  const entry=guideEntry(module,id);
  if(!root||root.dataset.supportScreen!==module||!entry||entry.explainOnly)return {status:'missing'};
- const scope=entry.global?root.closest('[data-support-app]'):root;
+ // R8-H04: chat command-menu anchors live outside <main>; searching only main made
+ // them permanently "not ready". Mascot/command anchors resolve against the app root.
+ const inChat=/^(?:mascot-|support-command-)/.test(entry.id);
+ const scope=entry.global||inChat?root.closest('[data-support-app]')??root.ownerDocument?.body:root;
  if(!scope)return {status:'missing'};
  const bound=[...scope.querySelectorAll('[data-support-target="'+entry.id+'"]')];
  const hasMetadata=entry.labels?.length||entry.titles?.length||entry.ids?.length||entry.selectors?.length;

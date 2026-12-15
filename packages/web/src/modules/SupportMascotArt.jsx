@@ -32,17 +32,17 @@ function PoseRig({frame, variant='', gestureKey, hideHand=false}) {
       </>}
     </defs>
     <use href={'#'+id+'-paint'} mask={arm?'url(#'+id+'-body)':undefined}/>
-    {mouth&&<g className="support-mascot-mouth-live" key={gestureKey} mask={'url(#'+id+'-lip-blend)'}>
+    {mouth&&<g className="support-mascot-mouth-live" key={'mouth-'+gestureKey} mask={'url(#'+id+'-lip-blend)'}>
       <ellipse cx="94" cy="102" rx="13" ry="15" fill={'url(#'+id+'-cheek)'}/>
       <g style={{transformOrigin:mouthOrigin}} className="support-mascot-jaw">
         <use href={'#'+id+'-paint'} clipPath={'url(#'+id+'-mouth)'}/>
       </g>
     </g>}
-    {arm&&!hideHand&&<g className="support-mascot-hand" style={{transformOrigin:arm.pivot.map(p=>p+'px').join(' ')}} key={gestureKey}>
+    {arm&&!hideHand&&<g className="support-mascot-hand" style={{transformOrigin:arm.pivot.map(p=>p+'px').join(' ')}} key={'hand-'+gestureKey}>
       <use href={'#'+id+'-paint'} clipPath={'url(#'+id+'-hand)'}/>
     </g>}
     {eyes.length>0&&<g className="support-mascot-eyelids">
-      {eyes.map(([x,y])=><g key={x} transform={'translate('+x+' '+y+')'}>
+      {eyes.map(([x,y],index)=><g key={index+'-'+x+'-'+y} transform={'translate('+x+' '+y+')'}>
         <ellipse rx="7" ry="9.4" fill="#edc695"/>
         <path d="M-6 0Q0 5 6 0" fill="none" stroke="#503124" strokeWidth="1.9" strokeLinecap="round"/>
       </g>)}

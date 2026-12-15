@@ -22,7 +22,7 @@ test('mascote aponta ao botão PDF visível e desobstruído', async ({ page, req
   await expect(page.locator('main[data-support-screen]')).toBeVisible();
   await page.getByRole('button', { name: 'Fechamento', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Abrir PDF A4' })).toBeVisible();
-  await page.getByRole('button', { name: 'Abrir mascote' }).click();
+  await page.getByRole('button', { name: /Abrir (a )?mascote/ }).click();
   await page.getByLabel('Sua pergunta').fill('Para que serve Abrir PDF A4?');
   await page.getByRole('button', { name: 'Enviar pergunta' }).click();
   await page.getByRole('button', { name: 'Mostrar Abrir PDF A4' }).click();

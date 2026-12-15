@@ -38,16 +38,38 @@ export function saveMascotName(storage, id, value) {
   try { storage.setItem(nameKey(id), nickname); return true; } catch { return false; }
 }
 
-export function claimNamingInvite(storage, id, now = Date.now()) {
+/** Peek without consuming (R8-OBS-12): merely visiting Suporte must not spend
+ * the invitation; it is claimed only when the operator dismisses or names. */
+export function namingInviteDue(storage, id, now = Date.now()) {
   if (!id || !Number.isFinite(now) || readMascotName(storage, id)) return false;
   try {
     const stored = storage.getItem(inviteKey(id)), last = Number(stored);
-    if (stored && Number.isFinite(last) && now - last < namingInterval) return false;
-    storage.setItem(inviteKey(id), String(now));
-    return true;
+    return !(stored && Number.isFinite(last) && now - last < namingInterval);
   } catch { return false; }
 }
 
-export function mascotIsAvailable(settings) {
+export function claimNamingInvite(storage, id, now = Date.now()) {
+  if (!namingInviteDue(storage, id, now)) return false;
+  try { storage.setItem(inviteKey(id), String(now)); return true; } catch { return false; }
+}
+
+/** R8-OBS-12: the name can be erased, back to plain "a mascote". */
+export function clearMascotName(storage, id) {
+  if (!id) return false;
+  try { storage.removeItem(nameKey(id)); return true; } catch { return false; }
+}
+
+export function mascotDisplayName(nickname) {
+  return normalizeMascotName(nickname) || 'a mascote';
+}
+
+/** R8-H02: the mascot, local guide and tutorial do not need the provider.
+ * Only the free-form AI mode does, which is what aiIsAvailable gates. A failed
+ * or pending status read therefore never makes the mascot disappear. */
+export function mascotIsAvailable() {
+  return true;
+}
+
+export function aiIsAvailable(settings) {
   return settings?.configured === true && settings?.enabled === true;
 }

@@ -45,24 +45,25 @@ test('o chat abre sob demanda e envia apenas a pergunta, com a procedência decl
   } finally { await mounted.unmount(); if (low) await low.unmount(); globalThis.fetch = original; }
 });
 
-test('chat abre sob demanda e troca de contexto ou configuração limpa os turnos', async () => {
+test('R8-H03: troca de contexto ou configuração preserva turnos e rascunho', async () => {
   const original = globalThis.fetch;
-  let source = 'panel';
-  globalThis.fetch = async url => url === '/api/support/conversation' ? response({ source, answer: 'Resposta de teste' }) : response([]);
+  globalThis.fetch = async url => url === '/api/support/conversation' ? response({ source: 'panel', answer: 'Resposta de teste' }) : response([]);
   const props = baseProps();
   const mounted = await mount(props);
   try {
     await open(mounted.container);
-    let transcript = await ask(mounted.container, 'Uma pergunta genérica?');
-    assert.match(transcript.textContent, /Consulta do painel/);
-    props.context = 'segundo'; await mounted.render();
-    assert.ok(mounted.container.querySelector('#support-question-input'));
-    assert.equal(mounted.container.querySelector('.support-transcript'), null, 'another context starts a fresh conversation');
-    source = 'local'; transcript = await ask(mounted.container, 'Uma pergunta genérica?');
-    assert.match(transcript.textContent, /Guia local/);
+    await ask(mounted.container, 'Uma pergunta genérica?');
+    const input = mounted.container.querySelector('#support-question-input');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(input, 'rascunho por enviar');
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    props.context = 'segundo'; props.module = 'entries'; await mounted.render();
+    assert.match(mounted.container.querySelector('.support-transcript').textContent, /Resposta de teste/, 'context change keeps history');
+    assert.equal(mounted.container.querySelector('#support-question-input').value, 'rascunho por enviar', 'context change keeps draft');
     props.configEpoch++; await mounted.render();
-    assert.ok(mounted.container.querySelector('#support-question-input'));
-    assert.equal(mounted.container.querySelector('.support-transcript'), null, 'a new provider configuration starts a fresh conversation');
+    assert.match(mounted.container.querySelector('.support-transcript').textContent, /Resposta de teste/, 'config change keeps history');
+    assert.equal(mounted.container.querySelector('#support-question-input').value, 'rascunho por enviar');
   } finally { await mounted.unmount(); globalThis.fetch = original; }
 });
 
@@ -109,7 +110,7 @@ test('a mascote mostra que está escrevendo antes de uma resposta longa, salvo c
   } finally { await reduced.unmount(); window.matchMedia = media; globalThis.fetch = original; }
 });
 
-test('fechar o chat descarta o fio no servidor', async () => {
+test('R8-H03: fechar e reabrir preserva histórico e rascunho, sem descartar o fio', async () => {
   const original = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, init = {}) => {
@@ -120,56 +121,33 @@ test('fechar o chat descarta o fio no servidor', async () => {
   try {
     await open(mounted.container);
     await ask(mounted.container, 'Uma pergunta genérica?');
+    const input = mounted.container.querySelector('#support-question-input');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(input, 'ainda não enviei');
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
     await act(async () => mounted.container.querySelector('.support-chat-head [data-support-explain="mascot-chat-close"]').click());
-    assert.ok(calls.some(call => call.url === '/api/support/conversation' && call.method === 'DELETE'), 'closing asks the server to forget the thread');
-    assert.equal(mounted.container.querySelector('#support-question-input'), null);
+    assert.equal(mounted.container.querySelector('#support-question-input'), null, 'closed chat has no composer');
+    assert.equal(calls.filter(call => call.method === 'DELETE').length, 0, 'closing does not discard the server thread');
+    await open(mounted.container);
+    assert.match(mounted.container.querySelector('.support-transcript').textContent, /Resposta de teste/, 'history survives close/reopen');
+    assert.equal(mounted.container.querySelector('#support-question-input').value, 'ainda não enviei', 'draft survives close/reopen');
+    assert.equal(document.activeElement, mounted.container.querySelector('#support-question-input'), 'R8-OBS-09: focus lands on the question field');
   } finally { await mounted.unmount(); globalThis.fetch = original; }
 });
 
-test('fechar o chat espera a requisição em voo antes de descartar o fio', async () => {
+test('R8-H03: aviso/modal (blocked) oculta sem destruir; ao liberar, o chat volta', async () => {
   const original = globalThis.fetch;
-  const calls = [];
-  let release;
-  globalThis.fetch = async (url, init = {}) => {
-    const target = String(url), method = init.method ?? 'GET';
-    calls.push(method + ' ' + target);
-    if (target === '/api/support/conversation' && method === 'POST') return new Promise(resolve => { release = () => resolve(response({ source: 'panel', answer: 'Resposta de teste' })); });
-    return response([]);
-  };
-  const mounted = await mount(baseProps());
-  try {
-    await open(mounted.container);
-    await submit(mounted.container, 'Uma pergunta genérica?');
-    assert.equal(typeof release, 'function', 'the POST is in flight');
-    await mounted.unmount();
-    assert.equal(calls.filter(call => call.startsWith('DELETE')).length, 0, 'the DELETE waits for the in-flight POST');
-    await act(async () => { release(); await tick(); });
-    assert.ok(calls.some(call => call.startsWith('DELETE')), 'the DELETE runs after the POST');
-  } finally {
-    // A failing assertion must not leave the mascot mounted: its radar interval would keep the
-    // worker alive and stall the whole suite.
-    await mounted.unmount();
-    globalThis.fetch = original;
-  }
-});
-
-test('um DELETE que falha é tentado novamente', async () => {
-  const original = globalThis.fetch;
-  let deletes = 0;
-  globalThis.fetch = async (url, init = {}) => {
-    const target = String(url), method = init.method ?? 'GET';
-    if (target === '/api/support/conversation' && method === 'DELETE') {
-      deletes += 1;
-      return deletes === 1 ? new Response(JSON.stringify({ error: 'unavailable' }), { status: 500, headers: { 'content-type': 'application/json' } }) : response({});
-    }
-    return target === '/api/support/conversation' ? response({ source: 'panel', answer: 'Resposta de teste' }) : response([]);
-  };
-  const mounted = await mount(baseProps());
+  globalThis.fetch = async url => url === '/api/support/conversation' ? response({ source: 'panel', answer: 'Resposta de teste' }) : response([]);
+  const props = baseProps();
+  const mounted = await mount(props);
   try {
     await open(mounted.container);
     await ask(mounted.container, 'Uma pergunta genérica?');
-    await act(async () => mounted.container.querySelector('.support-chat-head [data-support-explain="mascot-chat-close"]').click());
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1700)); });
-    assert.ok(deletes >= 2, `the failed close is retried (${deletes})`);
+    props.blocked = true; await mounted.render();
+    assert.equal(mounted.container.querySelector('#support-question-input'), null, 'chat hidden behind the modal');
+    assert.equal(mounted.container.querySelector('.rma-mascot').getAttribute('aria-hidden'), 'true');
+    props.blocked = false; await mounted.render();
+    assert.match(mounted.container.querySelector('.support-transcript').textContent, /Resposta de teste/, 'history intact after the notice/modal');
   } finally { await mounted.unmount(); globalThis.fetch = original; }
 });

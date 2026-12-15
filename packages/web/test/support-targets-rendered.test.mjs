@@ -88,7 +88,9 @@ const expected = {
   'entries-photo-close': 'missing', // Explain-only catalog entry; the viewer is closed
   'mascot-command': 'missing',
   'mascot-tutorial-open': 'missing', 'mascot-tutorial-dismiss': 'missing',
-  'tutorial-prev': 'missing', 'tutorial-next': 'missing', 'tutorial-exit': 'missing'
+  'tutorial-prev': 'missing', 'tutorial-next': 'missing', 'tutorial-exit': 'missing',
+  'mascot-radar-retry': 'missing', 'mascot-wait-cancel': 'missing',
+  'support-name-clear': 'missing', 'mascot-naming-dismiss': 'missing'
 };
 
 // Accessible operator-facing wording where the catalog label is a descriptive synonym.
