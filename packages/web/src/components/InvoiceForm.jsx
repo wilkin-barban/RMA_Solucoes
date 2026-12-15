@@ -72,12 +72,12 @@ export default function InvoiceForm({ closing, onSaved }) {
 
   return (
     <section aria-labelledby="invoice-section-title">
-      <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-[#1E3D4B] pb-2">
-        <h2 id="invoice-section-title" className="text-sm font-semibold text-[#E6EEF3]">Fatura externa</h2>
-        <span className="text-xs text-[#9FB3BF]">Emitida fora do sistema</span>
+      <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-line-soft pb-2">
+        <h2 id="invoice-section-title" className="text-sm font-semibold text-text">Fatura externa</h2>
+        <span className="text-xs text-muted">Emitida fora do sistema</span>
       </div>
       {hasInvoice
-        ? <p className="mt-1 text-xs leading-relaxed text-[#CFE0E9]">
+        ? <p className="mt-1 text-xs leading-relaxed text-soft">
             Fatura {closing.invoiceNumber} · {brl(closing.invoiceTotalCents)}
             {closing.invoiceIssuedAt ? ` · emitida em ${dateBR(closing.invoiceIssuedAt)}` : ''}
             {closing.dueDate ? ` · vencimento ${dateBR(closing.dueDate)}` : ''}
@@ -85,32 +85,31 @@ export default function InvoiceForm({ closing, onSaved }) {
         : paid
           // H43: the missing evidence is stated, never turned into an instruction the paid
           // closing would refuse.
-          ? <p className="mt-1 text-xs leading-relaxed text-[#9FB3BF]">Este fechamento está pago e não tem fatura externa registrada.</p>
-          : <p className="mt-1 text-xs leading-relaxed text-[#9FB3BF]">Registre o número, o total e a emissão da fatura externa para liberar o pagamento.</p>}
+          ? <p className="mt-1 text-xs leading-relaxed text-muted">Este fechamento está pago e não tem fatura externa registrada.</p>
+          : <p className="mt-1 text-xs leading-relaxed text-muted">Registre o número, o total e a emissão da fatura externa para liberar o pagamento.</p>}
       {closing?.state !== 'DRAFT' && closing?.differenceCents != null && (closing.differenceCents === 0
-        ? <p className="mt-1 text-xs text-[#8ED9B6]" role="status">Total da fatura confere com o total apurado do mês.</p>
-        : <p className="mt-1 text-xs leading-relaxed text-[#E6B78B]" role="status">
+        ? <p className="mt-1 text-xs text-success" role="status">Total da fatura confere com o total apurado do mês.</p>
+        : <p className="mt-1 text-xs leading-relaxed text-warn" role="status">
             Diferença de {brl(Math.abs(closing.differenceCents))}: fatura externa {brl(closing.invoiceTotalCents)}
             {frozenCents != null ? ` · total apurado ${brl(frozenCents)}` : ''}.
           </p>)}
       {paid
-        ? <p className="mt-2 text-xs leading-relaxed text-[#9FB3BF]">A fatura de um fechamento pago não pode ser alterada. Reabra o fechamento para corrigir a fatura.</p>
+        ? <p className="mt-2 text-xs leading-relaxed text-muted">A fatura de um fechamento pago não pode ser alterada. Reabra o fechamento para corrigir a fatura.</p>
         : closing?.state === 'DRAFT'
-          ? <p className="mt-2 text-xs leading-relaxed text-[#9FB3BF]">O fechamento está em rascunho. Envie para conferência para registrar a fatura externa.</p>
+          ? <p className="mt-2 text-xs leading-relaxed text-muted">O fechamento está em rascunho. Envie para conferência para registrar a fatura externa.</p>
           : <form onSubmit={save} className="mt-2 grid items-end gap-2 sm:grid-cols-2">
-              <label className="min-w-0 text-xs text-[#9FB3BF]">Número da fatura externa
+              <label className="min-w-0 text-xs text-muted">Número da fatura externa
                 <input id="invoice-number" className="field mt-1" required maxLength={200} value={number} onChange={event => setNumber(event.target.value)} />
               </label>
-              <label className="min-w-0 text-xs text-[#9FB3BF]">Total da fatura (R$)
+              <label className="min-w-0 text-xs text-muted">Total da fatura (R$)
                 <input id="invoice-total" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={total} onChange={event => setTotal(mergedCostInput(event.target.value, event.nativeEvent))} onBlur={() => setTotal(roundCostInput(total))} />
               </label>
-              <label className="min-w-0 text-xs text-[#9FB3BF]">Emissão da fatura
+              <label className="min-w-0 text-xs text-muted">Emissão da fatura
                 <input id="invoice-issued-at" className="field mt-1" type="date" required value={issuedAt} onChange={event => setIssuedAt(event.target.value)} />
-                {dateReading(issuedAt) && <span className="field-reading tabular">{dateReading(issuedAt)}</span>}
               </label>
               <BrDateField id="invoice-due-date" label="Vencimento (opcional)" value={dueDate} required={false} onChange={setDueDate} />
               <button data-support-target="closing-save-invoice" className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar fatura'}</button>
-              {error && <p className="text-sm text-[#FCA5A5] sm:col-span-2" role="alert">{error}</p>}
+              {error && <p className="text-sm text-danger-text sm:col-span-2" role="alert">{error}</p>}
             </form>}
     </section>
   );

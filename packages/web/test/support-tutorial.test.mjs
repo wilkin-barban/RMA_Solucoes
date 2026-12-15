@@ -40,11 +40,11 @@ test('R8-H04: scripts are curated, ordered, summarised and only mention controls
   assert.equal(tutorialScripts.support[0].target, 'support-guide-pdf', 'Suporte starts with the guide, no jump to prompt save');
 });
 
-test('the tutorial gate offers each module once per session', () => {
+test('R9-H05: the tutorial gate offers once per session, not once per module', () => {
   const gate = createTutorialGate();
   assert.equal(gate.offer('entries'), true);
   assert.equal(gate.offer('entries'), false, 'the same module is not offered twice');
-  assert.equal(gate.offer('closing'), true);
+  assert.equal(gate.offer('closing'), false, 'no second popover in another module');
   assert.equal(gate.offer(null), false);
   assert.equal(gate.offer(''), false);
 });

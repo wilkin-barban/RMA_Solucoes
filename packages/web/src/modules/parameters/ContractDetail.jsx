@@ -9,8 +9,8 @@ export default function ContractDetail({ activeClient, activeContract, rates, ch
     <div className="parameters-detail" aria-label="Detalhe do contrato">
       <div className="parameters-detail-head">
         <div className="min-w-0">
-          <p className="text-[11px] uppercase tracking-wide text-[#8ED9B6]">Contrato selecionado</p>
-          <h2 className="break-words text-sm font-semibold text-[#E6EEF3]">
+          <p className="text-xs uppercase tracking-wide text-success">Contrato selecionado</p>
+          <h2 className="break-words text-sm font-semibold text-text">
             {activeContract && activeClient
               ? `${contractLabel(activeContract, rates)} · ${activeClient.name}`
               : activeContract
@@ -18,7 +18,7 @@ export default function ContractDetail({ activeClient, activeContract, rates, ch
                 : 'Contrato'}
           </h2>
         </div>
-        {activeContract && <span className="tabular shrink-0 text-[11px] text-[#9FB3BF]">contrato {contractReference(activeContract)}</span>}
+        {activeContract && <span className="tabular shrink-0 text-xs text-muted">contrato {contractReference(activeContract)}</span>}
       </div>
       {children}
     </div>

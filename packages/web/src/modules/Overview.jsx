@@ -23,7 +23,7 @@ export function VisitCalculation({ visit, modality }) {
   const days = visitDays(visit.date, visit.start, visit.end);
   return <div className="visit-calculation">
     <p className="visit-head">{dateBR(visit.date)} · {visit.start ?? '—'}–{visit.end ?? '—'}{visit.workedMinutes ? ` · ${hours(visit.workedMinutes)} registradas` : ''} — {status}</p>
-    {days.length > 1 && <p className="visit-days text-[#9FB3BF]">Por dia: {visitDaysReading(days, holidayNames(visit.holidays))}</p>}
+    {days.length > 1 && <p className="visit-days text-muted">Por dia: {visitDaysReading(days, holidayNames(visit.holidays))}</p>}
     {visit.schedule ? <>
       <p className="visit-schedule">Vigência desde {dateBR(visit.schedule.effectiveFrom)} (pela data de início da visita).</p>
       <p className="visit-bands">{bands.map(([label, minutes, rate], index) => <span key={minutes}>{index > 0 && ' · '}{label}: {visit[minutes] ?? 0} min × {brl(visit.schedule[rate])}/hora</span>)}</p>
@@ -125,10 +125,10 @@ export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navig
 
 export function VisitCounts({ entries, state }) {
   return <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-    <div><dt className="text-[#9FB3BF]">Lançamentos</dt><dd className="tabular">{entries.length}</dd></div>
-    <div><dt className="text-[#9FB3BF]">Com cobrança</dt><dd className="tabular">{entries.filter(entry => entry.attendance === 'BILLED').length}</dd></div>
-    <div><dt className="text-[#9FB3BF]">Sem cobrança</dt><dd className="tabular">{entries.filter(entry => entry.attendance !== 'BILLED').length}</dd></div>
-    <div><dt className="text-[#9FB3BF]">Situação</dt><dd><span className={`status status-${state}`}>{state}</span></dd></div>
+    <div><dt className="text-muted">Lançamentos</dt><dd className="tabular">{entries.length}</dd></div>
+    <div><dt className="text-muted">Com cobrança</dt><dd className="tabular">{entries.filter(entry => entry.attendance === 'BILLED').length}</dd></div>
+    <div><dt className="text-muted">Sem cobrança</dt><dd className="tabular">{entries.filter(entry => entry.attendance !== 'BILLED').length}</dd></div>
+    <div><dt className="text-muted">Situação</dt><dd><span className={`status status-${state}`}>{statuses.find(([code]) => code === state)?.[1] ?? state}</span></dd></div>
   </dl>;
 }
 
@@ -162,7 +162,7 @@ export function StatusHelp({ state }) {
       <h3>Situações do fechamento</h3>
       <dl className="status-guide-list">
         {statuses.map(([code, label, meaning]) => <div key={code} className={code === state ? 'is-current' : undefined}>
-          <dt><span className={`status status-${code}`}>{code}</span><strong>{label}</strong>{code === state && <em>atual</em>}</dt>
+          <dt><span className={`status status-${code}`}>{label}</span><strong>{label}</strong>{code === state && <em>atual</em>}</dt>
           <dd>{meaning}</dd>
         </div>)}
       </dl>
@@ -200,12 +200,12 @@ export default function Overview({ shared }) {
           ['client', 'Novo cliente e contrato', 'Cadastre cliente, contrato e vigência inicial.'],
           ['entry', 'Novo lançamento', 'Registre um atendimento e confira a prévia.'],
           ['closing', 'Fechamento assistido', 'Revise o mês e avance o fechamento.']
-        ].map(([id, title, description]) => <button key={id} type="button" data-support-target={'overview-'+id+'-wizard'} className="wizard-card" onClick={() => setWizard(id)}><strong>{title}</strong><span>{description}</span></button>)}
+        ].map(([id, title, description]) => <button key={id} type="button" data-support-target={'overview-'+id+'-wizard'} className="wizard-card" onClick={() => setWizard(id)}><strong>{title}</strong><span>{description}</span><span className="action-card-go">Abrir →</span></button>)}
       </div>
       <div className="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
         <div>
-          <p className="text-sm font-semibold text-[#E6EEF3]">Histórico</p>
-          <p className="text-xs text-[#9FB3BF]">Consulte meses fechados, faturas externas e pagamentos de todos os clientes.</p>
+          <p className="text-sm font-semibold text-text">Histórico</p>
+          <p className="text-xs text-muted">Consulte meses fechados, faturas externas e pagamentos de todos os clientes.</p>
         </div>
         <button data-support-target="overview-history" type="button" className="btn" onClick={() => shared.openModule('history')}>Abrir histórico</button>
       </div>
@@ -214,7 +214,7 @@ export default function Overview({ shared }) {
       {wizard === 'closing' && <ClosingWizard shared={shared} onClose={() => setWizard('')} onSuccess={success} />}
       <Scope shared={shared} />
       {contracts.length === 0 && (
-        <p className="rounded-lg border border-dashed border-[#2B4B59] px-4 py-8 text-center text-sm text-[#9FB3BF]">
+        <p className="rounded-lg border border-dashed border-line-strong px-4 py-8 text-center text-sm text-muted">
           Nenhum contrato cadastrado. Cadastre um cliente e um contrato em Parâmetros para começar os lançamentos.
         </p>
       )}
@@ -224,30 +224,30 @@ export default function Overview({ shared }) {
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             {metrics.map(([label, key]) => (
               <article key={key} className="kpi">
-                <h2 className="text-xs text-[#9FB3BF]">{label}</h2>
+                <h2 className="text-xs text-muted">{label}</h2>
                 <p className="tabular mt-1 text-xl font-semibold">{hours(summary.totals[key])}</p>
-                <p className="tabular text-[11px] text-[#9FB3BF]">{share(summary.totals[key], summary.totals.totalMinutes)}% das horas</p>
+                <p className="tabular text-xs text-muted">{share(summary.totals[key], summary.totals.totalMinutes)}% das horas</p>
               </article>
             ))}
-            <article className="kpi border-[#3E5B2A] bg-[#162B22]">
-              <h2 className="text-xs text-[#9FB3BF]">Total</h2>
-              <p className="tabular mt-1 text-xl font-semibold text-[#8ED9B6]">{brl(summary.totals.amountCents)}</p>
-              <p className="tabular text-[11px] text-[#9FB3BF]">Horas de faixas (líquidas): {hours(summary.totals.totalMinutes)} · {monthLabel(month)}</p>
+            <article className="kpi border-success-line bg-success-bg">
+              <h2 className="text-xs text-muted">Total</h2>
+              <p className="tabular mt-1 text-xl font-semibold text-success">{brl(summary.totals.amountCents)}</p>
+              <p className="tabular text-xs text-muted">Horas de faixas (líquidas): {hours(summary.totals.totalMinutes)} · {monthLabel(month)}</p>
             </article>
           </div>
-          <p className="mb-4 text-xs text-[#9FB3BF]">Horas de faixas (líquidas) descontam refeições; horas registradas (brutas) são o tempo antes desse desconto. As faixas podem incluir visitas sem cobrança adicional e não incluem visitas sem vigência.</p>
+          <p className="mb-4 text-xs text-muted">Horas de faixas (líquidas) descontam refeições; horas registradas (brutas) são o tempo antes desse desconto. As faixas podem incluir visitas sem cobrança adicional e não incluem visitas sem vigência.</p>
           <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={summary.state} onOpenEntries={() => shared.openModule('entries')} open={overviewBreakdownOpen} onOpenChange={setOverviewBreakdownOpen} />
           {summary.totals.totalMinutes === 0 && (summary.breakdown?.workedMinutes ?? 0) > 0 && (
-            <p className="mb-4 rounded-lg border border-[#274755] px-4 py-3 text-xs text-[#9FB3BF]">
+            <p className="mb-4 rounded-lg border border-line px-4 py-3 text-xs text-muted">
               Sem vigência aplicada: {hours(summary.breakdown.workedMinutes)} registradas não entram nas faixas porque não há tarifa para classificá-las. Cadastre uma vigência em Parâmetros para ver a divisão normal/extra/especial.
             </p>
           )}
           <div className="panel mb-4 p-4">
-            <div className="mb-2 flex items-center justify-between text-xs text-[#9FB3BF]"><span>Participação por categoria</span><span className="tabular">{summary.clientName}</span></div>
-            <div className="flex h-3 overflow-hidden rounded-full bg-[#0F2632]" role="img" aria-label={`Normal ${share(summary.totals.normalMinutes, summary.totals.totalMinutes)}%, extra ${share(summary.totals.extraMinutes, summary.totals.totalMinutes)}%, especial ${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%`}>
-              <span className="bg-[#4C8FB0]" style={{ width: `${share(summary.totals.normalMinutes, summary.totals.totalMinutes)}%` }} />
-              <span className="bg-[#E86F1A]" style={{ width: `${share(summary.totals.extraMinutes, summary.totals.totalMinutes)}%` }} />
-              <span className="bg-[#8ED9B6]" style={{ width: `${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%` }} />
+            <div className="mb-2 flex items-center justify-between text-xs text-muted"><span>Participação por categoria</span><span className="tabular">{summary.clientName}</span></div>
+            <div className="flex h-3 overflow-hidden rounded-full bg-field" role="img" aria-label={`Normal ${share(summary.totals.normalMinutes, summary.totals.totalMinutes)}%, extra ${share(summary.totals.extraMinutes, summary.totals.totalMinutes)}%, especial ${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%`}>
+              <span className="bg-link" style={{ width: `${share(summary.totals.normalMinutes, summary.totals.totalMinutes)}%` }} />
+              <span className="bg-accent" style={{ width: `${share(summary.totals.extraMinutes, summary.totals.totalMinutes)}%` }} />
+              <span className="bg-success" style={{ width: `${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%` }} />
             </div>
             <CategoryLegend totals={summary.totals} />
             <VisitCounts entries={summary.entries} state={summary.state} />

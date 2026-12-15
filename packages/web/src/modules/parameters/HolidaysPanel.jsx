@@ -28,12 +28,12 @@ export default function HolidaysPanel({
   const pending = date => pendingHolidays.includes(date);
   return (
     <div className="panel p-4">
-      <div className="mb-2 flex items-baseline justify-between gap-2 border-b border-[#1E3D4B] pb-2">
-        <h2 className="text-sm font-semibold text-[#E6EEF3]">Feriados (globais)</h2>
-        <span className="text-xs text-[#9FB3BF]">Valem para todos os contratos</span>
+      <div className="mb-2 flex items-baseline justify-between gap-2 border-b border-line-soft pb-2">
+        <h2 className="text-sm font-semibold text-text">Feriados (globais)</h2>
+        <span className="text-xs text-muted">Valem para todos os contratos</span>
       </div>
 
-      <div className="mb-3 rounded-lg border border-[#274755] bg-[#0E202B] p-3 text-xs leading-relaxed text-[#CFE0E9]">
+      <div className="mb-3 rounded-lg border border-line bg-field p-3 text-xs leading-relaxed text-soft">
         <p>
           Os <strong>feriados são globais</strong> e se aplicam a todos os contratos e clientes. Qualquer atendimento realizado em uma data de feriado ativo tem suas horas classificadas como <strong>especiais (tarifa especial)</strong>, independentemente do dia da semana ou do horário do chamado.
         </p>
@@ -43,7 +43,7 @@ export default function HolidaysPanel({
       </div>
 
       {verificationNeeded && (
-        <div role="status" className="mb-3 rounded-lg border border-[#6B4B22] bg-[#241A10] p-3 text-xs leading-relaxed text-[#E6B78B]">
+        <div role="status" className="mb-3 rounded-lg border border-warn-line bg-warn-bg p-3 text-xs leading-relaxed text-warn">
           <p>
             Não foi possível confirmar o estado atual dos feriados. As alterações dos feriados afetados ficaram bloqueadas para não gravar um estado desatualizado, pois a operação anterior pode ter sido aplicada.
           </p>
@@ -58,14 +58,14 @@ export default function HolidaysPanel({
           const enabled = isEnabled(item);
           if (editingHoliday?.date === item.date) {
             return (
-              <li key={item.date} className="border-b border-[#1D3A47] py-1.5">
+              <li key={item.date} className="border-b border-line-soft py-1.5">
                 <form onSubmit={onSaveEdit} className="grid items-end gap-2 sm:grid-cols-4" aria-label={`Editar feriado de ${dateBR(item.date)}`}>
-                  <div className="text-xs text-[#9FB3BF]">
+                  <div className="text-xs text-muted">
                     Data
-                    <span className="tabular mt-1 block font-medium text-[#E6EEF3]">{dateBR(item.date)}</span>
-                    <span className="mt-1 block text-[10px] leading-snug">A data não pode ser alterada: o histórico é preservado.</span>
+                    <span className="tabular mt-1 block font-medium text-text">{dateBR(item.date)}</span>
+                    <span className="mt-1 block text-xs leading-snug">A data não pode ser alterada: o histórico é preservado.</span>
                   </div>
-                  <label className="text-xs text-[#9FB3BF]" htmlFor={`holiday-edit-name-${item.date}`}>
+                  <label className="text-xs text-muted" htmlFor={`holiday-edit-name-${item.date}`}>
                     Nome do feriado
                     <input
                       id={`holiday-edit-name-${item.date}`}
@@ -77,7 +77,7 @@ export default function HolidaysPanel({
                       onChange={event => onChangeEdit('name', event.target.value)}
                     />
                   </label>
-                  <label className="text-xs text-[#9FB3BF]" htmlFor={`holiday-edit-scope-${item.date}`}>
+                  <label className="text-xs text-muted" htmlFor={`holiday-edit-scope-${item.date}`}>
                     Abrangência
                     <select
                       id={`holiday-edit-scope-${item.date}`}
@@ -105,17 +105,17 @@ export default function HolidaysPanel({
           }
 
           return (
-            <li key={item.date} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1D3A47] py-1.5">
+            <li key={item.date} className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft py-1.5">
               <div className="flex items-center gap-2">
-                <span className="tabular font-medium text-[#E6EEF3]">{dateBR(item.date)}</span>
-                <span className="text-[#9FB3BF]">·</span>
-                <span className={enabled ? 'text-[#CFE0E9]' : 'text-[#7F97A3]'}>{item.name}</span>
-                <span className="rounded bg-[#17384A] px-1.5 py-0.5 text-[10px] text-[#8ED9B6]">
+                <span className="tabular font-medium text-text">{dateBR(item.date)}</span>
+                <span className="text-muted">·</span>
+                <span className={enabled ? 'text-soft' : 'text-muted'}>{item.name}</span>
+                <span className="rounded bg-card-hover px-1.5 py-0.5 text-xs text-success">
                   {scopeLabels[item.scope]}
                 </span>
               </div>
               <div className="actions-row actions-row-start">
-                <label className="flex items-center gap-1.5 text-xs text-[#9FB3BF]" htmlFor={`holiday-enabled-${item.date}`}>
+                <label className="flex items-center gap-1.5 text-xs text-muted" htmlFor={`holiday-enabled-${item.date}`}>
                   <input
                     id={`holiday-enabled-${item.date}`}
                     className="h-4 w-4"
@@ -138,7 +138,7 @@ export default function HolidaysPanel({
                   Editar
                 </button>
                 <button data-support-explain="parameters-delete-holiday"
-                  className="btn text-xs"
+                  className="btn btn-danger text-xs"
                   type="button"
                   aria-label={`Excluir feriado ${item.name}`}
                   disabled={pending(item.date) || savingHoliday}
@@ -157,9 +157,9 @@ export default function HolidaysPanel({
         )}
       </ul>
 
-      <form onSubmit={onCreate} className="grid items-end gap-2 border-t border-[#1D3A47] pt-3 sm:grid-cols-4">
+      <form onSubmit={onCreate} className="grid items-end gap-2 border-t border-line-soft pt-3 sm:grid-cols-4">
         <BrDateField id="holiday-date" label="Data" value={holiday.date} onChange={next => onChange('date', next)} />
-        <label className="text-xs text-[#9FB3BF]" htmlFor="holiday-name">
+        <label className="text-xs text-muted" htmlFor="holiday-name">
           Nome do feriado
           <input
             id="holiday-name"
@@ -170,7 +170,7 @@ export default function HolidaysPanel({
             onChange={event => onChange('name', event.target.value)}
           />
         </label>
-        <label className="text-xs text-[#9FB3BF]" htmlFor="holiday-scope">
+        <label className="text-xs text-muted" htmlFor="holiday-scope">
           Abrangência
           <select
             id="holiday-scope"
@@ -187,7 +187,7 @@ export default function HolidaysPanel({
           Registrar
         </button>
       </form>
-      <p className="mt-2 text-xs leading-relaxed text-[#9FB3BF]">
+      <p className="mt-2 text-xs leading-relaxed text-muted">
         Uma data já cadastrada é atualizada ao registrar novamente. Para corrigir apenas o nome ou a abrangência, use «Editar» na lista.
       </p>
     </div>

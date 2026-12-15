@@ -126,10 +126,9 @@ test('rate date fields read day/month/year themselves and time keeps a labelled 
   assert.match(rates, /Normal \(R\$\/h\)[^]*Extra \(R\$\/h\)[^]*Especial \(R\$\/h\)/);
   assert.doesNotMatch(rates, /Vigente desde|Início normal/);
   assert.doesNotMatch(rateForm, /type="date"/, 'the vigência form never hands its date reading to the browser locale');
-  // A time field keeps the labelled reading beside the native control.
-  assert.match(html, /<span class="field-reading-value tabular">08:00<\/span>/);
-  assert.match(html, /<span class="field-reading-value tabular">18:00<\/span>/);
-  assert.match(html, /<span class="field-reading-value tabular">22:00<\/span>/);
+  // R9-H13: a time field is a single HH:MM reading, no native control or duplicate.
+  for (const time of ['08:00', '18:00', '22:00']) assert.match(html, new RegExp(`placeholder="HH:MM" required="" value="${time}"`));
+  assert.doesNotMatch(html, /Leitura pt-BR|type="time"/);
 });
 
 test('the pt-BR reading is the stored ISO value, never the browser locale', async () => {
@@ -152,7 +151,7 @@ test('a blank optional date shows no reading instead of a placeholder date', () 
   const clients = [{ id: 'c1', name: 'Padaria Central' }];
   const contracts = [{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }];
   const html = render({ clients, contracts, clientId: 'c1', contractId: 'ct1' });
-  assert.doesNotMatch(html, /<span class="field-reading-value tabular">Invalid/);
+  assert.doesNotMatch(html, /Invalid/);
 });
 
 test('holidays are marked global and kept outside the contract detail', () => {

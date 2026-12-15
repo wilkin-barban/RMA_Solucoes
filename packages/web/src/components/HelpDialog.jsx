@@ -289,12 +289,12 @@ export function HelpDialog({ topic, isOpen, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="help-dialog-title"
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-[#274755] bg-[#112530] text-[#E6EEF3] shadow-2xl"
+        className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-line bg-card-deep text-text shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-[#1E3D4B] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-line-soft px-5 py-4">
           <div className="flex items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#E86F1A] text-xs font-bold text-[#08141F]" aria-hidden="true">?</span>
-            <h2 id="help-dialog-title" className="text-base font-semibold text-[#E6EEF3]">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent text-xs font-bold text-ink" aria-hidden="true">?</span>
+            <h2 id="help-dialog-title" className="text-base font-semibold text-text">
               Ajuda · {topic.title}
             </h2>
           </div>
@@ -311,18 +311,18 @@ export function HelpDialog({ topic, isOpen, onClose }) {
 
         <div className="overflow-y-auto px-5 py-4 text-sm">
           {topic.summary && (
-            <p className="mb-4 text-xs leading-relaxed text-[#9FB3BF]">
+            <p className="mb-4 text-xs leading-relaxed text-muted">
               {topic.summary}
             </p>
           )}
 
           <div className="space-y-4">
             {topic.sections.map((section, index) => (
-              <div key={index} className="rounded-lg border border-[#1D3A47] bg-[#0E202B] p-3">
-                <h3 className="text-xs font-semibold text-[#8ED9B6]">
+              <div key={index} className="rounded-lg border border-line-soft bg-field p-3">
+                <h3 className="text-xs font-semibold text-success">
                   {section.label}
                 </h3>
-                <p className="mt-1 text-xs leading-relaxed text-[#CFE0E9]">
+                <p className="mt-1 text-xs leading-relaxed text-soft">
                   {section.explanation}
                 </p>
               </div>
@@ -330,7 +330,7 @@ export function HelpDialog({ topic, isOpen, onClose }) {
           </div>
         </div>
 
-        <div className="flex justify-end border-t border-[#1E3D4B] px-5 py-3">
+        <div className="flex justify-end border-t border-line-soft px-5 py-3">
           <button data-support-explain="global-help-understood"
             type="button"
             className="btn btn-primary text-xs"
@@ -364,7 +364,7 @@ export function HelpButton({ moduleId, className = '' }) {
         aria-label={`Ajuda: ${topic.title}`}
         onClick={() => { if (dialog?.appDialogOpen) return; setHelpOpen?.(true); setIsOpen(true); }}
       >
-        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#E86F1A] text-[10px] font-bold text-[#08141F]" aria-hidden="true">?</span>
+        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-xs font-bold text-ink" aria-hidden="true">?</span>
         <span>Ajuda</span>
       </button>
       <HelpDialog

@@ -1,12 +1,4 @@
-import BrDateField from '../../components/BrDateField.jsx';
-import { timeReading } from '../../format.js';
-
-const reading = (type, value) => (type === 'time' ? timeReading(value) : '');
-
-function FieldReading({ value }) {
-  if (!value) return null;
-  return <span className="field-reading field-reading-secondary"><span className="field-reading-label">Leitura pt-BR</span><span className="field-reading-value tabular">{value}</span></span>;
-}
+import BrDateField, { BrTimeField } from '../../components/BrDateField.jsx';
 
 const labels = {
   effectiveFrom: ['Vigente desde', { type: 'date' }],
@@ -24,11 +16,14 @@ const labels = {
 export default function RateFields({ value, onChange }) {
   const field = key => {
     const [label, input] = labels[key];
+    if (input.type === 'time') {
+      return <BrTimeField key={key} label={label} value={value[key]} required={input.required !== false} onChange={next => onChange(key, next)} />;
+    }
     if (input.type === 'date') {
       return <BrDateField key={key} label={label} value={value[key]} required={input.required !== false} onChange={next => onChange(key, next)} />;
     }
     return (
-      <label key={key} className="text-xs text-[#9FB3BF]">
+      <label key={key} className="text-xs text-muted">
         {label}
         <input
           className={`field mt-1${input.className ? ` ${input.className}` : ''}`}
@@ -39,7 +34,6 @@ export default function RateFields({ value, onChange }) {
           value={value[key] ?? ''}
           onChange={event => onChange(key, event.target.value)}
         />
-        <FieldReading value={reading(input.type, value[key])} />
       </label>
     );
   };

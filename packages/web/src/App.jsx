@@ -206,7 +206,7 @@ export default function App() {
       setScopeStatus('error');
     },
     ([clientList, contractList]) => {
-      setClients(clientList);
+      setClients([...clientList].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), 'pt-BR', { numeric: true })) );
       setContracts(contractList);
       const selection = reconcileScope(clientList, contractList, scopeRef.current.clientId, scopeRef.current.contractId);
       setClientId(selection.clientId);
@@ -415,14 +415,14 @@ export default function App() {
   }, [user, sessionExpiresAt, expireAtCap]);
 
   if (!user || restoring) issueContextRef.current=null;
-  if (restoring) return <main className="grid min-h-screen place-items-center p-6"><p role="status" className="text-sm text-[#9FB3BF]">Restaurando sessão…</p></main>;
+  if (restoring) return <main className="grid min-h-screen place-items-center p-6"><p role="status" className="text-sm text-muted">Restaurando sessão…</p></main>;
   if (!user && refreshBlocked) {
     return <main className="grid min-h-screen place-items-center p-4">
       <div className="panel w-full max-w-sm p-6" role="alert">
         <h1 className="text-base font-semibold">{refreshBlocked.phase === 'profile' ? 'Perfil não carregado' : 'Sessão não confirmada'}</h1>
-        <p className="mt-2 text-xs leading-relaxed text-[#9FB3BF]">{blockedMessage(refreshBlocked)}</p>
+        <p className="mt-2 text-xs leading-relaxed text-muted">{blockedMessage(refreshBlocked)}</p>
         {refreshBlocked.reason !== 'ambiguous' && <button data-support-explain="global-retry" type="button" className="btn btn-primary mt-4 w-full" disabled={retryingSession} onClick={retrySession}>{retryingSession ? 'Tentando…' : 'Tentar novamente'}</button>}
-        <button data-support-explain="global-reauth" type="button" className={refreshBlocked.reason === 'ambiguous' ? 'btn btn-primary mt-4 w-full' : 'mt-3 w-full text-xs text-[#9FB3BF] underline'} onClick={abandonRestore}>Entrar novamente</button>
+        <button data-support-explain="global-reauth" type="button" className={refreshBlocked.reason === 'ambiguous' ? 'btn btn-primary mt-4 w-full' : 'mt-3 w-full text-xs text-muted underline'} onClick={abandonRestore}>Entrar novamente</button>
       </div>
     </main>;
   }
@@ -523,12 +523,12 @@ export default function App() {
 
   return (
     <div className="flex h-full min-h-screen flex-col" data-support-app>
-      <header className="flex items-center justify-between gap-4 border-b border-[#1E3D4B] bg-[color:var(--color-header)] px-4 py-3 sm:px-6">
+      <header className="flex items-center justify-between gap-4 border-b border-line-soft bg-header px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <img src={`${import.meta.env.BASE_URL}favicon-192.png`} width="32" height="32" alt="" aria-hidden="true" className="rounded-[9px]" />
           <div>
             <p className="text-sm font-semibold tracking-wide">Central Noturna</p>
-            <p className="text-[11px] text-[#9FB3BF]">RMA · Painel operacional</p>
+            <p className="text-xs text-muted">RMA · Painel operacional</p>
           </div>
         </div>
         <div className="flex items-center gap-3 text-xs">
@@ -540,24 +540,24 @@ export default function App() {
         </div>
       </header>
       <div className="flex flex-1 flex-col md:flex-row">
-        <nav aria-label="Módulos" className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-[#1E3D4B] bg-[color:var(--color-rail)] p-2 md:w-60 md:flex-col md:border-b-0 md:border-r md:p-3">
+        <nav aria-label="Módulos" className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-line-soft bg-rail p-2 md:w-60 md:flex-col md:border-b-0 md:border-r md:p-3">
           {modules.map(({ id, label, Icon }) => (
             <button key={id} data-support-target={'nav-'+id} type="button" className="rail-link whitespace-nowrap" aria-current={active === id ? 'page' : undefined} aria-disabled={paymentBlocked || undefined} onClick={() => navigate(id)}>
               <Icon /><span>{label}</span>
             </button>
           ))}
-          <section aria-label="Resumo do contrato selecionado" className="mt-auto hidden shrink-0 rounded-lg border border-[#274755] p-3 text-[11px] leading-relaxed text-[#9FB3BF] md:block">
+          <section aria-label="Resumo do contrato selecionado" className="mt-auto hidden shrink-0 rounded-lg border border-line p-3 text-xs leading-relaxed text-muted md:block">
             {/* R4-H06: the footer names the module whose selection it describes. Reading the shared
                 scope here left it showing a contract that no module had open. */}
-            <p className="font-semibold text-[#CFE0E9]">Contrato selecionado</p>
-            <p className="text-[10px] tracking-wide text-[#7EA0AE]">{footerModule?.toLocaleUpperCase('pt-BR') ?? '—'}</p>
+            <p className="font-semibold text-soft">Contrato selecionado</p>
+            <p className="text-xs tracking-wide text-muted">{footerModule?.toLocaleUpperCase('pt-BR') ?? '—'}</p>
             {footerContract ? (
-              <><p className="tabular">{footerLabel}</p><p className="tabular">{month}</p></>
+              <><p className="tabular">{footerLabel}</p><p className="tabular">{month ? `${month.slice(5, 7)}/${month.slice(0, 4)}` : month}</p></>
             ) : scopeLoading
               ? <p>Carregando contrato…</p>
               : scopeError
                 ? <p>Não foi possível carregar os contratos.</p>
-                : <p>Nenhum contrato cadastrado</p>}
+                : <p>Nenhum contrato selecionado neste módulo</p>}
           </section>
         </nav>
         <main className="min-w-0 flex-1 p-4 sm:p-6" data-support-screen={active}>
@@ -579,7 +579,7 @@ export default function App() {
             </div>
           )}
           {paymentLock && (
-            <div className="payment-navigation-notice mb-4 rounded-lg border border-[#7A5A2A] bg-[#221A12] px-4 py-3 text-xs leading-relaxed text-[#F5C68B]" role="status">
+            <div className="payment-navigation-notice mb-4 rounded-lg border border-warn-line bg-warn-bg px-4 py-3 text-xs leading-relaxed text-warn" role="status">
               <p>Há um pagamento pendente ou não confirmado em um fechamento. Trocar de módulo, abrir a conta e sair ficam bloqueados até concluir, reenviar ou verificar a situação do pagamento.</p>
               {!paymentEscaped ? (
                 <>

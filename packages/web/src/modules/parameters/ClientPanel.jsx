@@ -36,9 +36,9 @@ export default function ClientPanel({
   const duplicates = [...groups].filter(([, group]) => group.length > 1);
   return (
     <div className="panel client-panel p-4">
-      <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-[#1E3D4B] pb-2">
-        <h2 className="text-sm font-semibold text-[#E6EEF3]">Clientes</h2>
-        <span className="text-xs text-[#9FB3BF]">Selecione para gerenciar</span>
+      <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-line-soft pb-2">
+        <h2 className="text-sm font-semibold text-text">Clientes</h2>
+        <span className="text-xs text-muted">Selecione para gerenciar</span>
       </div>
       {duplicates.length > 0 && <div role="alert" className="mb-3 text-sm text-amber-300">
         <p>CNPJ duplicado: confirme os dados de cada cliente e edite o CNPJ somente após decidir a correção. Nenhum dado foi alterado automaticamente.</p>
@@ -51,14 +51,14 @@ export default function ClientPanel({
             data-support-active-row={client.id===clientId?'true':undefined}
             className={`rounded-lg border p-2.5 transition-colors ${
               client.id === clientId
-                ? 'border-[#3C8A6A] bg-[#122A26]'
-                : 'border-[#1D3A47] hover:bg-[#132A36]'
+                ? 'border-success-line bg-success-bg'
+                : 'border-line-soft hover:bg-card-deep'
             }`}
           >
             {editing?.id === client.id ? (
               <form onSubmit={onSave} className="client-edit-form" noValidate>
                 {fieldError(editError, undefined, 'client-edit-error')}
-                <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-edit-name">
+                <label className="min-w-0 text-xs text-muted" htmlFor="client-edit-name">
                   Nome do cliente
                   <input
                     id="client-edit-name" {...fieldAttrs(editError, 'name', 'client-edit-name-error')}
@@ -70,7 +70,7 @@ export default function ClientPanel({
                   />
                   {fieldError(editError, 'name', 'client-edit-name-error')}
                 </label>
-                <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-edit-cnpj">
+                <label className="min-w-0 text-xs text-muted" htmlFor="client-edit-cnpj">
                   CNPJ do cliente
                   <input
                     id="client-edit-cnpj" {...fieldAttrs(editError, 'cnpj', 'client-edit-cnpj-error')}
@@ -105,9 +105,9 @@ export default function ClientPanel({
                     }
                   }}
                 >
-                  <span className="font-medium break-words text-[#E6EEF3]">{client.name}</span>
+                  <span className="font-medium break-words text-text">{client.name}</span>
                   {client.id === clientId && (
-                    <span className="ml-2 inline-flex items-center rounded bg-[#1B4332] px-1.5 py-0.5 text-[10px] font-semibold text-[#8ED9B6]">
+                    <span className="ml-2 inline-flex items-center rounded bg-success-bg px-1.5 py-0.5 text-xs font-semibold text-success">
                       selecionado
                     </span>
                   )}
@@ -124,7 +124,7 @@ export default function ClientPanel({
                     Editar
                   </button>
                   <button data-support-explain="parameters-delete-client"
-                    className="btn text-xs"
+                    className="btn btn-danger text-xs"
                     type="button"
                     disabled={saving}
                     aria-label={`Excluir ${client.name}`}
@@ -144,9 +144,9 @@ export default function ClientPanel({
         )}
       </ul>
 
-      <form onSubmit={onCreate} className="client-create-form border-t border-[#1D3A47] pt-3" noValidate>
+      <form onSubmit={onCreate} className="client-create-form border-t border-line-soft pt-3" noValidate>
         {fieldError(createError, undefined, 'client-create-error')}
-        <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-name">
+        <label className="min-w-0 text-xs text-muted" htmlFor="client-name">
           Nome do cliente
           <input
             id="client-name" {...fieldAttrs(createError, 'name', 'client-name-error')}
@@ -158,7 +158,7 @@ export default function ClientPanel({
           />
           {fieldError(createError, 'name', 'client-name-error')}
         </label>
-        <label className="min-w-0 text-xs text-[#9FB3BF]" htmlFor="client-cnpj">
+        <label className="min-w-0 text-xs text-muted" htmlFor="client-cnpj">
           CNPJ
           <input id="client-cnpj" {...fieldAttrs(createError, 'cnpj', 'client-cnpj-error')} className="field cnpj-field mt-1" required name="cnpj" inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" value={newCnpj} onChange={event => onNewCnpjChange(event.target.value)} />
           {fieldError(createError, 'cnpj', 'client-cnpj-error')}

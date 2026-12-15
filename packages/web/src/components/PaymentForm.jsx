@@ -30,9 +30,9 @@ const sourceLabels = {
   LEGACY_AMBIGUOUS: 'LEGACY_AMBIGUOUS · legado com origem ambígua'
 };
 const sourceClass = {
-  MANUAL: 'text-[#8ED9B6]',
-  LEGACY_PAID: 'text-[#E6B78B]',
-  LEGACY_AMBIGUOUS: 'text-[#FCA5A5]'
+  MANUAL: 'text-success',
+  LEGACY_PAID: 'text-warn',
+  LEGACY_AMBIGUOUS: 'text-danger-text'
 };
 // History states the API can authorize a payment from. Anything else stays fail-closed.
 const usableHistory = new Set(['ok', 'pending_capture']);
@@ -57,14 +57,14 @@ const usableVerification = (fresh, closingId, currentDetail, propDetail) => Bool
 
 function PaymentRecord({ payment }) {
   return (
-    <li className="rounded-lg border border-[#1D3A47] bg-[#0F2632] p-2.5">
+    <li className="rounded-lg border border-line-soft bg-field p-2.5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className={`font-semibold ${sourceClass[payment.source] ?? 'text-[#CFE0E9]'}`}>{sourceLabels[payment.source] ?? payment.source ?? 'Origem não informada'}</span>
-        <span className="tabular text-[#E6EEF3]">{payment.amountCents == null ? 'Valor não registrado' : brl(payment.amountCents)}</span>
-        {payment.pixReference && <span className="text-[#9FB3BF]">PIX {payment.pixReference}</span>}
-        {payment.paidAt && <time className="tabular text-[#9FB3BF]" dateTime={payment.paidAt}>{dateBR(payment.paidAt)}</time>}
+        <span className={`font-semibold ${sourceClass[payment.source] ?? 'text-soft'}`}>{sourceLabels[payment.source] ?? payment.source ?? 'Origem não informada'}</span>
+        <span className="tabular text-text">{payment.amountCents == null ? 'Valor não registrado' : brl(payment.amountCents)}</span>
+        {payment.pixReference && <span className="text-muted">PIX {payment.pixReference}</span>}
+        {payment.paidAt && <time className="tabular text-muted" dateTime={payment.paidAt}>{dateBR(payment.paidAt)}</time>}
       </div>
-      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[#9FB3BF]">
+      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted">
         {payment.payerCnpj && <span>Pagador {formatCnpj(payment.payerCnpj)}</span>}
         {payment.invoiceNumber && <span>Fatura {payment.invoiceNumber}{payment.invoiceTotalCents != null ? ` · ${brl(payment.invoiceTotalCents)}` : ''}</span>}
         {payment.note && <span className="w-full">{payment.note}</span>}
@@ -435,7 +435,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
 
   return (
     <section aria-labelledby="payment-section-title">
-      <h3 id="payment-section-title" className="text-sm font-semibold text-[#E6EEF3]">Pagamento manual</h3>
+      <h3 id="payment-section-title" className="text-sm font-semibold text-text">Pagamento manual</h3>
       {hasHistory && <ol aria-label="Histórico de pagamentos" className="mt-2 space-y-2 text-xs">{storedPayments.map(payment => <PaymentRecord key={payment.id} payment={payment} />)}</ol>}
       {pendingPreview && (
         <ul aria-label="Pagamento legado aguardando registro" className="mt-2 space-y-2 text-xs">
@@ -443,19 +443,19 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
         </ul>
       )}
       {pendingCapture && pendingSafe && (
-        <p className="mt-2 text-xs leading-relaxed text-[#E6B78B]" role="status">Há um pagamento legado pendente de registro. Confirme abaixo para registrá-lo atomicamente junto com este pagamento.</p>
+        <p className="mt-2 text-xs leading-relaxed text-warn" role="status">Há um pagamento legado pendente de registro. Confirme abaixo para registrá-lo atomicamente junto com este pagamento.</p>
       )}
       {pendingCapture && !pendingSafe && (
-        <p className="mt-2 text-xs leading-relaxed text-[#FCA5A5]" role="alert">Existe um pagamento legado pendente sem identificador seguro de registro. Nenhuma alteração foi feita e o pagamento manual está bloqueado. Informe esta situação ao suporte com o contrato e o mês.</p>
+        <p className="mt-2 text-xs leading-relaxed text-danger-text" role="alert">Existe um pagamento legado pendente sem identificador seguro de registro. Nenhuma alteração foi feita e o pagamento manual está bloqueado. Informe esta situação ao suporte com o contrato e o mês.</p>
       )}
       {historyStatus === 'reservation_conflict' && (
-        <p className="mt-2 text-xs leading-relaxed text-[#FCA5A5]" role="alert">O histórico de pagamentos deste fechamento está inconsistente (conflito de identificadores). Nenhuma alteração foi feita e o pagamento manual está bloqueado até a regularização. Informe esta situação ao suporte com o contrato e o mês.</p>
+        <p className="mt-2 text-xs leading-relaxed text-danger-text" role="alert">O histórico de pagamentos deste fechamento está inconsistente (conflito de identificadores). Nenhuma alteração foi feita e o pagamento manual está bloqueado até a regularização. Informe esta situação ao suporte com o contrato e o mês.</p>
       )}
       {!historyReady && !pendingCapture && historyStatus !== 'reservation_conflict' && (
-        <p className="mt-2 text-xs leading-relaxed text-[#FCA5A5]" role="alert">Não foi possível verificar o histórico de pagamentos. O pagamento manual está bloqueado; atualize o fechamento antes de tentar novamente.</p>
+        <p className="mt-2 text-xs leading-relaxed text-danger-text" role="alert">Não foi possível verificar o histórico de pagamentos. O pagamento manual está bloqueado; atualize o fechamento antes de tentar novamente.</p>
       )}
       {gate && (
-        <div className="mt-2 rounded-lg border border-[#7A5A2A] bg-[#221A12] p-2.5 text-xs leading-relaxed text-[#F5C68B]" role="alert">
+        <div className="mt-2 rounded-lg border border-warn-line bg-warn-bg p-2.5 text-xs leading-relaxed text-warn" role="alert">
           {gate.loading
             ? (gate.kind === 'refresh' ? 'Atualizando o histórico de pagamentos antes de uma nova confirmação…' : 'Verificando a situação do pagamento no servidor…')
             : gate.failed
@@ -497,46 +497,46 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
           )}
         </div>
       )}
-      {notice && <p className="mt-2 text-xs leading-relaxed text-[#E6B78B]" role="status">{notice}</p>}
+      {notice && <p className="mt-2 text-xs leading-relaxed text-warn" role="status">{notice}</p>}
       {closing?.state === 'PAID' && (
-        <p className="mt-2 text-xs leading-relaxed text-[#CFE0E9]">
+        <p className="mt-2 text-xs leading-relaxed text-soft">
           Pagamento registrado{closing.paidAt ? ` em ${dateBR(closing.paidAt)}` : ''} · {brl(closing.paidAmountCents)} · PIX {closing.pixReference ?? '—'} · pagador {formatCnpj(closing.payerCnpj) || '—'}
         </p>
       )}
       {!historyBlocked && !gate && closing?.state !== 'PAID' && (
         currentState !== 'BILLED'
-          ? <p className="mt-2 text-xs leading-relaxed text-[#9FB3BF]">O pagamento só pode ser registrado quando o fechamento estiver faturado.</p>
+          ? <p className="mt-2 text-xs leading-relaxed text-muted">O pagamento só pode ser registrado quando o fechamento estiver faturado.</p>
           : !invoiceReady
-            ? <p className="mt-2 text-xs leading-relaxed text-[#E6B78B]" role="status">Registre a fatura externa antes de registrar o pagamento.</p>
+            ? <p className="mt-2 text-xs leading-relaxed text-warn" role="status">Registre a fatura externa antes de registrar o pagamento.</p>
             : !cnpjComplete
-              ? <div className="mt-2 text-xs leading-relaxed text-[#E6B78B]">
+              ? <div className="mt-2 text-xs leading-relaxed text-warn">
                   <p role="status">{clientDigits ? 'O CNPJ do cliente é inválido. Corrija o cadastro antes de registrar o pagamento.' : 'Complete o CNPJ do cliente antes de registrar o pagamento.'}</p>
                   {onAddCnpj && <button data-support-target="closing-add-cnpj" className="btn mt-2 text-xs" type="button" onClick={onAddCnpj}>{clientDigits ? 'Corrigir CNPJ do cliente' : 'Adicionar CNPJ do cliente'}</button>}
                 </div>
               : <form onSubmit={submit} className="mt-2 grid items-end gap-2 sm:grid-cols-2">
-                  {operationLocked && <p className="text-xs leading-relaxed text-[#E6B78B] sm:col-span-2" role="status">Aguarde a conclusão da operação em andamento neste fechamento antes de registrar o pagamento.</p>}
-                  <label className="min-w-0 text-xs text-[#9FB3BF]">Valor recebido (R$)
+                  {operationLocked && <p className="text-xs leading-relaxed text-warn sm:col-span-2" role="status">Aguarde a conclusão da operação em andamento neste fechamento antes de registrar o pagamento.</p>}
+                  <label className="min-w-0 text-xs text-muted">Valor recebido (R$)
                     <input id="payment-amount" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={amount} onChange={event => setAmount(mergedCostInput(event.target.value, event.nativeEvent))} onBlur={() => setAmount(roundCostInput(settleCostInput(amount)))} />
                   </label>
-                  <label className="min-w-0 text-xs text-[#9FB3BF]">CNPJ do pagador
+                  <label className="min-w-0 text-xs text-muted">CNPJ do pagador
                     <input id="payment-payer-cnpj" className="field mt-1" required name="payerCnpj" inputMode="numeric" maxLength={18} value={payerCnpj} onChange={event => setPayerCnpj(event.target.value)} />
                   </label>
                   <BrDateField id="payment-date" label="Data do recebimento" value={paidDate} onChange={setPaidDate} inputClassName="field mt-1 tabular" />
-                  <label className="min-w-0 text-xs text-[#9FB3BF]">Referência PIX (única)
+                  <label className="min-w-0 text-xs text-muted">Referência PIX (única)
                     <input id="payment-pix-reference" className="field mt-1" required maxLength={200} value={pixReference} onChange={event => setPixReference(event.target.value)} />
                   </label>
-                  <label className="min-w-0 text-xs text-[#9FB3BF]">Observação (opcional)
+                  <label className="min-w-0 text-xs text-muted">Observação (opcional)
                     <input id="payment-note" className="field mt-1" maxLength={500} value={note} onChange={event => setNote(event.target.value)} />
                   </label>
-                  <p className="text-[11px] leading-relaxed text-[#9FB3BF] sm:col-span-2">Fatura registrada: {brl(closing.invoiceTotalCents)} · CNPJ do cliente: {formatCnpj(clientDigits) || '—'}. Informe abaixo o valor e o CNPJ exatamente como no comprovante.</p>
+                  <p className="text-xs leading-relaxed text-muted sm:col-span-2">Fatura registrada: {brl(closing.invoiceTotalCents)} · CNPJ do cliente: {formatCnpj(clientDigits) || '—'}. Informe abaixo o valor e o CNPJ exatamente como no comprovante.</p>
                   {hasHistory && (
-                    <label className="flex items-start gap-2 text-xs leading-relaxed text-[#E6B78B] sm:col-span-2">
+                    <label className="flex items-start gap-2 text-xs leading-relaxed text-warn sm:col-span-2">
                       <input id="payment-confirm-history" type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
                       <span>Confirmo que revisei o histórico de pagamentos anteriores ({storedPayments.length}) e que este é um novo pagamento.</span>
                     </label>
                   )}
                   {pendingSafe && (
-                    <label className="flex items-start gap-2 text-xs leading-relaxed text-[#E6B78B] sm:col-span-2">
+                    <label className="flex items-start gap-2 text-xs leading-relaxed text-warn sm:col-span-2">
                       <input id="payment-confirm-pending" type="checkbox" checked={pendingConfirmed} onChange={event => setPendingConfirmed(event.target.checked)} />
                       <span>Confirmo que revisei o pagamento legado pendente e autorizo o registro dele junto com este pagamento.</span>
                     </label>
@@ -544,7 +544,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
                   <button data-support-target="closing-register-payment" className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy || Boolean(gate) || Boolean(operationLocked)}>{busy ? 'Registrando…' : 'Registrar pagamento'}</button>
                 </form>
       )}
-      {error && <p className="mt-2 text-sm text-[#FCA5A5]" role="alert">{error}</p>}
+      {error && <p className="mt-2 text-sm text-danger-text" role="alert">{error}</p>}
     </section>
   );
 }
