@@ -62,15 +62,22 @@ test('o lembrete do tutorial pode ser dispensado e não insiste na sessão', asy
   } finally { await mounted.unmount(); globalThis.fetch = original; }
 });
 
-test('a nomeação da mascote é oferecida uma vez por perfil', async () => {
+test('R8-OBS-12: visitar Suporte não consome o convite de nome; dispensar, sim', async () => {
   const first = await mountSupport({ canManage: false, configured: true, enabled: true });
   try {
     assert.match(first.container.textContent, /Quando quiser, você pode me dar um nome\./);
   } finally { await first.unmount({ clear: false }); }
   const second = await mountSupport({ canManage: false, configured: true, enabled: true }, { clear: false });
   try {
+    assert.match(second.container.textContent, /você pode me dar um nome/, 'mere visit does not spend the invitation');
+    const dismiss = [...second.container.querySelectorAll('button')].find(b => b.textContent === 'Agora não');
+    await act(async () => dismiss.click());
     assert.doesNotMatch(second.container.textContent, /você pode me dar um nome/);
-  } finally { await second.unmount(); }
+  } finally { await second.unmount({ clear: false }); }
+  const third = await mountSupport({ canManage: false, configured: true, enabled: true }, { clear: false });
+  try {
+    assert.doesNotMatch(third.container.textContent, /você pode me dar um nome/, 'dismissed invitation stays dismissed');
+  } finally { await third.unmount(); }
 });
 
 test('a janela do tutorial pode ser arrastada pelo cabeçalho', async () => {

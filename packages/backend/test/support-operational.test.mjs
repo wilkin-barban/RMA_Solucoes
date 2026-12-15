@@ -18,7 +18,13 @@ async function fixture(t) {
   for(const [id,contract] of [[entryId,contractId],[otherEntry,otherContract]])db.prepare("INSERT INTO service_entries(id,client_uuid,contract_id,date,attendance,created_at,updated_at,note) VALUES(?,?,?,?,'ABSENCE',?,?,?)").run(id,randomUUID(),contract,'2026-12-10',now,now,'Private note not projected');
   const app=buildApp({db,config:loadConfig({}),supportFetch:async()=>assert.fail('Operational guidance must not contact DeepSeek')});
   t.after(async()=>{await app.close();db.close();});await app.ready();
-  const token=app.jwt.sign({sub:user});
+  // R8-OBS-06: data projections require a session-bound token, so the fixture carries a
+  // live session row for its sid (a legacy token without sid is refused, tested below).
+  const sid=randomUUID();
+  db.prepare('INSERT INTO refresh_tokens (id,user_id,token_hash,expires_at,session_started_at,created_at,session_id) VALUES (?,?,?,?,?,?,?)')
+    .run(randomUUID(),user,'fixture-'+sid,'2999-01-01T00:00:00.000Z',now,now,sid);
+  const token=app.jwt.sign({sub:user,sid});
+  const legacyToken=app.jwt.sign({sub:user});
   const request=(over={},auth=true)=>app.inject({method:'GET',url:'/api/support/operational?'+new URLSearchParams({clientId,contractId,month,...over}),headers:auth?{authorization:'Bearer '+token}:{}});
   const close=(state,invoice=false)=>{
     db.prepare('INSERT INTO monthly_closings(id,contract_id,month,state,created_at,updated_at,invoice_number,invoice_total_cents) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(contract_id,month) DO UPDATE SET state=excluded.state,invoice_number=excluded.invoice_number,invoice_total_cents=excluded.invoice_total_cents').run(randomUUID(),contractId,month,state,now,now,invoice?'PRIVATE-INVOICE':null,invoice?21000:null);
@@ -26,7 +32,7 @@ async function fixture(t) {
   const equip=()=>{db.prepare('INSERT INTO equipments(id,client_id,name,created_at) VALUES(?,?,?,?)').run(equipmentId,clientId,'Never projected equipment',now);
     db.prepare('INSERT INTO entry_equipments(entry_id,equipment_id) VALUES(?,?)').run(entryId,equipmentId);};
   const radar=(auth=true)=>app.inject({method:'GET',url:'/api/support/radar',headers:auth?{authorization:'Bearer '+token}:{}});
-  return {radar,request,close,db,clientId,contractId,entryId,otherClient,otherContract,otherEntry,equip};
+  return {radar,request,close,db,clientId,contractId,entryId,otherClient,otherContract,otherEntry,equip,app,legacyToken};
 }
 test('visit calculation projection respects scope and uses the resolved calculation',async t=>{
  const f=await fixture(t), scope={clientId:f.clientId,contractId:f.contractId,month,entryId:f.entryId};
@@ -107,4 +113,14 @@ test('radar returns only three actionable pointers, ordered and private, without
  f.db.prepare('UPDATE contracts SET active=0 WHERE id=?').run(f.contractId);
  f.db.prepare('UPDATE clients SET deleted_at=? WHERE id=?').run(now,f.otherClient);
  assert.deepEqual((await f.radar()).json(),{items:[]});
+});
+
+test('R8-OBS-06: a legacy token without sid cannot read operational or radar projections',async t=>{
+  const f=await fixture(t);
+  const headers={authorization:'Bearer '+f.legacyToken};
+  const operational=await f.app.inject({method:'GET',headers,
+    url:'/api/support/operational?'+new URLSearchParams({clientId:f.clientId,contractId:f.contractId,month})});
+  assert.equal(operational.statusCode,401);
+  const radar=await f.app.inject({method:'GET',url:'/api/support/radar',headers});
+  assert.equal(radar.statusCode,401);
 });

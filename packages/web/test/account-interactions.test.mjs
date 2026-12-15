@@ -76,8 +76,18 @@ function stubApi(routes = {}) {
 }
 const mutations = () => calls.filter(call => call.method !== 'GET');
 
+// Every test mounts against empty stores and an empty body, and hands the network back:
+// nothing a test leaves behind may answer inside the next one (R8-H06).
+test.afterEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  document.body.replaceChildren();
+  globalThis.fetch = originalFetch;
+});
+
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 function type(input, value) {
+  assert.ok(input, 'the input must exist before typing');
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
   setter.call(input, value);
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -1116,7 +1126,7 @@ test.after(() => { globalThis.fetch = originalFetch; });
 // about a lost answer renews it or reaches into the login that follows.
 const shellBundle = await build({
   stdin: {
-    contents: "import { createRoot } from 'react-dom/client'; import { DialogProvider } from './packages/web/src/components/DialogProvider.jsx'; import App from './packages/web/src/App.jsx'; export { createRoot, DialogProvider, App };",
+    contents: "import { createRoot } from 'react-dom/client'; import { DialogProvider } from './packages/web/src/components/DialogProvider.jsx'; import App from './packages/web/src/App.jsx'; import { clearSession } from './packages/web/src/api.js'; export { createRoot, DialogProvider, App, clearSession };",
     resolveDir: process.cwd(), sourcefile: 'account-interactions-shell.jsx', loader: 'jsx'
   },
   bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', define: { 'import.meta.env.BASE_URL': '"/app/"' },
@@ -1124,7 +1134,11 @@ const shellBundle = await build({
 });
 const shellModule = { exports: {} };
 new Function('require', 'module', 'exports', shellBundle.outputFiles[0].text)(require, shellModule, shellModule.exports);
-const { createRoot: createShellRoot, DialogProvider: ShellDialogProvider, App: Shell } = shellModule.exports;
+const { createRoot: createShellRoot, DialogProvider: ShellDialogProvider, App: Shell, clearSession: clearShellSession } = shellModule.exports;
+// One bundled client serves every shell mount in this file, so its in-memory session and
+// both stores are reset between mounts: a shell left signed in must never turn the next
+// mount into a session restore instead of the login screen (R8-H06).
+const resetShellSession = () => { clearShellSession(); window.localStorage.clear(); window.sessionStorage.clear(); };
 const account = { name: 'Ronaldo Mendes', email: 'rmasolucoes@outlook.com.br', createdAt: CREATED_AT };
 const shellIsOpen = container => Boolean(container.querySelector('nav[aria-label="Módulos"]'));
 const loginIsOpen = container => Boolean(container.querySelector('input[type="email"]'));
@@ -1132,6 +1146,7 @@ const settleShell = async (times = 8) => { for (let index = 0; index < times; in
 const sentTo = (sent, url) => sent.filter(call => call.url === url);
 /** The shell after one public login, with one scripted sign-out answer; `sent` belongs to this run. */
 async function signInShell(answerLogout) {
+  resetShellSession();
   stubApi({});
   const sent = [];
   globalThis.fetch = async (url, options = {}) => {
@@ -1159,7 +1174,7 @@ async function signInShell(answerLogout) {
   return {
     container, root, sent, signIn,
     signOut: async () => { await act(async () => { buttonByText(container, 'Sair').click(); await tick(); }); await settleShell(8); },
-    close: async () => { await act(async () => root.unmount()); container.remove(); }
+    close: async () => { await act(async () => root.unmount()); container.remove(); resetShellSession(); }
   };
 }
 

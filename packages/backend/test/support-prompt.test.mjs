@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/db.js';
-import { restorePrompt, savePrompt } from '../src/services/support-prompt.js';
+import { PROMPT_HISTORY_MAX, restorePrompt, savePrompt, scanPromptContent } from '../src/services/support-prompt.js';
 
 function prepare() {
   const db = openDatabase(':memory:');
@@ -81,5 +81,34 @@ test('the same write without a transaction leaves a half state', () => {
     assert.throws(() => untransacted('SEGUNDA VERSÃO DO PROJETO', '2026-12-02T00:00:00.000Z'), /ativação bloqueada/);
     assert.deepEqual(db.prepare('SELECT version FROM support_prompt_history').all(), [{ version: 1 }], 'sem transação o arquivo fica a meio');
     assert.equal(db.prepare('SELECT content FROM support_prompt WHERE id=1').get().content, 'PRIMEIRA VERSÃO DO PROJETO');
+  } finally { db.close(); }
+});
+
+test('R8-OBS-01: the scan refuses secrets and personal data but allows naming them', () => {
+  assert.equal(scanPromptContent('Nunca peça a senha, o token ou a chave de API ao operador.'), null);
+  assert.equal(scanPromptContent('Responda em até três frases sobre o fechamento.'), null);
+  assert.equal(scanPromptContent('Use sk-synthetic-not-a-real-key'), 'credential');
+  assert.equal(scanPromptContent('senha: valor-sintetico'), 'credential');
+  assert.equal(scanPromptContent('Authorization Bearer abcdefgh12345678'), 'credential');
+  assert.equal(scanPromptContent('escreva para alguem@example.test'), 'email');
+  assert.equal(scanPromptContent('CNPJ 12.345.678/0001-95'), 'cnpj');
+  assert.equal(scanPromptContent('documento 123.456.789-09'), 'document');
+  assert.equal(scanPromptContent('ligue (11) 98765-4321'), 'phone');
+  assert.equal(scanPromptContent('numero 12345678901234'), 'long_digits');
+  assert.equal(scanPromptContent('identificador abcdefghijklmnopqrstuvwxyz0123456789'), 'long_token');
+});
+
+test('R8-OBS-01: history is pruned to the newest versions on save and restore', () => {
+  const db = prepare();
+  try {
+    for (let version = 1; version <= PROMPT_HISTORY_MAX + 5; version++)
+      savePrompt(db, 'VERSÃO SINTÉTICA ' + version, '2026-12-01T00:00:00.000Z');
+    const versions = db.prepare('SELECT version FROM support_prompt_history ORDER BY version').all().map(row => row.version);
+    assert.equal(versions.length, PROMPT_HISTORY_MAX);
+    assert.equal(versions[0], 5, 'the oldest archived versions are pruned');
+    assert.equal(versions.at(-1), PROMPT_HISTORY_MAX + 4);
+    const restored = restorePrompt(db, versions[0], '2026-12-02T00:00:00.000Z');
+    assert.equal(restored.content, 'VERSÃO SINTÉTICA 5');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM support_prompt_history').get().n, PROMPT_HISTORY_MAX);
   } finally { db.close(); }
 });

@@ -91,7 +91,7 @@ test('o shell entrega Suporte sem esperar clientes e a mascote usa a identidade 
   } finally { await mounted.unmount(); }
 });
 
-test('a preferência da mascote é por identidade autenticada e exige provedor configurado', async () => {
+test('R8-H02: a preferência da mascote é por identidade e não exige provedor configurado', async () => {
   resetRoutes(); window.localStorage.clear(); window.sessionStorage.clear();
   baseRoutes();
   routes['/api/clients'] = () => response([]); routes['/api/contracts'] = () => response([]);
@@ -114,7 +114,7 @@ test('a preferência da mascote é por identidade autenticada e exige provedor c
     await login(unconfigured.container);
     await openSupport(unconfigured.container);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)); });
-    assert.equal(unconfigured.container.querySelector('.rma-mascot'), null, 'without a configured provider there is no mascot');
+    assert.ok(unconfigured.container.querySelector('.rma-mascot'), 'local mascot exists without a configured provider');
   } finally { await unconfigured.unmount(); }
 });
 

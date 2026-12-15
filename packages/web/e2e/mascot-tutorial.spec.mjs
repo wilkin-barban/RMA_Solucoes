@@ -1,5 +1,15 @@
 import { test, expect } from '@playwright/test';
 
+// Curated scripts (R8-H04) open with the scope selectors the screen really renders,
+// then walk the module controls: advance step by step until the named one is reached.
+const advanceTo = async (panel, text) => {
+  for (let step = 0; step < 8; step += 1) {
+    if ((await panel.textContent()).includes(text)) return;
+    await panel.getByRole('button', { name: 'Seguinte' }).click();
+  }
+  await expect(panel).toContainText(text);
+};
+
 test('o tutorial guiado percorre Lançamentos, aponta o primeiro controle e cancela com Escape', async ({ page, request }) => {
   const post = async (path, data, token) => {
     const response = await request.post(`http://127.0.0.1:3201/api${path}`, { data, headers: token ? { authorization: `Bearer ${token}` } : {} });
@@ -18,13 +28,14 @@ test('o tutorial guiado percorre Lançamentos, aponta o primeiro controle e canc
   await page.getByRole('button', { name: 'Lançamentos', exact: true }).click();
   await expect(page.locator('main[data-support-screen="entries"]')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Abrir mascote' }).click();
+  await page.getByRole('button', { name: /Abrir (a )?mascote/ }).click();
   await page.getByLabel('Sua pergunta').fill('/tuto');
   await page.getByRole('button', { name: 'Enviar pergunta' }).click();
 
   const panel = page.locator('.support-tutorial');
   await expect(panel).toBeVisible();
-  await expect(panel).toContainText('Novo atendimento');
+  await expect(panel).toContainText('Seletor de cliente');
+  await advanceTo(panel, 'Novo atendimento');
   // The beacon marks the real control the step names, not a copy of its label.
   await expect(page.locator('[data-support-marked="true"]')).toHaveText(/Novo atendimento/);
 
@@ -56,15 +67,18 @@ test('o tutorial de Fechamento abre no módulo ativo e Escape o cancela', async 
   await page.selectOption('#scope-client', client.id);
   await page.selectOption('#scope-contract', contract.id);
 
-  await page.getByRole('button', { name: 'Abrir mascote' }).click();
+  await page.getByRole('button', { name: /Abrir (a )?mascote/ }).click();
   await page.getByLabel('Sua pergunta').fill('/tuto');
   await page.getByRole('button', { name: 'Enviar pergunta' }).click();
 
   const panel = page.locator('.support-tutorial');
   await expect(panel).toBeVisible();
-  await expect(panel).toContainText('Abrir PDF A4');
+  await expect(panel).toContainText('Seletor de cliente');
+  await advanceTo(panel, 'Criar rascunho');
   await panel.getByRole('button', { name: 'Seguinte' }).click();
-  await expect(panel).toContainText('Criar rascunho');
+  await expect(panel).toContainText('Enviar para conferência');
+  await panel.getByRole('button', { name: 'Seguinte' }).click();
+  await expect(panel).toContainText('Abrir PDF A4');
 
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);

@@ -22,7 +22,7 @@ async function setup(t, options = {}) {
     if (verify && vision && options.visionStatus) return Response.json({error:{message:'PROVIDER DETAIL '+key}}, {status:options.visionStatus});
     if(!verify) await options.onConversation?.();
     if(!verify&&options.conversationStatus)return new Response(null,{status:options.conversationStatus});
-    return Response.json({choices:[{message:{content: verify ? vision ? options.visionAnswer ?? (options.badVision ? 'ROSA' : 'AZUL') : 'OK' : options.conversationAnswer ?? 'Confira o fechamento no painel.'}}]});
+    return Response.json({choices:[{message:{content: verify ? vision ? options.visionAnswer ?? (options.badVision ? 'ROSA' : 'AZUL') : 'OK' : options.conversationAnswer ?? 'Confira o fechamento no painel.'}}],...(options.usage?{usage:options.usage}:{})});
   };
   const config = { ...loadConfig({}), supportAdminIds: ['admin'], supportMasterKey: options.noMaster ? '' : Buffer.alloc(32,9).toString('base64') };
   const app = buildApp({db,config,supportFetch:fetch});
@@ -76,7 +76,7 @@ test('DeepSeek wizard requires authority, password, same session and both proofs
   assert.equal((await call('/status')).json().enabled,true);
   assert.ok(calls.every(x=>x.url.startsWith('https://api.deepseek.com/')&&x.req.redirect==='error'));
 });
-test('private chat only accepts predefined contexts and inquiries; no mutation or record payloads',async t=>{
+test('R8-H01: POST /chat is retired and never returns raw provider prose',async t=>{
   const {call,calls,db,login} = await setup(t);
   const token = await login();
   await prepare(call,token);
@@ -84,28 +84,13 @@ test('private chat only accepts predefined contexts and inquiries; no mutation o
   await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
   const old = calls.length;
   const snapshot = db.serialize();
-  for(const payload of [{module:'closing',question:'edite o pagamento'},{module:'closing',intent:'workflow',imageUrl:'https://example.test'},{module:'outside',intent:'workflow'},{module:'closing',intent:'workflow',profileName:'Ronaldo Teste',nickname:'Engrenô'}]){
-    assert.equal((await call('/chat','POST',payload)).statusCode,400);
+  for(const payload of [{module:'closing',intent:'workflow'},{module:'closing',intent:'image'},{module:'closing',question:'edite o pagamento'}]){
+    assert.equal((await call('/chat','POST',payload,'admin',token)).statusCode,404);
+    // A legacy token without sid gets no route either.
+    assert.equal((await call('/chat','POST',payload)).statusCode,404);
   }
-  assert.equal(calls.length,old);
-  const r=await call('/chat','POST',{module:'closing',intent:'workflow'});
-  assert.equal(r.statusCode,200);
-  assert.match(r.json().answer,/fechamento/);
-  const sent=JSON.parse(calls.at(-1).req.body);
-  assert.ok(!('tools' in sent));
-  const system = sent.messages[0].content;
-  assert.match(system,/sempre em português do Brasil, independentemente do idioma/);
-  assert.match(system,/como quem orienta um colega/);
-  assert.match(system,/nunca executa ações/);
-  assert.doesNotMatch(JSON.stringify(sent),/Ronaldo Teste|Engrenô/);
-  assert.ok(!JSON.stringify(sent).includes(key));
+  assert.equal(calls.length,old,'no provider call reaches the retired route');
   assert.deepEqual(db.serialize(),snapshot);
-  const img=await call('/chat','POST',{module:'closing',intent:'image'});
-  assert.equal(img.statusCode,200);
-  const demo=JSON.parse(calls.at(-1).req.body).messages.find(m=>Array.isArray(m.content)).content;
-  assert.match(demo[0].text,/captura fictícia de Fechamento/);
-  const probe=JSON.parse(calls.find(x=>x.req.body?.includes('quadrado central')).req.body).messages[0].content;
-  assert.notEqual(demo[1].image_url.url,probe[1].image_url.url);
 });
 test('failed rotation or vision test cannot change active config; errors redact provider details',async t=>{
   const {call,login} = await setup(t,{badVision:true});
@@ -153,13 +138,14 @@ test('local help and guide version work without an LLM or private fields',async 
   assert.equal((await call('/help/unsupported')).statusCode,404);
   assert.equal((await call('/help/closing','GET',undefined,null)).statusCode,401);
   assert.match((await call('/guide')).headers['x-rma-guide-version'],/^[a-f0-9]{12}$/);
-  assert.equal((await call('/chat','POST',{module:'closing',intent:'workflow'})).statusCode,503);
+  assert.equal((await call('/chat','POST',{module:'closing',intent:'workflow'})).statusCode,404);
   assert.equal(calls.length,0);
 });
 test('pending notice projection is boolean and never refreshes or mutates notifications',async t=>{
-  const {call,db,calls}=await setup(t);
+  const {call,db,calls,login}=await setup(t);
+  const token=await login();
   const before=db.serialize();
-  assert.deepEqual((await call('/notices')).json(),{hasPending:false});
+  assert.deepEqual((await call('/notices','GET',undefined,'admin',token)).json(),{hasPending:false});
   assert.deepEqual(db.serialize(),before);
   assert.equal(calls.length,0);
 });
@@ -170,13 +156,15 @@ test('typed conversation reconstructs only safe questions, remembers follow-ups 
   const thread='9edb119e-9114-4d24-8139-143d069bad90';
   const ask=(text,module='closing',auth=token,scope)=>call('/conversation','POST',{module,thread,text,...(scope?{scope}:{})},'admin',auth);
   assert.equal((await call('/conversation','POST',{module:'closing',thread,text:'¿Cómo saco el PDF?'},null)).statusCode,401);
+  // R8-H02: the local catalogue answers before any provider is configured.
   const off=await ask('¿Cómo saco el PDF?');
-  assert.equal(off.statusCode,503);
-  assert.equal(off.json().error,'support_unavailable');
+  assert.equal(off.statusCode,200,off.body);
+  assert.equal(off.json().source,'local');
+  assert.match(off.json().answer,/PDF A4/);
   assert.equal(calls.length,0);
   await prepare(call,token);
   await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
-  assert.equal((await ask('¿Cómo saco el PDF?')).statusCode,503,'saving alone does not enable the mascot');
+  assert.equal((await ask('¿Cómo saco el PDF?')).statusCode,200,'saving without enabling still answers locally');
   await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
   const otherToken=await login('other');
   const state=db.serialize();
@@ -205,9 +193,9 @@ test('typed conversation reconstructs only safe questions, remembers follow-ups 
   assert.deepEqual(db.serialize(),state);
 });
 
-// The chat answers from the reviewed local facts, so disabling the assistant must simply close it: no
-// provider round trip exists to discard, and nothing is left half-answered.
-test('disabling the assistant closes the chat instead of leaving an answer pending',{timeout:10000},async t=>{
+// R8-H02: the chat answers from reviewed local facts, so disabling the provider must not
+// close it: local help keeps working and no provider round trip is involved either way.
+test('disabling the provider keeps the local chat answering',{timeout:10000},async t=>{
   const {call,calls,login}=await setup(t);
   const token=await login();
   await prepare(call,token);
@@ -219,8 +207,8 @@ test('disabling the assistant closes the chat instead of leaving an answer pendi
   const before=calls.length;
   assert.equal((await call('/enabled','PUT',{enabled:false,currentPassword:password},'admin',token)).statusCode,200);
   const closed=await call('/conversation','POST',{module:'closing',thread:'9edb119e-9114-4d24-8139-143d069bad90',text:'Como abro o PDF?'},'admin',token);
-  assert.equal(closed.statusCode,503);
-  assert.deepEqual(closed.json(),{error:'support_unavailable'});
+  assert.equal(closed.statusCode,200,closed.body);
+  assert.equal(closed.json().source,'local');
   assert.equal(calls.length,before,'no provider call on either side');
 });
 
@@ -476,10 +464,8 @@ test('free mode sends the saved master prompt to the provider',async t=>{
   assert.ok(['provider','local'].includes(reply.json().source),JSON.stringify(reply.json()));
   assert.ok(JSON.parse(sent.req.body).messages[0].content.includes(master),'o prompt guardado vai ao provedor');
   calls.length=0;
-  const chat=await call('/chat','POST',{module:'closing',intent:'workflow'},'admin',token);
-  assert.equal(chat.statusCode,200,chat.body);
-  const demo=calls.find(c=>c.url.endsWith('/chat/completions'));
-  assert.ok(JSON.parse(demo.req.body).messages[0].content.includes(master),'o chat de demonstração também usa o prompt guardado');
+  assert.equal((await call('/chat','POST',{module:'closing',intent:'workflow'},'admin',token)).statusCode,404,'R8-H01: no demo route echoes the master prompt');
+  assert.equal(calls.length,0);
 });
 
 test('a provider failure falls back to the local answer instead of failing the request',async t=>{
@@ -774,4 +760,148 @@ test('R1-001: /ask não envia a data exata da tarifa e o radar local a conserva'
   const radar = await call('/radar','GET',undefined,'admin',token);
   assert.equal(radar.statusCode,200,radar.body);
   assert.ok(JSON.stringify(radar.json()).includes(soon),'o radar do painel conserva a data');
+});
+
+test('R8-H02: conversation works with a malformed master key and no provider at all',async t=>{
+  const {call,calls,login}=await setup(t,{noMaster:true});
+  const token=await login();
+  const reply=await call('/conversation','POST',{module:'closing',thread:'9edb119e-9114-4d24-8139-143d069bad90',text:'Como abro o PDF?'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.equal(reply.json().source,'local');
+  assert.equal(calls.length,0);
+});
+
+test('R8-OBS-06: legacy tokens without sid are refused on data projections, status stays minimal',async t=>{
+  const {call,login,app}=await setup(t);
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  // Legacy token: signed without sid, as pre-session tokens were.
+  for(const path of ['/radar','/notices','/operational?clientId=91132556-755c-4449-9154-fe1a6cec03bf&contractId=9c661f4d-69ce-4aab-aa8c-33957363baf7&month=2026-12']){
+    assert.equal((await call(path)).statusCode,401,path);
+  }
+  const legacyStatus=await call('/status');
+  assert.equal(legacyStatus.statusCode,200);
+  assert.deepEqual(legacyStatus.json(),{canManage:false,configured:true,enabled:true,model:null});
+  const otherToken=await login('other');
+  assert.deepEqual((await call('/status','GET',undefined,'other',otherToken)).json(),
+    {canManage:false,configured:true,enabled:true,model:null},'non-admin never sees the model');
+  const adminStatus=(await call('/status','GET',undefined,'admin',token)).json();
+  assert.equal(adminStatus.canManage,true);
+  assert.equal(adminStatus.model,'deepseek-flash');
+  assert.equal(adminStatus.costCeilingConfigured,false,'no concrete cost ceiling defined yet');
+  assert.ok(adminStatus.providerUsage.calls>=3,'candidate probes are accounted');
+  assert.equal(adminStatus.providerAlert,null);
+  assert.ok(app);
+});
+
+test('R8-H07/OBS-04: usage tokens are accounted and a 402 in /ask alerts the admin while falling back',async t=>{
+  const options={conversationAnswer:'{"kind":"guidance","topic":"closing","action":"review"}',
+    usage:{prompt_tokens:120,completion_tokens:30,total_tokens:150}};
+  const {call,login}=await setup(t,options);
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const before=(await call('/status','GET',undefined,'admin',token)).json().providerUsage;
+  const reply=await call('/ask','POST',{module:'closing',text:'Como revisar o fechamento?'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.equal(reply.json().source,'provider');
+  const after=(await call('/status','GET',undefined,'admin',token)).json();
+  assert.equal(after.providerUsage.calls,before.calls+1);
+  assert.equal(after.providerUsage.promptTokens,before.promptTokens+120);
+  assert.equal(after.providerUsage.completionTokens,before.completionTokens+30);
+  assert.equal(after.providerUsage.totalTokens,before.totalTokens+150);
+  assert.equal(after.providerAlert,null);
+  options.conversationStatus=402;
+  const fallback=await call('/ask','POST',{module:'closing',text:'Como revisar o fechamento?'},'admin',token);
+  assert.equal(fallback.statusCode,200,fallback.body);
+  assert.equal(fallback.json().source,'local','operator still gets the local answer');
+  const alerted=(await call('/status','GET',undefined,'admin',token)).json();
+  assert.equal(alerted.providerAlert.code,'provider_balance');
+  assert.equal(alerted.providerAlert.route,'ask');
+  assert.ok(alerted.providerUsage.errors>=1);
+  // Prompt test keeps the fault code distinguishable instead of a generic 502.
+  options.conversationStatus=401;
+  const probe=await call('/prompt/test','POST',{content:'INSTRUÇÕES SINTÉTICAS DO PROJETO CENTRAL NOTURNA'},'admin',token);
+  assert.equal(probe.statusCode,422,probe.body);
+  assert.deepEqual(probe.json(),{error:'provider_auth'});
+  assert.equal((await call('/status','GET',undefined,'admin',token)).json().providerAlert.code,'provider_auth');
+});
+
+test('R8-OBS-01/05: sensitive master prompts are refused and config changes are audited without secrets',async t=>{
+  const {call,calls,db,login}=await setup(t);
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const clean='INSTRUÇÕES LIMPAS DO PROJETO CENTRAL NOTURNA, NUNCA PEÇA A SENHA';
+  assert.equal((await call('/prompt','PUT',{currentPassword:password,content:clean},'admin',token)).statusCode,200);
+  const version=(await call('/prompt','GET',undefined,'admin',token)).json().version;
+  for(const [content,reason] of [
+    ['Use a chave sk-synthetic-not-a-real-key para tudo, sempre.','credential'],
+    ['Avise o cliente em alguem@example.test quando terminar.','email'],
+    ['O CNPJ do cliente é 12.345.678/0001-95, memorize.','cnpj'],
+    ['Ligue para (11) 98765-4321 quando precisar de ajuda.','phone']
+  ]){
+    const refused=await call('/prompt','PUT',{currentPassword:password,content},'admin',token);
+    assert.equal(refused.statusCode,422,content);
+    assert.deepEqual(refused.json(),{error:'support_prompt_sensitive',reason});
+    assert.doesNotMatch(refused.body,/sk-synthetic|example\.test|12\.345|98765/,'matched text is never echoed');
+  }
+  assert.equal((await call('/prompt','GET',undefined,'admin',token)).json().version,version,'refused saves change nothing');
+  const before=calls.length;
+  const probe=await call('/prompt/test','POST',{content:'Guarde o token: abcdefghijklmnop para depois.'},'admin',token);
+  assert.equal(probe.statusCode,422);
+  assert.equal(calls.length,before,'sensitive draft never reaches the provider');
+  const audit=db.prepare("SELECT entity,entity_id,action,actor_id FROM audit_events WHERE entity='support' ORDER BY created_at,rowid").all();
+  assert.deepEqual(audit.map(row=>row.action),
+    ['support.config_saved','support.enabled','support.prompt_saved']);
+  assert.ok(audit.every(row=>row.actor_id==='admin'));
+  assert.doesNotMatch(JSON.stringify(audit),/sk-synthetic|INSTRUÇÕES LIMPAS/,'audit carries no key or prompt text');
+  await call('/enabled','PUT',{enabled:false,currentPassword:password},'admin',token);
+  await call('/config','DELETE',{currentPassword:password},'admin',token);
+  const actions=db.prepare("SELECT action FROM audit_events WHERE entity='support' ORDER BY created_at,rowid").all().map(row=>row.action);
+  assert.deepEqual(actions.slice(-2),['support.disabled','support.config_deleted']);
+});
+
+test('R8-OBS-03: a provider kind that contradicts the local intent falls back locally',async t=>{
+  const {call,login}=await setup(t,{conversationAnswer:'{"kind":"guidance","topic":"closing","action":"review"}'});
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  // Status question, guidance kind: the model may not change the answer type.
+  const reply=await call('/ask','POST',{module:'closing',text:'Tenho algo pendente?'},'admin',token);
+  assert.equal(reply.statusCode,200,reply.body);
+  assert.equal(reply.json().source,'local');
+  assert.match(reply.json().answer,/Selecione|pendências/i);
+});
+
+test('R8-OBS-16: greeting spends one bucket and no provider call; guide and candidate/test are rate limited',async t=>{
+  const {call,calls,login}=await setup(t);
+  const token=await login();
+  await prepare(call,token);
+  await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
+  await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
+  const before=calls.length;
+  for(let i=0;i<8;i++){
+    const reply=await call('/ask','POST',{module:'closing',text:'Olá'},'admin',token);
+    assert.equal(reply.statusCode,200,reply.body);
+    assert.match(reply.json().answer,/Olá/);
+  }
+  assert.equal((await call('/ask','POST',{module:'closing',text:'Olá'},'admin',token)).statusCode,429,'ninth greeting hits the single bucket');
+  assert.equal(calls.length,before,'greetings never call the provider');
+  for(let i=0;i<6;i++)assert.equal((await call('/guide','GET',undefined,'admin',token)).statusCode,200);
+  assert.equal((await call('/guide','GET',undefined,'admin',token)).statusCode,429,'guide download is rate limited per user');
+  // Candidate probe limit: a fresh candidate, then repeated probes.
+  assert.equal((await call('/candidate','POST',{apiKey:key,currentPassword:password},'admin',token)).statusCode,200);
+  let limited=false;
+  for(let i=0;i<12;i++){
+    const probe=await call('/candidate/test','POST',{model:'deepseek-flash',kind:'text'},'admin',token);
+    if(probe.statusCode===429){limited=true;break;}
+    assert.equal(probe.statusCode,200,probe.body);
+  }
+  assert.ok(limited,'candidate/test is rate limited per user');
 });

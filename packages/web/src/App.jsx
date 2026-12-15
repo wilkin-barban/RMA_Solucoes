@@ -17,7 +17,7 @@ import NotificationCenter from './components/NotificationCenter.jsx';
 import Support, { mascotPreference, rememberMascot, SupportMascot } from './modules/Support.jsx';
 import { createReminderGate } from './modules/support-reminders.mjs';
 import { createRadarGate, issueMessage } from './modules/support-assistance.mjs';
-import { mascotIsAvailable } from './modules/support-identity.mjs';
+import { aiIsAvailable } from './modules/support-identity.mjs';
 
 
 const modules = [
@@ -508,11 +508,15 @@ export default function App() {
   };
   const shared = { openHistoryClosing, setSupportEntry, recordSupportIssue, clients, contracts, clientId: activeScope.clientId, setClientId: setModuleClient, contractId: activeScope.contractId, setContractId: setModuleContract, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
   const paymentBlocked = paymentLock && !paymentEscaped;
-  const supportBlocked = Boolean(extendOpen||dialog?.helpOpen||dialog?.appDialogOpen||paymentBlocked||sessionWarning||refreshBlocked);
-  const mascotAvailable = mascotIsAvailable(supportSettings);
+  // R8-H03: session/payment banners are not modals; they must not unmount or
+  // destroy the mascot chat. Only real modals block (hide/inert) it.
+  const supportBlocked = Boolean(extendOpen||dialog?.helpOpen||dialog?.appDialogOpen);
+  // R8-H02: mascot/local guide/tutorial exist without AI and survive a failed
+  // status read; only free mode needs DeepSeek configured+enabled.
+  const mascotAvailable = Boolean(supportIdentity);
+  const aiAvailable = aiIsAvailable(supportSettings);
   const mascotEnabled = Boolean(supportIdentity && (supportVisibility?.owner === supportIdentity ? supportVisibility.visible : mascotPreference(supportIdentity)));
   const toggleMascot = visible => {
-    if (!mascotAvailable) return;
     rememberMascot(supportIdentity,visible);
     setSupportVisibility({owner:supportIdentity,visible});
   };
@@ -606,7 +610,7 @@ export default function App() {
           </> : null)}
         </main>
       </div>
-      {mascotAvailable && mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} profileName={user.name} module={active} scope={supportScope} context={supportContext} issue={supportIssue?.context===supportContext?supportIssue:null} onUnavailable={reloadSupport} radarGate={radarGate} onOpenRadar={openRadarItem} reminderGate={reminderGate} revision={dataRevision} onOpenClosing={() => { if (supportScope?.contractId) openHistoryClosing(supportScope.clientId, supportScope.contractId, supportScope.month); }} blocked={supportBlocked} onOpenSupport={()=>navigate('support')} configEpoch={supportEpoch} />}
+      {mascotAvailable && mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} profileName={user.name} module={active} scope={supportScope} context={supportContext} issue={supportIssue?.context===supportContext?supportIssue:null} onUnavailable={reloadSupport} radarGate={radarGate} onOpenRadar={openRadarItem} reminderGate={reminderGate} revision={dataRevision} onOpenClosing={() => { if (supportScope?.contractId) openHistoryClosing(supportScope.clientId, supportScope.contractId, supportScope.month); }} blocked={supportBlocked} onOpenSupport={()=>navigate('support')} configEpoch={supportEpoch} aiAvailable={aiAvailable} statusError={Boolean(supportStatusError?.owner===supportOwner && supportStatusError.error)} />}
       {extendOpen && (
         <div className="session-extend-backdrop" role="dialog" aria-modal="true" aria-label="Estender sessão">
           <div className="session-extend">

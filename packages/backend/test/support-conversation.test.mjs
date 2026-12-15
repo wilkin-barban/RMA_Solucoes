@@ -117,3 +117,10 @@ test('the catalogued answer wraps the fact with one emoji and keeps the fact int
  const screen=conversationPlan('parameters','O que posso fazer nesta tela?');
  assert.equal((catalogAnswer(screen.topic).match(/\p{Extended_Pictographic}/gu)??[]).length,1,'screen answers are wrapped too');
 });
+
+test('R8-OBS-15: expired sessions are described as the panel actually shows them',()=>{
+ const plan=conversationPlan('account','Como identifico as sessões expiradas?');
+ assert.match(plan.topic.fact,/já estava aberta quando uma sessão venceu/);
+ assert.match(plan.topic.fact,/ao recarregar a página, sessões vencidas deixam de ser listadas/);
+ assert.doesNotMatch(plan.topic.fact,/Uma sessão vencida aparece como Expirada/);
+});
