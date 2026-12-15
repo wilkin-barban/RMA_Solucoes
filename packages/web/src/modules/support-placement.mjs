@@ -1,8 +1,13 @@
-const margin=8, gap=8, launcher=68;
+const margin=8, gap=8;
+// Mascot legibility: the launcher grew from 68px so the idle props read at
+// real size. Narrow viewports keep a smaller cap so it covers less content.
+// support.css mirrors these two sizes; keep them in sync.
+export const launcherSizeForViewport=width=>width<=640?76:88;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 
 export function chatPlacement([x,y], viewport) {
   const {left,top,width,height}=viewport;
+  const launcher=launcherSizeForViewport(width);
   // R8-H05: a slightly narrower/shorter chat covers less of the cards behind it.
   const panelWidth=Math.max(1,Math.min(380,width-2*margin));
   const minY=top+margin, maxY=top+height-margin;
@@ -23,6 +28,7 @@ export function chatPlacement([x,y], viewport) {
  * viewport. `size` is the bubble's approximate box. */
 export function nudgePlacement([x,y], viewport, size={width:320,height:150}) {
   const {left,top,width,height}=viewport;
+  const launcher=launcherSizeForViewport(width);
   const bubbleWidth=Math.max(1,Math.min(size.width,width-2*margin));
   const bubbleHeight=Math.max(1,Math.min(size.height,height-2*margin));
   const anchorX=clamp(x,left+margin,Math.max(left+margin,left+width-margin-launcher));

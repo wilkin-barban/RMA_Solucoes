@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chatPlacement } from '../src/modules/support-placement.mjs';
+import { chatPlacement, launcherSizeForViewport } from '../src/modules/support-placement.mjs';
 
 test('dragging the mascot shifts the chat instead of pinning it to the corner',()=>{
  const viewport={left:0,top:0,width:1100,height:760};
@@ -13,7 +13,7 @@ test('the mobile chat opens below a top anchor and above a bottom anchor, inside
  const viewport={left:0,top:0,width:390,height:820};
  const top=chatPlacement([8,12],viewport), bottom=chatPlacement([332,745],viewport);
  assert.equal(top.direction,'below');
- assert.equal(top.top,12+68+8,'the full artwork and a gap fit above the open chat');
+ assert.equal(top.top,12+76+8,'the full artwork and a gap fit above the open chat');
  assert.equal(bottom.direction,'above');
  for (const p of [top,bottom]) {
    assert.ok(p.left>=8 && p.left+p.width<=382);
@@ -27,4 +27,11 @@ test('an on-screen keyboard and a zoomed viewport still leave the chat usable',(
  assert.ok(p.left>=13 && p.left+p.width<=317);
  assert.ok(p.top>=248 && p.top<=582 && p.top-p.maxHeight>=248);
  assert.ok(p.maxHeight>200);
+});
+
+test('launcher size grows for legibility with a narrow-viewport cap',()=>{
+ assert.equal(launcherSizeForViewport(1920),88);
+ assert.equal(launcherSizeForViewport(641),88);
+ assert.equal(launcherSizeForViewport(640),76);
+ assert.equal(launcherSizeForViewport(390),76);
 });
