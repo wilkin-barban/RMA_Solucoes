@@ -3,7 +3,9 @@ import { test, expect } from '@playwright/test';
 // Operator report 16/12/2026: inline messages (CNPJ duplicate / invalid)
 // were bare coloured text on the card and hard to read. They must render
 // as padded semantic panels at 14px with AA contrast, at phone and
-// desktop widths.
+// desktop widths. The e2e database is shared across specs, so the
+// client uses unique CNPJs and a ZZZ name that never becomes the
+// default scope of later specs.
 async function login(page) {
   await page.goto('/app/');
   await page.getByLabel('E-mail', { exact: true }).fill('e2e@example.invalid');
@@ -55,7 +57,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     const add = page.getByRole('button', { name: 'Adicionar', exact: true });
 
     // Invalid CNPJ: field error as a danger panel under the field.
-    await name.fill('Cliente Mensagem QA');
+    await name.fill('ZZZ Mensagem QA');
     await cnpj.fill('94382967000121');
     await add.click();
     const invalid = page.locator('#client-cnpj-error');
@@ -64,11 +66,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await page.screenshot({ path: `test-results/inline-message-cnpj-invalid-${viewport.width}.png` });
 
     // Valid client, then the same CNPJ again: duplicate explanation panel.
-    const validCnpj = viewport.width === 390 ? '11222333000181' : '04252011000110';
+    const validCnpj = viewport.width === 390 ? '12345678000195' : '98765432000198';
     await cnpj.fill(validCnpj);
     await add.click();
-    await expect(page.getByText('Cliente Mensagem QA').first()).toBeVisible();
-    await name.fill('Outro Cliente QA');
+    await expect(page.getByText('ZZZ Mensagem QA').first()).toBeVisible();
+    await name.fill('ZZZ Outro QA');
     await cnpj.fill(validCnpj);
     await add.click();
     const duplicate = page.locator('#client-create-error');
