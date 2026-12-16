@@ -74,6 +74,67 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
+/* Visible scrollbars are part of the panel chrome: overlay-only bars made
+   every module look unscrollable. The app shell owns the viewport, the module
+   area scrolls, and internal lists/tables/dialogs/chat use the same bar. */
+.app-shell { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+.app-body { min-height: 0; }
+.app-nav { min-height: 0; overflow-x: auto; overflow-y: hidden; scrollbar-gutter: stable; }
+.app-main { min-height: 0; overflow-x: hidden; overflow-y: scroll; scrollbar-gutter: stable; overscroll-behavior: contain; }
+@media (min-width: 768px) {
+  .app-nav { overflow-x: hidden; overflow-y: auto; }
+}
+/* Firefox: standard properties. Chromium/Safari: explicit WebKit pseudo
+   elements — setting scrollbar-width/color there overrides the pseudo
+   elements and the bar goes back to an invisible overlay. */
+@supports not selector(::-webkit-scrollbar) {
+  html, body, .app-main, .app-nav, .dialog-panel, .wizard-body,
+  .overflow-auto, .overflow-x-auto, .overflow-y-auto, textarea,
+  .support-transcript, .support-tutorial {
+    scrollbar-width: auto;
+    scrollbar-color: var(--color-muted) var(--color-field-deep);
+  }
+}
+html::-webkit-scrollbar, body::-webkit-scrollbar,
+.app-main::-webkit-scrollbar, .app-nav::-webkit-scrollbar,
+.dialog-panel::-webkit-scrollbar, .wizard-body::-webkit-scrollbar,
+.overflow-auto::-webkit-scrollbar, .overflow-x-auto::-webkit-scrollbar,
+.overflow-y-auto::-webkit-scrollbar, textarea::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+html::-webkit-scrollbar-track, body::-webkit-scrollbar-track,
+.app-main::-webkit-scrollbar-track, .app-nav::-webkit-scrollbar-track,
+.dialog-panel::-webkit-scrollbar-track, .wizard-body::-webkit-scrollbar-track,
+.overflow-auto::-webkit-scrollbar-track, .overflow-x-auto::-webkit-scrollbar-track,
+.overflow-y-auto::-webkit-scrollbar-track, textarea::-webkit-scrollbar-track {
+  background: var(--color-field-deep);
+  border-left: 1px solid var(--color-line-soft);
+}
+html::-webkit-scrollbar-thumb, body::-webkit-scrollbar-thumb,
+.app-main::-webkit-scrollbar-thumb, .app-nav::-webkit-scrollbar-thumb,
+.dialog-panel::-webkit-scrollbar-thumb, .wizard-body::-webkit-scrollbar-thumb,
+.overflow-auto::-webkit-scrollbar-thumb, .overflow-x-auto::-webkit-scrollbar-thumb,
+.overflow-y-auto::-webkit-scrollbar-thumb, textarea::-webkit-scrollbar-thumb {
+  background: var(--color-muted);
+  border: 3px solid var(--color-field-deep);
+  border-radius: 999px;
+  min-height: 44px;
+}
+html::-webkit-scrollbar-thumb:hover, body::-webkit-scrollbar-thumb:hover,
+.app-main::-webkit-scrollbar-thumb:hover, .app-nav::-webkit-scrollbar-thumb:hover,
+.dialog-panel::-webkit-scrollbar-thumb:hover, .wizard-body::-webkit-scrollbar-thumb:hover,
+.overflow-auto::-webkit-scrollbar-thumb:hover, .overflow-x-auto::-webkit-scrollbar-thumb:hover,
+.overflow-y-auto::-webkit-scrollbar-thumb:hover, textarea::-webkit-scrollbar-thumb:hover {
+  background: var(--color-soft);
+}
+html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
+.app-main::-webkit-scrollbar-corner, .app-nav::-webkit-scrollbar-corner,
+.dialog-panel::-webkit-scrollbar-corner, .wizard-body::-webkit-scrollbar-corner,
+.overflow-auto::-webkit-scrollbar-corner, .overflow-x-auto::-webkit-scrollbar-corner,
+.overflow-y-auto::-webkit-scrollbar-corner, textarea::-webkit-scrollbar-corner {
+  background: var(--color-field-deep);
+}
 .dialog-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 1rem; background: rgba(8, 20, 31, .82); }
 .dialog-panel { width: min(100%, 30rem); max-height: calc(100vh - 2rem); overflow: auto; background: var(--color-card); border: 1px solid var(--color-line-strong); border-top: 3px solid var(--color-accent); border-radius: 12px; padding: 1.35rem; box-shadow: 0 18px 50px rgba(0, 0, 0, .4); }
 .dialog-title { color: var(--color-text); font-size: 1.1rem; font-weight: 600; }

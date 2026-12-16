@@ -97,3 +97,9 @@ Una densidad objetivo: listas consultables compactas (tarjetas de histórico
 con hechos en grid, sin frase repetida por tarjeta), sin desiertos de
 500px junto a columnas saturadas. Si una pantalla necesita scroll interno
 y otra está mitad vacía, el layout está mal repartido.
+
+La barra de desplazamiento es parte visible del panel, no un overlay que
+aparece al pasar el ratón: el shell ocupa el viewport, el área de módulo
+(`.app-main`) desplaza en vertical con barra permanente y contraste
+suficiente cuando el contenido excede, y la misma barra se usa en menú,
+tablas, listas, diálogos, tutorial y chat de la mascota.

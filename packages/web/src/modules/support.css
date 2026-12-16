@@ -97,7 +97,7 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-greeting{overflow-wrap:anywhere}
 .support-name-action{justify-self:start;font-size:.85rem}
 
-.support-transcript{display:flex;flex-direction:column;gap:.4rem;flex:1;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;padding:.6rem .7rem;scrollbar-width:thin;scrollbar-color:var(--color-line-strong) transparent}
+.support-transcript{display:flex;flex-direction:column;gap:.4rem;flex:1;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;padding:.6rem .7rem;scrollbar-width:auto;scrollbar-color:var(--color-muted) var(--color-field-deep)}
 .support-message-group{display:flex;flex-direction:column;gap:.3rem}
 .support-message{max-width:88%;padding:.42rem .6rem;border-radius:.8rem;overflow-wrap:anywhere;white-space:pre-wrap;font-size:.82rem;line-height:1.35;animation:support-message-in .18s ease-out}
 .support-message p{margin:0}
@@ -211,3 +211,10 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-mascot-valve{transform-origin:140px 112px;animation:support-mascot-valve-turn 3.4s ease-in-out 1}
 @keyframes support-mascot-valve-turn{0%{transform:rotate(0)}55%{transform:rotate(120deg)}75%{transform:rotate(105deg)}100%{transform:rotate(120deg)}}
 @media(prefers-reduced-motion:reduce){.support-mascot-idle-prop{display:none}}
+
+/* Same permanent, contrasting bar as the module area (see styles.css). */
+.support-transcript::-webkit-scrollbar,.support-tutorial::-webkit-scrollbar{width:14px;height:14px}
+.support-transcript::-webkit-scrollbar-track,.support-tutorial::-webkit-scrollbar-track{background:var(--color-field-deep);border-left:1px solid var(--color-line-soft)}
+.support-transcript::-webkit-scrollbar-thumb,.support-tutorial::-webkit-scrollbar-thumb{background:var(--color-muted);border:3px solid var(--color-field-deep);border-radius:999px;min-height:44px}
+.support-transcript::-webkit-scrollbar-thumb:hover,.support-tutorial::-webkit-scrollbar-thumb:hover{background:var(--color-soft)}
+.support-tutorial{scrollbar-gutter:stable}

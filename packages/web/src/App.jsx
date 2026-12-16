@@ -522,7 +522,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-full min-h-screen flex-col" data-support-app>
+    <div className="app-shell flex flex-col" data-support-app>
       <header className="flex items-center justify-between gap-4 border-b border-line-soft bg-header px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <img src={`${import.meta.env.BASE_URL}favicon-192.png`} width="32" height="32" alt="" aria-hidden="true" className="rounded-[9px]" />
@@ -539,8 +539,8 @@ export default function App() {
           <button type="button" className="btn" data-support-target="global-logout" onClick={logoutFromUi} aria-disabled={paymentBlocked || undefined}>Sair</button>
         </div>
       </header>
-      <div className="flex flex-1 flex-col md:flex-row">
-        <nav aria-label="Módulos" className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-line-soft bg-rail p-2 md:w-60 md:flex-col md:border-b-0 md:border-r md:p-3">
+      <div className="app-body flex flex-1 flex-col md:flex-row">
+        <nav aria-label="Módulos" className="app-nav flex shrink-0 flex-row gap-1 border-b border-line-soft bg-rail p-2 md:w-60 md:flex-col md:border-b-0 md:border-r md:p-3">
           {modules.map(({ id, label, Icon }) => (
             <button key={id} data-support-target={'nav-'+id} type="button" className="rail-link whitespace-nowrap" aria-current={active === id ? 'page' : undefined} aria-disabled={paymentBlocked || undefined} onClick={() => navigate(id)}>
               <Icon /><span>{label}</span>
@@ -560,7 +560,7 @@ export default function App() {
                 : <p>Nenhum contrato selecionado neste módulo</p>}
           </section>
         </nav>
-        <main className="min-w-0 flex-1 p-4 sm:p-6" data-support-screen={active}>
+        <main className="app-main min-w-0 flex-1 p-4 sm:p-6" data-support-screen={active}>
           {sessionWarning && (
             <div className="session-notice session-notice--warning mb-4" role="status" aria-live="polite">
               <p>Sua sessão termina às {clockLabel(sessionWarning.endsAt)} ({remainingLabel(sessionWarning.remainingMs)}), pelo limite de segurança de 8 horas.</p>
