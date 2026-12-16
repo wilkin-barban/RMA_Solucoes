@@ -411,8 +411,8 @@ export default function Account({ shared }) {
         </div>
       </div>
       {error && <p className="account-error mb-4" role="alert">{error}</p>}
-      <div className="account-grid items-start">
-        <form onSubmit={saveProfile} className="panel account-panel">
+      <div className="account-grid">
+        <form onSubmit={saveProfile} className="panel account-panel" data-account-card="profile">
           <div className="account-panel-head">
             <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M5 20c.6-3.6 3-5.5 7-5.5s6.4 1.9 7 5.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></span>
             <div><h2 className="text-sm font-semibold">Dados de acesso</h2><p className="mt-1 text-xs text-muted">O nome aparece no painel; o e-mail é o seu login.</p></div>
@@ -426,7 +426,7 @@ export default function Account({ shared }) {
           <div className="account-actions"><button data-support-target="account-profile" className="btn btn-primary" type="submit" disabled={busy === 'profile'}>{busy === 'profile' ? 'Salvando…' : 'Salvar dados'}</button></div>
         </form>
 
-        <form onSubmit={savePassword} className="panel account-panel">
+        <form onSubmit={savePassword} className="panel account-panel" data-account-card="password">
           <div className="account-panel-head">
             <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></span>
             <div><h2 className="text-sm font-semibold">Alterar senha</h2><p className="mt-1 text-xs text-muted">Ao alterar, todas as sessões abertas serão encerradas.</p></div>
@@ -439,22 +439,21 @@ export default function Account({ shared }) {
           <div className="account-actions"><button data-support-target="account-password" className="btn btn-primary" type="submit" disabled={busy === 'password'}>{busy === 'password' ? 'Alterando…' : 'Alterar senha'}</button></div>
           <p className="account-security">Depois da alteração, entre novamente com a nova senha.</p>
         </form>
-      </div>
 
-      <section className="panel account-panel mt-4" aria-labelledby="account-sessions-title">
+        <section className="panel account-panel account-sessions" data-account-card="sessions" aria-labelledby="account-sessions-title">
         <div className="account-panel-head">
           <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M12 8v4l3 2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></span>
           <div><h2 id="account-sessions-title" className="text-sm font-semibold">Sessões abertas</h2><p className="mt-1 text-xs text-muted">Apenas as sessões do seu acesso. Encerrar uma sessão a desconecta imediatamente.</p></div>
         </div>
         {sessionsStatus === 'loading' && sessions.length === 0 ? <p className="text-xs" role="status">Carregando sessões…</p> : null}
         {sessionsError ? <p className="account-error" role="alert">{sessionsError}</p> : null}
-        {sessions.length > 0 ? <ul className="account-fields">
+        {sessions.length > 0 ? <ul className="account-fields account-session-list">
           {sessions.map((session, index) => {
             const label = sessionLabels[index];
             const expired = isExpired(session);
             const name = session.current ? 'esta sessão' : label.name;
             return (
-              <li key={session.id ?? index} className="account-panel">
+              <li key={session.id ?? index} className="account-session-item">
                 <p className="text-xs font-semibold">{session.current ? 'Esta sessão' : 'Outra sessão'}{expired ? ' · Expirada' : ''}</p>
                 <p className="account-field-note">{sessionDate('Iniciada em', session.startedAt, label.seconds)}</p>
                 <p className="account-field-note">{sessionDate('Renovada por último em', session.lastRefreshedAt)}</p>
@@ -464,12 +463,12 @@ export default function Account({ shared }) {
             );
           })}
         </ul> : null}
-        {sessionsStatus === 'ready' && sessions.length === 0 ? <p className="text-xs">O servidor não informou nenhuma sessão ativa, então esta lista não foi confirmada.</p> : null}
+        {sessionsStatus === 'ready' && sessions.length === 0 ? <p className="account-sessions-note text-xs">O servidor não informou nenhuma sessão ativa, então esta lista não foi confirmada.</p> : null}
         {sessionsStatus === 'error' || (sessionsStatus === 'ready' && sessions.length === 0) ? <div className="account-actions"><button data-support-target="account-retry-sessions" className="btn" type="button" onClick={loadSessions} disabled={busy === 'session'}>Tentar novamente</button></div> : null}
-        {sessionsStatus === 'ready' && sessions.length > 0 && !sessions.some(session => !session.current && !isExpired(session)) ? <p className="text-xs">Nenhuma outra sessão está aberta neste acesso.</p> : null}
-      </section>
+        {sessionsStatus === 'ready' && sessions.length > 0 && !sessions.some(session => !session.current && !isExpired(session)) ? <p className="account-sessions-note text-xs">Nenhuma outra sessão está aberta neste acesso.</p> : null}
+        </section>
 
-      <section className="panel account-panel account-mfa mt-4" aria-labelledby="account-mfa-title">
+        <section className="panel account-panel account-mfa" data-account-card="mfa" aria-labelledby="account-mfa-title">
         <div className="account-panel-head">
           <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.5-8 9-4.8-1.5-8-4.5-8-9V6z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
           <div><h2 id="account-mfa-title" className="text-sm font-semibold">Verificação em duas etapas</h2><p className="mt-1 text-xs text-muted">Opcional. Adiciona um código de 6 dígitos do aplicativo autenticador ao login.</p><p className="mt-1 text-xs text-muted">Os códigos de recuperação são exibidos uma única vez, quando você os gera. Esta tela nunca mostra códigos antigos: se você perdeu o conjunto atual, gere um novo.</p></div>
@@ -495,7 +494,8 @@ export default function Account({ shared }) {
           <div className="account-mfa-grid"><label className="text-xs text-muted">Senha atual para desativar<input className="field mt-1" type="password" required value={mfaDisable.password} onChange={event => setMfaDisable(previous => ({ ...previous, password: event.target.value }))} /></label><label className="text-xs text-muted">Código atual para desativar<input className="field mt-1 tabular" autoComplete="one-time-code" maxLength="14" required value={mfaDisable.code} onChange={event => setMfaDisable(previous => ({ ...previous, code: event.target.value.toUpperCase() }))} /></label></div>
           <div className="account-actions"><button data-support-explain="account-mfa-disable" className="btn btn-danger" type="submit" disabled={busy === 'mfa'}>Desativar verificação</button></div>
         </form></>}
-      </section>
+        </section>
+      </div>
     </section>
   );
 }
