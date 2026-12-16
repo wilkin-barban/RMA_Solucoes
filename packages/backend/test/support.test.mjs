@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { openDatabase } from '../src/db.js';
@@ -49,7 +50,19 @@ test('official PDF is private and byte-identical, support works without IA',asyn
   assert.equal(r.statusCode,200);
   assert.match(r.headers['content-type'],/^application\/pdf/);
   assert.match(r.headers['content-disposition'],/attachment/);
-  assert.deepEqual(r.rawPayload,await readFile(new URL('../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url)));
+  const guideBytes=await readFile(new URL('../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url));
+  assert.deepEqual(r.rawPayload,guideBytes);
+  // The version the Suporte card shows is the hash of exactly this PDF.
+  assert.equal(r.headers['x-rma-guide-version'],createHash('sha256').update(guideBytes).digest('hex').slice(0,12));
+  assert.equal(guideBytes.subarray(0,5).toString(),'%PDF-');
+  // Editable source ships beside the PDF: Suporte/mascot chapter present and
+  // Appendix B written for a non-technical operator (no architecture jargon).
+  const guideSource=await readFile(new URL('../../../docs/central-noturna-guia-primeiros-passos.md', import.meta.url),'utf8');
+  assert.match(guideSource,/# Capítulo 13 — Suporte e a mascote/);
+  assert.match(guideSource,/Baixar guia em PDF/);
+  assert.match(guideSource,/# Apêndice B — O que muda na próxima versão/);
+  assert.match(guideSource,/O que já chegou e você já pode usar/);
+  assert.doesNotMatch(guideSource,/architecture-v2|FIXED_MONTHLY|DRAFT, SENT, BILLED, PAID/);
   assert.deepEqual((await call('/status','GET',undefined,'other')).json(),{canManage:false,configured:false,enabled:false,model:null});
 });
 test('DeepSeek wizard requires authority, password, same session and both proofs',async t=>{
