@@ -29,7 +29,7 @@ export default function ContractPanel({
         <span className="text-xs text-muted">Um por modalidade comercial</span>
       </div>
 
-      <p className="mb-3 text-xs leading-relaxed text-muted">
+      <p className="mb-3 text-sm leading-relaxed text-soft">
         A modalidade comercial (por hora ou abono), visitas incluídas e abono mensal pertencem ao contrato selecionado deste cliente.
       </p>
 

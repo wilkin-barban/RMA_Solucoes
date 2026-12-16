@@ -393,13 +393,13 @@ export default function Parameters({ shared }) {
               <div className="panel p-4 text-sm text-soft" role="status">
                 <h3 className="mb-2 text-sm font-semibold text-text">Tarifas por vigência</h3>
                 {activeClient
-                  ? <p className="text-xs leading-relaxed text-muted">{activeClient.name} ainda não tem contrato selecionado. Crie ou selecione um contrato acima para ver e cadastrar as vigências deste cliente.</p>
-                  : <p className="text-xs leading-relaxed text-muted">Selecione um cliente na lista ao lado para ver os contratos e as tarifas por vigência.</p>}
+                  ? <p className="text-sm leading-relaxed text-soft">{activeClient.name} ainda não tem contrato selecionado. Crie ou selecione um contrato acima para ver e cadastrar as vigências deste cliente.</p>
+                  : <p className="text-sm leading-relaxed text-soft">Selecione um cliente na lista ao lado para ver os contratos e as tarifas por vigência.</p>}
               </div>
             )}
 
             <div className="parameters-global" aria-label="Configuração global">
-              <p className="mb-2 text-xs leading-relaxed text-muted">
+              <p className="mb-2 text-sm leading-relaxed text-soft">
                 Feriados valem para todos os contratos e clientes. Não pertencem ao contrato selecionado acima.
               </p>
               <HolidaysPanel

@@ -66,3 +66,32 @@ test('module area has a permanent visible scrollbar in every module', async () =
   assert.match(supportCss, /\.support-transcript::-webkit-scrollbar/);
   assert.match(design, /barra de desplazamiento es parte visible/);
 });
+
+test('inline messages are readable panels, never bare coloured text', async () => {
+  for (const variant of ['.inline-message--danger', '.inline-message--warn', '.inline-message--success', '.inline-message--info']) {
+    assert.ok(styles.includes(variant), `${variant} exists`);
+  }
+  assert.match(styles, /\.inline-message \{[^}]*font-size: \.875rem;[^}]*line-height: 1\.5;/);
+  assert.match(styles, /\.inline-message--danger \{[^}]*background: var\(--color-danger-bg\)/);
+  assert.match(design, /Mensajes dentro de la aplicación/);
+  const srcDir = new URL('../src/', import.meta.url);
+  const walk = async dir => {
+    const out = [];
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const url = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir);
+      if (entry.isDirectory()) out.push(...await walk(url));
+      else if (entry.name.endsWith('.jsx')) out.push(url);
+    }
+    return out;
+  };
+  let panels = 0;
+  for (const file of await walk(srcDir)) {
+    const text = await readFile(file, 'utf8');
+    assert.doesNotMatch(text, /text-(red|amber|rose|orange)-\d+/, `${file.pathname} has no off-token message colour`);
+    for (const line of text.split('\n')) {
+      if (line.includes('inline-message')) panels += 1;
+      if (/<p role="(alert|status)">/.test(line)) assert.fail(`${file.pathname}: bare message without panel class: ${line.trim()}`);
+    }
+  }
+  assert.ok(panels >= 50, `inline-message used across modules (${panels})`);
+});

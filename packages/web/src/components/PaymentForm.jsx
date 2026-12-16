@@ -443,19 +443,19 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
         </ul>
       )}
       {pendingCapture && pendingSafe && (
-        <p className="mt-2 text-xs leading-relaxed text-warn" role="status">Há um pagamento legado pendente de registro. Confirme abaixo para registrá-lo atomicamente junto com este pagamento.</p>
+        <p className="mt-2 inline-message inline-message--warn" role="status">Há um pagamento legado pendente de registro. Confirme abaixo para registrá-lo atomicamente junto com este pagamento.</p>
       )}
       {pendingCapture && !pendingSafe && (
-        <p className="mt-2 text-xs leading-relaxed text-danger-text" role="alert">Existe um pagamento legado pendente sem identificador seguro de registro. Nenhuma alteração foi feita e o pagamento manual está bloqueado. Informe esta situação ao suporte com o contrato e o mês.</p>
+        <p className="mt-2 inline-message inline-message--danger" role="alert">Existe um pagamento legado pendente sem identificador seguro de registro. Nenhuma alteração foi feita e o pagamento manual está bloqueado. Informe esta situação ao suporte com o contrato e o mês.</p>
       )}
       {historyStatus === 'reservation_conflict' && (
-        <p className="mt-2 text-xs leading-relaxed text-danger-text" role="alert">O histórico de pagamentos deste fechamento está inconsistente (conflito de identificadores). Nenhuma alteração foi feita e o pagamento manual está bloqueado até a regularização. Informe esta situação ao suporte com o contrato e o mês.</p>
+        <p className="mt-2 inline-message inline-message--danger" role="alert">O histórico de pagamentos deste fechamento está inconsistente (conflito de identificadores). Nenhuma alteração foi feita e o pagamento manual está bloqueado até a regularização. Informe esta situação ao suporte com o contrato e o mês.</p>
       )}
       {!historyReady && !pendingCapture && historyStatus !== 'reservation_conflict' && (
-        <p className="mt-2 text-xs leading-relaxed text-danger-text" role="alert">Não foi possível verificar o histórico de pagamentos. O pagamento manual está bloqueado; atualize o fechamento antes de tentar novamente.</p>
+        <p className="mt-2 inline-message inline-message--danger" role="alert">Não foi possível verificar o histórico de pagamentos. O pagamento manual está bloqueado; atualize o fechamento antes de tentar novamente.</p>
       )}
       {gate && (
-        <div className="mt-2 rounded-lg border border-warn-line bg-warn-bg p-2.5 text-xs leading-relaxed text-warn" role="alert">
+        <div className="mt-2 inline-message inline-message--warn" role="alert">
           {gate.loading
             ? (gate.kind === 'refresh' ? 'Atualizando o histórico de pagamentos antes de uma nova confirmação…' : 'Verificando a situação do pagamento no servidor…')
             : gate.failed
@@ -497,24 +497,24 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
           )}
         </div>
       )}
-      {notice && <p className="mt-2 text-xs leading-relaxed text-warn" role="status">{notice}</p>}
+      {notice && <p className="mt-2 inline-message inline-message--warn" role="status">{notice}</p>}
       {closing?.state === 'PAID' && (
-        <p className="mt-2 text-xs leading-relaxed text-soft">
+        <p className="mt-2 text-sm leading-relaxed text-soft">
           Pagamento registrado{closing.paidAt ? ` em ${dateBR(closing.paidAt)}` : ''} · {brl(closing.paidAmountCents)} · PIX {closing.pixReference ?? '—'} · pagador {formatCnpj(closing.payerCnpj) || '—'}
         </p>
       )}
       {!historyBlocked && !gate && closing?.state !== 'PAID' && (
         currentState !== 'BILLED'
-          ? <p className="mt-2 text-xs leading-relaxed text-muted">O pagamento só pode ser registrado quando o fechamento estiver faturado.</p>
+          ? <p className="mt-2 text-sm leading-relaxed text-soft">O pagamento só pode ser registrado quando o fechamento estiver faturado.</p>
           : !invoiceReady
-            ? <p className="mt-2 text-xs leading-relaxed text-warn" role="status">Registre a fatura externa antes de registrar o pagamento.</p>
+            ? <p className="mt-2 inline-message inline-message--warn" role="status">Registre a fatura externa antes de registrar o pagamento.</p>
             : !cnpjComplete
               ? <div className="mt-2 text-xs leading-relaxed text-warn">
-                  <p role="status">{clientDigits ? 'O CNPJ do cliente é inválido. Corrija o cadastro antes de registrar o pagamento.' : 'Complete o CNPJ do cliente antes de registrar o pagamento.'}</p>
+                  <p className="inline-message inline-message--warn" role="status">{clientDigits ? 'O CNPJ do cliente é inválido. Corrija o cadastro antes de registrar o pagamento.' : 'Complete o CNPJ do cliente antes de registrar o pagamento.'}</p>
                   {onAddCnpj && <button data-support-target="closing-add-cnpj" className="btn mt-2 text-xs" type="button" onClick={onAddCnpj}>{clientDigits ? 'Corrigir CNPJ do cliente' : 'Adicionar CNPJ do cliente'}</button>}
                 </div>
               : <form onSubmit={submit} className="mt-2 grid items-end gap-2 sm:grid-cols-2">
-                  {operationLocked && <p className="text-xs leading-relaxed text-warn sm:col-span-2" role="status">Aguarde a conclusão da operação em andamento neste fechamento antes de registrar o pagamento.</p>}
+                  {operationLocked && <p className="sm:col-span-2 inline-message inline-message--warn" role="status">Aguarde a conclusão da operação em andamento neste fechamento antes de registrar o pagamento.</p>}
                   <label className="min-w-0 text-xs text-muted">Valor recebido (R$)
                     <input id="payment-amount" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={amount} onChange={event => setAmount(mergedCostInput(event.target.value, event.nativeEvent))} onBlur={() => setAmount(roundCostInput(settleCostInput(amount)))} />
                   </label>
@@ -528,7 +528,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
                   <label className="min-w-0 text-xs text-muted">Observação (opcional)
                     <input id="payment-note" className="field mt-1" maxLength={500} value={note} onChange={event => setNote(event.target.value)} />
                   </label>
-                  <p className="text-xs leading-relaxed text-muted sm:col-span-2">Fatura registrada: {brl(closing.invoiceTotalCents)} · CNPJ do cliente: {formatCnpj(clientDigits) || '—'}. Informe abaixo o valor e o CNPJ exatamente como no comprovante.</p>
+                  <p className="text-sm leading-relaxed text-soft sm:col-span-2">Fatura registrada: {brl(closing.invoiceTotalCents)} · CNPJ do cliente: {formatCnpj(clientDigits) || '—'}. Informe abaixo o valor e o CNPJ exatamente como no comprovante.</p>
                   {hasHistory && (
                     <label className="flex items-start gap-2 text-xs leading-relaxed text-warn sm:col-span-2">
                       <input id="payment-confirm-history" type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
@@ -544,7 +544,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
                   <button data-support-target="closing-register-payment" className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy || Boolean(gate) || Boolean(operationLocked)}>{busy ? 'Registrando…' : 'Registrar pagamento'}</button>
                 </form>
       )}
-      {error && <p className="mt-2 text-sm text-danger-text" role="alert">{error}</p>}
+      {error && <p className="mt-2 inline-message inline-message--danger" role="alert">{error}</p>}
     </section>
   );
 }

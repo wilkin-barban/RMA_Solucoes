@@ -129,7 +129,7 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-command-menu{display:grid;gap:.15rem;padding:.3rem;border:1px solid var(--color-line-strong);border-radius:.6rem;background:var(--color-field-deep)}
 .support-command-menu button{padding:.5rem .6rem;border:0;border-radius:.4rem;background:transparent;color:var(--color-text);font:inherit;font-size:.8rem;text-align:left}
 .support-command-menu button:hover,.support-command-menu button:focus-visible{background:var(--color-chat-mascot)}
-.support-privacy{display:block;margin-top:.25rem;color:var(--color-warn);font-size:.7rem}
+.support-privacy{display:block;margin-top:.35rem;padding:.55rem .7rem;border:1px solid var(--color-warn-line);border-radius:8px;background:var(--color-warn-bg);color:var(--color-warn);font-size:.8125rem;line-height:1.5}
 /* Footer note of the mascot chat: it sits after the composer, outside the
    form padding, so it needs its own inset or it reads flush against the
    flyout edge and clipped by its rounded corner. 13px floor (R9), warn
@@ -160,11 +160,12 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-probes{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}
 .support-probe{border:1px solid var(--color-line-strong);border-radius:.65rem;padding:.8rem;display:grid;gap:.45rem;align-content:start;justify-items:start}
 .support-probe h4{font-weight:700}
-.support-probe-result[data-result=success]{color:var(--color-success)}
-.support-probe-result[data-result=error]{color:var(--color-danger-text)}
+.support-probe-result{padding:.55rem .7rem;border:1px solid var(--color-line-strong);border-radius:8px;background:var(--color-card-deep);font-size:.875rem;line-height:1.5;overflow-wrap:anywhere}
+.support-probe-result[data-result=success]{border-color:var(--color-success-line);background:var(--color-success-bg);color:var(--color-success)}
+.support-probe-result[data-result=error]{border-color:var(--color-danger-line);background:var(--color-danger-bg);color:var(--color-danger-text)}
 .support-probe-result:empty{display:none}
 
-.support-origin{display:inline-block;color:var(--color-muted);font-size:.75rem;font-weight:600}
+.support-origin{display:inline-block;color:var(--color-soft);font-size:.8125rem;font-weight:600}
 
 .support-tutorial{position:fixed;left:max(1rem,env(safe-area-inset-left));bottom:max(5.2rem,env(safe-area-inset-bottom));width:min(24rem,calc(100vw - 2rem));max-height:min(60vh,30rem);overflow-y:auto;z-index:40;display:grid;gap:.5rem;padding:.9rem;background:var(--color-card-deep);box-shadow:0 6px 26px #0009}
 .support-tutorial-head{display:flex;align-items:center;gap:.4rem;cursor:grab;touch-action:none;user-select:none}
@@ -172,8 +173,8 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-tutorial-grip{display:grid;place-items:center;color:var(--color-muted)}
 .support-tutorial-step{margin:0;font-size:.7rem;letter-spacing:.04em;text-transform:uppercase;color:var(--color-muted)}
 .support-tutorial h3{margin:0;font-size:.95rem}
-.support-tutorial p{margin:0;font-size:.82rem;line-height:1.4}
-.support-tutorial-notice{position:fixed;left:max(1rem,env(safe-area-inset-left));bottom:max(1.6rem,env(safe-area-inset-bottom));margin:0;padding:.5rem .7rem;background:var(--color-card-hover);border-left:3px solid var(--color-accent);font-size:.8rem;z-index:41}
+.support-tutorial p{margin:0;font-size:.875rem;line-height:1.5}
+.support-tutorial-notice{position:fixed;left:max(1rem,env(safe-area-inset-left));bottom:max(1.6rem,env(safe-area-inset-bottom));margin:0;padding:.5rem .7rem;background:var(--color-card-hover);border-left:3px solid var(--color-accent);font-size:.875rem;line-height:1.5;z-index:41}
 .support-prompt-trial{margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--line)}
 .support-prompt-trial.is-approved{border-color:var(--color-success-line);background:rgba(47,125,79,.08)}
 .support-prompt-trial.is-rejected{border-color:#a33;background:rgba(170,51,51,.08)}

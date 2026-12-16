@@ -179,6 +179,11 @@ export function registerEntries(app, { db }) {
       const current = db.prepare('SELECT contract_id, date FROM service_entries WHERE id = ?').get(params.data.id);
       if (!current) return missing(reply);
       if (closed(db, current.contract_id, current.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
+      // Parts reference the entry without ON DELETE CASCADE: deleting first
+      // used to explode as an unhandled FK 500 behind the generic panel
+      // message (QA 1512, 16/12/2026). Name the blocker and the way out.
+      const parts = db.prepare('SELECT count(*) AS n FROM parts WHERE entry_id = ?').get(params.data.id).n;
+      if (parts > 0) return reply.code(409).send({ error: 'entry_has_parts', parts });
       db.prepare('DELETE FROM service_entries WHERE id = ?').run(params.data.id);
       return reply.code(204).send();
     });

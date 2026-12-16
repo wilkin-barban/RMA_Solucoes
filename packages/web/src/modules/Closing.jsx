@@ -234,7 +234,7 @@ export default function Closing({ shared }) {
         </div>
       </div>
       <Scope shared={scopeShared} />
-      {paymentLocked && <p className="mb-4 text-xs leading-relaxed text-warn" role="status">Há um pagamento pendente ou não confirmado neste fechamento. Conclua, reenvie ou verifique a situação antes de trocar cliente, contrato ou mês, reabrir ou avançar.</p>}
+      {paymentLocked && <p className="mb-4 inline-message inline-message--warn" role="status">Há um pagamento pendente ou não confirmado neste fechamento. Conclua, reenvie ou verifique a situação antes de trocar cliente, contrato ou mês, reabrir ou avançar.</p>}
       {!summary && !error && month && <Loading />}
       {summary && (
         <div className="grid items-start gap-4 xl:grid-cols-[1.2fr_1fr]">
@@ -250,7 +250,7 @@ export default function Closing({ shared }) {
               <div><dt className="text-xs text-muted">Total</dt><dd className="tabular font-semibold text-success">{brl(summary.totals.amountCents)}</dd></div>
             </dl>
             <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={closing?.state ?? summary.state} onOpenEntries={() => shared.openModule('entries')} navigationLocked={paymentLocked} embedded />
-            {invoiceDiverges && <p className="mt-4 text-sm text-warn" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
+            {invoiceDiverges && <p className="mt-4 inline-message inline-message--warn" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               {!closing && <button className="btn btn-primary" type="button" data-support-target="closing-create" onClick={create} disabled={busy || paymentLocked}>Criar rascunho</button>}
               {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':closing.state==='SENT'?'closing-bill':'closing-advance'} onClick={advance} disabled={busy || paymentLocked}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
@@ -294,7 +294,7 @@ export default function Closing({ shared }) {
                 onLockChange={handleLockChange}
               />
             : detailError
-              ? <p className="text-sm text-danger-text" role="alert">Não foi possível carregar o pagamento deste fechamento. Atualize a página e tente novamente.</p>
+              ? <p className="inline-message inline-message--danger" role="alert">Não foi possível carregar o pagamento deste fechamento. Atualize a página e tente novamente.</p>
               : <div><Loading label="Carregando pagamento…" /><button data-support-target="closing-verify-payment" className="btn mt-3 text-xs" type="button" onClick={refreshDetail}>Tentar carregar o pagamento novamente</button></div>}
         </div>
       )}
@@ -303,7 +303,7 @@ export default function Closing({ shared }) {
 }
 
 function History({ detail, error, onRetry }) {
-  if (error) return <div><p className="text-sm text-danger-text" role="alert">{error}</p><button data-support-target="global-retry" className="btn mt-3 text-xs" type="button" onClick={onRetry}>Tentar novamente</button></div>;
+  if (error) return <div><p className="inline-message inline-message--danger" role="alert">{error}</p><button data-support-target="global-retry" className="btn mt-3 text-xs" type="button" onClick={onRetry}>Tentar novamente</button></div>;
   if (!detail) return <Loading label="Carregando histórico…" />;
   return (
     <ol className="space-y-2 text-xs">

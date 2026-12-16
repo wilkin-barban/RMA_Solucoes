@@ -41,7 +41,7 @@ export function TrashContents({ data, events, onRestore, onPurge, saving, onMore
             <p className="font-semibold text-text">{kind === 'clients' ? 'Cliente' : 'Contrato'}: {item.name || item.clientName}</p>
             {kind === 'contracts' && <p className="text-soft">{item.billingMode === 'RETAINER_WITH_INCLUDED_VISITS' ? 'Abono com visitas incluídas' : 'Por hora desde a primeira visita'}</p>}
             <p className="mt-1 text-xs text-muted">Excluído em {timestamp(item.deletedAt)} · Operador: {item.deletedByName || 'Não informado'}</p>
-            {item.clientTrashed && <p className="mt-1 text-xs text-danger-text">É necessário restaurar o cliente primeiro.</p>}
+            {item.clientTrashed && <p className="mt-2 inline-message inline-message--danger">É necessário restaurar o cliente primeiro.</p>}
           </div><button data-support-target={kind==='clients'?'trash-restore-client':'trash-restore-contract'} type="button" className="btn text-xs" disabled={saving || item.clientTrashed} onClick={() => onRestore(kind, item)} aria-label={`Restaurar ${kind === 'clients' ? 'cliente' : 'contrato de'} ${item.name || item.clientName}`}>Restaurar</button></div>
         </li>)}</ul>}
       </section>)}
@@ -90,7 +90,7 @@ export default function Trash({ shared }) {
   };
   return <section aria-labelledby="trash-title">
     <div className="module-head"><h1 id="trash-title">Lixeira</h1><span>Recuperação e histórico</span></div>
-    {error && <div role="alert" className="mb-4 text-sm text-danger-text">{error} <button data-support-target="global-retry" type="button" className="btn text-xs" onClick={() => setRevision(value => value + 1)}>Tentar novamente</button></div>}
+    {error && <div role="alert" className="mb-4 inline-message inline-message--danger">{error} <button data-support-target="global-retry" type="button" className="btn text-xs" onClick={() => setRevision(value => value + 1)}>Tentar novamente</button></div>}
     {data ? <TrashContents data={data} events={events} saving={saving} moreAudit={moreAudit} onMoreAudit={async () => {
       try {
         const next = await api.audit(events.length);
@@ -98,6 +98,6 @@ export default function Trash({ shared }) {
         if (next.length) setEvents(current => [...(current ?? []), ...next]);
         setMoreAudit(next.length === 100);
       } catch (problem) { if (active.current) setError(parameterError(problem)); }
-    }} onRestore={(kind, item) => run(item.id, kind === 'clients' ? 'client' : 'contract', () => kind === 'clients' ? api.restoreClient(item.id) : api.restoreContract(item.id))} onPurge={kind => run(kind, 'purge', () => api.purgeTrash(kind))} /> : !error && <p role="status">Carregando lixeira…</p>}
+    }} onRestore={(kind, item) => run(item.id, kind === 'clients' ? 'client' : 'contract', () => kind === 'clients' ? api.restoreClient(item.id) : api.restoreContract(item.id))} onPurge={kind => run(kind, 'purge', () => api.purgeTrash(kind))} /> : !error && <p className="inline-message inline-message--info" role="status">Carregando lixeira…</p>}
   </section>;
 }

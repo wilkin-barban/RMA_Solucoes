@@ -22,7 +22,7 @@ export default function Scope({ shared, withMonth = true, withContract = true })
           </label>}
       {withContract && (visibleContracts.length > 0
         ? select('Contrato', contractId, setContractId, visibleContracts.map(contract => ({ value: contract.id, label: contractLabel(contract) })), 'scope-contract')
-        : <p role="status" className="max-w-56 text-xs text-muted">Sem contrato para este cliente. Crie um em Parâmetros.</p>)}
+        : <p role="status" className="max-w-56 inline-message inline-message--warn">Sem contrato para este cliente. Crie um em Parâmetros.</p>)}
       {withMonth && <BrDateField kind="month" id="scope-month" label="Mês" value={month} onChange={setMonth} labelClassName="text-xs font-medium text-muted" inputClassName="field mt-1 tabular" />}
     </div>
   );

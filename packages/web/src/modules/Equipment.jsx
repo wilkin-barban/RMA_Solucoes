@@ -275,7 +275,7 @@ export default function Equipment({ shared }) {
           <div className="equipment-detail-section equipment-history">
             <div className="equipment-section-head"><h3>Histórico de visitas</h3><span>{usageOf(detail ?? selected).visits} {usageOf(detail ?? selected).visits === 1 ? 'visita' : 'visitas'}</span></div>
             {detailBusy && <Loading label="Carregando histórico…" />}
-            {detailError && <p className="text-xs text-danger-text" role="alert">{detailError}</p>}
+            {detailError && <p className="inline-message inline-message--danger" role="alert">{detailError}</p>}
             {detail && !detailBusy && detail.visits.length === 0 && <p className="equipment-history-empty">Nenhuma visita registrada para este equipamento.</p>}
             {detail && !detailBusy && detail.visits.length > 0 && <ul className="equipment-visits">{detail.visits.map(visit => <li key={visit.id}><span><strong className="tabular">{dateBR(visit.date)}</strong> · {visit.start ?? '—'}–{visit.end ?? '—'} · {hours(visit.workedMinutes)}</span><span>{contractLabel(visit.contractId)}</span></li>)}</ul>}
           </div>
@@ -283,7 +283,7 @@ export default function Equipment({ shared }) {
 
         <section className="equipment-detail-section equipment-history" aria-label="Histórico de peças">
           <div className="equipment-section-head"><h3>Histórico de peças</h3></div>
-          {partHistoryError && <p role="alert">{partHistoryError}</p>}
+          {partHistoryError && <p className="inline-message inline-message--danger" role="alert">{partHistoryError}</p>}
           {!partHistory && !partHistoryError && <Loading label="Carregando peças…" />}
           {partHistory?.length === 0 && <p>Nenhuma peça registrada para este equipamento.</p>}
           {partHistory?.length > 0 && <ul className="equipment-visits">{partHistory.map(part => <li key={part.id}>

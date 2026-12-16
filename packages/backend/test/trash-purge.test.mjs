@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
-import { setup } from './helpers.mjs';
+import { setup, entryPayload } from './helpers.mjs';
 
 // R4-H04: emptying the trash failed with the generic panel error and recorded nothing.
 // Production held exactly this shape: a trashed contract with a rate schedule and a
@@ -123,5 +123,25 @@ test('emptying everything removes clients, their contracts and the linked rows i
     assert.equal(db.prepare('SELECT count(*) n FROM clients WHERE id = ?').get(owner.id).n, 1);
     assert.equal(db.prepare('SELECT count(*) n FROM monthly_closings WHERE contract_id = ?').get(contractId).n, 1, 'live closings are untouched');
     assert.equal(db.prepare('SELECT count(*) n FROM clients WHERE id = ?').get(clientId).n, 1);
+  } finally { app.config.backupDir = previous; await app.close(); rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('emptying contracts purges entries that still have parts', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'rma-purge-parts-'));
+  const { app, db, headers, clientId, contractId, equipmentId } = await setup();
+  const previous = app.config.backupDir;
+  app.config.backupDir = directory;
+  try {
+    const entry = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    assert.equal(entry.statusCode, 201, entry.body);
+    const time = new Date().toISOString();
+    db.prepare('INSERT INTO parts (id, client_id, entry_id, equipment_id, name, cost_cents, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(randomUUID(), clientId, entry.json().id, equipmentId, 'Peça QA', 3750, time, time);
+    db.prepare('UPDATE contracts SET deleted_at = ? WHERE id = ?').run(time, contractId);
+    const response = await app.inject({ method: 'POST', url: '/api/trash/purge', headers, payload: { kind: 'contracts' } });
+    assert.equal(response.statusCode, 200, response.body);
+    assert.deepEqual(response.json().removed, { clients: 0, contracts: 1 });
+    assert.equal(db.prepare('SELECT count(*) n FROM parts').get().n, 0);
+    assert.equal(db.prepare('SELECT count(*) n FROM service_entries').get().n, 0);
   } finally { app.config.backupDir = previous; await app.close(); rmSync(directory, { recursive: true, force: true }); }
 });

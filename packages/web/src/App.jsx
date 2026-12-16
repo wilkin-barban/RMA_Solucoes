@@ -415,12 +415,12 @@ export default function App() {
   }, [user, sessionExpiresAt, expireAtCap]);
 
   if (!user || restoring) issueContextRef.current=null;
-  if (restoring) return <main className="grid min-h-screen place-items-center p-6"><p role="status" className="text-sm text-muted">Restaurando sessão…</p></main>;
+  if (restoring) return <main className="grid min-h-screen place-items-center p-6"><p role="status" className="inline-message inline-message--info">Restaurando sessão…</p></main>;
   if (!user && refreshBlocked) {
     return <main className="grid min-h-screen place-items-center p-4">
       <div className="panel w-full max-w-sm p-6" role="alert">
         <h1 className="text-base font-semibold">{refreshBlocked.phase === 'profile' ? 'Perfil não carregado' : 'Sessão não confirmada'}</h1>
-        <p className="mt-2 text-xs leading-relaxed text-muted">{blockedMessage(refreshBlocked)}</p>
+        <p className="mt-2 text-sm leading-relaxed text-soft">{blockedMessage(refreshBlocked)}</p>
         {refreshBlocked.reason !== 'ambiguous' && <button data-support-explain="global-retry" type="button" className="btn btn-primary mt-4 w-full" disabled={retryingSession} onClick={retrySession}>{retryingSession ? 'Tentando…' : 'Tentar novamente'}</button>}
         <button data-support-explain="global-reauth" type="button" className={refreshBlocked.reason === 'ambiguous' ? 'btn btn-primary mt-4 w-full' : 'mt-3 w-full text-xs text-muted underline'} onClick={abandonRestore}>Entrar novamente</button>
       </div>
@@ -579,7 +579,7 @@ export default function App() {
             </div>
           )}
           {paymentLock && (
-            <div className="payment-navigation-notice mb-4 rounded-lg border border-warn-line bg-warn-bg px-4 py-3 text-xs leading-relaxed text-warn" role="status">
+            <div className="payment-navigation-notice mb-4 rounded-lg border border-warn-line bg-warn-bg px-4 py-3 inline-message inline-message--warn" role="status">
               <p>Há um pagamento pendente ou não confirmado em um fechamento. Trocar de módulo, abrir a conta e sair ficam bloqueados até concluir, reenviar ou verificar a situação do pagamento.</p>
               {!paymentEscaped ? (
                 <>
@@ -598,7 +598,7 @@ export default function App() {
           {active === 'support' && <Support key={supportOwner} userId={supportIdentity} preference={mascotEnabled} onToggle={toggleMascot}
             settings={supportSettings} onConfigChanged={acceptSupportSettings} reloadSettings={reloadSupport}
             settingsError={supportStatusError?.owner===supportOwner ? supportStatusError.error : null} />}
-          {active !== 'support' && (scopeLoading ? <p role="status">Carregando clientes e contratos…</p> : scopeResolved ? <>
+          {active !== 'support' && (scopeLoading ? <p className="inline-message inline-message--info" role="status">Carregando clientes e contratos…</p> : scopeResolved ? <>
           {active === 'overview' && <Overview shared={shared} />}
           {active === 'entries' && <Entries shared={shared} />}
           {active === 'equipment' && <Equipment shared={shared} />}

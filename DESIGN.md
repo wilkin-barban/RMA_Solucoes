@@ -71,6 +71,18 @@ Cliente/Contrato/Mês, `.form-grid` para el resto. Labels sobre el campo,
 con campo propio (`BrDateField` DD/MM/AAAA, `BrTimeField` HH:MM): una sola
 lectura, sin control nativo en otro idioma ni lectura duplicada debajo.
 
+## Mensajes dentro de la aplicación
+
+Todo mensaje que se dibuja dentro de un módulo —error, aviso, estado o
+texto explicativo— es un panel legible, nunca texto de color suelto sobre
+la tarjeta. Sistema único `.inline-message` con variantes
+`--danger`/`--warn`/`--success`/`--info`: fondo y borde semánticos de
+token, 14px, interlineado 1.5 y contraste ≥ 8:1. Errores de campo,
+duplicados y validaciones usan el mismo panel. Las notas explicativas
+viven en 13px como mínimo con texto `soft`; los párrafos de explicación
+en 14px. Diálogos (`.dialog-message`) y notas al pie de la mascota siguen
+la misma regla.
+
 ## Datos: una sola forma
 
 - Estado del fechamento: píldora `.status` con etiqueta pt-BR

@@ -43,7 +43,7 @@ export default function HolidaysPanel({
       </div>
 
       {verificationNeeded && (
-        <div role="status" className="mb-3 rounded-lg border border-warn-line bg-warn-bg p-3 text-xs leading-relaxed text-warn">
+        <div role="status" className="mb-3 inline-message inline-message--warn">
           <p>
             Não foi possível confirmar o estado atual dos feriados. As alterações dos feriados afetados ficaram bloqueadas para não gravar um estado desatualizado, pois a operação anterior pode ter sido aplicada.
           </p>
@@ -187,7 +187,7 @@ export default function HolidaysPanel({
           Registrar
         </button>
       </form>
-      <p className="mt-2 text-xs leading-relaxed text-muted">
+      <p className="mt-2 text-sm leading-relaxed text-soft">
         Uma data já cadastrada é atualizada ao registrar novamente. Para corrigir apenas o nome ou a abrangência, use «Editar» na lista.
       </p>
     </div>

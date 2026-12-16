@@ -196,3 +196,10 @@ test('entries and the parts panel describe the closed month with the same words'
     globalThis.fetch = original;
   }
 });
+
+test('entry with parts explains the blocker and the way out, never the generic message', () => {
+  const message = parameterError({ payload: { error: 'entry_has_parts', parts: 1 } });
+  assert.match(message, /peças vinculadas/);
+  assert.match(message, /Abra Peças neste lançamento, exclua as peças/);
+  assert.doesNotMatch(message, /Não foi possível concluir a operação/);
+});
