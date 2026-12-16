@@ -58,7 +58,7 @@ export default function Login({ onSuccess, notice = '', onCancel = null, compact
       </div>
       {notice && <p className="login-notice mb-4" role="status">{notice}</p>}
       {mfaToken ? <>
-        <p className="mb-4 text-xs leading-relaxed text-muted">{recovery ? 'Digite um código de recuperação não utilizado.' : 'Digite o código de 6 dígitos do seu aplicativo autenticador.'}</p>
+        <p className="mb-4 text-sm leading-relaxed text-soft">{recovery ? 'Digite um código de recuperação não utilizado.' : 'Digite o código de 6 dígitos do seu aplicativo autenticador.'}</p>
         <label className="mb-4 block text-xs font-medium text-soft">{recovery ? 'Código de recuperação' : 'Código de verificação'}
           <input className="field mt-1 tabular" inputMode={recovery ? 'text' : 'numeric'} autoComplete="one-time-code" maxLength={recovery ? 14 : 6} required autoFocus value={code} onChange={event => setCode(recovery ? event.target.value.toUpperCase() : event.target.value.replace(/\D/g, '').slice(0, 6))} />
         </label>

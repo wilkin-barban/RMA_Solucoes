@@ -530,6 +530,7 @@ export function parameterError(problem) {
     contract_type_has_entries: 'Não é possível alterar o tipo do contrato porque existem lançamentos vinculados. Mantenha o tipo anterior ou crie outro contrato.',
     charge_treatment_required: 'Selecione se o atendimento está incluído na mensalidade ou é extra.',
     charge_treatment_not_supported: 'Este contrato não aceita tratamento de cobrança. Selecione um contrato fixo ou remova o tratamento.',
+    entry_has_parts: 'Este lançamento possui peças vinculadas e não foi excluído. Abra Peças neste lançamento, exclua as peças e tente excluir o lançamento novamente.',
     contract_has_entries: 'Não é possível excluir o contrato: existem lançamentos vinculados.',
     contract_has_closings: 'Não é possível excluir o contrato: existem fechamentos ou eventos de fechamento vinculados.',
     client_has_contracts: 'Não é possível excluir o cliente: existem contratos vinculados.',

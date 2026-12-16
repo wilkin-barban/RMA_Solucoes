@@ -346,3 +346,22 @@ test('entries list requires a valid contract and month', async () => {
     assert.equal((await app.inject({ method: 'GET', url: '/api/entries?contractId=00000000-0000-4000-8000-000000000000&month=2026-99', headers })).statusCode, 400);
   } finally { await app.close(); }
 });
+
+test('deleting an entry with parts names the blocker instead of a generic 500', async () => {
+  const { app, db, headers, clientId, contractId, equipmentId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    assert.equal(created.statusCode, 201);
+    const partId = randomUUID();
+    const time = new Date().toISOString();
+    db.prepare('INSERT INTO parts (id, client_id, entry_id, equipment_id, name, cost_cents, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(partId, clientId, created.json().id, equipmentId, 'Peça QA', 3750, time, time);
+    const blocked = await app.inject({ method: 'DELETE', url: `/api/entries/${created.json().id}`, headers });
+    assert.equal(blocked.statusCode, 409, blocked.body);
+    assert.equal(blocked.json().error, 'entry_has_parts');
+    assert.equal(blocked.json().parts, 1);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM service_entries WHERE id = ?').get(created.json().id).n, 1, 'nothing was deleted');
+    db.prepare('DELETE FROM parts WHERE id = ?').run(partId);
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/entries/${created.json().id}`, headers })).statusCode, 204);
+  } finally { await app.close(); }
+});

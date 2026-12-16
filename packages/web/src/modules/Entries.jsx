@@ -302,11 +302,11 @@ export default function Entries({ shared }) {
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
         <div className="panel p-4">
           <h2 className="mb-3 text-sm font-semibold" data-support-target={editing ? undefined : "entries-new"}>{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
-          {monthClosed && <p className="mb-3 text-sm text-warn" role="status">{ENTRIES_CLOSED}</p>}
+          {monthClosed && <p className="mb-3 inline-message inline-message--warn" role="status">{ENTRIES_CLOSED}</p>}
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
             <fieldset className="contents" disabled={monthClosed || !month}>
             <BrDateField id="entry-date" label="Data" value={form.date} onChange={updateDate} onBlur={settleDate} />
-            <div className="sm:col-span-2 text-sm text-warn" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
+            <div className="sm:col-span-2 inline-message inline-message--warn" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
             <label className="text-xs text-muted">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
               <option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option>
             </select></label>
@@ -339,7 +339,7 @@ export default function Entries({ shared }) {
             <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button data-support-target="entries-cancel" className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" data-support-target="entries-save" type="submit" disabled={busy || monthClosed}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
             </fieldset>
           </form>
-          {previewError && <p className="mt-4 text-sm text-warn" role="status">{previewError}
+          {previewError && <p className="mt-4 inline-message inline-message--warn" role="status">{previewError}
             {/* OBS-03: a refused preview for another month must also say the date is not in this month. */}
             {form.date.slice(0, 7) !== month && /^\d{4}-\d{2}-\d{2}$/.test(form.date) && <> A data {dateBR(form.date)} pertence a outro mês ({monthLabel(form.date.slice(0, 7))}). Selecione esse mês para calcular a prévia.</>}
           </p>}
@@ -419,11 +419,11 @@ export function EntryAmount({ id, refreshKey }) {
   if (state.status === 'error') return <span className="entry-amount">
     {state.amount != null && <span className="tabular">{brl(state.amount)}</span>}
     <button data-support-target="entries-recalculate" type="button" className="entry-amount-error" onClick={load} title={state.message} aria-label={`Recalcular o valor deste lançamento: ${state.message}`}>Erro · recalcular</button>
-    <span role="alert" className="mt-0.5 block whitespace-normal text-xs text-danger-text">{state.message}</span>
+    <span role="alert" className="mt-0.5 whitespace-normal inline-message inline-message--danger">{state.message}</span>
   </span>;
   return <span className="tabular">
     {state.amount == null ? '…' : brl(state.amount)}
-    {state.status === 'updating' && <span role="status" className="ml-1 text-xs text-muted">atualizando</span>}
+    {state.status === 'updating' && <span role="status" className="ml-1 inline-message inline-message--info inline-message--compact">atualizando</span>}
   </span>;
 }
 
@@ -488,8 +488,8 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
   }
   return <section className="parts-panel" aria-label={`Peças do lançamento de ${dateBR(entry.date)}`}>
     <header className="parts-panel-head"><h3 className="font-semibold">Peças · {dateBR(entry.date)}</h3><span className="text-xs text-muted">{parts ? `${parts.length} peça(s)` : ''}</span></header>
-    {closingMessage && <p role="status" className="my-2 text-xs">{closingMessage}</p>}
-    {error && <p role="alert" className="my-2 text-xs text-danger-text">{error}</p>}
+    {closingMessage && <p role="status" className="my-2 inline-message inline-message--info">{closingMessage}</p>}
+    {error && <p role="alert" className="my-2 inline-message inline-message--danger">{error}</p>}
     {!parts && !error && <Loading />}
     {parts?.length === 0 && <p className="my-2 text-xs">Nenhuma peça neste lançamento.</p>}
     {parts?.map(part => <article key={part.id} className="part-card">
@@ -558,7 +558,7 @@ function PartPhotos({ partId, partName, writable, busy, mutate, reportIssue }) {
     await change(kind, 'delete', async () => { await api.deletePartPhoto(partId, photo.id); await reload(); });
   }
   return <div className="part-photos">
-    {error && <p role="alert" className="text-xs text-danger-text">{error}</p>}
+    {error && <p role="alert" className="inline-message inline-message--danger">{error}</p>}
     {!photos && !error && <p className="text-xs">Carregando fotos…</p>}
     <div className="photo-columns">
       {['BEFORE', 'AFTER'].map(kind => {
@@ -568,7 +568,7 @@ function PartPhotos({ partId, partName, writable, busy, mutate, reportIssue }) {
         const columnPending = pending?.kind === kind ? pending.action : null;
         return <section key={kind} className="photo-column" aria-busy={Boolean(columnPending)}>
           <header className="photo-column-head"><h5>{label} · {list.length}/5</h5><span>{full ? 'Limite atingido' : `${5 - list.length} disponível(is)`}</span></header>
-          {columnPending && <p role="status" className="text-xs">{columnPending === 'upload' ? 'Enviando foto' : 'Excluindo foto'} {label.toLowerCase()}…</p>}
+          {columnPending && <p role="status" className="inline-message inline-message--info">{columnPending === 'upload' ? 'Enviando foto' : 'Excluindo foto'} {label.toLowerCase()}…</p>}
           {list.length > 0 && <ul className="photo-grid">
             {list.map(photo => <li key={photo.id} className="photo-item">
               <PhotoThumbnail partId={partId} photo={photo} reportIssue={reportIssue} />

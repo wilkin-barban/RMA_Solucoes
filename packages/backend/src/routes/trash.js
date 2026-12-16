@@ -9,6 +9,12 @@ export function registerTrash(app, { db, config }) {
   // operation could not be completed. Entry and closing children cascade from their parent.
   const purgeContract = id => {
     db.prepare('DELETE FROM notifications WHERE contract_id = ?').run(id);
+    // Parts (and their photos) reference entries without cascade, so they
+    // die before the entries or the purge aborts on the foreign key.
+    db.prepare(`DELETE FROM part_photos WHERE part_id IN
+      (SELECT p.id FROM parts p JOIN service_entries e ON e.id = p.entry_id WHERE e.contract_id = ?)`).run(id);
+    db.prepare(`DELETE FROM parts WHERE entry_id IN
+      (SELECT id FROM service_entries WHERE contract_id = ?)`).run(id);
     db.prepare('DELETE FROM service_entries WHERE contract_id = ?').run(id);
     db.prepare('DELETE FROM monthly_closings WHERE contract_id = ?').run(id);
     db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(id);

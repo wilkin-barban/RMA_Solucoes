@@ -393,7 +393,7 @@ export default function Account({ shared }) {
       <div className="account-mfa-secret">{recoveryCodes.codes.map(code => <code key={code}>{code}</code>)}</div>
       <div className="flex flex-wrap gap-2"><button data-support-explain="account-copy-recovery" className="btn" type="button" onClick={copyCodes}>Copiar códigos</button><button data-support-explain="account-recovery-confirm" className="btn btn-primary" type="button" disabled={busy === 'mfa'} onClick={recoveryCodes.logout ? onLogout : confirmCodes}>{recoveryCodes.logout ? 'Já salvei, sair' : 'Confirmar códigos'}</button>{!recoveryCodes.logout && <button data-support-explain="account-recovery-discard" className="btn" type="button" disabled={busy === 'mfa' || confirmationUncertain} onClick={() => { setRecoveryCodes(null); setCopied(''); }}>Descartar</button>}</div>
       {error && <p className="account-error" role="alert">{error}</p>}
-      {copied && <p role="status">{copied}</p>}
+      {copied && <p className="inline-message inline-message--success" role="status">{copied}</p>}
     </section>
   );
 
@@ -415,7 +415,7 @@ export default function Account({ shared }) {
         <form onSubmit={saveProfile} className="panel account-panel" data-account-card="profile">
           <div className="account-panel-head">
             <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M5 20c.6-3.6 3-5.5 7-5.5s6.4 1.9 7 5.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></span>
-            <div><h2 className="text-sm font-semibold">Dados de acesso</h2><p className="mt-1 text-xs text-muted">O nome aparece no painel; o e-mail é o seu login.</p></div>
+            <div><h2 className="text-sm font-semibold">Dados de acesso</h2><p className="mt-1 text-sm leading-relaxed text-soft">O nome aparece no painel; o e-mail é o seu login.</p></div>
           </div>
           <p className="account-field-note" role="status">{createdReading(createdAtStatus, createdAt)}</p>
           <div className="account-fields">
@@ -429,7 +429,7 @@ export default function Account({ shared }) {
         <form onSubmit={savePassword} className="panel account-panel" data-account-card="password">
           <div className="account-panel-head">
             <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></span>
-            <div><h2 className="text-sm font-semibold">Alterar senha</h2><p className="mt-1 text-xs text-muted">Ao alterar, todas as sessões abertas serão encerradas.</p></div>
+            <div><h2 className="text-sm font-semibold">Alterar senha</h2><p className="mt-1 text-sm leading-relaxed text-soft">Ao alterar, todas as sessões abertas serão encerradas.</p></div>
           </div>
           <div className="account-fields">
             <label className="text-xs text-muted">Senha atual<input className="field mt-1" required type="password" autoComplete="current-password" value={passwords.currentPassword} onChange={event => setPasswords({ ...passwords, currentPassword: event.target.value })} /></label>
@@ -443,9 +443,9 @@ export default function Account({ shared }) {
         <section className="panel account-panel account-sessions" data-account-card="sessions" aria-labelledby="account-sessions-title">
         <div className="account-panel-head">
           <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M12 8v4l3 2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></span>
-          <div><h2 id="account-sessions-title" className="text-sm font-semibold">Sessões abertas</h2><p className="mt-1 text-xs text-muted">Apenas as sessões do seu acesso. Encerrar uma sessão a desconecta imediatamente.</p></div>
+          <div><h2 id="account-sessions-title" className="text-sm font-semibold">Sessões abertas</h2><p className="mt-1 text-sm leading-relaxed text-soft">Apenas as sessões do seu acesso. Encerrar uma sessão a desconecta imediatamente.</p></div>
         </div>
-        {sessionsStatus === 'loading' && sessions.length === 0 ? <p className="text-xs" role="status">Carregando sessões…</p> : null}
+        {sessionsStatus === 'loading' && sessions.length === 0 ? <p className="inline-message inline-message--info" role="status">Carregando sessões…</p> : null}
         {sessionsError ? <p className="account-error" role="alert">{sessionsError}</p> : null}
         {sessions.length > 0 ? <ul className="account-fields account-session-list">
           {sessions.map((session, index) => {
@@ -471,12 +471,12 @@ export default function Account({ shared }) {
         <section className="panel account-panel account-mfa" data-account-card="mfa" aria-labelledby="account-mfa-title">
         <div className="account-panel-head">
           <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.5-8 9-4.8-1.5-8-4.5-8-9V6z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
-          <div><h2 id="account-mfa-title" className="text-sm font-semibold">Verificação em duas etapas</h2><p className="mt-1 text-xs text-muted">Opcional. Adiciona um código de 6 dígitos do aplicativo autenticador ao login.</p><p className="mt-1 text-xs text-muted">Os códigos de recuperação são exibidos uma única vez, quando você os gera. Esta tela nunca mostra códigos antigos: se você perdeu o conjunto atual, gere um novo.</p></div>
+          <div><h2 id="account-mfa-title" className="text-sm font-semibold">Verificação em duas etapas</h2><p className="mt-1 text-sm leading-relaxed text-soft">Opcional. Adiciona um código de 6 dígitos do aplicativo autenticador ao login.</p><p className="mt-1 text-sm leading-relaxed text-soft">Os códigos de recuperação são exibidos uma única vez, quando você os gera. Esta tela nunca mostra códigos antigos: se você perdeu o conjunto atual, gere um novo.</p></div>
           <span className={`status ${mfaEnabled ? 'status-BILLED' : 'status-DRAFT'} ml-auto`}>{mfaEnabled ? 'Ativa' : 'Desativada'}</span>
         </div>
         {!mfaEnabled && !mfaSetup && <div className="account-actions"><button data-support-explain="account-authenticator" className="btn btn-primary" type="button" onClick={startMfa} disabled={busy === 'mfa'}>{busy === 'mfa' ? 'Preparando…' : 'Ativar verificação em duas etapas'}</button></div>}
         {mfaSetup && <form onSubmit={enableMfa} className="account-fields">
-          <p className="text-xs leading-relaxed text-soft">Abra o aplicativo autenticador, adicione uma conta pelo código abaixo e informe o código gerado.</p>
+          <p className="text-sm leading-relaxed text-soft">Abra o aplicativo autenticador, adicione uma conta pelo código abaixo e informe o código gerado.</p>
           <div className="account-mfa-secret"><span>Chave manual</span><code>{mfaSetup.secret}</code></div>
           <a data-support-target="account-mfa" className="text-xs text-success underline" href={mfaSetup.otpauth}>Abrir no aplicativo autenticador</a>
           <label className="text-xs text-muted">Código de 6 dígitos<input className="field mt-1 tabular" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength="6" required value={mfaCode} onChange={event => setMfaCode(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
@@ -490,7 +490,7 @@ export default function Account({ shared }) {
             <button data-support-explain="account-regenerate-confirm" className="btn btn-primary" type="submit" disabled={busy === 'mfa'}>Gerar códigos</button>
           </form>}
           <form onSubmit={disableMfa} className="account-fields">
-          <p className="text-xs leading-relaxed text-soft">Para desativar, confirme a senha atual e um código do aplicativo ou de recuperação. Todas as sessões serão encerradas.</p>
+          <p className="text-sm leading-relaxed text-soft">Para desativar, confirme a senha atual e um código do aplicativo ou de recuperação. Todas as sessões serão encerradas.</p>
           <div className="account-mfa-grid"><label className="text-xs text-muted">Senha atual para desativar<input className="field mt-1" type="password" required value={mfaDisable.password} onChange={event => setMfaDisable(previous => ({ ...previous, password: event.target.value }))} /></label><label className="text-xs text-muted">Código atual para desativar<input className="field mt-1 tabular" autoComplete="one-time-code" maxLength="14" required value={mfaDisable.code} onChange={event => setMfaDisable(previous => ({ ...previous, code: event.target.value.toUpperCase() }))} /></label></div>
           <div className="account-actions"><button data-support-explain="account-mfa-disable" className="btn btn-danger" type="submit" disabled={busy === 'mfa'}>Desativar verificação</button></div>
         </form></>}

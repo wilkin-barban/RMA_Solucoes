@@ -205,7 +205,7 @@ export default function Overview({ shared }) {
       <div className="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
         <div>
           <p className="text-sm font-semibold text-text">Histórico</p>
-          <p className="text-xs text-muted">Consulte meses fechados, faturas externas e pagamentos de todos os clientes.</p>
+          <p className="text-sm leading-relaxed text-soft">Consulte meses fechados, faturas externas e pagamentos de todos os clientes.</p>
         </div>
         <button data-support-target="overview-history" type="button" className="btn" onClick={() => shared.openModule('history')}>Abrir histórico</button>
       </div>
@@ -235,7 +235,7 @@ export default function Overview({ shared }) {
               <p className="tabular text-xs text-muted">Horas de faixas (líquidas): {hours(summary.totals.totalMinutes)} · {monthLabel(month)}</p>
             </article>
           </div>
-          <p className="mb-4 text-xs text-muted">Horas de faixas (líquidas) descontam refeições; horas registradas (brutas) são o tempo antes desse desconto. As faixas podem incluir visitas sem cobrança adicional e não incluem visitas sem vigência.</p>
+          <p className="mb-4 text-sm leading-relaxed text-soft">Horas de faixas (líquidas) descontam refeições; horas registradas (brutas) são o tempo antes desse desconto. As faixas podem incluir visitas sem cobrança adicional e não incluem visitas sem vigência.</p>
           <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={summary.state} onOpenEntries={() => shared.openModule('entries')} open={overviewBreakdownOpen} onOpenChange={setOverviewBreakdownOpen} />
           {summary.totals.totalMinutes === 0 && (summary.breakdown?.workedMinutes ?? 0) > 0 && (
             <p className="mb-4 rounded-lg border border-line px-4 py-3 text-xs text-muted">

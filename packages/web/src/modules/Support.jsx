@@ -89,8 +89,8 @@ export default function Support({ userId, preference, onToggle, settings, onConf
         <MascotPreferences key={userId} userId={userId} aiAvailable={aiIsAvailable(settings)} visible={preference}
           onToggle={onToggle} configured={settings?.configured} loading={!settings&&!settingsError} unavailable={Boolean(settingsError)} />
       </div>
-      {error && <p role="alert">{error}</p>}
-      {settingsError && <p role="alert">Não foi possível verificar a configuração do DeepSeek. A mascote, o guia local e o tutorial continuam disponíveis; só o modo livre com IA pode ficar indisponível. <button data-support-target="support-retry" className="btn" onClick={reloadSettings}>Tentar novamente</button></p>}
+      {error && <p className="inline-message inline-message--danger" role="alert">{error}</p>}
+      {settingsError && <p className="inline-message inline-message--danger" role="alert">Não foi possível verificar a configuração do DeepSeek. A mascote, o guia local e o tutorial continuam disponíveis; só o modo livre com IA pode ficar indisponível. <button data-support-target="support-retry" className="btn" onClick={reloadSettings}>Tentar novamente</button></p>}
       {settings && (settings.canManage ? <SupportWizard settings={settings} onChanged={onConfigChanged}/> :
         <section className="panel support-card" aria-labelledby="support-config-unavailable">
           <h2 id="support-config-unavailable">DeepSeek</h2>
@@ -153,13 +153,13 @@ function SupportPrompt(){
       <button data-support-target="support-prompt-save" type="submit" className="btn btn-primary" disabled={working||state.content.trim().length<20}>Salvar instruções</button>
     </div>
     <small>{state.customized?`Personalizada · versão ${state.version}`:'Usando o texto padrão.'}</small>
-    {saved&&<p role="status">{saved}</p>}{error&&<p role="alert">{error}</p>}
+    {saved&&<p className="inline-message inline-message--success" role="status">{saved}</p>}{error&&<p className="inline-message inline-message--danger" role="alert">{error}</p>}
     {trial&&<div className={`support-prompt-trial ${trial.verdict==='approved'?'is-approved':'is-rejected'}`} data-support-target="support-prompt-trial" role="status">
       <strong>{trial.verdict==='approved'?'Teste aprovado pela validação':'Teste rejeitado pela validação'}</strong>
       {trial.verdict==='approved'?<p>{trial.preview}</p>:<p>{trial.diagnostic}</p>}
       <small>{trial.verdict==='approved'?'Prévia redigida pelo sistema a partir da classificação e dos fatos do painel.':'Resposta do servidor. Nenhum texto do provedor é mostrado ao operador.'}</small>
     </div>}
-    {trialError&&<p role="alert">{trialError}</p>}
+    {trialError&&<p className="inline-message inline-message--danger" role="alert">{trialError}</p>}
     {versions.length>0&&<section className="support-prompt-history" aria-labelledby="support-prompt-history">
       <h4 id="support-prompt-history">Versões anteriores</h4>
       <ul>{versions.map(version=><li key={version.version}>
@@ -267,7 +267,7 @@ function SupportWizard({settings,onChanged}) {
       </form>}
       {(step!==0||action) && <button data-support-target="support-cancel" className="btn" disabled={working} onClick={()=>run(async()=>{if(step!==0)await api.supportCancel();reset();})}>Cancelar</button>}
       <SupportPrompt/>
-      {working && step!==2 && <p role="status">Aguarde…</p>}{error && <p role="alert">{error}</p>}
+      {working && step!==2 && <p className="inline-message inline-message--info" role="status">Aguarde…</p>}{error && <p className="inline-message inline-message--danger" role="alert">{error}</p>}
     </section>
   );
 }
@@ -631,14 +631,14 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
       <button data-support-explain="mascot-radar-close" type="button" className="btn" onClick={()=>{setRadarNotice(null);launcher.current?.focus();}}>Fechar radar</button>
     </section>}
     {showRadarFailure&&<section className="panel support-nudge" style={bubbleStyle} ref={advisoryRef} aria-label="Radar de pendências indisponível">
-      <p role="alert">Não foi possível atualizar o radar de pendências agora. O restante do painel continua disponível.</p>
+      <p className="inline-message inline-message--danger" role="alert">Não foi possível atualizar o radar de pendências agora. O restante do painel continua disponível.</p>
       <div className="support-actions">
         <button data-support-explain="mascot-radar-retry" type="button" className="btn" onClick={()=>radar.reload()}>Tentar novamente</button>
         <button data-support-explain="mascot-notice-close" type="button" className="btn" onClick={()=>setRadarFailureDismissed(true)}>Fechar aviso</button>
       </div>
     </section>}
     {nudge && <section className="panel support-nudge" style={bubbleStyle} ref={advisoryRef} aria-label="Lembrete da mascote">
-      <p role="status">{guidanceMessage(nudge.code)}</p>
+      <p className="inline-message inline-message--info" role="status">{guidanceMessage(nudge.code)}</p>
       <div className="support-actions">
         {canOpenClosing(nudge.code)&&<button data-support-explain="mascot-radar-open-closing" className="btn" onClick={()=>{setAdvisory(null);onOpenClosing();}}>Abrir Fechamento</button>}
         <button data-support-explain="mascot-notice-close" className="btn" onClick={()=>{setAdvisory(null);launcher.current?.focus();}}>Fechar aviso</button>
@@ -662,8 +662,8 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
       <h3>{tutorialStep?.title}</h3>
       <p>{tutorialStep?.body}</p>
     </div>
-    {tutorialStep?.target&&!tutorialPointing&&<p role="status">Procurando este controle na tela… se ele não aparecer nesta vista, siga o passo para encontrá-lo.</p>}
-    {!tutorialStep?.target&&<p role="status">Este ponto é explicado sem destaque: ele não é um controle da tela.</p>}
+    {tutorialStep?.target&&!tutorialPointing&&<p className="inline-message inline-message--info" role="status">Procurando este controle na tela… se ele não aparecer nesta vista, siga o passo para encontrá-lo.</p>}
+    {!tutorialStep?.target&&<p className="inline-message inline-message--info" role="status">Este ponto é explicado sem destaque: ele não é um controle da tela.</p>}
     <div className="support-actions">
       <button data-support-explain="tutorial-prev" type="button" className="btn" disabled={tutorial.index===0} onClick={()=>moveTutorial(-1)}>Anterior</button>
       {tutorial.index+1<tutorial.steps.length
@@ -673,7 +673,7 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
     </div>
   </section>}
   {!blocked&&tutorialNudge&&!tutorial&&!showRadar&&!nudge&&!readyGuide&&<section className="panel support-nudge support-nudge--tutorial" style={bubbleStyle} ref={advisoryRef} aria-label="Tutorial da mascote">
-    <p role="status"><strong>Tutorial</strong>{' — Posso te mostrar como usar esta tela? Escreva /tuto ou toque em Ver tutorial.'}</p>
+    <p className="inline-message inline-message--info" role="status"><strong>Tutorial</strong>{' — Posso te mostrar como usar esta tela? Escreva /tuto ou toque em Ver tutorial.'}</p>
     <div className="support-actions">
       <button data-support-explain="mascot-tutorial-open" type="button" className="btn" onClick={()=>{if(!startTutorial(module))setTutorialNudge(null);}}>Ver tutorial</button>
       <button data-support-explain="mascot-tutorial-dismiss" type="button" className="btn" onClick={()=>{tutorialGate.current.dismiss();setTutorialNudge(null);launcher.current?.focus();}}>Agora não</button>
@@ -973,7 +973,7 @@ function MascotPreferences({userId,aiAvailable,visible,onToggle,configured,loadi
           <button data-support-target="support-name" type="submit" className="btn" disabled={nameDraft===nickname}>Salvar nome</button>
           {nickname&&<button data-support-explain="support-name-clear" type="button" className="btn btn-danger" onClick={clearName}>Apagar nome</button>}
         </div>
-        {nameError&&<p role="alert">{nameError}</p>}
+        {nameError&&<p className="inline-message inline-message--danger" role="alert">{nameError}</p>}
       </form>
     </fieldset>
   </section>;

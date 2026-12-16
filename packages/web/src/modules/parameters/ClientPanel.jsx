@@ -2,7 +2,7 @@ import { Empty } from '../../components/State.jsx';
 
 const fieldAttrs = (error, field, alertId) => error?.field === field ? { 'aria-invalid': true, 'aria-describedby': alertId } : {};
 const fieldError = (error, field, id) => error && error.field === field
-  ? <span id={id} role="alert" className="mt-1 block text-sm text-red-300">{error.message}</span>
+  ? <span id={id} role="alert" className="mt-1 inline-message inline-message--danger">{error.message}</span>
   : null;
 
 export default function ClientPanel({
@@ -40,7 +40,7 @@ export default function ClientPanel({
         <h2 className="text-sm font-semibold text-text">Clientes</h2>
         <span className="text-xs text-muted">Selecione para gerenciar</span>
       </div>
-      {duplicates.length > 0 && <div role="alert" className="mb-3 text-sm text-amber-300">
+      {duplicates.length > 0 && <div role="alert" className="mb-3 inline-message inline-message--warn">
         <p>CNPJ duplicado: confirme os dados de cada cliente e edite o CNPJ somente após decidir a correção. Nenhum dado foi alterado automaticamente.</p>
         {duplicates.map(([cnpj, group]) => <p key={cnpj}>{cnpj}: {group.map(client => `${client.name} (${client.id})`).join(', ')}</p>)}
       </div>}

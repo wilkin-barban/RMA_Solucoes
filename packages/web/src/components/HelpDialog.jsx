@@ -311,7 +311,7 @@ export function HelpDialog({ topic, isOpen, onClose }) {
 
         <div className="overflow-y-auto px-5 py-4 text-sm">
           {topic.summary && (
-            <p className="mb-4 text-xs leading-relaxed text-muted">
+            <p className="mb-4 text-sm leading-relaxed text-soft">
               {topic.summary}
             </p>
           )}
@@ -322,7 +322,7 @@ export function HelpDialog({ topic, isOpen, onClose }) {
                 <h3 className="text-xs font-semibold text-success">
                   {section.label}
                 </h3>
-                <p className="mt-1 text-xs leading-relaxed text-soft">
+                <p className="mt-1 text-sm leading-relaxed text-soft">
                   {section.explanation}
                 </p>
               </div>

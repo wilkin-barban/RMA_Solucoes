@@ -78,8 +78,8 @@ export default function NotificationCenter({ onOpenClosing }) {
     </button>
     {open && <div className="absolute right-0 z-20 mt-2 w-[min(92vw,26rem)] rounded-lg border border-line bg-field p-3 shadow-xl" role="dialog" aria-label="Central de notificações">
       <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold">Notificações</h2><button data-support-target="global-notification-close" type="button" className="text-xs underline" onClick={() => setOpen(false)}>Fechar</button></div>
-      {error && <p role="alert" className="text-xs text-danger-text">Não foi possível atualizar as notificações. <button data-support-target="global-notification-retry" type="button" className="underline" onClick={load}>Tentar novamente</button></p>}
-      {!error && items == null && <p role="status" className="text-xs text-muted">Carregando notificações…</p>}
+      {error && <p role="alert" className="inline-message inline-message--danger">Não foi possível atualizar as notificações. <button data-support-target="global-notification-retry" type="button" className="underline" onClick={load}>Tentar novamente</button></p>}
+      {!error && items == null && <p role="status" className="inline-message inline-message--info">Carregando notificações…</p>}
       {!error && items?.length === 0 && <p className="text-xs text-muted">Nenhuma pendência no momento.</p>}
       {items?.length > 0 && <ul className="max-h-80 space-y-2 overflow-y-auto">
         {items.map(item => <li key={item.id} className="rounded border border-line-soft p-2 text-xs">

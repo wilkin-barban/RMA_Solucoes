@@ -135,6 +135,20 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 .overflow-y-auto::-webkit-scrollbar-corner, textarea::-webkit-scrollbar-corner {
   background: var(--color-field-deep);
 }
+
+/* Inline messages: every explanation drawn inside a module is a readable
+   panel, never bare coloured text on the card (operator report 16/12/2026:
+   CNPJ duplicate/invalid messages were hard to read). One system for
+   alert/status/field errors; notes keep the 13px floor with soft text. */
+.inline-message { display: block; padding: .65rem .8rem; border: 1px solid var(--color-line-strong); border-radius: 8px; background: var(--color-card-deep); color: var(--color-soft); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.inline-message:empty { display: none; }
+.inline-message > p { margin: 0; }
+.inline-message > p + p { margin-top: .35rem; }
+.inline-message--danger { border-color: var(--color-danger-line); background: var(--color-danger-bg); color: var(--color-danger-text); }
+.inline-message--warn { border-color: var(--color-warn-line); background: var(--color-warn-bg); color: var(--color-warn); }
+.inline-message--success { border-color: var(--color-success-line); background: var(--color-success-bg); color: var(--color-success); }
+.inline-message--info { border-color: var(--color-line-strong); background: var(--color-card-deep); color: var(--color-soft); }
+.inline-message--compact { display: inline-block; padding: .3rem .55rem; font-size: .8125rem; }
 .dialog-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 1rem; background: rgba(8, 20, 31, .82); }
 .dialog-panel { width: min(100%, 30rem); max-height: calc(100vh - 2rem); overflow: auto; background: var(--color-card); border: 1px solid var(--color-line-strong); border-top: 3px solid var(--color-accent); border-radius: 12px; padding: 1.35rem; box-shadow: 0 18px 50px rgba(0, 0, 0, .4); }
 .dialog-title { color: var(--color-text); font-size: 1.1rem; font-weight: 600; }
@@ -158,7 +172,7 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 .wizard-preview, .wizard-totals { padding: .75rem; background: var(--color-card-deep); border: 1px solid var(--color-line-strong); border-radius: 9px; }
 .wizard-totals { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: .75rem; }
 .wizard-totals dt { color: var(--color-muted); font-size: .75rem; }
-.wizard-error { color: var(--color-danger-text); }
+.wizard-error { display: block; padding: .65rem .8rem; border: 1px solid var(--color-danger-line); border-radius: 8px; background: var(--color-danger-bg); color: var(--color-danger-text); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
 .wizard-actions { margin-top: 0; padding-top: .75rem; border-top: 1px solid var(--color-line); }
 @media (max-width: 480px) { .wizard-panel { max-height: calc(100dvh - 1rem); padding: 1rem; } .dialog-backdrop:has(.wizard-panel) { padding: .5rem; } }
 .tabular { font-variant-numeric: tabular-nums; }
@@ -210,7 +224,7 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 .billing-explainer--embedded .billing-summary { padding: .9rem 0; }
 .billing-summary-copy { min-width: 0; }
 .billing-title { font-size: .95rem; font-weight: 600; }
-.billing-hint { display: block; margin-top: .2rem; color: var(--color-muted); font-size: .75rem; }
+.billing-hint { display: block; margin-top: .2rem; color: var(--color-soft); font-size: .8125rem; line-height: 1.5; }
 .billing-summary-side { display: flex; align-items: center; gap: 1rem; flex: none; }
 .billing-summary-total { display: grid; justify-items: end; gap: .1rem; }
 .billing-summary-total span { color: var(--color-muted); font-size:.75rem; }
@@ -235,7 +249,7 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 .billing-band strong { font-size: .9rem; }
 .billing-band small { color: var(--color-muted); font-size: .7rem; }
 .billing-band b { color: var(--color-success); font-size: .8rem; }
-.billing-note { margin-top: .6rem; color: var(--color-muted); font-size:.75rem; line-height: 1.55; }
+.billing-note { margin-top: .6rem; color: var(--color-soft); font-size: .8125rem; line-height: 1.55; overflow-wrap: anywhere; }
 .billing-visits { display: grid; gap: 0; margin-top: .35rem; }
 .billing-visits li { padding: .7rem 0; border-top: 1px solid var(--color-line-soft); }
 .billing-visits li:first-child { border-top: 0; }
@@ -246,14 +260,14 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 .equipment-note { display: flex; gap: .9rem; padding: 1rem; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-card-deep); }
 .equipment-note-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 9px; background: var(--color-card); color: var(--color-accent); }
 .equipment-note-icon svg { width: 22px; height: 22px; }
-.equipment-note-list { display: grid; gap: .35rem; margin-top: .55rem; padding-left: 1.1rem; color: var(--color-muted); font-size:.75rem; line-height: 1.5; list-style: disc; }
+.equipment-note-list { display: grid; gap: .35rem; margin-top: .55rem; padding-left: 1.1rem; color: var(--color-soft); font-size: .8125rem; line-height: 1.55; list-style: disc; }
 .equipment-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
 .equipment-filter { display: grid; gap: .1rem; padding: .65rem .8rem; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-field); color: var(--color-soft); text-align: left; }
 .equipment-filter:hover { border-color: var(--color-line-strong); background: var(--color-card-hover); }
 .equipment-filter[aria-pressed='true'] { border-color: var(--color-accent); background: var(--color-card-hover); box-shadow: inset 0 0 0 1px rgba(232, 111, 26, .25); }
 .equipment-filter-count { color: #fff; font-size: 1.05rem; font-weight: 600; }
 .equipment-filter-label { font-size: .78rem; font-weight: 600; }
-.equipment-filter-hint { color: var(--color-muted); font-size:.75rem; }
+.equipment-filter-hint { color: var(--color-soft); font-size: .8125rem; line-height: 1.45; }
 .equipment-form { display: grid; grid-template-columns: minmax(180px, .6fr) minmax(0, 1.4fr); gap: 1rem; align-items: end; padding: 1rem; }
 .equipment-form-fields { display: grid; grid-template-columns: 1fr 1fr auto; gap: .65rem; align-items: end; }
 .equipment-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .75rem; }
@@ -286,7 +300,8 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 }
 .visit-calculation { display: grid; gap: .25rem; color: var(--color-soft); font-size:.75rem; line-height: 1.55; }
 .visit-head { color: var(--color-text); font-weight: 600; }
-.visit-schedule, .visit-note { color: var(--color-muted); }
+.visit-schedule { color: var(--color-muted); }
+.visit-note { color: var(--color-soft); font-size: .8125rem; line-height: 1.55; overflow-wrap: anywhere; }
 .visit-bands { color: var(--color-soft); }
 .visit-value { color: var(--color-soft); }
 .visit-value strong { color: var(--color-success); }
@@ -312,7 +327,7 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 .account-field-note { display: block; margin-top: .2rem; color: var(--color-muted); font-size: .8125rem; font-weight: 400; line-height: 1.45; overflow-wrap: anywhere; }
 .account-actions { display: flex; justify-content: flex-end; }
 .account-security { padding-top: .7rem; border-top: 1px solid var(--color-line-soft); color: var(--color-muted); font-size: .8125rem; line-height: 1.45; }
-.account-error { padding: .6rem .8rem; border: 1px solid var(--color-danger-line); border-radius: 8px; background: var(--color-danger-bg); color: var(--color-danger-text); font-size: .8125rem; line-height: 1.45; }
+.account-error { padding: .65rem .8rem; border: 1px solid var(--color-danger-line); border-radius: 8px; background: var(--color-danger-bg); color: var(--color-danger-text); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
 .account-session-list { flex: 1; align-content: stretch; grid-auto-rows: minmax(0, 1fr); gap: 1rem; margin: 0; padding: 0; list-style: none; }
 .account-session-item { display: flex; flex-direction: column; gap: .45rem; min-width: 0; }
 .account-session-item + .account-session-item { padding-top: 1rem; border-top: 1px solid var(--color-line-soft); }
@@ -372,7 +387,7 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 .equipment-card-copy h2 { overflow-wrap: anywhere; }
 .equipment-contract-chips { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .45rem; }
 .equipment-contract-chips span { padding: .12rem .4rem; border-radius: 999px; background: var(--color-card); color: var(--color-muted); font-size:.75rem; }
-.equipment-edit-notice { color: var(--color-success); font-size: .7rem; }
+.equipment-edit-notice { display: inline-block; padding: .45rem .65rem; border: 1px solid var(--color-success-line); border-radius: 8px; background: var(--color-success-bg); color: var(--color-success); font-size: .8125rem; line-height: 1.45; }
 .equipment-history-empty { color: var(--color-muted); font-size:.75rem; }
 .equipment-history-action { justify-self: start; margin-top: .3rem; }
 .equipment-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: .4rem; padding-top: .65rem; border-top: 1px solid var(--color-line-soft); }
@@ -407,7 +422,7 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
   .equipment-usage-summary { grid-template-columns: 1fr; }
 }
 .entry-equipment-names { display: block; max-width: 15rem; color: var(--color-soft); font-size:.75rem; line-height: 1.4; overflow-wrap: anywhere; }
-.equipment-edit-notice { color: var(--color-success); font-size: .7rem; }
+.equipment-edit-notice { display: inline-block; padding: .45rem .65rem; border: 1px solid var(--color-success-line); border-radius: 8px; background: var(--color-success-bg); color: var(--color-success); font-size: .8125rem; line-height: 1.45; }
 
 /* Compact equipment detail facts and footer */
 .equipment-facts { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 1rem; padding: .7rem 0; border-top: 1px solid var(--color-line-soft); border-bottom: 1px solid var(--color-line-soft); }
@@ -489,7 +504,7 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .parameters-global { display: grid; gap: .5rem; padding-top: .5rem; border-top: 1px dashed var(--color-line); }
 .parameters-detail-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; margin-top: .25rem; padding: .1rem .15rem; }
 .parameters-detail-head h2 { margin-top: .1rem; }
-.field-notice { display: block; margin-top: .25rem; font-size: .8125rem; color: var(--color-warn); }
+.field-notice { display: block; margin-top: .35rem; padding: .55rem .7rem; border: 1px solid var(--color-warn-line); border-radius: 8px; background: var(--color-warn-bg); font-size: .8125rem; line-height: 1.5; color: var(--color-warn); overflow-wrap: anywhere; }
 
 /* Action rows: one line per row, aligned to a shared rhythm, never crushing a label.
    Used by tables, part cards and the photo manager. */
@@ -523,7 +538,7 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .part-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .5rem .75rem; }
 .part-card-title { font-weight: 600; }
 .part-card-meta { font-size: .75rem; color: var(--color-muted); margin-top: .15rem; }
-.part-card-note { font-size: .75rem; color: var(--color-soft); margin-top: .25rem; }
+.part-card-note { font-size: .8125rem; line-height: 1.5; color: var(--color-soft); margin-top: .25rem; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .part-card-head { flex-direction: column; align-items: stretch; }
   .part-card-head .actions-row { justify-content: flex-start; }
@@ -545,7 +560,7 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .photo-lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .photo-lightbox-close { position: absolute; top: 1rem; right: 1rem; min-height: 44px; }
 .photo-thumb { width: 100%; height: 6rem; object-fit: cover; border-radius: 8px; border: 1px solid var(--color-line); background: var(--color-field); display: block; }
-.photo-thumb-placeholder { display: grid; place-items: center; width: 100%; height: 6rem; border-radius: 8px; border: 1px dashed var(--color-line); font-size: .7rem; color: var(--color-muted); }
+.photo-thumb-placeholder { display: grid; place-items: center; width: 100%; height: 6rem; padding: .5rem; text-align: center; border-radius: 8px; border: 1px dashed var(--color-line-strong); background: var(--color-card-deep); font-size: .8125rem; line-height: 1.45; color: var(--color-soft); }
 .photo-upload { display: grid; gap: .3rem; padding: .5rem .6rem; border: 1px solid var(--color-line-strong); border-radius: 8px; font-size:.75rem; color: var(--color-soft); cursor: pointer; }
 .photo-upload:hover { background: var(--color-btn-hover); }
 .photo-upload.is-disabled { background: var(--color-disabled-bg); color: var(--color-disabled-text); cursor: not-allowed; }
@@ -569,7 +584,7 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .billing-lines { display: grid; gap: .3rem; margin: .4rem 0 .6rem; padding: 0; list-style: none; }
 .billing-lines li { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; font-size: .8rem; color: var(--color-soft); }
 .billing-lines-total { border-top: 1px solid var(--color-line); padding-top: .4rem; font-weight: 600; }
-.billing-note--warn { color: var(--color-warn); }
+.billing-note--warn { padding: .65rem .8rem; border: 1px solid var(--color-warn-line); border-radius: 8px; background: var(--color-warn-bg); color: var(--color-warn); font-size: .875rem; line-height: 1.5; }
 /* The masked CNPJ is wider than a bare numeric field; a narrowed input cut the placeholder.
    It is a floor, so any client form needs at least this column next to a usable name field. */
 .cnpj-field { min-width: 11rem; }
@@ -592,7 +607,7 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 /* Session continuity (H38). The pre-expiry warning, the retryable renewal notice and the inline
    re-authentication are shell-level messages: they sit above the module and stay readable without
    competing with the payment lock notice. */
-.session-notice { display: grid; gap: .35rem; padding: .7rem .85rem; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-card-deep); font-size: .78rem; line-height: 1.55; color: var(--color-soft); }
+.session-notice { display: grid; gap: .35rem; padding: .7rem .85rem; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-card-deep); font-size: .875rem; line-height: 1.55; color: var(--color-soft); }
 .session-notice p { margin: 0; }
 .session-notice--warning { border-color: var(--color-warn-line); background: var(--color-warn-bg); color: var(--color-warn); }
 .session-notice--retry { border-color: var(--color-line-strong); background: var(--color-card-deep); color: var(--color-soft); }
@@ -600,7 +615,7 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .session-notice-actions .btn { min-height: var(--control-h-compact); }
 .session-extend-backdrop { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(4, 14, 20, .82); }
 .session-extend { width: min(24rem, 100%); }
-.login-notice { border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-field); padding: .55rem .7rem; font-size: .75rem; line-height: 1.55; color: var(--color-soft); }
+.login-notice { border: 1px solid var(--color-line-strong); border-radius: 8px; background: var(--color-card-deep); padding: .65rem .8rem; font-size: .875rem; line-height: 1.55; color: var(--color-soft); overflow-wrap: anywhere; }
 
 /* R9 system rules: one focus colour, real checkboxes, shared form grid. */
 input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: var(--color-accent); cursor: pointer; }
