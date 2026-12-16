@@ -49,3 +49,20 @@ test('one control height per context and a 13px type floor', () => {
   assert.match(styles, /--text-xs: \.8125rem/);
   assert.doesNotMatch(styles, /font-size:\s*\.6\d*rem/, 'no micro type in styles.css');
 });
+
+test('module area has a permanent visible scrollbar in every module', async () => {
+  const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /app-shell flex flex-col/);
+  assert.match(app, /app-nav flex shrink-0/);
+  assert.match(app, /<main className="app-main /);
+  assert.match(styles, /\.app-shell \{[^}]*height: 100dvh;[^}]*overflow: hidden;/);
+  assert.match(styles, /\.app-main \{[^}]*overflow-y: scroll;[^}]*scrollbar-gutter: stable;/);
+  assert.match(styles, /scrollbar-width: auto;/);
+  assert.match(styles, /scrollbar-color: var\(--color-muted\) var\(--color-field-deep\);/);
+  assert.match(styles, /\.app-main::-webkit-scrollbar,[\s\S]*?width: 14px;\s*height: 14px;/);
+  assert.match(styles, /@supports not selector\(::-webkit-scrollbar\)/);
+  assert.match(styles, /\.app-main::-webkit-scrollbar-thumb,[\s\S]*?background: var\(--color-muted\);/);
+  assert.doesNotMatch(styles + supportCss, /scrollbar-width:\s*none|::-webkit-scrollbar\s*\{[^}]*display:\s*none/);
+  assert.match(supportCss, /\.support-transcript::-webkit-scrollbar/);
+  assert.match(design, /barra de desplazamiento es parte visible/);
+});
