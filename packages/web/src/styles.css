@@ -291,22 +291,43 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 .visit-value { color: var(--color-soft); }
 .visit-value strong { color: var(--color-success); }
 
-/* Account settings */
-.account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; max-width: 1100px; }
-.account-mfa { max-width: 1100px; }
+/* Account settings: the three account cards share one row on desktop;
+   two-factor stays as a full-width panel below instead of an orphan card. */
+.account-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 1rem; }
+.account-grid > .account-panel { min-width: 0; }
+.account-mfa { grid-column: 1 / -1; }
 .account-mfa .account-actions { justify-content: flex-start; }
+.account-mfa:not(:has(form)) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.account-mfa:not(:has(form)) .account-actions { justify-content: flex-end; }
 .account-panel { display: grid; align-content: start; gap: 1rem; padding: 1rem; }
-.account-panel-head { display: flex; align-items: flex-start; gap: .8rem; }
+.account-grid > form.account-panel, .account-sessions { display: flex; flex-direction: column; }
+.account-grid > form.account-panel .account-actions { margin-top: auto; }
+.account-grid > form.account-panel .account-security { order: 1; margin-top: auto; }
+.account-grid > form.account-panel .account-actions:has(+ .account-security) { order: 2; margin-top: 0; }
+.account-panel-head { display: flex; align-items: flex-start; gap: .8rem; min-width: 0; }
+.account-panel-head > div { min-width: 0; }
 .account-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 1px solid var(--color-line); border-radius: 9px; background: var(--color-field); color: var(--color-accent); }
 .account-icon svg { width: 21px; height: 21px; }
 .account-fields { display: grid; gap: .8rem; }
-.account-field-note { display: block; margin-top: .2rem; color: var(--color-muted); font-size:.75rem; font-weight: 400; }
+.account-field-note { display: block; margin-top: .2rem; color: var(--color-muted); font-size: .8125rem; font-weight: 400; line-height: 1.45; overflow-wrap: anywhere; }
 .account-actions { display: flex; justify-content: flex-end; }
-.account-security { padding-top: .7rem; border-top: 1px solid var(--color-line-soft); color: var(--color-muted); font-size: .7rem; }
-.account-error { padding: .6rem .8rem; border: 1px solid var(--color-danger-line); border-radius: 8px; background: var(--color-danger-bg); color: var(--color-danger-text); font-size: .8rem; }
+.account-security { padding-top: .7rem; border-top: 1px solid var(--color-line-soft); color: var(--color-muted); font-size: .8125rem; line-height: 1.45; }
+.account-error { padding: .6rem .8rem; border: 1px solid var(--color-danger-line); border-radius: 8px; background: var(--color-danger-bg); color: var(--color-danger-text); font-size: .8125rem; line-height: 1.45; }
+.account-session-list { flex: 1; align-content: stretch; grid-auto-rows: minmax(0, 1fr); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.account-session-item { display: flex; flex-direction: column; gap: .45rem; min-width: 0; }
+.account-session-item + .account-session-item { padding-top: 1rem; border-top: 1px solid var(--color-line-soft); }
+.account-session-item .account-actions { margin-top: auto; padding-top: .55rem; }
+.account-sessions-note { margin-top: auto; padding-top: .7rem; border-top: 1px solid var(--color-line-soft); line-height: 1.45; }
 
+@media (max-width: 1180px) and (min-width: 901px) {
+  .account-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-sessions { grid-column: 1 / -1; }
+}
 @media (max-width: 900px) {
-  .account-grid { grid-template-columns: 1fr; }
+  .account-grid { grid-template-columns: minmax(0, 1fr); }
+  .account-mfa { grid-column: auto; }
+  .account-mfa:not(:has(form)) { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .account-mfa:not(:has(form)) .account-actions { justify-content: flex-start; }
 }
 .account-trigger { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .45rem; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--color-soft); font-size: .75rem; }
 .account-trigger:hover { border-color: var(--color-line); background: var(--color-card); color: #fff; }
