@@ -145,7 +145,7 @@ export const helpTopics = {
       },
       {
         label: 'CNPJ do Cliente',
-        explanation: 'O CNPJ identifica o cliente e é obrigatório para registrar pagamentos. Ao editar, informe 14 dígitos ou o formato 00.000.000/0000-00; o sistema confere os dígitos verificadores. Clientes antigos que ainda não têm CNPJ podem salvar apenas o nome, mas depois que um CNPJ estiver cadastrado não é possível apagar o CNPJ por este formulário: informe um CNPJ válido ou cancele a edição.'
+        explanation: 'O CNPJ identifica o cliente e é obrigatório para registrar pagamentos. Ao editar, informe as 12 primeiras posições com dígitos ou letras e os 2 dígitos verificadores numéricos, com ou sem pontuação (ex.: 12.ABC.345/01DE-35); o sistema confere os dígitos verificadores. Clientes antigos que ainda não têm CNPJ podem salvar apenas o nome, mas depois que um CNPJ estiver cadastrado não é possível apagar o CNPJ por este formulário: informe um CNPJ válido ou cancele a edição.'
       },
       {
         label: 'Modalidade do Contrato',

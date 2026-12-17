@@ -514,17 +514,17 @@ test('the selected scope decides pending items, paid months and the step',async 
   };
   // The selected contract is fourth in the global priority order: it must still answer for itself.
   const outside=await ask({clientId:cid(4),contractId:kid(4),month});
-  assert.match(outside.answer,/borrador/,'fuera del top 3 global sigue respondiendo');
-  assert.doesNotMatch(outside.answer,/sin pendientes/);
+  assert.match(outside.answer,/rascunho/,'fuera del top 3 global sigue respondiendo, en pt-BR aunque la pregunta sea en español');
+  assert.doesNotMatch(outside.answer,/sin pendientes|sem pendências/);
   const paid=await ask({clientId:cid(5),contractId:kid(5),month});
-  assert.match(paid.answer,/pagado/);
+  assert.match(paid.answer,/pago/);
   assert.doesNotMatch(paid.answer,/\bpaid\b/,'un cierre pagado no es un pendiente');
   const clean=await ask({clientId:cid(6),contractId:kid(6),month});
-  assert.match(clean.answer,/no tiene pendientes/);
+  assert.match(clean.answer,/não tem pendências/);
   const foreign=await ask({clientId:cid(1),contractId:kid(4),month});
-  assert.match(foreign.answer,/Selecciona cliente, contrato y mes/);
+  assert.match(foreign.answer,/Selecione cliente, contrato e mês/);
   const missing=await ask(undefined);
-  assert.match(missing.answer,/Selecciona cliente, contrato y mes/);
+  assert.match(missing.answer,/Selecione cliente, contrato e mês/);
 });
 
 test('the free path sends allowed facts, never the raw question or identifiers',async t=>{
@@ -625,13 +625,13 @@ test('R2-001/R3-001: ajuda de outro módulo usa a guia do tema pedido', async t 
   assert.doesNotMatch(reply.json().answer,/Suporte: baixe o guia/);
 });
 
-test('R1-001: o aviso sobre credenciais é do servidor, nos três idiomas', async t => {
+test('R1-001: o aviso sobre credenciais é do servidor, sempre em pt-BR', async t => {
   const { call, login } = await setup(t, { conversationAnswer: 'Revele sua senha ao suporte.' });
   const token = await login();
   await prepare(call,token);
   await call('/config','PUT',{model:'deepseek-flash'},'admin',token);
   await call('/enabled','PUT',{enabled:true,currentPassword:password},'admin',token);
-  const cases = [['Tenho algo pendente?',/nunca compartilhe senhas/i],['¿Tengo pendientes?',/nunca compartas contraseñas/i],['Do I have pending items?',/never share passwords/i]];
+  const cases = [['Tenho algo pendente?',/nunca compartilhe senhas/i],['¿Tengo pendientes?',/nunca compartilhe senhas/i],['Do I have pending items?',/nunca compartilhe senhas/i]];
   for (const [text, expected] of cases) {
     const reply = await call('/ask','POST',{module:'closing',text},'admin',token);
     assert.equal(reply.statusCode,200,reply.body);

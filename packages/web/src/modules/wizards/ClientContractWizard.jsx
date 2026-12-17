@@ -3,8 +3,7 @@ import { api, parameterError, validCnpj, validateRate } from '../../api.js';
 import WizardDialog from '../../components/WizardDialog.jsx';
 import ContractFields from '../parameters/ContractFields.jsx';
 import RateFields from '../parameters/RateFields.jsx';
-import { blankContract, blankRate, contractPayload, ratePayload } from '../parameters/forms.js';
-import { parseBrlCents } from '../../format.js';
+import { blankContract, blankRate, contractPayload, ratePayload, validateContractDraft } from '../parameters/forms.js';
 
 const localDate = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
@@ -12,6 +11,7 @@ export default function ClientContractWizard({ shared, onClose, onSuccess }) {
   const [step, setStep] = useState(1), [name, setName] = useState(''), [cnpj, setCnpj] = useState('');
   const [contract, setContract] = useState(blankContract), [rate, setRate] = useState(() => ({ ...blankRate(), effectiveFrom: localDate() }));
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [partial, setPartial] = useState('');
   const [fieldError, setFieldError] = useState(null);
   const created = useRef({}), inFlight = useRef(false);
   const nameField = useRef(null), cnpjField = useRef(null);
@@ -33,7 +33,7 @@ export default function ClientContractWizard({ shared, onClose, onSuccess }) {
       const requireName = () => showFieldError('name', 'Informe o nome do cliente com até 200 caracteres.');
       const clientCnpj = cnpj.trim();
       if (!clientCnpj) return nameInvalid ? requireName() : showFieldError('cnpj', 'Informe o CNPJ do cliente.');
-      if (!validCnpj(clientCnpj)) return showFieldError('cnpj', 'Informe um CNPJ válido com 14 dígitos.');
+      if (!validCnpj(clientCnpj)) return showFieldError('cnpj', 'Informe um CNPJ válido: 12 posições com dígitos ou letras (ex.: 12.ABC.345/01DE-35) e os 2 dígitos verificadores numéricos corretos.');
       inFlight.current = true; setBusy(true);
       try {
         await api.checkClientCnpj(clientCnpj);
@@ -45,8 +45,10 @@ export default function ClientContractWizard({ shared, onClose, onSuccess }) {
       } finally { inFlight.current = false; setBusy(false); }
       return;
     }
-    if (step === 2 && (!/^\d+$/.test(contract.paymentTermDays) || !Number.isSafeInteger(Number(contract.paymentTermDays)) || (contract.contractType === 'FIXED_MONTHLY' && parseBrlCents(contract.monthlyFee) === null))) return setError('Informe uma mensalidade válida e um prazo de pagamento em dias não negativos.');
-    if (step === 2 && contract.contractType !== 'FIXED_MONTHLY' && contract.mode === 'RETAINER_WITH_INCLUDED_VISITS' && (!/^\d+$/.test(contract.includedVisits) || !Number.isSafeInteger(Number(contract.includedVisits)) || parseBrlCents(contract.retainer) === null)) return setError('Informe visitas e abono válidos e não negativos.');
+    if (step === 2) {
+      const invalidContract = validateContractDraft(contract);
+      if (invalidContract) return setError(invalidContract.message);
+    }
     if (step < 3) { setStep(step + 1); return; }
     const invalid = validateRate(rate) || (rate.effectiveTo && rate.effectiveTo < rate.effectiveFrom ? 'A data final deve ser posterior ao início da vigência.' : '') || (['lunchMinutes', 'dinnerMinutes'].some(key => !/^\d+$/.test(String(rate[key]))) ? 'Informe minutos válidos para as pausas.' : '');
     if (invalid) return setError(invalid);
@@ -63,11 +65,20 @@ export default function ClientContractWizard({ shared, onClose, onSuccess }) {
         setStep(1); showFieldError('cnpj', parameterError(problem));
         return;
       }
-      const progress = created.current.contract ? 'O cliente e o contrato já foram criados. Corrija a vigência e tente novamente; eles não serão duplicados.' : created.current.client ? 'O cliente já foi criado. Revise o contrato e tente novamente; o cliente não será duplicado.' : 'Nenhum cadastro confirmado. Revise os dados antes de tentar novamente.';
-      setError(`${parameterError(problem)} ${progress} Se a conexão falhou, confira em Parâmetros antes de repetir.`);
+      const progress = created.current.contract ? 'O cliente e o contrato já foram criados. Corrija a vigência e retome o cadastro; eles não serão duplicados.' : created.current.client ? 'O cliente já foi criado e já aparece na lista. Revise o contrato e retome o cadastro; o cliente não será duplicado.' : 'Nenhum cadastro confirmado. Revise os dados antes de tentar novamente.';
+      // A partial alta must be visible at once: refresh the client/contract lists
+      // now instead of leaving the new client hidden until a manual reload (A1),
+      // and go back to the step whose field failed so it can be fixed in place.
+      if (created.current.client) {
+        setPartial(progress);
+        try { await shared.refreshScope(); shared.refreshData(); } catch { /* the resume button still works from the wizard state */ }
+        if (!created.current.contract) setStep(2);
+      }
+      setError(created.current.client ? `${parameterError(problem)} Se a conexão falhou, confira em Parâmetros antes de repetir.` : `${parameterError(problem)} ${progress} Se a conexão falhou, confira em Parâmetros antes de repetir.`);
     } finally { inFlight.current = false; setBusy(false); }
   }
-  return <WizardDialog title="Novo cliente e contrato" subtitle="Cadastre o cliente, a modalidade e a primeira vigência." step={step} busy={busy} error={error} onClose={onClose} onBack={() => { setError(''); setStep(step - 1); }} onNext={next} nextLabel={step === 3 ? 'Criar cliente e contrato' : undefined}>
+  return <WizardDialog title="Novo cliente e contrato" subtitle="Cadastre o cliente, a modalidade e a primeira vigência." step={step} busy={busy} error={error} onClose={onClose} onBack={() => { setError(''); setStep(step - 1); }} onNext={next} nextLabel={partial ? 'Retomar cadastro' : step === 3 ? 'Criar cliente e contrato' : undefined}>
+    {partial && <p className="inline-message inline-message--warn" role="status">{partial}</p>}
     {step === 1 && <div className="wizard-grid">
       <div>
         <label className="wizard-label" htmlFor={`${fieldId}-name`}>Nome do cliente</label>
@@ -76,7 +87,7 @@ export default function ClientContractWizard({ shared, onClose, onSuccess }) {
       </div>
       <div>
         <label className="wizard-label" htmlFor={`${fieldId}-cnpj`}>CNPJ</label>
-        <input id={`${fieldId}-cnpj`} ref={cnpjField} className="field mt-1" required name="cnpj" inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" value={cnpj} disabled={!!created.current.client || busy} {...fieldAttrs('cnpj')} onChange={editField(setCnpj)} />
+        <input id={`${fieldId}-cnpj`} ref={cnpjField} className="field mt-1" required name="cnpj" maxLength={18} placeholder="00.000.000/0000-00" autoCapitalize="characters" value={cnpj} disabled={!!created.current.client || busy} {...fieldAttrs('cnpj')} onChange={editField(setCnpj)} />
         {fieldNotice('cnpj')}
       </div>
     </div>}

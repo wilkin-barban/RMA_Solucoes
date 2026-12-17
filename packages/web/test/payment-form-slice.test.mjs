@@ -153,7 +153,7 @@ test('blank proof values are rejected locally and never reach the payment API', 
     type(container.querySelector('#payment-payer-cnpj'), '11.222.333/0001-8');
     await submit(paymentForm(container));
     assert.equal(server.posts().length, 0, 'an incomplete payer CNPJ never reaches the API');
-    assert.match(container.textContent, /CNPJ do pagador com 14 dígitos/);
+    assert.match(container.textContent, /CNPJ de pagador válido: 12 posições com dígitos ou letras/);
 
     type(container.querySelector('#payment-payer-cnpj'), '11.222.333/0001-81');
     await submit(paymentForm(container));
@@ -212,7 +212,7 @@ test('server amount and payer CNPJ mismatches are explained with the exact expec
     assert.ok(paymentForm(container), 'the form stays available after a deterministic rejection');
 
     type(container.querySelector('#payment-amount'), '200.00');
-    type(container.querySelector('#payment-payer-cnpj'), '11.447.777/0001-61');
+    type(container.querySelector('#payment-payer-cnpj'), '11.444.777/0001-61');
     await submit(paymentForm(container));
     await settle();
     assert.equal(server.posts().length, 2);

@@ -14,14 +14,14 @@ import HolidaysPanel from './parameters/HolidaysPanel.jsx';
 import useParametersData from './parameters/useParametersData.js';
 import {
   blankContract, blankHoliday, blankRate,
-  contractDraft, contractPayload, newRatePayload, rateDraft, ratePayload
+  contractDraft, contractPayload, newRatePayload, rateDraft, ratePayload, validateContractDraft
 } from './parameters/forms.js';
 
 // One wording per invalid client field, shared by the create and edit forms so the same mistake
 // never gets two different answers.
 const CLIENT_NAME_MISSING = 'Informe o nome do cliente antes de salvar o cadastro.';
-const CLIENT_CNPJ_MISSING = 'Informe o CNPJ do cliente no formato 00.000.000/0000-00. Ele é obrigatório para adicionar o cliente.';
-const CLIENT_CNPJ_INVALID = 'Informe um CNPJ válido no formato 00.000.000/0000-00, com 14 dígitos e dígitos verificadores corretos.';
+const CLIENT_CNPJ_MISSING = 'Informe o CNPJ do cliente. Ele é obrigatório para adicionar o cliente e pode ter letras nas 12 primeiras posições.';
+const CLIENT_CNPJ_INVALID = 'Informe um CNPJ válido: 12 posições com dígitos ou letras (ex.: 12.ABC.345/01DE-35) e os 2 dígitos verificadores numéricos corretos.';
 
 export default function Parameters({ shared }) {
   const { clients, clientId, setClientId, contractId, setContractId, contracts, refreshScope } = shared;
@@ -148,6 +148,28 @@ export default function Parameters({ shared }) {
     return verifyHolidayState().then(() => failure);
   };
 
+  // A3: drafts and notices belong to the client/contract they were written for.
+  // Switching scope clears them instead of letting a previous warning or draft
+  // influence the next client. Holidays are global and keep their own draft.
+  const scopeDrafts = useRef({ clientId, contractId });
+  useEffect(() => {
+    const previous = scopeDrafts.current;
+    if (previous.clientId === clientId && previous.contractId === contractId) return;
+    scopeDrafts.current = { clientId, contractId };
+    setError('');
+    setCreateClientError(null);
+    setEditClientError(null);
+    if (previous.clientId !== clientId) {
+      // Untouched again: the seeding effect above refills the new-contract form
+      // from the contract now in focus instead of the previous client's terms.
+      setNewContractTouched(false);
+    }
+    setEditingClient(current => (current && current.id !== clientId ? null : current));
+    setEditingContract(current => (current && current.id !== contractId ? null : current));
+    setEditingRate(null);
+    setRate(blankRate());
+  }, [clientId, contractId]);
+
   const selectClient = id => setClientId?.(id);
 
   const createClient = event => {
@@ -189,6 +211,12 @@ export default function Parameters({ shared }) {
   };
 
   const deleteClient = async client => {
+    // Say the block before asking: a client with contracts cannot move to the
+    // trash, so promising a restore first only misleads (auditoria 16/12).
+    if ((contracts ?? []).some(contract => contract.clientId === client.id)) {
+      await dialog.notify(`Não é possível excluir o cliente ${client.name}: existem contratos vinculados. Mova os contratos para a lixeira antes de excluir o cliente.`, 'Cliente com contratos vinculados');
+      return;
+    }
     if (!await dialog.confirm(`Mover o cliente ${client.name} para a lixeira? Ele poderá ser restaurado.`, 'Mover para a lixeira')) return;
     setSavingClient(true);
     return scopeChanged(
@@ -200,6 +228,9 @@ export default function Parameters({ shared }) {
   const createContract = async event => {
     event.preventDefault();
     if (!clientId) { setError('Selecione um cliente antes de criar um contrato.'); return; }
+    const invalid = validateContractDraft(newContract);
+    if (invalid) { setError(invalid.message); return; }
+    setError('');
     let created;
     const refreshed = await scopeChanged(() => {
       reload(); setNewContract(blankContract()); setNewContractTouched(false);
@@ -210,6 +241,9 @@ export default function Parameters({ shared }) {
   const saveContract = event => {
     event.preventDefault();
     if (!editingContract) return;
+    const invalid = validateContractDraft(editingContract);
+    if (invalid) { setError(invalid.message); return; }
+    setError('');
     setSavingContract(true);
     return scopeChanged(
       () => { setEditingContract(null); reload(); },

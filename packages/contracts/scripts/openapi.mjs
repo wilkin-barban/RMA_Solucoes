@@ -16,7 +16,7 @@ const document = {
         operationId: 'checkClientCnpj',
         summary: 'Check whether a CNPJ can be assigned to a new client without writing data',
         description: 'An active or recoverable trashed client reserves its normalized CNPJ. The create and edit routes check again at write time.',
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['cnpj'], additionalProperties: false, properties: { cnpj: { type: 'string', description: 'Valid 14-digit CNPJ, with or without punctuation' } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['cnpj'], additionalProperties: false, properties: { cnpj: { type: 'string', description: 'Valid CNPJ (12 alphanumeric positions plus 2 numeric check digits), with or without punctuation' } } } } } },
         responses: {
           204: { description: 'CNPJ is available at the time of the check' },
           400: { description: 'invalid_request: invalid CNPJ' },

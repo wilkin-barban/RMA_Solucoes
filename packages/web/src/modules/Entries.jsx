@@ -117,12 +117,14 @@ export default function Entries({ shared }) {
       setEntries(null); setSummaryLoad(null); setEquipments([]); setError('');
       setSelectedEntry(null);
       setEditing(null);
+      setDateNotice(''); setPreview(null); setPreviewError('');
       setForm(previous => ({ ...blank, date: previous.date }));
       return () => { alive = false; loadToken.current += 1; };
     }
     setEntries(null); setError('');
     setSelectedEntry(null);
     setEditing(null);
+    setDateNotice(''); setPreview(null); setPreviewError('');
     setForm(previous => ({ ...blank, date: previous.date }));
     load();
     const clientId = shared.contracts.find(contract => contract.id === contractId)?.clientId;
@@ -662,6 +664,7 @@ export function PhotoViewer({ label, url, thumbnailUrl, thumbnailClassName, trig
       {note && <span className="photo-trigger-label">{note}</span>}
     </button>
     {open && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label={label} onClick={event => { if (event.target === event.currentTarget) setOpen(false); }}>
+      <a data-support-explain="entries-photo-download" className="btn photo-lightbox-download" href={url} download={`${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`}>Baixar foto</a>
       <button data-support-explain="entries-photo-close" ref={closeButton} type="button" className="btn photo-lightbox-close" onClick={() => setOpen(false)}>Fechar</button>
       <img src={url} alt={label} />
       {note && <p className="photo-lightbox-label">{note}</p>}

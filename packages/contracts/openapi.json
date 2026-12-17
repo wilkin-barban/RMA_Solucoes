@@ -40,7 +40,7 @@
                 "properties": {
                   "cnpj": {
                     "type": "string",
-                    "description": "Valid 14-digit CNPJ, with or without punctuation"
+                    "description": "Valid CNPJ (12 alphanumeric positions plus 2 numeric check digits), with or without punctuation"
                   }
                 }
               }
@@ -962,7 +962,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{14}$"
+                "pattern": "^[0-9A-Z]{12}\\d{2}$"
               },
               {
                 "type": "null"
@@ -1329,7 +1329,7 @@
           },
           "payerCnpj": {
             "type": "string",
-            "pattern": "^(?:\\d{14}|\\d{2}\\.\\d{3}\\.\\d{3}\\/\\d{4}-\\d{2})$"
+            "pattern": "^(?:[0-9A-Za-z]{12}\\d{2}|[0-9A-Za-z]{2}\\.[0-9A-Za-z]{3}\\.[0-9A-Za-z]{3}\\/[0-9A-Za-z]{4}-\\d{2})$"
           },
           "pixReference": {
             "type": "string",

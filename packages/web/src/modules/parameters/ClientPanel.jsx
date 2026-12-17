@@ -29,7 +29,7 @@ export default function ClientPanel({
   const groups = new Map();
   for (const client of clients ?? []) {
     if (client.cnpj == null) continue;
-    const key = client.cnpj.replace(/[. /-]/g, '');
+    const key = client.cnpj.replace(/[. /-]/g, '').toUpperCase();
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(client);
   }
@@ -76,9 +76,9 @@ export default function ClientPanel({
                     id="client-edit-cnpj" {...fieldAttrs(editError, 'cnpj', 'client-edit-cnpj-error')}
                     className="field cnpj-field mt-1"
                     name="cnpj"
-                    inputMode="numeric"
                     maxLength={18}
                     placeholder="00.000.000/0000-00"
+                    autoCapitalize="characters"
                     value={editing.cnpj ?? ''}
                     onChange={event => onChangeCnpj(event.target.value)}
                   />
@@ -160,7 +160,7 @@ export default function ClientPanel({
         </label>
         <label className="min-w-0 text-xs text-muted" htmlFor="client-cnpj">
           CNPJ
-          <input id="client-cnpj" {...fieldAttrs(createError, 'cnpj', 'client-cnpj-error')} className="field cnpj-field mt-1" required name="cnpj" inputMode="numeric" maxLength={18} placeholder="00.000.000/0000-00" value={newCnpj} onChange={event => onNewCnpjChange(event.target.value)} />
+          <input id="client-cnpj" {...fieldAttrs(createError, 'cnpj', 'client-cnpj-error')} className="field cnpj-field mt-1" required name="cnpj" maxLength={18} placeholder="00.000.000/0000-00" autoCapitalize="characters" value={newCnpj} onChange={event => onNewCnpjChange(event.target.value)} />
           {fieldError(createError, 'cnpj', 'client-cnpj-error')}
         </label>
         <button data-support-target="parameters-add-client" className="btn btn-primary" type="submit" disabled={creating}>

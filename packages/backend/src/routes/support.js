@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { verifyPassword } from '../auth.js';
 import { createCandidateStore, createProviderBuckets, deepSeek, decryptKey, encryptKey, guideContent, guidesByLanguage, masterKey, masterKeyState } from '../services/support.js';
-import { DEFAULT_MASTER, buildAskMessages, parseProviderAnswer, classifyIntent, helpAction, detectLanguage, hasPersonalData, hasSecretMention, helpModule, helpTopic } from '../services/support-ask.js';
+import { DEFAULT_MASTER, buildAskMessages, parseProviderAnswer, classifyIntent, helpAction, hasPersonalData, hasSecretMention, helpModule, helpTopic } from '../services/support-ask.js';
 
 const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
 const sample = new URL('../services/support-sample.png', import.meta.url);
@@ -403,7 +403,9 @@ export function registerSupport(app,{db,config,fetcher}) {
       const input=askInput.safeParse(request.body);
       if(!input.success)return fail(reply,400,'support_input');
       const {module,text,scope}=input.data;
-      const language=detectLanguage(text);
+      // The panel speaks pt-BR: a question in Spanish or English still gets the
+      // visible answer in Portuguese (auditoria 16/12, A4).
+      const language='pt';
       // Codes are the panel's vocabulary; the chat speaks about work, not about identifiers.
       const phrase=code=>CODE_TEXT[code]?.[language]??code;
       const local={

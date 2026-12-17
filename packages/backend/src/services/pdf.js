@@ -1,7 +1,7 @@
 import PDFDocument from 'pdfkit';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { validCnpj } from '../routes/resources.js';
+import { normalizeCnpj, validCnpj } from '../routes/resources.js';
 
 const BRL = cents => cents == null ? 'Não disponível' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100);
 const hours = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}h${String(minutes % 60).padStart(2, '0')}`;
@@ -28,7 +28,7 @@ function deriveBand(visits, name) {
 const displayCnpj = value => {
   if (!value) return 'Não informado';
   if (!validCnpj(value)) return 'Inválido';
-  return value.replace(/\D/g, '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+  return normalizeCnpj(value).replace(/^([0-9A-Z]{2})([0-9A-Z]{3})([0-9A-Z]{3})([0-9A-Z]{4})(\d{2})$/, '$1.$2.$3/$4-$5');
 };
 /** H33: the A4 document is handed to the client, so the client's own CNPJ is shown masked: only the
  * branch suffix stays readable and identifies the establishment that was served. The payer CNPJ on

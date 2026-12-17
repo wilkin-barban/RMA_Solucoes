@@ -43,6 +43,25 @@ export const rateDraft = item => ({
 
 const retainer = value => value.mode === 'RETAINER_WITH_INCLUDED_VISITS';
 
+/** The exact field that blocks a contract draft, in the operator's words. The wizard
+ * and Parâmetros share it so the same amount is never refused by one screen and
+ * accepted by the other, and a refusal always names the field to fix instead of a
+ * generic "dados inválidos" (auditoria 16/12, A1). Amounts read pt-BR: 600,00,
+ * 900,00 and 1.500,00 are all valid. */
+export const validateContractDraft = value => {
+  if (value.contractType === 'FIXED_MONTHLY' && parseBrlCents(value.monthlyFee) === null)
+    return { field: 'monthlyFee', message: 'Informe a mensalidade em reais, por exemplo 1.500,00.' };
+  if (value.contractType !== 'FIXED_MONTHLY' && retainer(value)) {
+    if (!/^\d+$/.test(String(value.includedVisits)) || !Number.isSafeInteger(Number(value.includedVisits)))
+      return { field: 'includedVisits', message: 'Informe as visitas incluídas como um número inteiro não negativo, por exemplo 1.' };
+    if (parseBrlCents(value.retainer) === null)
+      return { field: 'retainer', message: 'Informe o abono mensal em reais, por exemplo 600,00.' };
+  }
+  if (!/^\d+$/.test(String(value.paymentTermDays)) || !Number.isSafeInteger(Number(value.paymentTermDays)))
+    return { field: 'paymentTermDays', message: 'Informe o prazo de pagamento em dias como um número inteiro não negativo, por exemplo 30.' };
+  return null;
+};
+
 export const contractPayload = value => {
   const converting = value.id && value.originalType !== value.contractType;
   const fixed = value.contractType === 'FIXED_MONTHLY';

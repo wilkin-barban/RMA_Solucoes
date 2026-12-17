@@ -86,7 +86,7 @@ test('creating a client refuses an invalid CNPJ with the field and the correctio
     assert.ok(alert(), 'the create form reports the rejection');
     assert.match(alert().textContent, /CNPJ válido/i, alert()?.textContent);
     assert.match(alert().textContent, /dígitos verificadores/i, alert()?.textContent);
-    assert.match(alert().textContent, /00\.000\.000\/0000-00/, alert()?.textContent);
+    assert.match(alert().textContent, /12 posições com dígitos ou letras/, alert()?.textContent);
     assert.doesNotMatch(alert().textContent, /Dados inválidos/i);
     assert.equal(calls.filter(call => call.url === '/api/clients' && call.method === 'POST').length, 0, 'an invalid CNPJ is never sent');
 

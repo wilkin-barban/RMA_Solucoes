@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, normalizePixReference, notePendingPaymentReference, parseAmountCents, paymentError, paymentVerificationRequired, registerLockedPayment, settlePaymentVerification, validCnpj } from '../api.js';
+import { api, normalizePixReference, notePendingPaymentReference, parseAmountCents, paymentError, paymentVerificationRequired, registerLockedPayment, settlePaymentVerification, formatCnpj, normalizeCnpj, validCnpj } from '../api.js';
 import { brl, dateBR, mergedCostInput, parseBrlCents, roundCostInput, settleCostInput } from '../format.js';
 import BrDateField from './BrDateField.jsx';
 import { localIsoDate } from '../api.js';
@@ -36,11 +36,6 @@ const sourceClass = {
 };
 // History states the API can authorize a payment from. Anything else stays fail-closed.
 const usableHistory = new Set(['ok', 'pending_capture']);
-const digits = value => String(value ?? '').replace(/\D/g, '');
-const formatCnpj = value => {
-  const clean = digits(value);
-  return clean.length === 14 ? `${clean.slice(0, 2)}.${clean.slice(2, 5)}.${clean.slice(5, 8)}/${clean.slice(8, 12)}-${clean.slice(12)}` : clean;
-};
 // A server failure, timeout or lost connection leaves the outcome uncertain. A 4xx is a
 // deterministic rejection and never recorded a payment.
 const uncertainStatus = status => typeof status !== 'number' || status >= 500 || [408, 425, 429].includes(status);
@@ -108,7 +103,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
   // reload.
   const resolvedState = visibleDetail?.state ?? closing?.state;
   const escapedVerification = paymentVerificationRequired(closing?.id) && resolvedState !== 'PAID';
-  const clientDigits = digits(client?.cnpj);
+  const clientDigits = normalizeCnpj(client?.cnpj);
   const cnpjComplete = validCnpj(clientDigits);
   const invoiceReady = Boolean(closing?.invoiceNumber) && closing?.invoiceTotalCents != null;
   const invoiceMismatch = invoiceReady && closing?.differenceCents != null && closing.differenceCents < 0;
@@ -247,13 +242,13 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
     }
     const reference = normalizePixReference(currentGate.payload?.pixReference ?? currentGate.pixReference);
     const expectedAmount = currentGate.payload?.amountCents;
-    const expectedPayer = digits(currentGate.payload?.payerCnpj);
+    const expectedPayer = normalizeCnpj(currentGate.payload?.payerCnpj);
     const matchingReference = Boolean(reference)
       ? fresh.payments.filter(payment => normalizePixReference(payment.pixReference) === reference)
       : [];
     const recorded = Number.isSafeInteger(expectedAmount)
       && expectedPayer.length === 14
-      && matchingReference.some(payment => payment.amountCents === expectedAmount && digits(payment.payerCnpj) === expectedPayer);
+      && matchingReference.some(payment => payment.amountCents === expectedAmount && normalizeCnpj(payment.payerCnpj) === expectedPayer);
     const referenceConflict = !recorded && matchingReference.length > 0;
     setConfirmed(false);
     setPendingConfirmed(false);
@@ -358,8 +353,8 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
     if (amountCents === null) { setError('Informe o valor recebido em reais, com até duas casas decimais.'); return; }
     const payer = payerCnpj.trim();
     if (!payer) { setError('Informe o CNPJ do pagador.'); return; }
-    if (!/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/.test(payer)) {
-      setError('Informe o CNPJ do pagador com 14 dígitos ou no formato 00.000.000/0000-00.');
+    if (!validCnpj(payer)) {
+      setError('Informe um CNPJ de pagador válido: 12 posições com dígitos ou letras e os 2 dígitos verificadores numéricos corretos.');
       return;
     }
     const reference = pixReference.trim();
@@ -522,7 +517,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
                     <input id="payment-amount" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={amount} onChange={event => setAmount(mergedCostInput(event.target.value, event.nativeEvent))} onBlur={() => setAmount(roundCostInput(settleCostInput(amount)))} />
                   </label>
                   <label className="min-w-0 text-xs text-muted">CNPJ do pagador
-                    <input id="payment-payer-cnpj" className="field mt-1" required name="payerCnpj" inputMode="numeric" maxLength={18} value={payerCnpj} onChange={event => setPayerCnpj(event.target.value)} />
+                    <input id="payment-payer-cnpj" className="field mt-1" required name="payerCnpj" maxLength={18} autoCapitalize="characters" placeholder="00.000.000/0000-00" value={payerCnpj} onChange={event => setPayerCnpj(event.target.value)} />
                   </label>
                   <BrDateField id="payment-date" label="Data do recebimento" value={paidDate} onChange={setPaidDate} inputClassName="field mt-1 tabular" />
                   <label className="min-w-0 text-xs text-muted">Referência PIX (única)
