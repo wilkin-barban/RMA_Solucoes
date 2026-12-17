@@ -206,7 +206,7 @@ export const helpTopics = {
       },
       {
         label: 'Fatura Externa',
-        explanation: 'Copie da fatura emitida fora do sistema o número, o total exato em reais e a data de emissão. O total não é corrigido automaticamente para o total apurado: o vencimento é calculado a partir da emissão mais o prazo de pagamento do contrato. Enquanto houver diferença entre a fatura e o total apurado do mês, o painel mostra o valor da diferença e o total apurado para conferência. A fatura de um fechamento pago não pode ser alterada: reabra o fechamento para corrigi-la.'
+        explanation: 'Copie da fatura emitida fora do sistema o número, o total exato em reais e a data de emissão. O total não é corrigido automaticamente para o total apurado: o vencimento é calculado a partir da emissão mais o prazo de pagamento do contrato. Enquanto a fatura estiver abaixo do total apurado do mês, o painel mostra quanto falta e o fechamento não pode ser marcado como faturado nem pago: corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo. Uma fatura acima do apurado é mostrada para conferência e continua sendo o valor oficial a cobrar. A fatura de um fechamento pago não pode ser alterada: reabra o fechamento para corrigi-la.'
       },
       {
         label: 'Pagamento Manual',

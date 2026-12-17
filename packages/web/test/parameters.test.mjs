@@ -193,6 +193,13 @@ test('contract money fields read the Brazilian comma into integer cents', async 
   assert.equal(retainer.retainerFeeCents, 123456, 'the grouped pt-BR amount is read as reais and cents');
   const fixed = contractPayload({ ...blankContract({ contractType: 'FIXED_MONTHLY' }), monthlyFee: '1.200,00' });
   assert.equal(fixed.monthlyFeeCents, 120000);
+  // Regression: a new fixed contract seeded from a retainer reference contract must not
+  // carry the hidden retainer mode the backend rejects for fixed terms.
+  const seededFixed = contractPayload({ ...blankContract({ mode: 'RETAINER_WITH_INCLUDED_VISITS', contractType: 'VARIABLE' }), contractType: 'FIXED_MONTHLY', monthlyFee: '3.285,00' });
+  assert.equal(seededFixed.billingMode, 'HOURLY_FROM_FIRST_VISIT');
+  assert.equal(seededFixed.includedVisits, 0);
+  assert.equal(seededFixed.retainerFeeCents, 0);
+  assert.equal(seededFixed.monthlyFeeCents, 328500);
   assert.equal(contractDraft({ retainerFeeCents: 150000 }).retainer, '1.500,00', 'a stored fee is shown as a pt-BR amount');
   assert.equal(contractDraft({ monthlyFeeCents: 50000 }).monthlyFee, '500,00');
   const unreadable = contractPayload({ ...blankContract({ contractType: 'FIXED_MONTHLY' }), monthlyFee: '1,2,3' });

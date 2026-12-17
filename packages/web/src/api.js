@@ -520,6 +520,10 @@ export const closedMonthMessage = what => `O mês não está em rascunho. Reabra
 
 export function parameterError(problem) {
   const code = problem?.payload?.error ?? problem?.message;
+  if (code === 'invoice_below_calculated_total' && Number.isFinite(problem?.payload?.invoiceTotalCents) && Number.isFinite(problem?.payload?.frozenTotalCents)) {
+    const label = cents => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100);
+    return `A fatura externa (${label(problem.payload.invoiceTotalCents)}) está abaixo do total apurado (${label(problem.payload.frozenTotalCents)}) e falta valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, antes de marcar como faturado ou registrar o pagamento.`;
+  }
   if (code === 'cnpj_already_used') return typeof problem?.payload?.message === 'string' && problem.payload.message.trim() ? problem.payload.message : 'Este CNPJ já está cadastrado para outro cliente.';
   if (code === 'missing_rate_schedule' && typeof problem?.payload?.detail === 'string' && problem.payload.detail.trim()) return `O cálculo não foi concluído. ${problem.payload.detail}`;
   if (code === 'quota_shift_requires_rate' && typeof problem?.payload?.message === 'string' && problem.payload.message.trim()) {
@@ -573,6 +577,7 @@ export function parameterError(problem) {
     mfa_setup_required: 'Inicie a configuração da verificação em duas etapas antes de confirmar o código.',
     payment_validation_required: 'Registre o pagamento pelo formulário de pagamento do fechamento.',
     invoice_required: 'Registre a fatura externa antes de registrar o pagamento. Informe número, total e data de emissão da fatura.',
+    invoice_below_calculated_total: 'A fatura externa está abaixo do total apurado e falta valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, antes de marcar como faturado ou registrar o pagamento.',
     client_cnpj_required: 'Complete o CNPJ do cliente antes de registrar o pagamento. Edite o cliente em Parâmetros › Clientes.',
     client_cnpj_invalid: 'O CNPJ do cliente é inválido. Corrija o cadastro em Parâmetros › Clientes antes de registrar o pagamento.',
     payer_cnpj_mismatch: 'O CNPJ do pagador não confere com o CNPJ do cliente.',
@@ -641,6 +646,9 @@ const centsLabel = cents => Number.isFinite(cents)
 export function paymentError(problem) {
   const code = problem?.payload?.error ?? problem?.message;
   const payload = problem?.payload ?? {};
+  if (code === 'invoice_below_calculated_total' && Number.isFinite(payload.invoiceTotalCents) && Number.isFinite(payload.frozenTotalCents)) {
+    return `A fatura externa (${centsLabel(payload.invoiceTotalCents)}) está abaixo do total apurado (${centsLabel(payload.frozenTotalCents)}) e falta valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, antes de marcar como faturado ou registrar o pagamento.`;
+  }
   if (code === 'payment_amount_mismatch' && Number.isFinite(payload.expectedCents)) {
     const provided = Number.isFinite(payload.providedCents) ? ` (informado: ${centsLabel(payload.providedCents)})` : '';
     return `O valor recebido difere do total da fatura (${centsLabel(payload.expectedCents)})${provided}. Informe o valor exato da fatura registrada.`;

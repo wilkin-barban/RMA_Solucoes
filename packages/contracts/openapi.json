@@ -297,7 +297,7 @@
       "post": {
         "operationId": "registerClosingPayment",
         "summary": "Register the full manual PIX payment of a billed closing",
-        "description": "Only a BILLED closing with a registered external invoice and a valid frozen snapshot can be paid. The amount must equal the external invoice total, the payer CNPJ must be valid and match the client CNPJ, and the PIX reference must be unique across all recorded payments (references are trimmed and compared case-insensitively). When payment history exists previousPaymentId must match the latest appended history id; this includes LEGACY_PAID evidence (even with all payment fields null) and LEGACY_AMBIGUOUS data preserved from legacy closings, so a repaid legacy closing always requires an explicit confirmation. History order is a stable append sequence returned in array order, never derived from supplied dates. Mismatches are rejected; there is no override. The response is HTTP 200 with the PAID closing and its durable payment record. HTTP 409 errors are invalid_transition, invoice_required, invalid_closing_snapshot, client_cnpj_required, client_cnpj_invalid, payer_cnpj_mismatch, payment_amount_mismatch, repayment_confirmation_required or pix_reference_reused.",
+        "description": "Only a BILLED closing with a registered external invoice and a valid frozen snapshot can be paid. The external invoice total must not be below the frozen assessed total and the amount must equal the external invoice total, the payer CNPJ must be valid and match the client CNPJ, and the PIX reference must be unique across all recorded payments (references are trimmed and compared case-insensitively). When payment history exists previousPaymentId must match the latest appended history id; this includes LEGACY_PAID evidence (even with all payment fields null) and LEGACY_AMBIGUOUS data preserved from legacy closings, so a repaid legacy closing always requires an explicit confirmation. History order is a stable append sequence returned in array order, never derived from supplied dates. Mismatches are rejected; there is no override. The response is HTTP 200 with the PAID closing and its durable payment record. HTTP 409 errors are invalid_transition, invoice_required, invoice_below_calculated_total, invalid_closing_snapshot, client_cnpj_required, client_cnpj_invalid, payer_cnpj_mismatch, payment_amount_mismatch, repayment_confirmation_required or pix_reference_reused.",
         "parameters": [
           {
             "name": "id",
@@ -1365,7 +1365,7 @@
           "pixReference"
         ],
         "additionalProperties": false,
-        "description": "Manual full payment request. There is no mismatch override: the amount must equal the external invoice total, the payer CNPJ must match the client CNPJ, and previousPaymentId must match the latest appended history id after reopening a paid closing, including imported LEGACY_PAID or LEGACY_AMBIGUOUS evidence."
+        "description": "Manual full payment request. There is no mismatch override: the external invoice total must not be below the frozen assessed total and the amount must equal the external invoice total, the payer CNPJ must match the client CNPJ, and previousPaymentId must match the latest appended history id after reopening a paid closing, including imported LEGACY_PAID or LEGACY_AMBIGUOUS evidence."
       },
       "ClosingPaymentResult": {
         "type": "object",

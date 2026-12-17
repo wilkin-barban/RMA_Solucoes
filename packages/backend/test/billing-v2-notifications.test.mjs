@@ -17,9 +17,13 @@ async function closedMonth(ctx, { dueOffset, invoiceTotal, state = 'BILLED', mon
   const closing = ok(await req(ctx, 'POST', '/api/closings', { contractId, month }), 201);
   ok(await req(ctx, 'POST', `/api/closings/${closing.id}/transition`, { to: 'SENT' }));
   const issuedAt = `${month}-01`;
-  ok(await req(ctx, 'PUT', `/api/closings/${closing.id}/invoice`, { number: `NF-${month}`, totalCents: invoiceTotal, issuedAt }));
+  const assessed = ok(await req(ctx, 'GET', `/api/contracts/${contractId}/months/${month}/summary`)).totals.amountCents;
+  const totalCents = invoiceTotal === 'assessed' ? assessed : invoiceTotal;
+  ok(await req(ctx, 'PUT', `/api/closings/${closing.id}/invoice`, { number: `NF-${month}`, totalCents, issuedAt }));
   if (dueOffset != null) ctx.db.prepare('UPDATE monthly_closings SET due_date = ? WHERE id = ?').run(shift(TODAY, dueOffset), closing.id);
-  if (state !== 'SENT') ok(await req(ctx, 'POST', `/api/closings/${closing.id}/transition`, { to: 'BILLED' }));
+  // A differing invoice now blocks BILLED by design; it stays SENT, which still surfaces
+  // the mismatch notification. Matching invoices advance as before.
+  if (state !== 'SENT' && totalCents === assessed) ok(await req(ctx, 'POST', `/api/closings/${closing.id}/transition`, { to: 'BILLED' }));
   return { closing, entry };
 }
 
@@ -27,11 +31,11 @@ test('notifications surface overdue, due soon, invoice mismatch and missing clos
   const ctx = await setup();
   try {
     ctx.db.prepare('UPDATE clients SET cnpj = ? WHERE id = ?').run('11222333000181', ctx.clientId);
-    const overdue = await closedMonth(ctx, { dueOffset: -31, invoiceTotal: 20000, state: 'BILLED' });
+    const overdue = await closedMonth(ctx, { dueOffset: -31, invoiceTotal: 'assessed', state: 'BILLED' });
     const soon = ok(await req(ctx, 'POST', '/api/contracts', { clientId: ctx.clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' }), 201);
     ok(await req(ctx, 'POST', `/api/contracts/${soon.id}/rates`, { effectiveFrom: '2026-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 }), 201);
     const soonMonth = (() => { const [y, m] = MONTH.split('-').map(Number); return `${y}-${String(m).padStart(2, '0')}`; })();
-    const soonClosing = await closedMonth(ctx, { dueOffset: 3, invoiceTotal: 20000, state: 'BILLED', month: soonMonth, contractId: soon.id });
+    const soonClosing = await closedMonth(ctx, { dueOffset: 3, invoiceTotal: 'assessed', state: 'BILLED', month: soonMonth, contractId: soon.id });
     const mismatch = await closedMonth(ctx, { dueOffset: 40, invoiceTotal: 25000, state: 'BILLED', month: PREV2 });
 
     ok(await req(ctx, 'POST', '/api/notifications/refresh'));
@@ -66,10 +70,11 @@ test('a paid closing drops its payment reminders and notifications require a ses
   const ctx = await setup();
   try {
     ctx.db.prepare('UPDATE clients SET cnpj = ? WHERE id = ?').run('11222333000181', ctx.clientId);
-    const { closing } = await closedMonth(ctx, { dueOffset: -40, invoiceTotal: 20000, state: 'BILLED' });
+    const { closing } = await closedMonth(ctx, { dueOffset: -40, invoiceTotal: 'assessed', state: 'BILLED' });
     ok(await req(ctx, 'POST', '/api/notifications/refresh'));
     assert.equal(ok(await req(ctx, 'GET', '/api/notifications')).some(n => n.rule === 'overdue_payment'), true, 'the reminder exists before paying');
-    ok(await req(ctx, 'POST', `/api/closings/${closing.id}/payment`, { amountCents: 20000, payerCnpj: '11222333000181', pixReference: 'PIX-NOTIF' }));
+    const assessed = JSON.parse(ctx.db.prepare('SELECT snapshot_json FROM monthly_closings WHERE id = ?').get(closing.id).snapshot_json).totals.amountCents;
+    ok(await req(ctx, 'POST', `/api/closings/${closing.id}/payment`, { amountCents: assessed, payerCnpj: '11222333000181', pixReference: 'PIX-NOTIF' }));
     ok(await req(ctx, 'POST', '/api/notifications/refresh'));
     const remaining = ok(await req(ctx, 'GET', '/api/notifications')).filter(n => n.closingId === closing.id && (n.rule === 'overdue_payment' || n.rule === 'payment_due_soon'));
     assert.deepEqual(remaining, [], 'a paid closing has no payment reminder');

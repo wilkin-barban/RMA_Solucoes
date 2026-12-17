@@ -41,6 +41,16 @@ const frozenValue = (row, key) => {
   catch { return null; }
 };
 const frozenTotal = row => frozenValue(row, 'amountCents');
+// The external invoice is evidence of what was issued outside the system, so a differing
+// total may be recorded for correction. A smaller invoice must never advance the closing,
+// though: billing or paying it would silently write off money still owed. A larger invoice
+// stays the official amount to collect. Both gates share this rejection and write nothing.
+const invoiceBelowTotal = (invoiceTotalCents, frozenTotalCents) => invoiceTotalCents == null || invoiceTotalCents >= frozenTotalCents ? null : {
+  error: 'invoice_below_calculated_total', invoiceTotalCents, frozenTotalCents,
+  differenceCents: invoiceTotalCents - frozenTotalCents,
+  missingCents: frozenTotalCents - invoiceTotalCents,
+  message: 'A fatura externa está abaixo do total apurado e falta valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, antes de marcar como faturado ou registrar o pagamento; nenhuma alteração foi feita.'
+};
 const mapPayment = row => ({
   id: row.id, closingId: row.closing_id, source: row.source, amountCents: row.amount_cents ?? null, payerCnpj: row.payer_cnpj ?? null,
   pixReference: row.pix_reference ?? null, paidAt: row.paid_at ?? null, paidBy: row.paid_by ?? null, note: row.note ?? null,
@@ -194,9 +204,14 @@ export function registerClosings(app, { db }) {
         // PAID is only reachable through the validated payment endpoint, so a legacy
         // caller receives a handled error instead of silently recording a payment.
         if (parsed.data.to === 'PAID') return { status: 409, body: { error: 'payment_validation_required', message: 'Registre o pagamento pelo endpoint de pagamento do fechamento.', paymentEndpoint: `/api/closings/${row.id}/payment` } };
+        const summary = summarizeMonth(db, row.contract_id, row.month);
+        if (parsed.data.to === 'BILLED') {
+          const mismatch = invoiceBelowTotal(row.invoice_total_cents, summary.totals.amountCents);
+          if (mismatch) return { status: 409, body: mismatch };
+        }
         const timestamp = now();
         db.prepare('UPDATE monthly_closings SET state = ?, snapshot_json = ?, locked_at = ?, updated_at = ? WHERE id = ?')
-          .run(parsed.data.to, JSON.stringify(summarizeMonth(db, row.contract_id, row.month)), timestamp, timestamp, row.id);
+          .run(parsed.data.to, JSON.stringify(summary), timestamp, timestamp, row.id);
         db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'TRANSITION', row.state, parsed.data.to, parsed.data.reason ?? null, timestamp);
         return { body: { id: row.id, state: parsed.data.to } };
       });
@@ -223,6 +238,10 @@ export function registerClosings(app, { db }) {
           if (!row.invoice_number || row.invoice_total_cents == null) return { status: 409, body: { error: 'invoice_required', message: 'Registre a fatura externa antes de marcar o fechamento como pago.' } };
           const frozenCents = frozenTotal(row);
           if (frozenCents == null) return { status: 409, body: { error: 'invalid_closing_snapshot', message: 'O valor congelado do fechamento é inválido; reabra e congele o mês novamente antes de registrar o pagamento.' } };
+          // Legacy BILLED rows may already carry a differing invoice: payment is the last
+          // gate, so it re-checks instead of trusting the earlier transition.
+          const mismatch = invoiceBelowTotal(row.invoice_total_cents, frozenCents);
+          if (mismatch) return { status: 409, body: mismatch };
           const clientCnpj = String(row.client_cnpj ?? '').replace(/\D/g, '');
           if (!clientCnpj) return { status: 409, body: { error: 'client_cnpj_required', clientId: row.client_id, message: 'Complete o CNPJ do cliente antes de registrar o pagamento.' } };
           if (!validCnpj(clientCnpj)) return { status: 409, body: { error: 'client_cnpj_invalid', clientId: row.client_id, message: 'Corrija o CNPJ do cliente antes de registrar o pagamento.' } };

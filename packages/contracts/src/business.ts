@@ -46,7 +46,7 @@ export const closingPaymentInputSchema = z.strictObject({
   // The day the money was received may differ from the day it is recorded; without it the moment
   // of registration is kept.
   paidAt: z.iso.date().optional(), previousPaymentId: id.nullable().optional()
-}).describe('Manual full payment request. There is no mismatch override: the amount must equal the external invoice total, the payer CNPJ must match the client CNPJ, and previousPaymentId must match the latest appended history id after reopening a paid closing, including imported LEGACY_PAID or LEGACY_AMBIGUOUS evidence.');
+}).describe('Manual full payment request. There is no mismatch override: the external invoice total must not be below the frozen assessed total and the amount must equal the external invoice total, the payer CNPJ must match the client CNPJ, and previousPaymentId must match the latest appended history id after reopening a paid closing, including imported LEGACY_PAID or LEGACY_AMBIGUOUS evidence.');
 export type ClosingPaymentInput = z.infer<typeof closingPaymentInputSchema>;
 export const closingPaymentResultSchema = z.strictObject({ id, state: z.literal('PAID'), payment: closingPaymentSchema });
 export type ClosingPaymentResult = z.infer<typeof closingPaymentResultSchema>;

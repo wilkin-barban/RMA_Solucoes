@@ -4,6 +4,7 @@ import WizardDialog from '../../components/WizardDialog.jsx';
 import ContractFields from '../parameters/ContractFields.jsx';
 import RateFields from '../parameters/RateFields.jsx';
 import { blankContract, blankRate, contractPayload, ratePayload } from '../parameters/forms.js';
+import { parseBrlCents } from '../../format.js';
 
 const localDate = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
@@ -44,8 +45,8 @@ export default function ClientContractWizard({ shared, onClose, onSuccess }) {
       } finally { inFlight.current = false; setBusy(false); }
       return;
     }
-    if (step === 2 && (!/^\d+$/.test(contract.paymentTermDays) || !Number.isSafeInteger(Number(contract.paymentTermDays)) || (contract.contractType === 'FIXED_MONTHLY' && (!/^\d+(?:\.\d{1,2})?$/.test(contract.monthlyFee) || !Number.isSafeInteger(Math.round(Number(contract.monthlyFee) * 100)))))) return setError('Informe uma mensalidade válida e um prazo de pagamento em dias não negativos.');
-    if (step === 2 && contract.contractType !== 'FIXED_MONTHLY' && contract.mode === 'RETAINER_WITH_INCLUDED_VISITS' && (!/^\d+$/.test(contract.includedVisits) || !Number.isSafeInteger(Number(contract.includedVisits)) || contract.retainer.trim() === '' || !Number.isFinite(Number(contract.retainer)) || Number(contract.retainer) < 0 || !Number.isSafeInteger(Math.round(Number(contract.retainer) * 100)))) return setError('Informe visitas e abono válidos e não negativos.');
+    if (step === 2 && (!/^\d+$/.test(contract.paymentTermDays) || !Number.isSafeInteger(Number(contract.paymentTermDays)) || (contract.contractType === 'FIXED_MONTHLY' && parseBrlCents(contract.monthlyFee) === null))) return setError('Informe uma mensalidade válida e um prazo de pagamento em dias não negativos.');
+    if (step === 2 && contract.contractType !== 'FIXED_MONTHLY' && contract.mode === 'RETAINER_WITH_INCLUDED_VISITS' && (!/^\d+$/.test(contract.includedVisits) || !Number.isSafeInteger(Number(contract.includedVisits)) || parseBrlCents(contract.retainer) === null)) return setError('Informe visitas e abono válidos e não negativos.');
     if (step < 3) { setStep(step + 1); return; }
     const invalid = validateRate(rate) || (rate.effectiveTo && rate.effectiveTo < rate.effectiveFrom ? 'A data final deve ser posterior ao início da vigência.' : '') || (['lunchMinutes', 'dinnerMinutes'].some(key => !/^\d+$/.test(String(rate[key]))) ? 'Informe minutos válidos para as pausas.' : '');
     if (invalid) return setError(invalid);
