@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, applyRefreshOutcome, clearSession, createScopeRefresh, escapeLockedPayments, getSessionExpiresAt, hasSession, reconcileScope, renewSession, setExpiredHandler, setRefreshBlockedHandler, setSession } from './api.js';
 import Login from './modules/Login.jsx';
-import { prunedOverrides, scopeFor, withAnchoredScope, withClient, withContract, withScope } from './modules/moduleScope.js';
+import { clientScope, readStoredScope, storeScope } from './modules/moduleScope.js';
 import Overview from './modules/Overview.jsx';
 import Entries from './modules/Entries.jsx';
 import Equipment from './modules/Equipment.jsx';
@@ -78,8 +78,9 @@ export default function App() {
   const [active, setActive] = useState('overview');
   const [clientId, setClientId] = useState('');
   const [contractId, setContractId] = useState('');
-  // R3-H02: one selection per module; the shared scope is the default a module starts from.
-  const [moduleScopes, setModuleScopes] = useState({});
+  // Auditoria final 17/12: ONE client context for the whole panel, restored
+  // per user on reload (moduleScope.js). Per-module selections made the
+  // operator land on another client when switching modules.
   const [month, setMonth] = useState(currentMonth());
   const [dataRevision, setDataRevision] = useState(0);
   const refreshData = useCallback(() => setDataRevision(value => value + 1), []);
@@ -211,7 +212,6 @@ export default function App() {
       const selection = reconcileScope(clientList, contractList, scopeRef.current.clientId, scopeRef.current.contractId);
       setClientId(selection.clientId);
       setContractId(clearContractOnRefresh.current && !scopeRef.current.contractId ? '' : selection.contractId);
-      setModuleScopes(current => prunedOverrides(current, clientList, contractList));
       clearContractOnRefresh.current = false;
       scopeResolvedRef.current = true; setScopeResolved(true); setScopeStatus('ready');
     }
@@ -379,6 +379,30 @@ export default function App() {
     return () => { alive = false; };
   }, [restoring]);
 
+  // The stored context is applied (ref first) before the scope read below
+  // starts, so its reconciliation keeps the client the operator left selected
+  // instead of falling back to the first one. Ids that no longer exist are
+  // dropped by that same reconciliation, never imposed.
+  const restoredScopeFor = useRef('');
+  useEffect(() => {
+    const id = accountIdentity(user).id;
+    if (!id) { restoredScopeFor.current = ''; return; }
+    if (restoredScopeFor.current === id) return;
+    restoredScopeFor.current = id;
+    let storage = null; try { storage = window.localStorage; } catch { /* this tab only */ }
+    const saved = readStoredScope(storage, id);
+    if (!saved) return;
+    scopeRef.current = { clientId: saved.clientId, contractId: saved.contractId };
+    setClientId(saved.clientId); setContractId(saved.contractId);
+    if (saved.month) setMonth(saved.month);
+  }, [user]);
+  useEffect(() => {
+    const id = accountIdentity(user).id;
+    if (!id || !clientId) return;
+    let storage = null; try { storage = window.localStorage; } catch { return; }
+    storeScope(storage, id, { clientId, contractId, month });
+  }, [user, clientId, contractId, month]);
+
   useEffect(() => {
     if (!user) return;
     refreshScope.activate();
@@ -437,57 +461,49 @@ export default function App() {
   const scopeLoading = scopeStatus === 'loading';
   const scopeError = scopeStatus === 'error';
 
-  // R3-H02: each module remembers its own selection; the shared scope is the default and the anchor
-  // cross-module navigation sets. Scoped setters only ever touch the module that is open.
-  const fallbackScope = { clientId, contractId };
-  const activeScope = scopeFor(active, moduleScopes, fallbackScope, contracts);
+  // One context: every module reads and moves the same client and contract.
+  const activeScope = { clientId, contractId };
   // Lixeira and Minha conta do not display a contract.
   const footerContract = active === 'trash' || active === 'account' || active === 'support'
-    ? null : contracts.find(contract => contract.id === activeScope.contractId);
+    ? null : contracts.find(contract => contract.id === contractId);
   const footerModule = modules.find(module => module.id === active)?.label;
   const footerType = contractTypeLabel(footerContract);
   const footerLabel = footerType === 'Abono' ? 'Abono + visitas' : footerType;
-  const setModuleClient = id => setModuleScopes(current => withClient(current, active, id, contracts));
-  const setModuleContract = (id, expectedClient = null) => setModuleScopes(current => {
-    const scope = scopeFor(active, current, fallbackScope, contracts);
+  const applyScope = scope => {
+    scopeRef.current = { clientId: scope.clientId, contractId: scope.contractId };
+    setClientId(scope.clientId); setContractId(scope.contractId);
+  };
+  const setModuleClient = id => applyScope(clientScope(id, contracts));
+  const setModuleContract = (id, expectedClient = null) => {
     // A slow create response must not change the user's newer choice of client.
-    if (expectedClient !== null && expectedClient !== scope.clientId) return current;
-    return withContract(current, active, scope, id);
-  });
-  const visibleContracts = contracts.filter(contract => !activeScope.clientId || contract.clientId === activeScope.clientId);
+    if (expectedClient !== null && expectedClient !== scopeRef.current.clientId) return;
+    const owner = contracts.find(contract => contract.id === id)?.clientId;
+    applyScope({ clientId: owner ?? scopeRef.current.clientId, contractId: id });
+  };
+  const visibleContracts = contracts.filter(contract => !clientId || contract.clientId === clientId);
   const clearDeletedContract = id => {
-    setModuleScopes(current => ({ ...current, [active]: { ...activeScope, contractId: '' } }));
-    if (!refreshScope.isActive() || scopeRef.current.contractId !== id) return;
+    if (scopeRef.current.contractId !== id) return;
     scopeRef.current = { ...scopeRef.current, contractId: '' };
-    clearContractOnRefresh.current = true;
+    if (refreshScope.isActive()) clearContractOnRefresh.current = true;
     setContractId('');
   };
   const clearDeletedClient = id => {
-    setModuleScopes(current => ({ ...current, [active]: { clientId: '', contractId: '' } }));
-    if (!refreshScope.isActive() || scopeRef.current.clientId !== id) return;
+    if (scopeRef.current.clientId !== id) return;
     scopeRef.current = { clientId: '', contractId: '' };
     setClientId(''); setContractId('');
   };
-  const selectScope = (client, contract, target = active) => {
-    scopeRef.current = { clientId: client, contractId: contract };
-    setClientId(client); setContractId(contract);
-    setModuleScopes(current => withScope(current, target, { clientId: client, contractId: contract }));
-  };
-  // The wizard alta is an explicit anchor: every scoped module opens on the new client and
-  // contract. Choosing by hand afterwards still moves only the open module (R3-H02).
-  const anchorScope = (client, contract) => {
-    scopeRef.current = { clientId: client, contractId: contract };
-    setClientId(client); setContractId(contract);
-    setModuleScopes(current => withAnchoredScope(current, { clientId: client, contractId: contract }));
-  };
+  // Cross-module navigation and the wizard alta set the same one context the
+  // manual selectors move, so wherever the operator lands next is this client.
+  const selectScope = (client, contract) => applyScope({ clientId: client, contractId: contract });
+  const anchorScope = selectScope;
   const openHistoryClosing = (client, contract, selectedMonth) => {
     if (paymentLockRef.current && !paymentEscapedRef.current) return;
-    selectScope(client, contract, 'closing'); setMonth(selectedMonth); navigate('closing');
+    selectScope(client, contract); setMonth(selectedMonth); navigate('closing');
   };
   const openNotification = item => {
     if (paymentLockRef.current && !paymentEscapedRef.current) return;
     const destination = item.closingId ? 'closing' : 'parameters';
-    if (item.clientId || item.contractId) selectScope(item.clientId ?? '', item.contractId ?? '', destination);
+    if (item.clientId || item.contractId) selectScope(item.clientId ?? '', item.contractId ?? '');
     if (item.month) setMonth(item.month);
     navigate(destination);
   };
@@ -511,7 +527,7 @@ export default function App() {
       return false;
     }
     if(item.code==='rate_expiring'){
-      selectScope(item.clientId,item.contractId,'parameters');
+      selectScope(item.clientId,item.contractId);
       navigate('parameters');
     } else openHistoryClosing(item.clientId,item.contractId,item.month);
     return true;
@@ -620,7 +636,7 @@ export default function App() {
           </> : null)}
         </main>
       </div>
-      {mascotAvailable && mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} profileName={user.name} module={active} scope={supportScope} context={supportContext} issue={supportIssue?.context===supportContext?supportIssue:null} onUnavailable={reloadSupport} radarGate={radarGate} onOpenRadar={openRadarItem} reminderGate={reminderGate} revision={dataRevision} onOpenClosing={() => { if (supportScope?.contractId) openHistoryClosing(supportScope.clientId, supportScope.contractId, supportScope.month); }} blocked={supportBlocked} onOpenSupport={()=>navigate('support')} onNavigate={navigate} navigationBlocked={paymentBlocked} configEpoch={supportEpoch} aiAvailable={aiAvailable} statusError={Boolean(supportStatusError?.owner===supportOwner && supportStatusError.error)} />}
+      {mascotAvailable && mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} profileName={user.name} module={active} scope={supportScope} context={supportContext} issue={supportIssue?.context===supportContext?supportIssue:null} onUnavailable={reloadSupport} radarGate={radarGate} onOpenRadar={openRadarItem} clients={clients} reminderGate={reminderGate} revision={dataRevision} onOpenClosing={() => { if (supportScope?.contractId) openHistoryClosing(supportScope.clientId, supportScope.contractId, supportScope.month); }} blocked={supportBlocked} onOpenSupport={()=>navigate('support')} onNavigate={navigate} navigationBlocked={paymentBlocked} configEpoch={supportEpoch} aiAvailable={aiAvailable} statusError={Boolean(supportStatusError?.owner===supportOwner && supportStatusError.error)} />}
       {extendOpen && (
         <div className="session-extend-backdrop" role="dialog" aria-modal="true" aria-label="Estender sessão">
           <div className="session-extend">

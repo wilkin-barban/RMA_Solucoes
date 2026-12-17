@@ -184,9 +184,9 @@ test('the Normal band states what its minutes and value cover in each modality',
   assert.equal(band(fixedHtml), '180', 'the fixed band keeps its own minutes');
   assert.equal(band(retainerHtml), '540', 'the retainer band keeps its own minutes');
   assert.match(fixedHtml, /Minutos de todas as visitas com vigência; o valor considera apenas as visitas extras\./, 'fixed: minutes are everyone, value is extras only');
-  assert.match(retainerHtml, /Minutos e valor de todas as visitas com vigência, inclusive as que estão incluídas no abono\./, 'retainer: minutes and value include the quota');
+  assert.match(retainerHtml, /Minutos de todas as visitas com vigência; o valor considera apenas as visitas excedentes/, 'retainer: minutes are everyone, value is the excess only');
   assert.doesNotMatch(fixedHtml, /incluídas no abono/, 'the fixed band does not claim to value the included visits');
-  assert.doesNotMatch(retainerHtml, /apenas as visitas extras/, 'the retainer band does not restrict the value to extras');
+  assert.doesNotMatch(retainerHtml, /inclusive as que estão incluídas/, 'the retainer band no longer values the quota twice');
 });
 
 test('an hourly band says the month has no abono quota', () => {

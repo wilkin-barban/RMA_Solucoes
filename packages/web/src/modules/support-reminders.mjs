@@ -14,7 +14,11 @@ const messages={
 export const guidanceMessage=code=>Object.hasOwn(messages,code)?messages[code]:null;
 export const canOpenClosing=code=>['create_closing','review_draft','register_invoice','mark_billed','verify_credit','month_locked'].includes(code);
 export const operationalModules=new Set(['overview','entries','closing']);
-export function createReminderGate(quietMs=45000){
+// Auditoria final 17/12: 45 s de silêncio fazia os avisos de fatura e radar
+// reabrirem durante o mesmo trabalho. Um aviso por contexto e estado, com
+// dez minutos entre avisos automáticos; o operador pode sempre abrir a
+// mascote ou as notificações por si.
+export function createReminderGate(quietMs=600000){
   let last=-Infinity;
   const seen=new Set();
   return {offer(scope,code,now=Date.now()){

@@ -323,7 +323,7 @@ function useOperational(scope,revision,paused){
   return {id,result:snapshot?.id===id?snapshot?.result:null,failed:snapshot?.id===id&&snapshot?.failed,pageVisible,reload:()=>setRefresh(n=>n+1)};
 }
 
-export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,onNavigate,navigationBlocked,configEpoch,scope,revision,reminderGate,onOpenClosing,context,issue,onUnavailable,radarGate,onOpenRadar,aiAvailable,statusError,idleRandom,idleDelayMs}) {
+export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,onNavigate,navigationBlocked,configEpoch,scope,revision,reminderGate,onOpenClosing,context,issue,onUnavailable,radarGate,onOpenRadar,clients=[],aiAvailable,statusError,idleRandom,idleDelayMs}) {
   const [chatGesture,setChatGesture]=useState(null);
   const [initialPosition]=useState(()=>getPosition(userId));
   const [pos,setPos]=useState(initialPosition.pos), [open,setOpen]=useState(false);
@@ -424,7 +424,8 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
     const settle=setTimeout(()=>{
       if(document.visibilityState==='hidden'||document.querySelector('[aria-modal="true"]'))return;
       const keys=JSON.parse(radarStamp);
-      if(radarGate.offer(keys))setRadarNotice(keys);
+      const fresh=radarGate.offerNew?radarGate.offerNew(keys):(radarGate.offer(keys)?keys:null);
+      if(fresh?.length)setRadarNotice(fresh);
     },850);
     return ()=>clearTimeout(settle);
   },[radarStamp,module,blocked,open,current.pageVisible,radarGate,readyGuide]);
@@ -637,7 +638,7 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
     {!blocked&&readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onDock={aimGuide} onDone={endGuide} launcher={launcher} quiet={Boolean(tutorial)}/>}
     {showRadar&&<section className="panel support-nudge" style={bubbleStyle} ref={advisoryRef} aria-label="Radar de pendências">
       <strong role="status">Radar de pendências</strong>
-      <RadarItems items={radarItems} onOpen={radarOpen}/>
+      <RadarItems items={radarItems} onOpen={radarOpen} clients={clients}/>
       <button data-support-explain="mascot-radar-close" type="button" className="btn" onClick={()=>{setRadarNotice(null);launcher.current?.focus();}}>Fechar radar</button>
     </section>}
     {showRadarFailure&&<section className="panel support-nudge" style={bubbleStyle} ref={advisoryRef} aria-label="Radar de pendências indisponível">
@@ -813,6 +814,13 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     const text=draft.trim();
     if(!text||submitting.current)return;
     if(parseTutorialCommand(text)){runTutorial();return;}
+    // Safe local command, no AI (auditoria final 17/12): «/mostrar
+    // lançamentos» and the command-menu entry open the module through the
+    // shell, which owns the payment lock.
+    if(/^\/(?:mostrar|abrir|ir(?:\s+para)?)\s+lan[cç]amentos$/i.test(text)||/^\/lan[cç]amentos$/i.test(text)){
+      if(guideOrProblem('nav-entries','local')?.kind!=='blocked'){setDraft('');setProblem('');}
+      return;
+    }
     const ask=parseAskCommand(text);
     if(ask){await askModel(ask.question);return;}
     const root=document.querySelector('main[data-support-screen]');
@@ -937,6 +945,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       <label className="support-sr-only" htmlFor="support-question-input">Sua pergunta</label>
       {commandMenu&&<div className="support-command-menu" role="menu" aria-label="Comandos da mascote" ref={commandMenuRef} onKeyDown={commandMenuKey}>
         <button type="button" role="menuitem" data-support-target="support-command-tutorial" onClick={()=>{setCommandMenu(false);runTutorial();}}>Tutorial do módulo</button>
+        <button type="button" role="menuitem" data-support-target="support-command-entries" onClick={()=>{setCommandMenu(false);if(guideOrProblem('nav-entries','local')?.kind!=='blocked'){setDraft('');setProblem('');}}}>Mostrar Lançamentos</button>
         <button type="button" role="menuitem" data-support-target="support-command-free" onClick={()=>{setCommandMenu(false);setDraft(previous=>/^\/livre\s/.test(previous)?previous:previous.trim()?`/livre ${previous.trim()}`:'/livre ');setTimeout(()=>questionInput.current?.focus(),0);}}>Modo livre (IA)</button>
       </div>}
       <div className="support-composer">

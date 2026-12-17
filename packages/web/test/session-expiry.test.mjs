@@ -1624,7 +1624,7 @@ test('R5: select clients without a contract, restore the overview and create the
   try {
     await waitForShellElement(() => heading('Total'), 'R5 original total');
     await nav('Parâmetros');
-    const pendingButton = await waitForShellElement(() => [...container.querySelectorAll('[role=button]')].find(el => el.textContent.trim() === pending.name), 'R5 client without a contract');
+    const pendingButton = await waitForShellElement(() => container.querySelector(`button.client-select[aria-label="Selecionar ${pending.name}"]`), 'R5 client without a contract');
     await click(pendingButton);
     assert.ok(heading('Contratos de Cliente sem contrato'));
     assert.equal(buttonByText(container, 'Criar contrato').disabled, false);
@@ -1646,7 +1646,9 @@ test('R5: select clients without a contract, restore the overview and create the
     assert.doesNotMatch(rail(), /Por hora|Abono \+ visitas/);
 
     await nav('Parâmetros');
-    assert.ok(heading('Contratos de Cliente sem contrato'), 'changing the overview did not change Parameters');
+    assert.ok(heading('Contratos de Cliente de abono'), 'the one panel context follows the operator into Parameters');
+    await click(container.querySelector(`button.client-select[aria-label="Selecionar ${pending.name}"]`));
+    assert.ok(heading('Contratos de Cliente sem contrato'), 'selecting the client changes the Parameters chain');
     await act(async () => {
       type(container.querySelector('#client-name'), 'Cadastro inválido');
       type(container.querySelector('#client-cnpj'), '22.334.455/0001-00');

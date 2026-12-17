@@ -73,6 +73,26 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
     else if (visit.included) notes.push(`Visita ${visit.date}: ${fixed ? 'incluída no valor fixo' : 'incluída na cota'}, sem aplicação de tarifa.`);
     else if (visit.attendance === 'BILLED') notes.push(`Visita ${visit.date}: vigência não disponível no registro.`);
   }
+  // Auditoria final 17/12: a retainer band stored before this fix valued the
+  // included visits too (360 min / R$ 1.200,00), which read as the charge
+  // instead of abono R$ 800,00 + excedente R$ 400,00. Minutes and rates stay
+  // as recorded; when the snapshot carries its visits, the printed band
+  // value is derived from the excess visits only, exactly like the panel.
+  // Totals are never recomputed here. An excess visit with minutes but no
+  // recorded rate makes the band unavailable instead of inventing a value.
+  const bandRows = bands.map(([name, label]) => {
+    const band = breakdown?.bands?.[name] ?? deriveBand(visits, name);
+    if (!retainer || !visits.length) return { label, ...band };
+    let weighted = 0, unknown = false;
+    for (const visit of visits) {
+      if (visit.attendance !== 'BILLED' || visit.included) continue;
+      const count = visit[`${name}Minutes`] ?? 0;
+      if (!count) continue;
+      const rate = visit.schedule?.[`${name}RateCents`];
+      if (rate == null) unknown = true; else weighted += count * rate;
+    }
+    return { label, ...band, amountCents: unknown ? null : Math.floor((weighted + 30) / 60) };
+  });
   return {
     classified, number: closing.id?.slice(0, 8) ?? 'Não informado',
     contractId: summary.contractId ?? closing.contract_id ?? 'Não informado',
@@ -99,12 +119,12 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
     // closed month keeps the items it was closed with. An amount is only printed when it is a stored
     // integer number of cents; anything else is named as unavailable instead of being invented.
     parts: (summary.parts ?? []).map(part => ({ name: partName(part.name), costCents: Number.isSafeInteger(part.costCents) ? part.costCents : null })),
-    bands: bands.map(([name, label]) => ({ label, ...(breakdown?.bands?.[name] ?? deriveBand(visits, name)) })),
+    bands: bandRows,
     retainerFeeCents: modality === 'RETAINER_WITH_INCLUDED_VISITS' ? fee : null,
     includedVisits, visitRows, includedQuota: retainer ? breakdown?.includedVisits ?? null : null,
     excessVisits: retainer ? breakdown?.excessVisits ?? null : null,
     mixedRates: bands.some(([key]) => breakdown?.bands?.[key]?.mixedRates === true),
-    totalCents: summary.totals.amountCents, notes: [...notes, fixed ? 'Os valores por faixa correspondem aos serviços extras cobrados; visitas incluídas e serviços sem cobrança não geram valor por faixa.' : 'Os valores por faixa são referenciais e incluem minutos de visitas incluídas e de serviços sem cobrança; a cobrança é a soma das visitas, do abono mensal e das peças quando houver.'],
+    totalCents: summary.totals.amountCents, notes: [...notes, fixed ? 'Os valores por faixa correspondem aos serviços extras cobrados; visitas incluídas e serviços sem cobrança não geram valor por faixa.' : retainer ? 'Os minutos por faixa somam todas as visitas com vigência; o valor por faixa considera apenas as visitas excedentes, porque as incluídas já estão no abono mensal. A cobrança é a soma do abono mensal, das visitas excedentes e das peças quando houver.' : 'Os valores por faixa são referenciais e incluem minutos de serviços sem cobrança; a cobrança é a soma das visitas e das peças quando houver.'],
     footer: ['RMA Solução e Prestação de Serviços Ltda.', 'CNPJ 22.248.823/0001-73 · IE 9096270876', 'Simples Nacional · WhatsApp (41) 99776-0585 · rmasolucoes@outlook.com.br']
   };
 }

@@ -22,10 +22,10 @@ test('band and registered hours are distinctly labeled and explained alongside t
   assert.match(html, /2h/);
 });
 
-test('visit counts use attendance, including zero-value billed visits', () => {
+test('visit counts charge only visits worth more than zero', () => {
   const html = renderToStaticMarkup(React.createElement(module.exports.VisitCounts, {
     entries: [{ attendance: 'BILLED', included: true, amountCents: 0 }, { attendance: 'BILLED', amountCents: 100 }, { attendance: 'UNBILLED_SERVICE', amountCents: 0 }, { attendance: 'ABSENCE', amountCents: 0 }], state: 'DRAFT'
   }));
-  assert.match(html, /Com cobrança<\/dt><dd[^>]*>2<\/dd>/);
-  assert.match(html, /Sem cobrança<\/dt><dd[^>]*>2<\/dd>/);
+  assert.match(html, /Com cobrança<\/dt><dd[^>]*>1<\/dd>/, 'the included R$ 0,00 visit charges nothing beyond the quota');
+  assert.match(html, /Sem cobrança adicional<\/dt><dd[^>]*>3<\/dd>/);
 });

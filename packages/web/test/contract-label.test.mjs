@@ -35,8 +35,9 @@ for (const example of examples) {
     const scopeHtml = render(tree(scope.default, { shared }));
     assert.ok(scopeHtml.includes(example.label) && !scopeHtml.includes('contract1 ·'), scopeHtml); // R9-H09: no hash in the label
     // Hook indexes follow App's declaration order: 0 user, 1 active module, 2 clientId, 3 contractId,
-    // 4 per-module scopes, 5 month, 6 dataRevision, then clients, contracts and the disclosure flag.
-    const appStates = []; Object.assign(appStates, { 0: { name: 'User' }, 1: 'overview', 2: 'client1', 3: contract.id, 4: {}, 9: shared.clients, 10: [contract], 15: false });
+    // 4 month, 5 dataRevision, then the payment flags, clients (8) and contracts (9). There is one
+    // client context for the panel; the old per-module scopes state no longer exists.
+    const appStates = []; Object.assign(appStates, { 0: { name: 'User' }, 1: 'overview', 2: 'client1', 3: contract.id, 8: shared.clients, 9: [contract], 14: false });
     const appTree = tree(app.default, {}, appStates);
     const rail = find(appTree, node => node.type === 'section' && node.props['aria-label'] === 'Resumo do contrato selecionado');
     assert.ok(rail, 'active contract rail');

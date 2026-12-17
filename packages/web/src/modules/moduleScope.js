@@ -1,43 +1,46 @@
-/** R3-H02: the panel keeps one selection per module. The shared scope is only the default a module
- * starts from, and the anchor cross-module navigation sets; after that, choosing a contract in one
- * module never changes another module's selection. A stored id that no longer exists falls back to
- * the shared scope instead of leaving a module pointing at a deleted contract. */
-export function scopeFor(module, overrides, fallback, contracts = []) {
-  const stored = overrides?.[module];
-  if (!stored) return fallback;
-  const contract = stored.contractId ? contracts.find(item => item.id === stored.contractId) : null;
-  if (stored.contractId && !contract) return fallback;
-  return { clientId: contract ? contract.clientId : stored.clientId, contractId: stored.contractId };
-}
+/** Auditoria final 17/12/2026: o painel tem UM contexto de cliente.
+ *
+ * Antes cada módulo guardava a própria seleção (R3-H02) e nada sobrevivia a um
+ * recarregamento: o operador escolhia um cliente em Lançamentos, abria
+ * Fechamento e encontrava outro cliente — ou o primeiro da lista depois de
+ * recarregar — com risco real de lançar no cliente errado. A seleção manual,
+ * a navegação entre módulos e a alta do assistente movem agora o mesmo
+ * contexto, e ele é guardado por usuário neste navegador para a próxima
+ * visita. Um id guardado que já não existe nunca é imposto: quem reconcilia
+ * com as listas reais é `reconcileScope`, na leitura do escopo.
+ */
 
-/** Select both values together: a client may have no contract yet. */
-export const withClient = (overrides, module, clientId, contracts = []) => withScope(overrides, module, {
+/** O contexto de escolher um cliente: ele e o primeiro contrato dele (ou nenhum). */
+export const clientScope = (clientId, contracts = []) => ({
   clientId, contractId: contracts.find(contract => contract.clientId === clientId)?.id ?? ''
 });
 
-/** Choosing a contract keeps the client it belongs to. */
-export const withContract = (overrides, module, scope, contractId) => ({ ...overrides, [module]: { clientId: scope.clientId, contractId } });
-
-/** Cross-module navigation sets the destination module directly, so the module it lands on opens the
- * requested closing instead of the selection it remembered. */
-export const withScope = (overrides, module, scope) => ({ ...overrides, [module]: { clientId: scope.clientId, contractId: scope.contractId } });
-
-/** A refresh keeps only the overrides whose ids still exist, so a deleted contract never lingers. */
-export const prunedOverrides = (overrides, clients, contracts) => Object.fromEntries(Object.entries(overrides ?? {}).flatMap(([module, scope]) => {
-  if (scope.contractId && !contracts.some(contract => contract.id === scope.contractId)) return [];
-  if (!scope.contractId && scope.clientId && !clients.some(client => client.id === scope.clientId)) return [];
-  return [[module, scope]];
-}));
-
-/** The modules that display one client/contract scope. Histórico, Lixeira, Minha conta and Suporte
- * do not, so an anchor never writes a selection they would have to ignore. */
+/** Os módulos que mostram um cliente/contrato. Histórico, Lixeira, Minha conta
+ * e Suporte não mostram, mas leem o mesmo contexto quando precisam dele. */
 export const SCOPED_MODULES = ['overview', 'entries', 'equipment', 'parameters', 'closing'];
 
-/** An explicit alta anchor (auditoria 17/12, H12): the client and contract just created in the
- * wizard become the selection of every scoped module, so the operator lands on the new client
- * wherever they go next. This is the one deliberate exception to R3-H02, not its reversal: manual
- * navigation afterwards still moves only the module that is open. */
-export const withAnchoredScope = (overrides, scope) => ({
-  ...overrides,
-  ...Object.fromEntries(SCOPED_MODULES.map(module => [module, { clientId: scope.clientId, contractId: scope.contractId }]))
-});
+const STORAGE_PREFIX = 'rma.scope.';
+const usableId = value => (typeof value === 'string' && value.length <= 200 ? value : '');
+const usableMonth = value => (typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : '');
+
+/** O contexto guardado deste usuário, ou null. Só ids e o mês viajam: nenhum
+ * nome, documento ou valor é persistido no navegador. */
+export function readStoredScope(storage, userId) {
+  if (!storage || !userId) return null;
+  let saved = null;
+  try { saved = JSON.parse(storage.getItem(STORAGE_PREFIX + userId)); } catch { return null; }
+  if (!saved || typeof saved !== 'object') return null;
+  const scope = { clientId: usableId(saved.clientId), contractId: usableId(saved.contractId), month: usableMonth(saved.month) };
+  return scope.clientId || scope.month ? scope : null;
+}
+
+/** Guarda o contexto atual deste usuário. Um contexto vazio nunca apaga o
+ * guardado: a leitura inicial ainda não sabe quem é o cliente. */
+export function storeScope(storage, userId, scope) {
+  if (!storage || !userId || !usableId(scope?.clientId)) return;
+  try {
+    storage.setItem(STORAGE_PREFIX + userId, JSON.stringify({
+      clientId: usableId(scope.clientId), contractId: usableId(scope.contractId), month: usableMonth(scope.month)
+    }));
+  } catch { /* o contexto continua valendo nesta aba */ }
+}

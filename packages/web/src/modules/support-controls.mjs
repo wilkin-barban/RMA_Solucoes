@@ -135,6 +135,7 @@ local('support',[
  ['support-prompt-draft','Carregar como rascunho','Traz uma versão anterior para o campo sem ativá-la. Use para revisar e testar antes de restaurar.','carregar rascunho|revisar versão|versão como rascunho'],
  ['support-prompt-restore','Restaurar versão','Reativa uma versão anterior do Prompt Mestre com a senha atual e cria uma versão nova, sem apagar o histórico.','restaurar versão|voltar instruções|prompt anterior'],
  ['support-command-tutorial','Tutorial do módulo','Abre o tutorial da mascote no módulo atual. Use quando quiser aprender o fluxo passo a passo.','tutorial do módulo|abrir tutorial|como usar o módulo'],
+ ['support-command-entries','Comando Mostrar Lançamentos','Abre o módulo Lançamentos sem usar IA. Use para lançar ou conferir visitas e peças do cliente selecionado.','comando mostrar lançamentos|abrir lançamentos pelo comando|comando lançamentos'],
  ['support-command-free','Modo livre (IA)','Liga o modo livre do chat para uma pergunta aberta. A pergunta não sai do servidor; só intenção, idioma e fatos.','modo livre|pergunta aberta|chat com ia'],
  ['support-config','Iniciar configuração','Inicia a configuração de DeepSeek para quem tem permissão. Prepare a chave e faça os testes no formulário, não no chat.','configurar deepseek|conectar deepseek'],
  ['support-key','Trocar chave','Substitui a chave do provedor pelo fluxo autorizado. Use em caso de rotação ou credencial inválida; nunca cole uma chave no chat.','cambiar clave deepseek|rotar chave'],
