@@ -212,7 +212,7 @@ test('server amount and payer CNPJ mismatches are explained with the exact expec
     assert.ok(paymentForm(container), 'the form stays available after a deterministic rejection');
 
     type(container.querySelector('#payment-amount'), '200.00');
-    type(container.querySelector('#payment-payer-cnpj'), '11.447.777/0001-61');
+    type(container.querySelector('#payment-payer-cnpj'), '11.444.777/0001-61');
     await submit(paymentForm(container));
     await settle();
     assert.equal(server.posts().length, 2);

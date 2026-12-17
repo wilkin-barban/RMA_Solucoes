@@ -86,6 +86,7 @@ const expected = {
   'entries-cancel-part': 'missing', // Editing a part exposes cancel.
   'entries-retry-photo': 'missing', // A failed photo load exposes retry.
   'entries-photo-close': 'missing', // Explain-only catalog entry; the viewer is closed
+  'entries-photo-download': 'missing', // Explain-only catalog entry; the viewer is closed
   'mascot-command': 'missing',
   'mascot-tutorial-open': 'missing', 'mascot-tutorial-dismiss': 'missing',
   'tutorial-prev': 'missing', 'tutorial-next': 'missing', 'tutorial-exit': 'missing',

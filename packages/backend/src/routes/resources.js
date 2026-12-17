@@ -16,7 +16,9 @@ export const normalizeCnpj = value => String(value ?? '').replace(/[. /-]/g, '')
 export const validCnpj = value => {
   if (typeof value !== 'string') return false;
   const text = value.trim().toUpperCase();
-  if (!/^(?:[0-9A-Z]{12}\d{2}|[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}\/[0-9A-Z]{4}-\d{2})$/.test(text)) return false;
+  // Punctuation placement is presentation: a misgrouped mask that was accepted
+  // before still reads as the same 14 positions once punctuation is removed.
+  if (!/^[0-9A-Z./ -]+$/.test(text) || !/^[0-9A-Z]{12}\d{2}$/.test(normalizeCnpj(text))) return false;
   const positions = normalizeCnpj(text);
   // Séries repetidas (000…, AAA…) nunca são um CNPJ emitido.
   if (/^([0-9A-Z])\1{11}\d{2}$/.test(positions)) return false;
