@@ -160,8 +160,13 @@ export default function Parameters({ shared }) {
     setCreateClientError(null);
     setEditClientError(null);
     if (previous.clientId !== clientId) {
-      // Untouched again: the seeding effect above refills the new-contract form
-      // from the contract now in focus instead of the previous client's terms.
+      // The new-contract draft itself goes, not only its touched flag (auditoria 17/12, H4): a
+      // client with no contract starts from the neutral terms, and a client with one keeps the
+      // deliberate seeding from the contract now in focus, never the previous client's modality,
+      // amounts or type. The draft belongs to the client, so switching the selected contract
+      // inside this client still never discards what the operator typed.
+      const reference = contracts.find(contract => contract.id === contractId && contract.clientId === clientId);
+      setNewContract(reference ? blankContract({ mode: reference.billingMode, contractType: reference.contractType }) : blankContract());
       setNewContractTouched(false);
     }
     setEditingClient(current => (current && current.id !== clientId ? null : current));
@@ -185,7 +190,14 @@ export default function Parameters({ shared }) {
     clientCreationInFlight.current = true;
     setCreateClientError(null);
     setCreatingClient(true);
-    return scopeChanged(() => { setClientName(''); setClientCnpj(''); reload(); }, () => api.createClient(name, cnpj), ' Confira o nome e o CNPJ. Se a conexão falhou, verifique a lista antes de tentar novamente.', message => setCreateClientError({ message }))
+    const startedClientId = clientId;
+    let created;
+    return scopeChanged(() => { setClientName(''); setClientCnpj(''); reload(); }, async () => { created = await api.createClient(name, cnpj); }, ' Confira o nome e o CNPJ. Se a conexão falhou, verifique a lista antes de tentar novamente.', message => setCreateClientError({ message }))
+      .then(refreshed => {
+        // The client just created is the one in focus (auditoria 17/12, H12), unless the operator
+        // already chose another client while the create was in flight.
+        if (refreshed && created?.id && scopeDrafts.current.clientId === startedClientId) lifetime.current.run(() => setClientId?.(created.id));
+      })
       .finally(() => { clientCreationInFlight.current = false; lifetime.current.run(() => setCreatingClient(false)); });
   };
 

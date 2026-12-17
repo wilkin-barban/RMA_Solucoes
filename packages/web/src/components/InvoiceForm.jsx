@@ -41,7 +41,9 @@ export default function InvoiceForm({ closing, onSaved }) {
     event.preventDefault();
     if (inFlight.current) return;
     if (!number.trim()) { setError('Informe o número da fatura externa.'); return; }
-    const totalCents = parseBrlCents(total);
+    const settledTotal = settleCostInput(total);
+    if (settledTotal !== total) setTotal(settledTotal);
+    const totalCents = parseBrlCents(settledTotal);
     if (totalCents === null || !Number.isInteger(totalCents)) {
       setError('Informe o total da fatura em reais, com até duas casas decimais.');
       return;
@@ -108,7 +110,7 @@ export default function InvoiceForm({ closing, onSaved }) {
                 <input id="invoice-number" className="field mt-1" required maxLength={200} value={number} onChange={event => setNumber(event.target.value)} />
               </label>
               <label className="min-w-0 text-xs text-muted">Total da fatura (R$)
-                <input id="invoice-total" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={total} onChange={event => setTotal(mergedCostInput(event.target.value, event.nativeEvent))} onBlur={() => setTotal(roundCostInput(total))} />
+                <input id="invoice-total" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={total} onChange={event => setTotal(mergedCostInput(event.target.value, { inputType: event.nativeEvent?.inputType, previous: total }))} onBlur={() => setTotal(roundCostInput(total))} />
               </label>
               <label className="min-w-0 text-xs text-muted">Emissão da fatura
                 <input id="invoice-issued-at" className="field mt-1" type="date" required value={issuedAt} onChange={event => setIssuedAt(event.target.value)} />

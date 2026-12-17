@@ -33,7 +33,7 @@ export function VisitCalculation({ visit, modality }) {
   </div>;
 }
 
-export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navigationLocked = false, embedded = false, open, onOpenChange }) {
+export function BillingBreakdown({ breakdown, total, state, hasClosing = true, onOpenEntries, navigationLocked = false, embedded = false, open, onOpenChange }) {
   const retainer = breakdown?.modality === 'RETAINER_WITH_INCLUDED_VISITS';
   const fixed = breakdown?.modality === 'FIXED_MONTHLY';
   const labour = (breakdown?.visits ?? []).reduce((sum, visit) => sum + Number(visit.amountCents ?? 0), 0);
@@ -65,7 +65,7 @@ export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navig
           <span className="billing-hint">{breakdown ? `${fixed ? 'Mensal fixo' : retainer ? 'Abono' : breakdown.modality === 'HOURLY_FROM_FIRST_VISIT' ? 'Por hora' : 'Fechamento'}, faixas e cada visita, sem precisar procurar.` : 'Faixas, visitas e peças do mês, sem precisar procurar.'}</span>
         </span>
         <span className="billing-summary-side">
-          <span className="billing-summary-total"><span>Total do mês{state && ` · ${statuses.find(([code]) => code === state)?.[1] ?? state}`}</span><strong className="tabular">{brl(total)}</strong></span>
+          <span className="billing-summary-total"><span>Total do mês{hasClosing === false ? ' · Sem fechamento · Prévia' : state && ` · ${statuses.find(([code]) => code === state)?.[1] ?? state}`}</span><strong className="tabular">{brl(total)}</strong></span>
           <span className="billing-toggle"><span className="billing-when-closed">Ver detalhamento</span><span className="billing-when-open">Ocultar detalhamento</span><svg className="billing-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
         </span>
       </summary>
@@ -123,12 +123,12 @@ export function BillingBreakdown({ breakdown, total, state, onOpenEntries, navig
   </section>;
 }
 
-export function VisitCounts({ entries, state }) {
+export function VisitCounts({ entries, state, hasClosing = true }) {
   return <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
     <div><dt className="text-muted">Lançamentos</dt><dd className="tabular">{entries.length}</dd></div>
     <div><dt className="text-muted">Com cobrança</dt><dd className="tabular">{entries.filter(entry => entry.attendance === 'BILLED').length}</dd></div>
     <div><dt className="text-muted">Sem cobrança</dt><dd className="tabular">{entries.filter(entry => entry.attendance !== 'BILLED').length}</dd></div>
-    <div><dt className="text-muted">Situação</dt><dd><span className={`status status-${state}`}>{statuses.find(([code]) => code === state)?.[1] ?? state}</span></dd></div>
+    <div><dt className="text-muted">Situação</dt><dd>{hasClosing === false ? <span className="status status-NONE">Sem fechamento · Prévia</span> : <span className={`status status-${state}`}>{statuses.find(([code]) => code === state)?.[1] ?? state}</span>}</dd></div>
   </dl>;
 }
 
@@ -236,7 +236,7 @@ export default function Overview({ shared }) {
             </article>
           </div>
           <p className="mb-4 text-sm leading-relaxed text-soft">Horas de faixas (líquidas) descontam refeições; horas registradas (brutas) são o tempo antes desse desconto. As faixas podem incluir visitas sem cobrança adicional e não incluem visitas sem vigência.</p>
-          <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={summary.state} onOpenEntries={() => shared.openModule('entries')} open={overviewBreakdownOpen} onOpenChange={setOverviewBreakdownOpen} />
+          <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={summary.hasClosing === false ? null : summary.state} hasClosing={summary.hasClosing !== false} onOpenEntries={() => shared.openModule('entries')} open={overviewBreakdownOpen} onOpenChange={setOverviewBreakdownOpen} />
           {summary.totals.totalMinutes === 0 && (summary.breakdown?.workedMinutes ?? 0) > 0 && (
             <p className="mb-4 rounded-lg border border-line px-4 py-3 text-xs text-muted">
               Sem vigência aplicada: {hours(summary.breakdown.workedMinutes)} registradas não entram nas faixas porque não há tarifa para classificá-las. Cadastre uma vigência em Parâmetros para ver a divisão normal/extra/especial.
@@ -250,8 +250,8 @@ export default function Overview({ shared }) {
               <span className="bg-success" style={{ width: `${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%` }} />
             </div>
             <CategoryLegend totals={summary.totals} />
-            <VisitCounts entries={summary.entries} state={summary.state} />
-            <StatusHelp state={summary.state} />
+            <VisitCounts entries={summary.entries} state={summary.state} hasClosing={summary.hasClosing !== false} />
+            <StatusHelp state={summary.hasClosing === false ? null : summary.state} />
           </div>
         </>
       )}

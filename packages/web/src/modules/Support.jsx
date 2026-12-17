@@ -970,7 +970,8 @@ function MascotPreferences({userId,aiAvailable,visible,onToggle,configured,loadi
         <label>Nome da mascote<input value={nameDraft} onChange={event=>{setNameDraft(event.target.value);setNameError('');}}
           maxLength={32} autoComplete="off" aria-invalid={Boolean(nameError)} placeholder="a mascote" /></label>
         <div className="support-actions">
-          <button data-support-target="support-name" type="submit" className="btn" disabled={nameDraft===nickname}>Salvar nome</button>
+          <button data-support-target="support-name" type="submit" className="btn" disabled={nameDraft===nickname} aria-describedby={nameDraft===nickname?'support-name-reason':undefined}>Salvar nome</button>
+          {nameDraft===nickname&&<span id="support-name-reason" className="text-xs text-muted">{nickname?'Altere o nome da mascote para salvar.':'Escreva um nome para a mascote para salvar.'}</span>}
           {nickname&&<button data-support-explain="support-name-clear" type="button" className="btn btn-danger" onClick={clearName}>Apagar nome</button>}
         </div>
         {nameError&&<p className="inline-message inline-message--danger" role="alert">{nameError}</p>}

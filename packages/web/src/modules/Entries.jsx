@@ -3,15 +3,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, closedMonthMessage, parameterError } from '../api.js';
 import { buildPhotoPreview } from '../photoPreview.js';
 import { VisitCalculation } from './Overview.jsx';
-import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, mergedCostInput, monthLabel, parseBrlCents, settleCostInput, settleDateInput, visitDays, visitDaysReading } from '../format.js';
+import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, longVisitConfirmation, mergedCostInput, monthLabel, neutralDateForMonth, parseBrlCents, settleCostInput, settleDateInput, visitDays, visitDaysReading } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import BrDateField, { BrTimeField } from '../components/BrDateField.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 
-const localDate = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const blank = { date: localDate(), start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [], chargeTreatment: '' };
+const blank = { start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [], chargeTreatment: '' };
+// A fresh draft is built for the scope it belongs to, never from a module-level date captured at
+// load or from the previous client: today inside the selected month, its first day otherwise
+// (auditoria 17/12, H4).
+const blankFor = month => ({ ...blank, date: neutralDateForMonth(month) });
 // An absence has no clock window and no amount to calculate, so its preview is a local zero
 // instead of a request: the operator still sees, before saving, what the record is worth.
 const absencePreview = { normalMinutes: 0, extraMinutes: 0, specialMinutes: 0, totalMinutes: 0, amountCents: 0, schedule: null, included: false, workedMinutes: 0 };
@@ -62,18 +65,18 @@ export function PreviewContext({ breakdown, status, preview, date, attendance, m
 }
 
 export default function Entries({ shared }) {
-  const { contractId, month, clients, dataRevision } = shared;
+  const { clientId, contractId, month, clients, dataRevision } = shared;
   const [entries, setEntries] = useState(null);
   const [equipments, setEquipments] = useState([]);
   const [holidayCalendar, setHolidayCalendar] = useState({ date: '', holidays: [], error: false });
   // The rows of the month read from the same calendar the form warns with: one read, both uses.
   const [visitCalendar, setVisitCalendar] = useState([]);
-  const [form, setForm] = useState(blank);
+  const [form, setForm] = useState(() => blankFor(month));
   const [dateNotice, setDateNotice] = useState('');
   // The date a damaged segment edit returns to: it only follows accepted dates, so a misfocused
   // year never replaces the date the operator already had. Typing stays untouched until the
   // field is left, because a year is filled digit by digit (0002, 0020, 0202, 2026).
-  const lastAcceptedDate = useRef(blank.date);
+  const lastAcceptedDate = useRef(form.date);
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState('');
   const [summaryLoad, setSummaryLoad] = useState(null);
@@ -117,20 +120,22 @@ export default function Entries({ shared }) {
       setEntries(null); setSummaryLoad(null); setEquipments([]); setError('');
       setSelectedEntry(null);
       setEditing(null);
-      setDateNotice(''); setPreview(null); setPreviewError('');
-      setForm(previous => ({ ...blank, date: previous.date }));
+      setDateNotice(''); setPreview(null); setPreviewError(''); setHolidayCalendar({ date: '', holidays: [], error: false });
+      const fresh = blankFor(month); lastAcceptedDate.current = fresh.date; setForm(fresh);
       return () => { alive = false; loadToken.current += 1; };
     }
     setEntries(null); setError('');
     setSelectedEntry(null);
     setEditing(null);
-    setDateNotice(''); setPreview(null); setPreviewError('');
-    setForm(previous => ({ ...blank, date: previous.date }));
+    setDateNotice(''); setPreview(null); setPreviewError(''); setHolidayCalendar({ date: '', holidays: [], error: false });
+    // Client, contract or month changed: the whole dependent draft goes, date and holiday warning
+    // included. The date is only kept after saving or cancelling inside this same scope.
+    const fresh = blankFor(month); lastAcceptedDate.current = fresh.date; setForm(fresh);
     load();
     const clientId = shared.contracts.find(contract => contract.id === contractId)?.clientId;
     api.equipments(clientId).then(data => { if (alive) setEquipments(data); }).catch(() => { if (alive) setEquipments([]); });
     return () => { alive = false; loadToken.current += 1; };
-  }, [contractId, month]);
+  }, [clientId, contractId, month]);
 
   useEffect(() => {
     let active = true;
@@ -207,6 +212,10 @@ export default function Entries({ shared }) {
       return;
     }
     if (fixed && !form.chargeTreatment) { setError('Selecione se o atendimento está incluído na mensalidade ou é extra.'); return; }
+    // UI-only guard, proposed threshold: a gross window over twelve hours is confirmed by name
+    // before anything is sent; cancelling sends nothing (auditoria 17/12, H6).
+    const longVisit = longVisitConfirmation(form, editing);
+    if (longVisit && !await dialog.confirm(longVisit, 'Atendimento longo')) return;
     const startedScope = `${contractId}:${month}`;
     setBusy(true); setError('');
     try {
@@ -280,6 +289,13 @@ export default function Entries({ shared }) {
 
   async function removeEntry(entry) {
     if (!await canChangeEntry(entry)) return;
+    // The month summary already names this visit's parts, so the block is said before asking
+    // instead of after a confirmation the server would refuse (auditoria 17/12, §6).
+    const linkedParts = (summary?.parts ?? []).filter(part => part.entryId === entry.id).length;
+    if (linkedParts) {
+      await dialog.notify(`Não é possível excluir este lançamento: há ${linkedParts} peça(s) vinculada(s). Exclua as peças primeiro (botão Peças) e tente novamente.`, 'Lançamento com peças vinculadas');
+      return;
+    }
     if (!await dialog.confirm(`Excluir o lançamento de ${dateBR(entry.date)}?`, 'Excluir lançamento')) return;
     setError('');
     try {
@@ -538,6 +554,10 @@ export function PartsPanel({ entry, equipments, contractId, month, onChanged, on
       <label>Nome<input className="field" required maxLength={200} value={form.name} disabled={!writable || busy} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
       <label>Custo (R$)<input className="field" required inputMode="decimal" value={form.cost} disabled={!writable || busy} onChange={event => editCost(event.target.value, event)} /></label>
       {!checkingClosing && <label>Máquina<select className="field parts-machine-select" required value={selectedMachineId} disabled={!writable || busy || !machines.length} onChange={event => setForm(current => ({ ...current, equipmentId: event.target.value }))}><option value="">Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+      {machines.length > 0 && equipments.length > machines.length && <div className="parts-need-machine">
+        <p>A lista mostra apenas as máquinas vinculadas a este lançamento. Para usar outra máquina do cliente, edite o lançamento e vincule-a antes de adicionar a peça.</p>
+        <button data-support-target="entries-link-machine" type="button" className="btn text-xs" onClick={onEditEntry}>Editar lançamento e associar máquina</button>
+      </div>}
       <label>Observações<textarea className="field" maxLength={2000} value={form.notes} disabled={!writable || busy} onChange={event => setForm({ ...form, notes: event.target.value })} /></label>
       <div className="flex gap-2"><button data-support-target={editing?'entries-save-part':'entries-add-part'} className="btn btn-primary" disabled={!writable || busy || !machines.length}>{editing ? 'Salvar peça' : 'Adicionar peça'}</button>{editing && <button data-support-target="entries-cancel-part" type="button" className="btn" onClick={reset}>Cancelar</button>}</div>
     </form>
@@ -664,8 +684,10 @@ export function PhotoViewer({ label, url, thumbnailUrl, thumbnailClassName, trig
       {note && <span className="photo-trigger-label">{note}</span>}
     </button>
     {open && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label={label} onClick={event => { if (event.target === event.currentTarget) setOpen(false); }}>
-      <a data-support-explain="entries-photo-download" className="btn photo-lightbox-download" href={url} download={`${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`}>Baixar foto</a>
-      <button data-support-explain="entries-photo-close" ref={closeButton} type="button" className="btn photo-lightbox-close" onClick={() => setOpen(false)}>Fechar</button>
+      <div className="photo-lightbox-actions">
+        <a data-support-explain="entries-photo-download" className="btn photo-lightbox-download" href={url} download={`${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`}>Baixar foto</a>
+        <button data-support-explain="entries-photo-close" ref={closeButton} type="button" className="btn photo-lightbox-close" onClick={() => setOpen(false)}>Fechar</button>
+      </div>
       <img src={url} alt={label} />
       {note && <p className="photo-lightbox-label">{note}</p>}
     </div>}

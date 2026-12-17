@@ -158,8 +158,13 @@ export function registerClosings(app, { db }) {
     api.get('/closings', async (request, reply) => {
       const query = z.strictObject({ contractId: z.uuid().optional(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }).safeParse(request.query);
       if (!query.success) return bad(reply, query.error.issues);
-      const rows = db.prepare('SELECT * FROM monthly_closings ORDER BY month DESC, created_at DESC').all();
-      return rows.filter(row => (!query.data.contractId || row.contract_id === query.data.contractId) && (!query.data.month || row.month === query.data.month)).map(mapClosing);
+      // The scope is filtered where the rows live instead of reading every closing of every
+      // contract to answer one module (auditoria 17/12, H10); the shape and order are unchanged.
+      const rows = db.prepare(`SELECT * FROM monthly_closings
+        WHERE (? IS NULL OR contract_id = ?) AND (? IS NULL OR month = ?)
+        ORDER BY month DESC, created_at DESC`)
+        .all(query.data.contractId ?? null, query.data.contractId ?? null, query.data.month ?? null, query.data.month ?? null);
+      return rows.map(mapClosing);
     });
 
     api.get('/closings/:id', async (request, reply) => {

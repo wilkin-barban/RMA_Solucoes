@@ -4,6 +4,7 @@ import { brl, hours, monthLabel } from '../format.js';
 import { HelpButton } from '../components/HelpDialog.jsx';
 import { contractTypeLabel } from './parameters/contractLabel.js';
 import { sortByPaidAtDesc } from './historyOrder.js';
+import { downloadPdf } from '../pdfWindow.js';
 
 const blank = { client: '', clientId: '', clientLabel: '', contractId: '', year: '', month: '', contractType: '', paymentStatus: '' };
 const types = { VARIABLE: 'Variável', FIXED_MONTHLY: 'Mensal fixo' };
@@ -32,15 +33,14 @@ export default function History({ shared }) {
   async function download(event, row) {
     event.preventDefault(); setPdfError(false);
     try {
-      const response = await api.closingPdf(row.closingId);
-      if (!response.ok) throw new Error('pdf');
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a'); link.href = url; link.download = `fechamento-${row.month}.pdf`; link.click();
-      URL.revokeObjectURL(url);
+      // Validated like every other closing PDF, and its object URL is revoked late instead of in
+      // the same turn as the download click (auditoria 17/12, H2).
+      await downloadPdf({ request: () => api.closingPdf(row.closingId), filename: `fechamento-${row.month}.pdf` });
     } catch { setPdfError(true); }
   }
   return <section aria-labelledby="history-title">
     <div className="module-head"><h1 id="history-title">Histórico</h1><HelpButton moduleId="history" /></div>
+    <p className="mb-4 text-sm leading-relaxed text-soft">O Histórico mostra apenas meses enviados, faturados ou pagos. Um mês em rascunho ainda não aparece aqui: consulte e avance o rascunho no módulo Fechamento.</p>
     <div data-support-target="history-filters" className="panel mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(200px,1.4fr)_7rem_minmax(180px,1.2fr)_7rem_minmax(160px,1fr)_10rem_auto]">
       <label className="text-xs text-muted">Cliente ou CNPJ<input className="field mt-1" value={filters.client} onChange={e => update('client', e.target.value)} /></label>
       <label className="text-xs text-muted">Ano<input className="field mt-1" inputMode="numeric" maxLength={4} value={filters.year} onChange={e => update('year', e.target.value)} /></label>

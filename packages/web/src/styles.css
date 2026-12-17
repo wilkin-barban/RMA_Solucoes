@@ -225,6 +225,7 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 .table td.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .status { display: inline-flex; align-items: center; gap: .35rem; font-size:.75rem; letter-spacing: .02em; padding: .2rem .5rem; border-radius: 999px; border: 1px solid var(--color-line-strong); color: var(--color-soft); }
 .status-DRAFT { border-color: var(--color-line-strong); }
+.status-NONE { border-color: var(--color-line-strong); border-style: dashed; }
 .status-SENT { border-color: var(--color-warn-line); color: var(--color-warn); }
 .status-BILLED { border-color: var(--color-success-line); color: var(--color-success); }
 .status-PAID { border-color: var(--color-success-line); color: var(--color-success); background: var(--color-success-bg); }
@@ -473,6 +474,7 @@ main { width: 100%; max-width: 1560px; margin-inline: auto; }
 .table .btn { min-height: var(--control-h-compact); padding: .35rem .6rem; }
 .status { font-weight: 600; letter-spacing: .01em; }
 .status-DRAFT { color: var(--color-soft); }
+.status-NONE { color: var(--color-soft); }
 .status-SENT { color: var(--color-warn); }
 .status-BILLED { color: var(--color-success); }
 .status-PAID { color: var(--color-success); }
@@ -572,12 +574,16 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .photo-column-head span { font-size: .7rem; color: var(--color-muted); font-variant-numeric: tabular-nums; }
 .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .55rem; list-style: none; margin: 0; padding: 0; }
 .photo-item { display: grid; gap: .35rem; justify-items: stretch; }
-.photo-item .btn { width: 100%; justify-content: center; white-space: nowrap; }
+/* Only the photo's own delete button stretches: the enlarged viewer is rendered inside the same
+   item, and a descendant rule made Fechar full-width over Baixar foto (auditoria 17/12, H3). */
+.photo-item > .btn { width: 100%; justify-content: center; white-space: nowrap; }
+.photo-lightbox .btn { width: auto; }
 .photo-trigger { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .photo-lightbox { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 4rem 1rem 1rem; background: rgba(0, 0, 0, .88); }
 .photo-lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.photo-lightbox-close { position: absolute; top: 1rem; right: 1rem; min-height: 44px; }
-.photo-lightbox-download { position: absolute; top: 1rem; left: 1rem; min-height: 44px; text-decoration: none; }
+.photo-lightbox-actions { position: absolute; top: 1rem; left: 1rem; right: 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; z-index: 1; }
+.photo-lightbox-close { min-height: 44px; }
+.photo-lightbox-download { min-height: 44px; text-decoration: none; }
 .photo-thumb { width: 100%; height: 6rem; object-fit: cover; border-radius: 8px; border: 1px solid var(--color-line); background: var(--color-field); display: block; }
 .photo-thumb-placeholder { display: grid; place-items: center; width: 100%; height: 6rem; padding: .5rem; text-align: center; border-radius: 8px; border: 1px dashed var(--color-line-strong); background: var(--color-card-deep); font-size: .8125rem; line-height: 1.45; color: var(--color-soft); }
 .photo-upload { display: grid; gap: .3rem; padding: .5rem .6rem; border: 1px solid var(--color-line-strong); border-radius: 8px; font-size:.75rem; color: var(--color-soft); cursor: pointer; }

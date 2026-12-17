@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, applyRefreshOutcome, clearSession, createScopeRefresh, escapeLockedPayments, getSessionExpiresAt, hasSession, reconcileScope, renewSession, setExpiredHandler, setRefreshBlockedHandler, setSession } from './api.js';
 import Login from './modules/Login.jsx';
-import { prunedOverrides, scopeFor, withClient, withContract, withScope } from './modules/moduleScope.js';
+import { prunedOverrides, scopeFor, withAnchoredScope, withClient, withContract, withScope } from './modules/moduleScope.js';
 import Overview from './modules/Overview.jsx';
 import Entries from './modules/Entries.jsx';
 import Equipment from './modules/Equipment.jsx';
@@ -470,6 +470,13 @@ export default function App() {
     setClientId(client); setContractId(contract);
     setModuleScopes(current => withScope(current, target, { clientId: client, contractId: contract }));
   };
+  // The wizard alta is an explicit anchor: every scoped module opens on the new client and
+  // contract. Choosing by hand afterwards still moves only the open module (R3-H02).
+  const anchorScope = (client, contract) => {
+    scopeRef.current = { clientId: client, contractId: contract };
+    setClientId(client); setContractId(contract);
+    setModuleScopes(current => withAnchoredScope(current, { clientId: client, contractId: contract }));
+  };
   const openHistoryClosing = (client, contract, selectedMonth) => {
     if (paymentLockRef.current && !paymentEscapedRef.current) return;
     selectScope(client, contract, 'closing'); setMonth(selectedMonth); navigate('closing');
@@ -506,7 +513,7 @@ export default function App() {
     } else openHistoryClosing(item.clientId,item.contractId,item.month);
     return true;
   };
-  const shared = { openHistoryClosing, setSupportEntry, recordSupportIssue, clients, contracts, clientId: activeScope.clientId, setClientId: setModuleClient, contractId: activeScope.contractId, setContractId: setModuleContract, selectScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
+  const shared = { openHistoryClosing, setSupportEntry, recordSupportIssue, clients, contracts, clientId: activeScope.clientId, setClientId: setModuleClient, contractId: activeScope.contractId, setContractId: setModuleContract, selectScope, anchorScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
   const paymentBlocked = paymentLock && !paymentEscaped;
   // R8-H03: session/payment banners are not modals; they must not unmount or
   // destroy the mascot chat. Only real modals block (hide/inert) it.

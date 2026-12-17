@@ -420,8 +420,11 @@ export default function Account({ shared }) {
           <p className="account-field-note" role="status">{createdReading(createdAtStatus, createdAt)}</p>
           <div className="account-fields">
             <label className="text-xs text-muted">Nome completo<input className="field mt-1" required maxLength="120" autoComplete="name" value={profile.name} onChange={event => setProfile({ ...profile, name: event.target.value })} /></label>
-            <label className="text-xs text-muted">E-mail de acesso<input className="field mt-1" required type="email" maxLength="200" autoComplete="email" value={profile.email} onChange={event => setProfile({ ...profile, email: event.target.value })} /></label>
-            <label className="text-xs text-muted">Senha atual<span className="account-field-note">necessária apenas para alterar o e-mail</span><input className="field mt-1" type="password" maxLength="200" autoComplete="current-password" value={profile.currentPassword} onChange={event => setProfile({ ...profile, currentPassword: event.target.value })} /></label>
+            <label className="text-xs text-muted">E-mail de acesso<input className="field mt-1" required type="email" maxLength="200" autoComplete="email" value={profile.email} onChange={event => { const email = event.target.value; setProfile(previous => ({ ...previous, email, ...(email.trim().toLowerCase() === (user?.email ?? '').toLowerCase() ? { currentPassword: '' } : {}) })); }} /></label>
+            {/* Only an e-mail change needs it (auditoria 17/12, H7): e-mail plus current-password
+                at rest reads as a login form, so the browser autofilled a masked password nobody
+                asked for. Reverting the e-mail clears it again; the password change form is untouched. */}
+            {emailChanged && <label className="text-xs text-muted">Senha atual<span className="account-field-note">necessária apenas para alterar o e-mail</span><input className="field mt-1" type="password" maxLength="200" autoComplete="current-password" value={profile.currentPassword} onChange={event => setProfile({ ...profile, currentPassword: event.target.value })} /></label>}
           </div>
           <div className="account-actions"><button data-support-target="account-profile" className="btn btn-primary" type="submit" disabled={busy === 'profile'}>{busy === 'profile' ? 'Salvando…' : 'Salvar dados'}</button></div>
         </form>

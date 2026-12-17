@@ -10,6 +10,8 @@ import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 import InvoiceForm from '../components/InvoiceForm.jsx';
 import PaymentForm from '../components/PaymentForm.jsx';
+import PdfBlockedMessage from '../components/PdfBlockedMessage.jsx';
+import { openPdfInNewTab } from '../pdfWindow.js';
 
 // PAID is intentionally absent: the paid state is only reachable through the validated payment
 // endpoint, never by a plain status transition.
@@ -29,6 +31,11 @@ export default function Closing({ shared }) {
   const [error, setError] = useErrorState();
   const [detailError, setDetailError] = useState('');
   const [busy, setBusy] = useState(false);
+  // What a busy closing is doing, in the operator's words (auditoria 17/12, H9): creating the
+  // draft and refreshing after it used to be a silent wait with Enviar disabled for no stated reason.
+  const [progress, setProgress] = useState('');
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfFallback, setPdfFallback] = useState(null);
   const [reason, setReason] = useState('');
   const [paymentLocked, setPaymentLocked] = useState(false);
   const loadToken = useRef(0);
@@ -48,7 +55,7 @@ export default function Closing({ shared }) {
     const token = ++loadToken.current;
     detailToken.current += 1;
     closingRef.current = null;
-    setError(''); setClosing(null); setDetail(null); setDetailError(''); setSummary(null);
+    setError(''); setClosing(null); setDetail(null); setDetailError(''); setSummary(null); setPdfFallback(null);
     try {
       const list = await api.closings(contractId);
       if (token !== loadToken.current) return;
@@ -151,35 +158,32 @@ export default function Closing({ shared }) {
 
   async function create() {
     if (paymentLocked || !month) return;
-    setBusy(true);
-    try { const created = await api.createClosing({ contractId, month }); setClosing(created); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); }
+    setBusy(true); setProgress('Criando rascunho…');
+    try { const created = await api.createClosing({ contractId, month }); setClosing(created); setProgress('Atualizando fechamento…'); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); setProgress(''); }
   }
   async function advance() {
     if (paymentLocked || !closing || !next[closing.state]) return;
-    setBusy(true);
-    try { await api.transition(closing.id, next[closing.state]); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); }
+    setBusy(true); setProgress('Atualizando fechamento…');
+    try { await api.transition(closing.id, next[closing.state]); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); setProgress(''); }
   }
   async function reopen(event) {
     event.preventDefault();
     if (paymentLocked || busy) return;
-    setBusy(true);
-    try { await api.reopen(closing.id, reason); setReason(''); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); }
+    setBusy(true); setProgress('Atualizando fechamento…');
+    try { await api.reopen(closing.id, reason); setReason(''); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); setProgress(''); }
   }
   async function openPdf() {
+    if (pdfBusy || !closing) return;
     shared.recordSupportIssue?.('pdf',null);
+    setPdfFallback(null); setPdfBusy(true);
     try {
-      const response = await api.closingPdf(closing.id);
-      if (!response.ok) {
-        const payload = await response.json().catch(() => null);
-        throw { status:response.status, payload, message: payload?.detail ?? payload?.message ?? 'Falha ao gerar PDF' };
-      }
-      // The button opens the document in a viewer, which is what "Abrir PDF A4" says; the download
-      // lives in Histórico ("Baixar PDF interno"). A viewer may read the object URL after this call
-      // returns, so it is revoked on the next turn instead of immediately or never (OBS-07).
-      const url = URL.createObjectURL(await response.blob());
-      window.open(url, '_blank', 'noopener');
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      // "Abrir PDF A4" keeps opening a viewer (the download lives in Histórico), but the tab is
+      // reserved inside this click and a blocked tab comes back as one message with the download
+      // and a retry, never as silence (auditoria 17/12, H2).
+      const result = await openPdfInNewTab({ request: () => api.closingPdf(closing.id), filename: `fechamento-${month}.pdf` });
+      if (result.status === 'blocked') setPdfFallback(result);
     } catch (problem) { shared.recordSupportIssue?.('pdf',issueCode('pdf',problem)); setError(problem?.payload?.detail ?? parameterError(problem)); }
+    finally { setPdfBusy(false); }
   }
 
   const clientName = activeClient?.name ?? '';
@@ -205,12 +209,15 @@ export default function Closing({ shared }) {
   // The summary repeats the state the panel already shows; a PAID closing read from the list keeps
   // its durable invoice fields, and the parts total comes from the same month summary the panel
   // prints. Nothing here is derived from the payment form or from the invoice form's typed values.
-  const shownState = closing?.state ?? summary?.state;
+  // The closing row is the only state there is: a preview without one is not a draft, whatever
+  // compatibility state the summary still carries (auditoria 17/12, H9).
+  const shownState = closing?.state ?? null;
+  const stateText = closing ? stateLabels[closing.state] ?? closing.state : 'Sem fechamento · Prévia';
   const message = summary ? whatsappSummary({
     clientName,
     month,
     totals: summary.totals,
-    stateLabel: stateLabels[shownState] ?? shownState ?? '',
+    stateLabel: stateText,
     invoiceNumber: closing?.invoiceNumber,
     partsTotalCents: summary.partsTotalCents
   }) : '';
@@ -235,14 +242,15 @@ export default function Closing({ shared }) {
         </div>
       </div>
       <Scope shared={scopeShared} />
-      {paymentLocked && <p className="mb-4 inline-message inline-message--warn" role="status">Há um pagamento pendente ou não confirmado neste fechamento. Conclua, reenvie ou verifique a situação antes de trocar cliente, contrato ou mês, reabrir ou avançar.</p>}
-      {!summary && !error && month && <Loading />}
+      {paymentLocked && <p id="closing-payment-locked" className="mb-4 inline-message inline-message--warn" role="status">Há um pagamento pendente ou não confirmado neste fechamento. Conclua, reenvie ou verifique a situação antes de trocar cliente, contrato ou mês, reabrir ou avançar.</p>}
+      {progress && <p id="closing-progress" className="mb-4 inline-message inline-message--info" role="status">{progress}</p>}
+      {!summary && !error && !progress && month && <Loading />}
       {summary && (
         <div className="grid items-start gap-4 xl:grid-cols-[1.2fr_1fr]">
           <div className="panel p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold">{clientName} · {month}</h2>
-              <span className={`status status-${closing?.state ?? summary.state}`} title={`Situação ${closing?.state ?? summary.state}`}>{stateLabels[closing?.state ?? summary.state] ?? (closing?.state ?? summary.state)}</span>
+              <span className={`status status-${shownState ?? 'NONE'}`} title={`Situação ${stateText}`}>{stateText}</span>
             </div>
             <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
               <div><dt className="text-xs text-muted">Normal</dt><dd className="tabular">{hours(summary.totals.normalMinutes)}</dd></div>
@@ -250,15 +258,16 @@ export default function Closing({ shared }) {
               <div><dt className="text-xs text-muted">Especial</dt><dd className="tabular">{hours(summary.totals.specialMinutes)}</dd></div>
               <div><dt className="text-xs text-muted">Total</dt><dd className="tabular font-semibold text-success">{brl(summary.totals.amountCents)}</dd></div>
             </dl>
-            <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={closing?.state ?? summary.state} onOpenEntries={() => shared.openModule('entries')} navigationLocked={paymentLocked} embedded />
+            <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={shownState} hasClosing={Boolean(closing)} onOpenEntries={() => shared.openModule('entries')} navigationLocked={paymentLocked} embedded />
             {invoiceDiverges && <p className="mt-4 inline-message inline-message--warn" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
-            {billingBlocked && <p className="mt-4 inline-message inline-message--danger" role="alert">A fatura externa está abaixo do total apurado e falta valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, para liberar «Marcar como faturado».</p>}
+            {billingBlocked && <p id="closing-billing-blocked" className="mt-4 inline-message inline-message--danger" role="alert">A fatura externa está abaixo do total apurado e falta valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, para liberar «Marcar como faturado».</p>}
             <div className="mt-4 flex flex-wrap gap-2">
-              {!closing && <button className="btn btn-primary" type="button" data-support-target="closing-create" onClick={create} disabled={busy || paymentLocked}>Criar rascunho</button>}
-              {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':closing.state==='SENT'?'closing-bill':'closing-advance'} onClick={advance} disabled={busy || paymentLocked || billingBlocked}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
-              {closing && <button className="btn" type="button" data-support-target="closing-pdf" onClick={openPdf}>Abrir PDF A4</button>}
+              {!closing && <button className="btn btn-primary" type="button" data-support-target="closing-create" onClick={create} disabled={busy || paymentLocked} aria-describedby={progress ? 'closing-progress' : paymentLocked ? 'closing-payment-locked' : undefined}>{progress || 'Criar rascunho'}</button>}
+              {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':closing.state==='SENT'?'closing-bill':'closing-advance'} onClick={advance} disabled={busy || paymentLocked || billingBlocked} aria-describedby={billingBlocked ? 'closing-billing-blocked' : paymentLocked ? 'closing-payment-locked' : progress ? 'closing-progress' : undefined}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
+              {closing && <button className="btn" type="button" data-support-target="closing-pdf" onClick={openPdf} disabled={pdfBusy}>{pdfBusy ? 'Gerando PDF…' : 'Abrir PDF A4'}</button>}
               {message && <a data-support-target="closing-whatsapp" className="btn btn-whatsapp" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" title="Abre o WhatsApp com o resumo do mês para você revisar antes de enviar">Resumo para WhatsApp</a>}
             </div>
+            <PdfBlockedMessage fallback={pdfFallback} onRetry={openPdf} />
             {closing && closing.state !== 'DRAFT' && (
               <form onSubmit={reopen} className="mt-4 flex flex-wrap items-end gap-2 border-t border-line pt-3">
                 <label className="field-cap flex-1 text-xs text-muted">Reabrir com motivo registrado<input className="field mt-1" required minLength={1} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>

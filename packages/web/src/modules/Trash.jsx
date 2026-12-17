@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../api.js';
-import { dateBR } from '../format.js';
 import { useDialog } from '../components/DialogProvider.jsx';
 
 const labels = { clients: 'clientes', contracts: 'contratos', all: 'toda a lixeira' };
@@ -12,7 +11,15 @@ const auditLabels = {
 };
 const entityLabels = { client: 'Cliente', contract: 'Contrato', part: 'Peça' };
 const shortId = id => id ? `${id.slice(0, 8)}…` : '—';
-const timestamp = value => value ? `${dateBR(value.slice(0, 10))} ${value.slice(11, 16)} (UTC)` : 'Data indisponível';
+// The operator's own clock, like every other time in the panel: the stored UTC instant used to be
+// printed as-is, three hours away from the day the work happened (auditoria 17/12, H14).
+export const trashTimestamp = value => {
+  const instant = value ? new Date(value) : null;
+  return instant && !Number.isNaN(instant.getTime())
+    ? instant.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '')
+    : 'Data indisponível';
+};
+const timestamp = trashTimestamp;
 
 export async function performTrashAction(target, action, { confirm, mutate, refresh }) {
   const scope = target === 'clients' ? ' Os contratos desses clientes que já estão na lixeira também serão excluídos.' : '';
@@ -28,13 +35,19 @@ export function TrashContents({ data, events, onRestore, onPurge, saving, onMore
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-muted">Restaure registros ou exclua-os definitivamente. A exclusão definitiva cria um backup automático.</p>
-      <button data-support-explain="trash-purge-all" type="button" className="btn btn-danger" disabled={saving || (!data.clients.length && !data.contracts.length)} onClick={() => onPurge('all')}>Esvaziar toda a lixeira</button>
+      <span className="grid gap-1">
+        <button data-support-explain="trash-purge-all" type="button" className="btn btn-danger" disabled={saving || (!data.clients.length && !data.contracts.length)} aria-describedby={saving || (!data.clients.length && !data.contracts.length) ? 'trash-purge-all-reason' : undefined} onClick={() => onPurge('all')}>Esvaziar toda a lixeira</button>
+        {(saving || (!data.clients.length && !data.contracts.length)) && <span id="trash-purge-all-reason" className="text-xs text-muted">{saving ? 'Aguarde a operação em andamento na lixeira.' : 'A lixeira está vazia: não há clientes nem contratos para excluir.'}</span>}
+      </span>
     </div>
     <div className="grid gap-4 xl:grid-cols-2">
       {['clients', 'contracts'].map(kind => <section key={kind} className="panel min-w-0 p-4" aria-labelledby={`trash-${kind}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id={`trash-${kind}`} className="font-semibold text-text">{kind === 'clients' ? 'Clientes' : 'Contratos'} ({data[kind].length})</h2>
-          <button data-support-explain={kind==='clients'?'trash-purge-clients':'trash-purge-contracts'} type="button" className="btn btn-danger text-xs" disabled={saving || !data[kind].length} onClick={() => onPurge(kind)}>Esvaziar {labels[kind]}</button>
+          <span className="grid gap-1">
+            <button data-support-explain={kind==='clients'?'trash-purge-clients':'trash-purge-contracts'} type="button" className="btn btn-danger text-xs" disabled={saving || !data[kind].length} aria-describedby={saving || !data[kind].length ? `trash-purge-${kind}-reason` : undefined} onClick={() => onPurge(kind)}>Esvaziar {labels[kind]}</button>
+            {(saving || !data[kind].length) && <span id={`trash-purge-${kind}-reason`} className="text-xs text-muted">{saving ? 'Aguarde a operação em andamento na lixeira.' : `Não há ${labels[kind]} na lixeira para excluir.`}</span>}
+          </span>
         </div>
         {!data[kind].length ? <p className="mt-3 text-sm text-muted">Nenhum registro nesta seção.</p> : <ul className="mt-3 space-y-2">{data[kind].map(item => <li key={item.id} className="rounded-lg border border-line-soft bg-field p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-3"><div>

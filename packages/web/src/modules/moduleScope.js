@@ -28,3 +28,16 @@ export const prunedOverrides = (overrides, clients, contracts) => Object.fromEnt
   if (!scope.contractId && scope.clientId && !clients.some(client => client.id === scope.clientId)) return [];
   return [[module, scope]];
 }));
+
+/** The modules that display one client/contract scope. Histórico, Lixeira, Minha conta and Suporte
+ * do not, so an anchor never writes a selection they would have to ignore. */
+export const SCOPED_MODULES = ['overview', 'entries', 'equipment', 'parameters', 'closing'];
+
+/** An explicit alta anchor (auditoria 17/12, H12): the client and contract just created in the
+ * wizard become the selection of every scoped module, so the operator lands on the new client
+ * wherever they go next. This is the one deliberate exception to R3-H02, not its reversal: manual
+ * navigation afterwards still moves only the module that is open. */
+export const withAnchoredScope = (overrides, scope) => ({
+  ...overrides,
+  ...Object.fromEntries(SCOPED_MODULES.map(module => [module, { clientId: scope.clientId, contractId: scope.contractId }]))
+});
