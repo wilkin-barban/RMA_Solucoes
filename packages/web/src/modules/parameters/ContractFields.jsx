@@ -8,8 +8,8 @@ export default function ContractFields({ value, onChange }) {
           <option value="VARIABLE">Variável</option><option value="FIXED_MONTHLY">Mensal fixo</option>
         </select>
       </label>
-      {value.contractType === 'FIXED_MONTHLY' && <label className="text-xs text-muted">Mensalidade (R$)<input className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={value.monthlyFee} onChange={event => onChange('monthlyFee', mergedCostInput(event.target.value, event.nativeEvent))} onBlur={() => onChange('monthlyFee', roundCostInput(settleCostInput(value.monthlyFee)))} /></label>}
-      <label className="text-xs text-muted">Prazo de pagamento (dias)<input className="field mt-1" type="number" min="0" step="1" required value={value.paymentTermDays} onChange={event => onChange('paymentTermDays', event.target.value)} /></label>
+      {value.contractType === 'FIXED_MONTHLY' && <label className="text-xs text-muted">Mensalidade (R$)<input name="monthlyFee" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={value.monthlyFee} onChange={event => onChange('monthlyFee', mergedCostInput(event.target.value, event.nativeEvent))} onBlur={() => onChange('monthlyFee', roundCostInput(settleCostInput(value.monthlyFee)))} /></label>}
+      <label className="text-xs text-muted">Prazo de pagamento (dias)<input name="paymentTermDays" className="field mt-1" type="number" min="0" step="1" required value={value.paymentTermDays} onChange={event => onChange('paymentTermDays', event.target.value)} /></label>
       {value.contractType !== 'FIXED_MONTHLY' && <label className="text-xs text-muted">
         Modalidade
         <select className="field mt-1" value={value.mode} onChange={event => onChange('mode', event.target.value)}>
@@ -22,6 +22,7 @@ export default function ContractFields({ value, onChange }) {
           <label className="text-xs text-muted">
             Visitas incluídas
             <input
+              name="includedVisits"
               className="field mt-1 tabular"
               type="number"
               min="0"
@@ -33,6 +34,7 @@ export default function ContractFields({ value, onChange }) {
           <label className="text-xs text-muted">
             Abono mensal (R$)
             <input
+              name="retainer"
               className="field mt-1 tabular"
               type="text"
               inputMode="decimal"

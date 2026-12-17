@@ -8,18 +8,26 @@ const idParam = z.object({ id: z.uuid() });
 const now = () => new Date().toISOString();
 const clientInput = z.strictObject({ name: z.string().min(1).max(200).regex(/\S/) });
 const equipmentInput = clientInput.extend({ clientId: z.uuid(), category: z.string().min(1).max(40).default('other') });
+// CNPJ alfanumérico (IN RFB 2.229/2024, Anexo XV): as 12 primeiras posições
+// aceitam dígitos e letras maiúsculas e os dois dígitos verificadores são
+// numéricos. O valor de cada posição é o código ASCII menos 48 ('0'=0 …
+// '9'=9, 'A'=17 … 'Z'=42); CNPJs numéricos antigos seguem a mesma conta.
+export const normalizeCnpj = value => String(value ?? '').replace(/[. /-]/g, '').toUpperCase();
 export const validCnpj = value => {
-  if (!/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/.test(value)) return false;
-  const digits = value.replace(/\D/g, '');
-  if (/^(\d)\1{13}$/.test(digits)) return false;
+  if (typeof value !== 'string') return false;
+  const text = value.trim().toUpperCase();
+  if (!/^(?:[0-9A-Z]{12}\d{2}|[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}\/[0-9A-Z]{4}-\d{2})$/.test(text)) return false;
+  const positions = normalizeCnpj(text);
+  // Séries repetidas (000…, AAA…) nunca são um CNPJ emitido.
+  if (/^([0-9A-Z])\1{11}\d{2}$/.test(positions)) return false;
   const digit = length => {
     let weight = length - 7, sum = 0;
-    for (let i = 0; i < length; i++) { sum += Number(digits[i]) * weight--; if (weight < 2) weight = 9; }
+    for (let i = 0; i < length; i++) { sum += (positions.charCodeAt(i) - 48) * weight--; if (weight < 2) weight = 9; }
     const remainder = sum % 11; return remainder < 2 ? 0 : 11 - remainder;
   };
-  return digit(12) === Number(digits[12]) && digit(13) === Number(digits[13]);
+  return digit(12) === Number(positions[12]) && digit(13) === Number(positions[13]);
 };
-const cnpj = z.string().refine(validCnpj, 'Invalid CNPJ').transform(value => value.replace(/\D/g, ''));
+const cnpj = z.string().refine(validCnpj, 'Invalid CNPJ').transform(normalizeCnpj);
 const newClientInput = clientInput.extend({ cnpj });
 const updateClientInput = clientInput.extend({ cnpj: cnpj.optional() });
 const holidayInput = holidaySchema.pick({ date: true, name: true }).extend({ scope: z.enum(['national', 'state', 'municipal']) });

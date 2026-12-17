@@ -618,24 +618,39 @@ export function localIsoDate(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** CNPJ in formatted or 14-digit form, with valid check digits and no repeated digits. */
+/** Stored CNPJ form: punctuation removed, letters uppercased (12 alphanumeric positions + 2 check digits). */
+export function normalizeCnpj(value) {
+  return String(value ?? '').replace(/[. /-]/g, '').toUpperCase();
+}
+
+/** CNPJ for display: `12ABC34501DE35` reads `12.ABC.345/01DE-35`; anything else is shown as stored. */
+export function formatCnpj(value) {
+  const positions = normalizeCnpj(value);
+  return /^[0-9A-Z]{12}\d{2}$/.test(positions)
+    ? `${positions.slice(0, 2)}.${positions.slice(2, 5)}.${positions.slice(5, 8)}/${positions.slice(8, 12)}-${positions.slice(12)}`
+    : String(value ?? '');
+}
+
+/** CNPJ alfanumérico (IN RFB 2.229/2024): 12 posições com dígitos ou letras e 2 dígitos
+ * verificadores numéricos, com ou sem pontuação. O valor de cada posição é o código
+ * ASCII menos 48, então o CNPJ numérico antigo confere pela mesma conta. */
 export function validCnpj(value) {
-  const text = String(value ?? '').trim();
-  if (!/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/.test(text)) return false;
-  const digits = text.replace(/\D/g, '');
-  if (/^(\d)\1{13}$/.test(digits)) return false;
+  const text = String(value ?? '').trim().toUpperCase();
+  if (!/^(?:[0-9A-Z]{12}\d{2}|[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}\/[0-9A-Z]{4}-\d{2})$/.test(text)) return false;
+  const positions = normalizeCnpj(text);
+  if (/^([0-9A-Z])\1{11}\d{2}$/.test(positions)) return false;
   const digit = length => {
     let weight = length - 7;
     let sum = 0;
     for (let index = 0; index < length; index += 1) {
-      sum += Number(digits[index]) * weight;
+      sum += (positions.charCodeAt(index) - 48) * weight;
       weight -= 1;
       if (weight < 2) weight = 9;
     }
     const remainder = sum % 11;
     return remainder < 2 ? 0 : 11 - remainder;
   };
-  return digit(12) === Number(digits[12]) && digit(13) === Number(digits[13]);
+  return digit(12) === Number(positions[12]) && digit(13) === Number(positions[13]);
 }
 
 const centsLabel = cents => Number.isFinite(cents)
@@ -658,7 +673,7 @@ export function paymentError(problem) {
     return `O CNPJ do pagador não confere com o CNPJ do cliente${expected}. Corrija o CNPJ informado ou o cadastro do cliente em Parâmetros › Clientes.`;
   }
   if (code === 'invalid_request' && Array.isArray(payload.issues) && payload.issues.some(issue => issue?.path?.[0] === 'payerCnpj')) {
-    return 'Informe um CNPJ de pagador válido, com 14 dígitos e dígitos verificadores corretos.';
+    return 'Informe um CNPJ de pagador válido: 12 posições com dígitos ou letras e os 2 dígitos verificadores numéricos corretos.';
   }
   if (code === 'invalid_transition' && payload.to === 'PAID') return 'O fechamento mudou de situação e não aceita pagamento agora. Atualize o fechamento e confira a situação antes de tentar novamente.';
   if (code === 'invalid_closing_snapshot') return 'O valor congelado do fechamento é inválido. Reabra o fechamento e congele o mês novamente antes de registrar o pagamento.';

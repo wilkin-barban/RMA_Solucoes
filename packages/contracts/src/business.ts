@@ -5,7 +5,7 @@ const id = z.uuid();
 const name = z.string().min(1).max(200).regex(/\S/, 'Must contain a non-whitespace character');
 const count = z.number().int().nonnegative();
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-export const clientSchema = z.strictObject({ id, name, cnpj: z.string().regex(/^\d{14}$/).nullable().optional() });
+export const clientSchema = z.strictObject({ id, name, cnpj: z.string().regex(/^[0-9A-Z]{12}\d{2}$/).nullable().optional() });
 export type Client = z.infer<typeof clientSchema>;
 export const equipmentSchema = z.strictObject({ id, clientId: id, name });
 export type Equipment = z.infer<typeof equipmentSchema>;
@@ -41,7 +41,7 @@ export const closingPaymentSchema = z.strictObject({
 export type ClosingPayment = z.infer<typeof closingPaymentSchema>;
 export const closingPaymentInputSchema = z.strictObject({
   amountCents: count.max(100_000_000),
-  payerCnpj: z.string().regex(/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/),
+  payerCnpj: z.string().regex(/^(?:[0-9A-Za-z]{12}\d{2}|[0-9A-Za-z]{2}\.[0-9A-Za-z]{3}\.[0-9A-Za-z]{3}\/[0-9A-Za-z]{4}-\d{2})$/),
   pixReference: z.string().min(1).max(200).regex(/\S/), note: z.string().max(500).optional(),
   // The day the money was received may differ from the day it is recorded; without it the moment
   // of registration is kept.

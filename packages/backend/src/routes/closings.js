@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { summarizeMonth } from '../services/calculation.js';
 import { buildClosingPdf } from '../services/pdf.js';
 import { nextPaymentSequence, paymentHistoryState, captureLegacyPaymentHistory, hasReservationConflict, normalizePixReference } from '../db.js';
-import { validCnpj } from './resources.js';
+import { normalizeCnpj, validCnpj } from './resources.js';
 
 const now = () => new Date().toISOString();
 const idParam = z.object({ id: z.uuid() });
@@ -16,7 +16,7 @@ const reopenInput = z.strictObject({ reason: z.string().min(1).max(500) });
 const invoiceInput = z.strictObject({ number: z.string().min(1).max(200).regex(/\S/), totalCents: z.number().int().nonnegative().max(100_000_000), issuedAt: z.iso.date(), dueDate: z.iso.date().optional() });
 const paymentInput = z.strictObject({
   amountCents: z.number().int().nonnegative().max(100_000_000),
-  payerCnpj: z.string().max(20).regex(/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/),
+  payerCnpj: z.string().max(20).regex(/^(?:[0-9A-Za-z]{12}\d{2}|[0-9A-Za-z]{2}\.[0-9A-Za-z]{3}\.[0-9A-Za-z]{3}\/[0-9A-Za-z]{4}-\d{2})$/),
   pixReference: z.string().min(1).max(200).regex(/\S/),
   note: z.string().max(500).optional(),
   paidAt: z.iso.date().optional(),
@@ -133,7 +133,7 @@ export function registerClosings(app, { db }) {
         FROM monthly_closings c JOIN contracts t ON t.id = c.contract_id JOIN clients cl ON cl.id = t.client_id
         ORDER BY c.month DESC, c.contract_id ASC, c.id ASC`).all();
       const text = filters.client?.toLocaleLowerCase();
-      const digits = text && /^[\d./\s-]+$/.test(text) ? text.replace(/\D/g, '') : '';
+      const digits = text && /^[0-9a-z./\s-]+$/i.test(text) ? normalizeCnpj(text) : '';
       return rows.filter(row => {
         const paid = row.state === 'PAID';
         return (row.state !== 'DRAFT' || filters.includeDraft === 'true') &&
@@ -143,7 +143,7 @@ export function registerClosings(app, { db }) {
           (!filters.month || row.month.slice(5, 7) === filters.month) &&
           (!filters.contractType || row.contract_type === filters.contractType) &&
           (!filters.paymentStatus || (paid ? 'paid' : 'pending') === filters.paymentStatus) &&
-          (!text || nameMatches(row.client_name, text) || (digits && String(row.client_cnpj ?? '').replace(/\D/g, '').includes(digits)));
+          (!text || nameMatches(row.client_name, text) || (digits && normalizeCnpj(row.client_cnpj).includes(digits)));
       }).map(row => {
         const paid = row.state === 'PAID', total = frozenTotal(row);
         return { contractId: row.contract_id, clientId: row.client_id, clientName: row.client_name, clientCnpj: row.client_cnpj ?? null,
@@ -223,7 +223,7 @@ export function registerClosings(app, { db }) {
       const params = idParam.safeParse(request.params);
       const parsed = paymentInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
-      const payerCnpj = parsed.data.payerCnpj.replace(/\D/g, '');
+      const payerCnpj = normalizeCnpj(parsed.data.payerCnpj);
       if (!validCnpj(payerCnpj)) return bad(reply, [{ path: ['payerCnpj'], message: 'Invalid CNPJ' }]);
       const pixReference = parsed.data.pixReference.trim();
       let outcome;
@@ -242,7 +242,7 @@ export function registerClosings(app, { db }) {
           // gate, so it re-checks instead of trusting the earlier transition.
           const mismatch = invoiceBelowTotal(row.invoice_total_cents, frozenCents);
           if (mismatch) return { status: 409, body: mismatch };
-          const clientCnpj = String(row.client_cnpj ?? '').replace(/\D/g, '');
+          const clientCnpj = normalizeCnpj(row.client_cnpj);
           if (!clientCnpj) return { status: 409, body: { error: 'client_cnpj_required', clientId: row.client_id, message: 'Complete o CNPJ do cliente antes de registrar o pagamento.' } };
           if (!validCnpj(clientCnpj)) return { status: 409, body: { error: 'client_cnpj_invalid', clientId: row.client_id, message: 'Corrija o CNPJ do cliente antes de registrar o pagamento.' } };
           if (payerCnpj !== clientCnpj) return { status: 409, body: { error: 'payer_cnpj_mismatch', expectedCnpj: clientCnpj, providedCnpj: payerCnpj } };

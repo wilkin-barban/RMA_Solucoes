@@ -5,18 +5,24 @@ import Database from 'better-sqlite3';
 import { seedCuritibaHolidays } from './holidays.js';
 
 // Only SQL expressions supplied by our code are passed here, never user input.
-export const cnpjKeySql = expression => `replace(replace(replace(replace(${expression}, '.', ''), '/', ''), '-', ''), ' ', '')`;
+export const cnpjKeySql = expression => `upper(replace(replace(replace(replace(${expression}, '.', ''), '/', ''), '-', ''), ' ', ''))`;
 
 // Called under the migration or client-write IMMEDIATE transaction.
 export function ensureClientCnpjProtection(db) {
   const key = cnpjKeySql('cnpj'), incoming = cnpjKeySql('NEW.cnpj');
   const duplicate = db.prepare(`SELECT 1 FROM clients WHERE deleted_at IS NULL AND cnpj IS NOT NULL GROUP BY ${key} HAVING count(*) > 1 LIMIT 1`).get();
   if (!duplicate) {
+    // An index created before the alphanumeric CNPJ compared the raw text, so a
+    // lowercase legacy spelling could slip past it; rebuild it on the folded key.
+    const existing = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'clients_live_cnpj_normalized_unique'`).get();
+    if (existing && !/upper\s*\(/i.test(existing.sql ?? '')) db.exec('DROP INDEX clients_live_cnpj_normalized_unique');
     db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS clients_live_cnpj_normalized_unique ON clients (${key}) WHERE deleted_at IS NULL AND cnpj IS NOT NULL`);
     return;
   }
   // During remediation enforce the same invariant for future writes, including non-API writers.
   const clash = `NEW.deleted_at IS NULL AND NEW.cnpj IS NOT NULL AND EXISTS (SELECT 1 FROM clients WHERE deleted_at IS NULL AND id != NEW.id AND ${key} = ${incoming})`;
+  const guard = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'clients_cnpj_guard_insert'`).get();
+  if (guard && !/upper\s*\(/i.test(guard.sql ?? '')) db.exec('DROP TRIGGER clients_cnpj_guard_insert; DROP TRIGGER IF EXISTS clients_cnpj_guard_update');
   db.exec(`CREATE TRIGGER IF NOT EXISTS clients_cnpj_guard_insert BEFORE INSERT ON clients WHEN ${clash} BEGIN SELECT RAISE(ABORT, 'cnpj_already_used'); END;
     CREATE TRIGGER IF NOT EXISTS clients_cnpj_guard_update BEFORE UPDATE OF cnpj, deleted_at ON clients WHEN ${clash} AND (OLD.deleted_at IS NOT NULL OR ${cnpjKeySql('OLD.cnpj')} IS NOT ${incoming}) BEGIN SELECT RAISE(ABORT, 'cnpj_already_used'); END`);
 }

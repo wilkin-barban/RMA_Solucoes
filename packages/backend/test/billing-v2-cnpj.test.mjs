@@ -173,3 +173,35 @@ test('editing a legacy duplicate client through the form path still succeeds whe
     }
   } finally { await ctx.app.close(); }
 });
+
+test('alphanumeric CNPJ (IN RFB 2.229/2024) creates, checks, edits and stays unique', async () => {
+  const { app, headers } = await setup();
+  try {
+    // Official example, typed lowercase: stored normalized uppercase without punctuation.
+    const created = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Alfanumérico', cnpj: '12.abc.345/01de-35' } });
+    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.json().cnpj, '12ABC34501DE35');
+    const id = created.json().id;
+    // Same CNPJ in another spelling is a duplicate, on check and on create.
+    for (const request of [
+      { method: 'POST', url: '/api/clients/cnpj-check', payload: { cnpj: '12ABC34501DE35' } },
+      { method: 'POST', url: '/api/clients', payload: { name: 'Outra', cnpj: '12.ABC.345/01DE-35' } }
+    ]) {
+      const result = await app.inject({ ...request, headers });
+      assert.equal(result.statusCode, 409, result.body);
+      assert.equal(result.json().error, 'cnpj_already_used');
+    }
+    // Renaming keeps the alphanumeric CNPJ; a wrong check digit and a repeated
+    // series are refused without writing.
+    const renamed = await app.inject({ method: 'PUT', url: `/api/clients/${id}`, headers, payload: { name: 'Alfanumérico 2' } });
+    assert.equal(renamed.statusCode, 200, renamed.body);
+    assert.equal(renamed.json().cnpj, '12ABC34501DE35');
+    for (const cnpj of ['12.ABC.345/01DE-36', 'AAAAAAAAAAAA00', '12.ABC.345/01DE-3A', '00000000000000']) {
+      const result = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Inválido', cnpj } });
+      assert.equal(result.statusCode, 400, `${cnpj} ${result.body}`);
+    }
+    // Numeric CNPJs keep working beside the alphanumeric one.
+    const numeric = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Numérico', cnpj: '11.222.333/0001-81' } });
+    assert.equal(numeric.statusCode, 201, numeric.body);
+  } finally { await app.close(); }
+});

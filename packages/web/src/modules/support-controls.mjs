@@ -206,7 +206,8 @@ local('entries',[
  ['entries-close-parts','Fechar peças','Fecha a seção de peças da visita selecionada. Não remove dados.','cerrar piezas',repeated()],
  ['entries-cancel-part','Cancelar edição da peça','Sai da edição da peça sem salvar as alterações ainda em tela.','cancelar edición de pieza'],
  ['entries-retry-photo','Tentar carregar a foto novamente','Repete o carregamento da foto que não apareceu. Não envia nem exclui a imagem.','recargar foto',{...repeated(),screens:['equipment']}],
- ['entries-photo-close','Fechar visualizador de fotos','Fecha a foto ampliada. Você também pode usar Escape no visualizador.','cerrar visor de fotos',note]
+ ['entries-photo-close','Fechar visualizador de fotos','Fecha a foto ampliada. Você também pode usar Escape no visualizador.','cerrar visor de fotos',note],
+ ['entries-photo-download','Baixar foto','Baixa a foto ampliada para o aparelho. Use quando precisar guardar ou compartilhar a evidência da peça.','baixar foto|descargar foto',note],
 ]);
 for(const [key,label,alias,hint] of [
  ['all','Todas','todas las máquinas','mostra a frota completa'],
@@ -284,6 +285,13 @@ export function interpretControlQuestion(raw,module,lastId){
  // Keep proofs, current blockers, totals and requests to perform an operation on the existing read-only path.
  if(/\b(que falta|cuanto|quanto|quais pendencias|diagnostic|saldo)\b/.test(q))return null;
  if(/\b(por que nao|por que no|porque nao|porque no)\b/.test(q)&&!(/\b(botao|boton)\b/.test(q)&&/\b(aparece|vejo|veo|encuentro|encontro)\b/.test(q)))return null;
+ // A concept question is not a control hunt: "¿Por qué hace falta el CNPJ al
+ // registrar un cliente?" used to match the Registrar (feriado) alias and answer
+ // about holidays. Business concepts belong to the reviewed local answers, in
+ // Spanish or Portuguese alike, unless a place/button is explicitly asked for.
+ if(/\b(cnpj|cpf|pix|comprovante|comprobante)\b/.test(q)&&!/\b(botao|boton|onde|donde|mostr\w*|muestr\w*)\b/.test(q)
+   &&!controlCatalog.some(entry=>has(q,normalized(entry.label))))return null;
+ if(/\b(por que|porque|hace falta|faz falta|que significa|o que significa|qual a diferenca|cual es la diferencia)\b/.test(q)&&!/\b(botao|boton|onde|donde)\b/.test(q))return null;
  const wantsPlace=helpful.test(q)||/^(cual|qual) (?:es|e) (?:el |o )?bot(?:on|ao)\b/.test(q);
  if(/^(o que faz este botao|que hace este boton|para que serve esse botao|para que sirve este boton)$/.test(q)){
    const entry=lastId&&guideEntry(module,lastId);

@@ -43,8 +43,8 @@ test('button variants exist and disabled is grey for every variant', () => {
 });
 
 test('one control height per context and a 13px type floor', () => {
-  assert.match(styles, /--control-h: 40px/);
-  assert.match(styles, /--control-h-compact: 36px/);
+  assert.match(styles, /--control-h: 44px/);
+  assert.match(styles, /--control-h-compact: 40px/);
   assert.match(styles, /--control-h-icon: 44px/);
   assert.match(styles, /--text-xs: \.8125rem/);
   assert.doesNotMatch(styles, /font-size:\s*\.6\d*rem/, 'no micro type in styles.css');

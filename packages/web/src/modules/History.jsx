@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api.js';
+import { api, formatCnpj } from '../api.js';
 import { brl, hours, monthLabel } from '../format.js';
 import { HelpButton } from '../components/HelpDialog.jsx';
 import { contractTypeLabel } from './parameters/contractLabel.js';
@@ -9,7 +9,7 @@ const blank = { client: '', clientId: '', clientLabel: '', contractId: '', year:
 const types = { VARIABLE: 'Variável', FIXED_MONTHLY: 'Mensal fixo' };
 const date = value => value ? value.slice(0, 10).split('-').reverse().join('/') : '—';
 const money = value => value == null ? '—' : brl(value);
-const cnpj = value => { const d = String(value ?? '').replace(/\D/g, ''); return d.length === 14 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}` : (value || '—'); };
+const cnpj = value => formatCnpj(value) || '—';
 
 export default function History({ shared }) {
   const [filters, setFilters] = useState(blank);

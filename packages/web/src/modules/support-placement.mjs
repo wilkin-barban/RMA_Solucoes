@@ -51,7 +51,7 @@ export function chatPlacement([x,y], viewport) {
   const {left,top,width,height}=viewport;
   const launcher=launcherSizeForViewport(width);
   // R8-H05: a slightly narrower/shorter chat covers less of the cards behind it.
-  const panelWidth=Math.max(1,Math.min(380,width-2*margin));
+  const panelWidth=Math.max(1,Math.min(width<=640?340:380,width-2*margin));
   const minY=top+margin, maxY=top+height-margin;
   const anchorY=clamp(y,minY,Math.max(minY,maxY-launcher));
   const above=Math.max(0,anchorY-gap-minY);
@@ -60,7 +60,7 @@ export function chatPlacement([x,y], viewport) {
   return {
     left:clamp(x+(launcher-panelWidth)/2,left+margin,Math.max(left+margin,left+width-margin-panelWidth)),
     top:direction==='above'?Math.max(minY,anchorY-gap):Math.min(maxY,anchorY+launcher+gap),
-    width:panelWidth,maxHeight:Math.max(1,Math.min(420,direction==='above'?above:below)),direction
+    width:panelWidth,maxHeight:Math.max(1,Math.min(width<=640?Math.round(height*0.62):420,direction==='above'?above:below)),direction
   };
 }
 
