@@ -106,19 +106,28 @@ function IdleProp({act}) {
   return null;
 }
 
-export function MascotArt({mode,direction,gestureKey,dock,idleAct}) {
-  const act=mode==='idle'?idleActById(idleAct):null;
-  const frame=act?mascotPose(act.pose):mascotPose(mode,direction);
+export function MascotArt({mode,direction,gestureKey,dock,idleAct,idlePhase}) {
+  const act=idleActById(idleAct);
+  // 'enter'/'play' hold the stage in idle mode; 'exit' is rendered as its own
+  // layer over whatever pose comes next, so an act always fades out through
+  // the neutral pose instead of vanishing mid-gesture.
+  const exiting=Boolean(act&&idlePhase==='exit');
+  const live=Boolean(act&&mode==='idle'&&!exiting);
+  const frame=live?mascotPose(act.pose):mascotPose(mode,direction);
   const point=mode==='pointing'?pointingGeometry(dock):null;
-  return <span aria-hidden="true" className="support-mascot-art" data-mode={mode} data-pose={frame.pose} data-direction={frame.direction} data-idle-act={act?.id}>
+  return <span aria-hidden="true" className="support-mascot-art" data-mode={mode} data-pose={frame.pose} data-direction={frame.direction} data-idle-act={live?act.id:undefined} data-idle-phase={act?idlePhase:undefined}>
     <span className="support-mascot-motion">
       <PoseRig frame={frame} variant="support-mascot-base" hideHand={Boolean(point)} gestureKey={gestureKey} key={frame.pose}/>
-      {mode==='idle'&&!act&&<>
+      {mode==='idle'&&!live&&<>
         <PoseRig frame={mascotPose('listening')} variant="support-mascot-wave"/>
         <PoseRig frame={mascotPose('pleased')} variant="support-mascot-pleased"/>
       </>}
     </span>
-    {act&&<IdleProp act={act.id}/>}
+    {live&&<IdleProp act={act.id}/>}
+    {exiting&&<span className="support-mascot-act-exit" data-idle-exit={act.id}>
+      <PoseRig frame={mascotPose(act.pose)} variant="support-mascot-base"/>
+      <IdleProp act={act.id}/>
+    </span>}
     {point&&<PreciseHand point={point} key={dock.x+'-'+dock.y}/>}
     {frame.direction&&!point&&<svg className="support-mascot-chevron" viewBox="0 0 20 20" focusable="false">
       <circle cx="10" cy="10" r="9" fill="#12384a" stroke="#ffb86e"/>

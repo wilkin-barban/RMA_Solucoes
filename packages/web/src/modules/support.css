@@ -192,6 +192,18 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 
 /* Idle repertoire: one short act at a time, inside the launcher box. */
 .support-mascot-idle-prop{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1;filter:drop-shadow(0 1px 1.5px #000c)}
+/* Acts enter and leave through the neutral pose, never by a hard cut: the
+   pose and its prop fade/settle in (phase 'enter', IDLE_ENTER_MS in
+   support-mascot-idle.mjs), and the whole act is re-rendered as an exit
+   layer that fades/settles out (phase 'exit', IDLE_EXIT_MS) over the pose
+   that follows. Keep these durations in sync with the sequencer. */
+.support-mascot-art[data-idle-phase="enter"] .support-mascot-base{animation:support-mascot-act-in .45s ease-out both}
+.support-mascot-art[data-idle-phase="enter"] .support-mascot-idle-prop{animation:support-mascot-prop-in .45s ease-out both}
+@keyframes support-mascot-act-in{from{opacity:0;transform:scale(.96) translateY(2px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes support-mascot-prop-in{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}
+.support-mascot-act-exit{position:absolute;inset:0;pointer-events:none;z-index:1;animation:support-mascot-act-out .4s ease-in both}
+@keyframes support-mascot-act-out{from{opacity:1;transform:scale(1) translateY(0)}to{opacity:0;transform:scale(.96) translateY(2px)}}
+@media(prefers-reduced-motion:reduce){.support-mascot-act-exit{display:none}}
 .support-mascot-art[data-idle-act] .support-mascot-motion{animation-duration:3.6s;animation-timing-function:ease-in-out;animation-iteration-count:1}
 .support-mascot-art[data-idle-act="gauge"] .support-mascot-motion{animation-name:support-mascot-idle-gauge}
 .support-mascot-art[data-idle-act="wrench"] .support-mascot-motion{animation-name:support-mascot-idle-wrench}
