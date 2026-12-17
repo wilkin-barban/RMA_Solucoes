@@ -1,61 +1,61 @@
-# Implantação somente da API: planejamento e pré-verificação
+# Despliegue solo de la API: planificación y verificación previa
 
 ```sh
 RMA_DRY_RUN=1 scripts/deploy.sh --api-only
 ```
 
-O comando acima não executa Docker, não lê o arquivo de ambiente e não altera
-nada. Ele mostra o fluxo proposto para uma futura implantação. Sem
-`RMA_DRY_RUN=1`, a opção inspeciona a configuração do Nginx e encerra com erro,
-sem aplicar mudanças. Não retire a opção para contornar o bloqueio: sem
-`--api-only`, o script mantém o comportamento de implantação da pilha inteira.
+El comando anterior no ejecuta Docker, no lee el archivo de entorno y no altera
+nada. Muestra el flujo propuesto para un futuro despliegue. Sin
+`RMA_DRY_RUN=1`, la opción inspecciona la configuración de Nginx y termina con error,
+sin aplicar cambios. No retires la opción para sortear el bloqueo: sin
+`--api-only`, el script mantiene el comportamiento de despliegue del stack entero.
 
-## O que ainda precisa ser comprovado
+## Lo que aún debe comprobarse
 
-1. **A web precisa resolver o IP novo da API.** Na versão anterior, `proxy_pass http://api:3000`
-   mantém o endereço resolvido no arranque do Nginx. Se o Compose atribuir outro
-   IP, a página pode continuar a carregar e mesmo assim devolver 502 em
-   `/api/`. O ajuste de DNS na web deste PR é uma preparação separada e não
-   faz parte da execução de `--api-only`. O Nginx consulta o DNS interno do
-   Docker com cache de 5 s e espera até 2 s pela resolução, sem permitir que
-   o cliente escolha o destino. A URI, a query, os cabeçalhos encaminhados
-   e o timeout de leitura permanecem iguais. Ver
+1. **La web debe resolver la IP nueva de la API.** En la versión anterior, `proxy_pass http://api:3000`
+   mantiene la dirección resuelta al arrancar Nginx. Si Compose asigna otra
+   IP, la página puede seguir cargando y aun así devolver 502 en
+   `/api/`. El ajuste de DNS en la web de este PR es una preparación separada y no
+   forma parte de la ejecución de `--api-only`. Nginx consulta el DNS interno de
+   Docker con caché de 5 s y espera hasta 2 s la resolución, sin permitir que
+   el cliente elija el destino. La URI, la query, las cabeceras reenviadas
+   y el timeout de lectura permanecen iguales. Ver
    [Nginx: proxy_pass](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_pass),
    [Nginx: resolver](https://nginx.org/en/docs/http/ngx_http_core_module.html#resolver)
-   e [DNS do Docker](https://docs.docker.com/engine/network/#dns-services).
-2. **O arranque não pode executar migrações ou alterar o estado existente como
-   efeito da implantação.** Hoje `openDatabase` chama `migrate`, e o servidor
-   atualiza notificações ao iniciar. O caminho futuro precisa comprovar o
-   comportamento de arranque e a compatibilidade da versão anterior com o
-   esquema e os dados já existentes. A imagem antiga, sozinha, não prova isso.
-3. **Identificar o alvo e preservar a reversão antes de recriar.** Conferir
-   projeto, serviço, configuração efetiva e volumes corretos, sem imprimir
-   variáveis sensíveis. Reter a imagem anterior pelo ID imutável e garantir
-   uma forma de recriar somente a API com a configuração anterior, sem
-   depender de `:latest`, de um prune ou de alterações na rede. Nenhuma
-   restauração automática de banco de dados.
-4. **Provar a reversão no Compose real.** Em ambiente descartável, verificar
-   imagem B e depois A, saúde por `/api/health` via web, mesmos dados
-   sintéticos e mesmos volumes, rede, identidade e alias de web/edge. Se uma
-   pré-condição não puder ser avaliada, o modo deve continuar bloqueado.
+   y [DNS de Docker](https://docs.docker.com/engine/network/#dns-services).
+2. **El arranque no puede ejecutar migraciones ni alterar el estado existente como
+   efecto del despliegue.** Hoy `openDatabase` llama a `migrate`, y el servidor
+   actualiza notificaciones al iniciar. El camino futuro debe comprobar el
+   comportamiento de arranque y la compatibilidad de la versión anterior con el
+   esquema y los datos ya existentes. La imagen antigua, por sí sola, no prueba eso.
+3. **Identificar el objetivo y preservar la reversión antes de recrear.** Verificar
+   proyecto, servicio, configuración efectiva y volúmenes correctos, sin imprimir
+   variables sensibles. Retener la imagen anterior por su ID inmutable y garantizar
+   una forma de recrear solo la API con la configuración anterior, sin
+   depender de `:latest`, de un prune ni de cambios en la red. Ninguna
+   restauración automática de base de datos.
+4. **Probar la reversión en el Compose real.** En un entorno desechable, verificar
+   imagen B y después A, salud por `/api/health` vía web, mismos datos
+   sintéticos y mismos volúmenes, red, identidad y alias de web/edge. Si una
+   precondición no puede evaluarse, el modo debe seguir bloqueado.
 
-## Adoção em duas etapas
+## Adopción en dos etapas
 
-1. Em uma janela de manutenção autorizada à parte, implantar a imagem **web**
-   com o DNS dinâmico, preservando a configuração de rede e o alias do edge.
-   Conferir a identidade da API antes e depois (ela não deve ser recriada),
-   a saúde pela borda e `/app/`. Reverter somente a web se a verificação
-   falhar. Não realizar essa etapa com `--api-only`.
-2. Só habilitar a implantação somente da API após as outras pré-condições,
-   o teste de Compose real e nova autorização. Uma recriação de API ainda
-   pode interromper conexões e gerar 502 enquanto a API inicia ou enquanto
-   o cache conserva o IP anterior; DNS dinâmico permite a reconexão, não
-   promete ausência de interrupção.
+1. En una ventana de mantenimiento autorizada aparte, desplegar la imagen **web**
+   con el DNS dinámico, preservando la configuración de red y el alias del edge.
+   Verificar la identidad de la API antes y después (no debe recrearse),
+   la salud por el borde y `/app/`. Revertir solo la web si la verificación
+   falla. No realizar esta etapa con `--api-only`.
+2. Solo habilitar el despliegue solo de la API tras las demás precondiciones,
+   la prueba de Compose real y una nueva autorización. Una recreación de la API aún
+   puede interrumpir conexiones y generar 502 mientras la API inicia o mientras
+   la caché conserva la IP anterior; el DNS dinámico permite la reconexión, no
+   promete ausencia de interrupción.
 
-## Testes e limites
+## Pruebas y límites
 
-O teste do script usa um Docker simulado para verificar que não há comandos
-de escrita, inclusive quando a configuração aparenta usar DNS dinâmico.
-O teste Docker de CI usa dois endereços e compara o upstream estático com o
-dinâmico, exercitando A → B → A pela mesma web. Esse teste valida apenas a
-dependência de DNS usando os arquivos reais de Nginx (versão anterior e candidata); não é um teste da implantação nem do rollback da aplicação.
+La prueba del script usa un Docker simulado para verificar que no hay comandos
+de escritura, incluso cuando la configuración aparenta usar DNS dinámico.
+La prueba Docker de CI usa dos direcciones y compara el upstream estático con el
+dinámico, ejercitando A → B → A por la misma web. Esa prueba valida solo la
+dependencia de DNS usando los archivos reales de Nginx (versión anterior y candidata); no es una prueba del despliegue ni del rollback de la aplicación.

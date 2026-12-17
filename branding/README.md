@@ -1,45 +1,45 @@
-# Brand Identity & Naming Guidelines
+# Identidad de marca y guía de nombres
 
-Brand foundation for **RMA Solução e Prestação de Serviços Ltda.** (`CNPJ 22.248.823/0001-73`, Curitiba - PR).
+Base de marca de **RMA Solução e Prestação de Serviços Ltda.** (`CNPJ 22.248.823/0001-73`, Curitiba - PR).
 
-## Project & Brand Naming
+## Nombre del proyecto y de la marca
 
-| Context | Recommended Name | Rationale |
+| Contexto | Nombre recomendado | Fundamento |
 |---------|------------------|-----------|
-| Repository & Folder | `RMA_Solucoes` | Clean ASCII identifier without accents/spaces; matches the company's own prefix (`rmasolucoes@outlook.com.br`) and translates cleanly to GitHub, Docker, and Android package IDs (`com.rmasolucoes.app`) |
-| Commercial Display Name (Primary) | **RMA Soluções Industriais** | Clearly signals core CNAE (`33.14-7/99` + `46.63-0/00`) and distinguishes the firm from *RMA Soluções em TI* (Curitiba/Batel) |
-| Commercial Display Name (Alternative) | **RMA Soluções — Manutenção e Peças** | Directly highlights both repair services and industrial parts/tools sales |
-| Legal Footer Name | `RMA Solução e Prestação de Serviços Ltda.` | Exact Razão Social for invoices, quotes, contracts, and LGPD privacy notices |
+| Repositorio y carpeta | `RMA_Solucoes` | Identificador ASCII limpio, sin acentos ni espacios; coincide con el prefijo propio de la empresa (`rmasolucoes@outlook.com.br`) y se traslada limpiamente a GitHub, Docker y los ID de paquete Android (`com.rmasolucoes.app`) |
+| Nombre comercial visible (principal) | **RMA Soluções Industriais** | Señala con claridad el CNAE central (`33.14-7/99` + `46.63-0/00`) y distingue a la firma de *RMA Soluções em TI* (Curitiba/Batel) |
+| Nombre comercial visible (alternativo) | **RMA Soluções — Manutenção e Peças** | Destaca directamente tanto los servicios de reparación como la venta de piezas y herramientas industriales |
+| Nombre legal en el pie | `RMA Solução e Prestação de Serviços Ltda.` | Razão Social exacta para facturas, presupuestos, contratos y avisos de privacidad LGPD |
 
-## Logo Concepts
+## Conceptos de logotipo
 
-Two initial concepts are stored in this folder:
+En esta carpeta se guardan dos conceptos iniciales:
 
-| File | Variant | Intended Use |
+| Archivo | Variante | Uso previsto |
 |------|---------|--------------|
-| [logo-concept-primary.png](logo-concept-primary.png) | Horizontal/square lockup on white background | Website header, PDF quotes/invoices, email signature, signage |
-| [logo-concept-icon.png](logo-concept-icon.png) | Compact emblem on deep navy background | Android app launcher icon, WhatsApp Business avatar, Instagram/LinkedIn profile photo, favicon |
+| [logo-concept-primary.png](logo-concept-primary.png) | Composición horizontal/cuadrada sobre fondo blanco | Cabecera del sitio web, presupuestos/facturas PDF, firma de correo, señalización |
+| [logo-concept-icon.png](logo-concept-icon.png) | Emblema compacto sobre fondo azul marino profundo | Icono de la aplicación Android, avatar de WhatsApp Business, foto de perfil de Instagram/LinkedIn, favicon |
 
-> **Next design step:** Once a concept direction is approved, vectorize the chosen mark into clean `.svg` source files (`logo-color.svg`, `logo-mono-dark.svg`, `logo-mono-light.svg`, and Android adaptive icon layers).
+> **Siguiente paso de diseño:** una vez aprobada la dirección de un concepto, vectorizar la marca elegida en archivos fuente `.svg` limpios (`logo-color.svg`, `logo-mono-dark.svg`, `logo-mono-light.svg` y las capas del icono adaptativo de Android).
 
-## Color Palette
+## Paleta de colores
 
-| Role | Name | Hex | Usage |
+| Rol | Nombre | Hex | Uso |
 |------|------|-----|-------|
-| Primary | Steel Navy | `#0F2942` | Headers, primary buttons, brand lockup, trust & industrial engineering tone |
-| Accent | Safety Amber | `#E86F1A` | Call-to-action buttons, alerts, mechanical accent detail, highlight badges |
-| Neutral Dark | Slate Charcoal | `#1E293B` | Body text and high-contrast numbers in calculators/tables |
-| Neutral Mid | Cool Steel | `#4A5D70` | Secondary labels, captions, table borders |
-| Surface | Workshop White | `#F8FAFC` | App backgrounds and card surfaces |
+| Primario | Steel Navy | `#0F2942` | Cabeceras, botones primarios, composición de marca, tono de confianza e ingeniería industrial |
+| Acento | Safety Amber | `#E86F1A` | Botones de llamada a la acción, alertas, detalle de acento mecánico, insignias de destacado |
+| Neutro oscuro | Slate Charcoal | `#1E293B` | Texto del cuerpo y números de alto contraste en calculadoras/tablas |
+| Neutro medio | Cool Steel | `#4A5D70` | Etiquetas secundarias, pies, bordes de tabla |
+| Superficie | Workshop White | `#F8FAFC` | Fondos de la aplicación y superficies de tarjeta |
 
-## Typography Direction
+## Dirección tipográfica
 
-- **Headings & Brand Marks:** Bold geometric/grotesque sans-serif (e.g., *Space Grotesk*, *Plus Jakarta Sans*, or *Barlow Condensed*) for a technical, mechanical feel.
-- **UI, Tables & Financial Numbers:** *Inter* or *IBM Plex Sans* with `tabular-nums` enabled so financial columns, quotes, and part quantities align cleanly across Web and Android.
+- **Titulares y marcas:** sans-serif geométrica/grotesca en negrita (p. ej., *Space Grotesk*, *Plus Jakarta Sans* o *Barlow Condensed*) para una sensación técnica y mecánica.
+- **UI, tablas y números financieros:** *Inter* o *IBM Plex Sans* con `tabular-nums` activado para que las columnas financieras, los presupuestos y las cantidades de piezas se alineen limpiamente en Web y Android.
 
-## Pre-Launch Brand Checklist
+## Lista de verificación de marca previa al lanzamiento
 
-- [ ] Confirm preferred commercial display name with Ronaldo Mendes de Andrade.
-- [ ] Verify trademark availability on INPI BuscaWeb (`https://busca.inpi.gov.br/pePI/`) under holder CNPJ `22.248.823/0001-73` and wordmark `RMA`.
-- [ ] Approve or iterate on the logo concepts in `branding/`.
-- [ ] Register matching `.com.br` domain and reserve handles (`@rmasolucoescuritiba` or `@rmasolucoes.pr`) across Instagram and LinkedIn.
+- [ ] Confirmar el nombre comercial visible preferido con Ronaldo Mendes de Andrade.
+- [ ] Verificar la disponibilidad de la marca registrada en INPI BuscaWeb (`https://busca.inpi.gov.br/pePI/`) bajo el CNPJ titular `22.248.823/0001-73` y la marca denominativa `RMA`.
+- [ ] Aprobar o iterar los conceptos de logotipo en `branding/`.
+- [ ] Registrar el dominio `.com.br` correspondiente y reservar los identificadores (`@rmasolucoescuritiba` o `@rmasolucoes.pr`) en Instagram y LinkedIn.

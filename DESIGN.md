@@ -31,7 +31,7 @@ fuera de ese bloque**: ni en CSS ni en clases arbitrarias de Tailwind
 Escalas: radio de tarjeta 12px (`--radius-card`), de control 8px
 (`--radius-control`); sombra de tarjeta `--shadow-card`, de popover
 `--shadow-pop`; padding de tarjeta 1rem. Tipografía: `text-xs` = 13px es el
-suelo (labels y notas), `text-sm` = 14px cuerpo, `text-base` = 15px. Nada de
+piso (etiquetas y notas), `text-sm` = 14px cuerpo, `text-base` = 15px. Nada de
 microtipografía de 10–12px ni tamaños ad hoc en CSS.
 
 ## Controles: una altura por contexto
@@ -66,7 +66,7 @@ contenido manda el ancho (campos con tope, p. ej. búsqueda ≤ 34rem,
 contraseñas y motivos ≤ 28–34rem, nunca 680–1080px).
 
 Formularios y filtros comparten grid: `.scope-grid` para
-Cliente/Contrato/Mês, `.form-grid` para el resto. Labels sobre el campo,
+Cliente/Contrato/Mês, `.form-grid` para el resto. Etiquetas sobre el campo,
 `text-xs text-muted`, una sola medida. Fechas y horas se escriben en pt-BR
 con campo propio (`BrDateField` DD/MM/AAAA, `BrTimeField` HH:MM): una sola
 lectura, sin control nativo en otro idioma ni lectura duplicada debajo.
@@ -89,7 +89,7 @@ la misma regla.
   (Rascunho/Enviado/Faturado/Pago), nunca el código crudo (`PAID`).
 - Mes: `MM/AAAA` en pantalla; `AAAA-MM` solo en datos/payloads.
 - CNPJ siempre con máscara `00.000.000/0000-00`.
-- Sin jerga técnica con peso de operador: hashes fuera de etiquetas,
+- Sin jerga técnica con peso de operador: hashes fuera de las etiquetas,
   modelo de IA como nota pequeña, «Instruções da mascote» (no «Prompt
   Mestre» como título).
 - Ayuda: el mismo botón «Ajuda» en todos los módulos; cabecera de módulo

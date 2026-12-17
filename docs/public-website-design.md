@@ -1,64 +1,66 @@
-# Public Website Design & Intelligent Chat Preview (`pt-BR`)
+# Diseño del sitio web público y vista previa del chat inteligente (`pt-BR`)
 
-> **Selected directions:** Wilkin chose Option 1, Technical Bento Catalog (`prototypes/site-1.html`), for `/`, and Option 4, Central Noturna (`prototypes/app-4.html`), for `/app`. These remain design prototypes; no production implementation is implied.
+> **Direcciones elegidas:** Wilkin eligió la Opción 1, Technical Bento Catalog (`prototypes/site-1.html`), para `/`, y la Opción 4, Central Noturna (`prototypes/app-4.html`), para `/app`. Siguen siendo prototipos de diseño; no se implica ninguna implementación en producción.
 
-Design blueprint for the public website (`packages/site`, `Persuade` mode) of **RMA Soluções Industriais**, prepared for client visual review before generating imagery or writing frontend code.
+Plano de diseño del sitio web público (`packages/site`, modo `Persuade`) de **RMA Soluções Industriais**, preparado para la revisión visual del cliente antes de generar imágenes o escribir código frontend.
 
-## Design Direction Summary
+## Resumen de la dirección de diseño
 
-- **Aesthetic World:** Clean *Industrial Engineering Catalog* — bright workshop surface (`#F8FAFC`) conveying precision and food-grade cleanliness, anchored by **Steel Navy (`#0F2942`)** structural blocks and **Safety Amber (`#E86F1A`)** action accents.
-- **Primary Visitor Goal:** Understand RMA's complete industrial service and parts scope immediately, and initiate contact through the fastest channel (WhatsApp, phone, or email).
-- **Language:** Brazilian Portuguese (`pt-BR`), direct B2B industrial register.
+- **Mundo estético:** catálogo limpio de ingeniería industrial: superficie de taller luminosa (`#F8FAFC`) que transmite precisión y limpieza apta para alimentos, anclada por bloques estructurales **Steel Navy (`#0F2942`)** y acentos de acción **Safety Amber (`#E86F1A`)**.
+- **Objetivo principal del visitante:** entender de inmediato el alcance completo de servicios industriales y piezas de RMA, e iniciar el contacto por el canal más rápido (WhatsApp, teléfono o correo).
+- **Idioma:** portugués brasileño (`pt-BR`), registro industrial B2B directo.
 
 ---
 
-## Page Information Architecture (Sections 1–6)
+## Arquitectura de información de la página (secciones 1–6)
 
-| Section | Purpose | Core Content & Elements |
+Los textos entre comillas de la interfaz se conservan en pt-BR, tal como se muestran en el sitio.
+
+| Sección | Propósito | Contenido y elementos centrales |
 |---------|---------|-------------------------|
-| **1. Header** | Instant navigation & urgent contact | Horizontal RMA logo (`logo-concept-primary`), anchor links (`Serviços`, `Equipamentos`, `Atendimento`, `Contato`), primary **WhatsApp** CTA button |
-| **2. Hero** | 5-second positioning & conversion | Headline covering industrial machinery maintenance + parts in Curitiba & RMC; active since **2015** badge; dual CTAs (*Solicitar Atendimento via WhatsApp* + *Ver Serviços*); bespoke hero illustration/image |
-| **3. Service Catalog (4 Pillars)** | Showcase full CNAE scope clearly | 1) *Manutenção Preventiva e Corretiva*, 2) *Refrigeração & Câmaras Frias*, 3) *Elétrica, Pneumática & Automação*, 4) *Peças, Ferragens & Ferramentas* |
-| **4. Sectors & Equipment** | Concrete proof of technical breadth | Split showcase covering **Food & Bakery Lines** (ovens, laminators, flowpacks, depositors, cold rooms) and **General Industrial Machinery** (motors, pumps, compressors, hydraulic presses, conveyors) with 3 custom service visuals |
-| **5. Service Models & Trust** | Convert one-off calls into retainers | Comparison: *Atendimento Avulso / Emergencial* vs. *Contrato Mensal Preventivo* (scheduled inspections, priority response, structured hour & equipment reporting); real trust strip (`CNPJ 22.248.823/0001-73`, active since `03/2015`, Fazendinha/Curitiba base) |
-| **6. Contact & Coverage Footer** | Remove all friction to reach Ronaldo | WhatsApp `(41) 99776-0585`, phone, email, Curitiba/RMC service coverage list (Fazendinha, CIC, Araucária, São José dos Pinhais), Fazendinha map reference, legal Razão Social footer |
+| **1. Cabecera** | Navegación instantánea y contacto urgente | Logotipo horizontal RMA (`logo-concept-primary`), enlaces ancla (`Serviços`, `Equipamentos`, `Atendimento`, `Contato`), botón CTA principal de **WhatsApp** |
+| **2. Hero** | Posicionamiento y conversión en 5 segundos | Titular que cubre mantenimiento de maquinaria industrial + piezas en Curitiba y la RMC; insignia activo desde **2015**; CTA dobles (*Solicitar Atendimento via WhatsApp* + *Ver Serviços*); ilustración/imagen hero a medida |
+| **3. Catálogo de servicios (4 pilares)** | Mostrar con claridad el alcance CNAE completo | 1) *Manutenção Preventiva e Corretiva*, 2) *Refrigeração & Câmaras Frias*, 3) *Elétrica, Pneumática & Automação*, 4) *Peças, Ferragens & Ferramentas* |
+| **4. Sectores y equipos** | Prueba concreta de amplitud técnica | Muestra dividida que cubre **líneas de alimentos y panadería** (hornos, laminadoras, flowpacks, dosificadoras, cámaras frigoríficas) y **maquinaria industrial general** (motores, bombas, compresores, prensas hidráulicas, cintas transportadoras) con 3 visuales de servicio a medida |
+| **5. Modelos de servicio y confianza** | Convertir llamadas sueltas en abonos | Comparación: *Atendimento Avulso / Emergencial* frente a *Contrato Mensal Preventivo* (inspecciones programadas, respuesta prioritaria, informes estructurados de horas y equipos); franja de confianza real (`CNPJ 22.248.823/0001-73`, activo desde `03/2015`, base Fazendinha/Curitiba) |
+| **6. Pie de contacto y cobertura** | Eliminar toda fricción para llegar a Ronaldo | WhatsApp `(41) 99776-0585`, teléfono, correo, lista de cobertura Curitiba/RMC (Fazendinha, CIC, Araucária, São José dos Pinhais), referencia al mapa de Fazendinha, pie legal con la Razão Social |
 
 ---
 
-## Planned Bespoke Imagery (To Generate After Design Sign-Off)
+## Imágenes a medida planificadas (por generar tras la aprobación del diseño)
 
-Four custom visual assets matching the `#0F2942` / `#E86F1A` / `#F8FAFC` industrial aesthetic (no stock office photos, no fabricated client logos):
+Cuatro activos visuales a medida que coinciden con la estética industrial `#0F2942` / `#E86F1A` / `#F8FAFC` (sin fotos de oficina de stock, sin logotipos de clientes fabricados):
 
-1. **Hero Visual:** Precision technician calibrating stainless-steel industrial production equipment and control panel in a bright, clean plant environment.
-2. **Mechanics & Production Lines:** Clean detail of stainless conveyor rollers, drive chains, gears, and precision bearings.
-3. **Refrigeration & Thermal Systems:** Commercial/industrial cold-room compressor unit, insulated piping, and pressure gauges.
-4. **Electrical & Pneumatic Automation:** Neat industrial control cabinet with DIN-rail breakers, relays, sensors, and pneumatic actuators.
+1. **Visual hero:** técnico de precisión calibrando equipos de producción industrial de acero inoxidable y un panel de control en un entorno de planta luminoso y limpio.
+2. **Mecánica y líneas de producción:** detalle limpio de rodillos transportadores de acero inoxidable, cadenas de transmisión, engranajes y rodamientos de precisión.
+3. **Refrigeración y sistemas térmicos:** unidad compresora de cámara frigorífica comercial/industrial, tuberías aisladas y manómetros.
+4. **Automatización eléctrica y neumática:** armario de control industrial ordenado con disyuntores de carril DIN, relés, sensores y actuadores neumáticos.
 
 ---
 
-## Intelligent Chat Button — Visual Preview & Component Spec
+## Botón de chat inteligente — vista previa visual y especificación del componente
 
-Because an AI assistant will be added in a later phase (`v2`), the v1 public website reserves the bottom-right floating widget slot and demonstrates the **visual interaction preview** to Ronaldo right away—without faking live AI responses.
+Como en una fase posterior (`v2`) se añadirá un asistente de IA, el sitio web público v1 reserva el espacio del widget flotante inferior derecho y demuestra de inmediato a Ronaldo la **vista previa de la interacción visual**, sin fingir respuestas de IA en vivo.
 
-### Visual Preview (Desktop & Mobile States)
+### Vista previa visual (estados de escritorio y móvil)
 
-#### State A — Collapsed Floating Launcher (Default on Scroll)
+#### Estado A — Lanzador flotante contraído (predeterminado al desplazar)
 
 ```text
                                         +-----------------------------------+
                                         | [O]  Atendimento RMA  [WhatsApp]  |
                                         +-----------------------------------+
                                            ^
-                                    Safety Amber (#E86F1A) subtle status dot
-                                    Steel Navy (#0F2942) pill container
+                                    Punto de estado sutil Safety Amber (#E86F1A)
+                                    Contenedor píldora Steel Navy (#0F2942)
 ```
 
-- **Position:** Fixed bottom-right (`20px` inset on desktop, `16px` on mobile), clear of primary content and never overlapping footer links.
-- **Touch Target:** Minimum `48px` height (`>= 44x44px` accessibility target).
+- **Posición:** fijo abajo a la derecha (`20px` de margen en escritorio, `16px` en móvil), libre del contenido principal y sin solapar nunca los enlaces del pie.
+- **Objetivo táctil:** altura mínima de `48px` (objetivo de accesibilidad `>= 44x44px`).
 
-#### State B — Expanded Quick-Triage Preview Card (`v1` Active Behavior)
+#### Estado B — Tarjeta expandida de vista previa de clasificación rápida (comportamiento activo `v1`)
 
-Clicking the launcher opens a compact, high-contrast triage drawer (`340px` width on desktop, bottom sheet on mobile) that pre-structures the inquiry before opening WhatsApp—while showing the planned AI assistant badge clearly:
+Al hacer clic en el lanzador se abre un cajón de clasificación compacto y de alto contraste (`340px` de ancho en escritorio, hoja inferior en móvil) que preestructura la consulta antes de abrir WhatsApp, mostrando con claridad la insignia del asistente de IA planificado:
 
 ```text
 +--------------------------------------------------+
@@ -85,30 +87,30 @@ Clicking the launcher opens a compact, high-contrast triage drawer (`340px` widt
 +--------------------------------------------------+
 ```
 
-#### State C — Future `v2` AI Chat Evolution (Post-Launch)
+#### Estado C — Evolución futura del chat con IA `v2` (tras el lanzamiento)
 
 ```mermaid
 flowchart LR
-    V1["v1: Triage Drawer<br/>Quick topic + equipment input<br/>-> Pre-filled WhatsApp handoff"]
-    V2["v2: Intelligent Chat Engine<br/>Automated Q&A on RMA services,<br/>urgency triage & lead capture<br/>-> WhatsApp / CRM handoff"]
-    V1 -->|"Swap adapter inside same UI slot"| V2
+    V1["v1: cajón de clasificación<br/>tema rápido + entrada de equipo<br/>-> derivación a WhatsApp prellenada"]
+    V2["v2: motor de chat inteligente<br/>preguntas y respuestas automatizadas sobre servicios RMA,<br/>clasificación de urgencia y captación de leads<br/>-> derivación a WhatsApp / CRM"]
+    V1 -->|"Cambiar el adaptador dentro del mismo espacio de UI"| V2
 ```
 
-- **Architectural Isolation:** Implement as an isolated `<AssistantLauncher />` component in `packages/site` backed by a simple `mode: "whatsapp-triage" | "ai-chat"` interface so upgrading to an AI backend later requires **zero layout redesign**.
-- **Accessibility & UX Guardrails:**
-  - `Esc` key and close `[ X ]` button collapse the drawer and return focus cleanly to the launcher.
-  - Respects `prefers-reduced-motion` (no bouncing/pulsing animations).
-  - Never blocks scrolling or auto-opens uninvited on first page load.
-- **Anti-Goals (What Must Not Be Faked):**
-  - Do **not** fake an "AI typing..." conversation in v1 if no LLM backend is connected; label `"IA em breve"` / `"encaminha para WhatsApp"` transparently so visitors with urgent machine failures never feel tricked.
+- **Aislamiento arquitectónico:** implementar como un componente aislado `<AssistantLauncher />` en `packages/site`, respaldado por una interfaz simple `mode: "whatsapp-triage" | "ai-chat"`, de modo que actualizar a un backend de IA más adelante requiera **cero rediseño de layout**.
+- **Accesibilidad y barreras de UX:**
+  - La tecla `Esc` y el botón de cierre `[ X ]` contraen el cajón y devuelven el foco limpiamente al lanzador.
+  - Respeta `prefers-reduced-motion` (sin animaciones de rebote/pulso).
+  - Nunca bloquea el desplazamiento ni se abre solo sin invitación en la primera carga.
+- **Antiobjetivos (lo que no debe fingirse):**
+  - No fingir una conversación de «la IA está escribiendo...» en la v1 si no hay backend LLM conectado; etiquetar `"IA em breve"` / `"encaminha para WhatsApp"` con transparencia, para que los visitantes con fallos urgentes de máquina nunca se sientan engañados.
 
-## Surface Texture and Motion (implemented)
+## Textura de superficie y movimiento (implementado)
 
-Skills applied: `impeccable` (`animate`, `delight`, `craft-floor`), `frontend-design`, and `gentle-ui-design`.
+Skills aplicadas: `impeccable` (`animate`, `delight`, `craft-floor`), `frontend-design` y `gentle-ui-design`.
 
-- **Surface:** warm cream canvas with a fine engineering-paper dot grid, soft peach/lavender ambient washes, and a masked technical grid behind the hero. Equipment and coverage bands use the same measurement-paper texture at lower density. No generic noise or `feTurbulence`.
-- **Focal moment:** the hero assembles once — headline clip-reveal, lead/CTAs rising, photo frame unfolding, and the clay gear starting its slow rotation only while the hero is on screen.
-- **Supporting motion:** service cards stagger when they enter the viewport; the equipment image dims while the newly selected photo decodes, then fades back; arrows shift on hover; the header gains a translucent blurred surface after scroll; FAQ markers rotate.
-- **Hover:** cards keep their position and carry motion in their icon, link arrow, and shadow so pointer targets never move.
-- **Reduced motion:** every entrance, the gear loop, the parallax, and the image crossfade are disabled or paused under `prefers-reduced-motion`, while content remains visible.
-- **Performance:** motion uses transform, opacity, filter, color, clip-path and the nav underline's `right`; no motion library was added.
+- **Superficie:** lienzo crema cálido con una fina cuadrícula de puntos de papel de ingeniería, lavados ambientales suaves melocotón/lavanda y una cuadrícula técnica enmascarada detrás del hero. Las bandas de equipos y cobertura usan la misma textura de papel de medición con menor densidad. Sin ruido genérico ni `feTurbulence`.
+- **Momento focal:** el hero se ensambla una vez: revelado del titular por recorte, subida del texto guía/CTA, despliegue del marco de la foto y el engranaje de arcilla que inicia su rotación lenta solo mientras el hero está en pantalla.
+- **Movimiento de apoyo:** las tarjetas de servicio se escalonan al entrar en el viewport; la imagen de equipos se atenúa mientras se decodifica la foto recién elegida y después reaparece; las flechas se desplazan al pasar el cursor; la cabecera gana una superficie translúcida con desenfoque tras el desplazamiento; los marcadores de FAQ rotan.
+- **Hover:** las tarjetas conservan su posición y llevan el movimiento en su icono, la flecha del enlace y la sombra, para que los objetivos del puntero nunca se muevan.
+- **Movimiento reducido:** toda entrada, el bucle del engranaje, el paralaje y el fundido cruzado de imágenes se desactivan o pausan bajo `prefers-reduced-motion`, mientras el contenido permanece visible.
+- **Rendimiento:** el movimiento usa transform, opacity, filter, color, clip-path y el `right` del subrayado de navegación; no se añadió ninguna biblioteca de movimiento.

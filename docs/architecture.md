@@ -1,105 +1,105 @@
-# System Architecture — RMA_Solucoes
+# Arquitectura del sistema — RMA_Solucoes
 
-> **Billing model note:** this document records the current deployed architecture. The planned contract, extra-service, parts/photo, collection/payment, history and notification changes are in [`architecture-v2.md`](architecture-v2.md). Do not implement conflicting billing assumptions from this file after v2 is accepted.
+> **Nota sobre el modelo de facturación:** este documento registra la arquitectura actualmente desplegada. Los cambios planificados de contratos, servicios extra, piezas/fotos, cobro/pago, historial y notificaciones están en [`architecture-v2.md`](architecture-v2.md). No implementar supuestos de facturación en conflicto a partir de este archivo una vez aceptada la v2.
 
-Confirmed technical stack, monorepo structure, data architecture, and isolation guarantees for **RMA Solução e Prestação de Serviços Ltda.** (Option A, confirmed **2026-11-27**).
+Stack técnico confirmado, estructura del monorepo, arquitectura de datos y garantías de aislamiento para **RMA Solução e Prestação de Serviços Ltda.** (Opción A, confirmada el **2026-11-27**).
 
-> **Zero-Coupling Guarantee:** Although this architecture reuses proven engineering patterns (Fastify + SQLite + React/Vite + Kotlin/Compose), **RMA_Solucoes shares zero code, zero databases, zero Docker containers, zero secrets, and zero runtime dependencies with any other project** (such as `Trindade`). It is built to migrate cleanly to a dedicated VPS in a single copy-and-boot operation.
+> **Garantía de acoplamiento cero:** aunque esta arquitectura reutiliza patrones de ingeniería probados (Fastify + SQLite + React/Vite + Kotlin/Compose), **RMA_Solucoes comparte cero código, cero bases de datos, cero contenedores Docker, cero secretos y cero dependencias de ejecución con cualquier otro proyecto** (como `Trindade`). Está construida para migrar limpiamente a una VPS dedicada en una única operación de copiar y arrancar.
 
 ---
 
-## 1. High-Level Topology (Single-Domain Routing)
+## 1. Topología de alto nivel (enrutamiento de un único dominio)
 
 ```mermaid
 flowchart LR
-    PUB["Public Website (Astro)<br/>https://rmasolucoes.duckdns.org/"] --> NGX["Nginx Reverse Proxy<br/>(Single TLS Cert)"]
-    WEB["Admin Web App (React + Vite)<br/>https://rmasolucoes.duckdns.org/app"] -->|HTTPS + JWT| NGX
-    AND["Android App (Kotlin + Room)<br/>Offline Queue in Field"] -->|HTTPS /api| NGX
-    NGX -->|"/ → static"| SITE["packages/site"]
-    NGX -->|"/app → static SPA"| WEB_APP["packages/web (base: /app/)"]
-    NGX -->|"/api → proxy"| API["Backend API & Hours Engine<br/>(Node 24 + Fastify 5 + Zod)"]
-    API --> PDF["PDF Generator (pdfkit)"]
+    PUB["Sitio web público (Astro)<br/>https://rmasolucoes.duckdns.org/"] --> NGX["Proxy inverso Nginx<br/>(un único certificado TLS)"]
+    WEB["Aplicación web de administración (React + Vite)<br/>https://rmasolucoes.duckdns.org/app"] -->|HTTPS + JWT| NGX
+    AND["Aplicación Android (Kotlin + Room)<br/>cola offline en campo"] -->|HTTPS /api| NGX
+    NGX -->|"/ → estático"| SITE["packages/site"]
+    NGX -->|"/app → SPA estática"| WEB_APP["packages/web (base: /app/)"]
+    NGX -->|"/api → proxy"| API["API backend y motor de horas<br/>(Node 24 + Fastify 5 + Zod)"]
+    API --> PDF["Generador PDF (pdfkit)"]
     API -->|SQLite WAL| DB[("rma_solucoes.db")]
-    API --> VOL[("Persistent Volume<br/>Photos / PDFs / APKs")]
+    API --> VOL[("Volumen persistente<br/>fotos / PDF / APK")]
 ```
 
-## 1.1 Confirmed Routing & Verified Infrastructure (2026-11-27)
+## 1.1 Enrutamiento confirmado e infraestructura verificada (2026-11-27)
 
-**Routing Choice Confirmed (Alternative 1):** Single primary domain (`rmasolucoes.duckdns.org`) using path-based routing under one Certbot TLS certificate. When a `.com.br` domain is registered later, Nginx binds the same three location blocks to the custom domain with zero application rewrites.
+**Elección de enrutamiento confirmada (Alternativa 1):** un único dominio principal (`rmasolucoes.duckdns.org`) con enrutamiento por rutas bajo un certificado TLS de Certbot. Cuando más adelante se registre un dominio `.com.br`, Nginx vincula los mismos tres bloques de ubicación al dominio personalizado sin reescrituras de la aplicación.
 
-| Path / Resource | Target | Notes |
+| Ruta / recurso | Destino | Notas |
 |-----------------|--------|-------|
-| `/` | `packages/site` (Astro static) | Public B2B site (`pt-BR`), SEO metadata, bespoke imagery, intelligent chat launcher |
-| `/app` | `packages/web` (React SPA, `base: "/app/"`) | Ronaldo's private admin/operations console (history fallback to `/app/index.html`) |
-| `/api` | `packages/backend` (Fastify API) | Auth, domain endpoints, PDF measurement export, `/api/health`, `/api/app/download-apk` |
-| GitHub Repository | <https://github.com/wilkin-barban/RMA_Solucoes> | **Exists (`PUBLIC`, empty)** — local Git initialized on `main`; `.xlsx`/`.xlsm`/`.xls` files are gitignored. |
-| Primary DNS | `rmasolucoes.duckdns.org` | **Resolves to `13.140.37.20`** — single TLS cert covers `/`, `/app`, and `/api` (Nginx vhost & Certbot pending deploy). |
-| Future Custom Domain | e.g., `rmasolucoescuritiba.com.br` | Unregistered; binds directly to the same Nginx path map when purchased. |
+| `/` | `packages/site` (Astro estático) | Sitio B2B público (`pt-BR`), metadatos SEO, imágenes a medida, lanzador de chat inteligente |
+| `/app` | `packages/web` (SPA React, `base: "/app/"`) | Consola privada de administración/operaciones de Ronaldo (fallback de historial a `/app/index.html`) |
+| `/api` | `packages/backend` (API Fastify) | Autenticación, endpoints de dominio, exportación PDF de medición, `/api/health`, `/api/app/download-apk` |
+| Repositorio GitHub | <https://github.com/wilkin-barban/RMA_Solucoes> | **Existe (`PUBLIC`, vacío)**: Git local inicializado en `main`; los archivos `.xlsx`/`.xlsm`/`.xls` están en gitignore. |
+| DNS principal | `rmasolucoes.duckdns.org` | **Resuelve a `13.140.37.20`**: un único certificado TLS cubre `/`, `/app` y `/api` (vhost de Nginx y Certbot pendientes de despliegue). |
+| Dominio personalizado futuro | p. ej., `rmasolucoescuritiba.com.br` | Sin registrar; se vincula directamente al mismo mapa de rutas de Nginx cuando se compre. |
 
 ---
 
-## 2. Technology Stack (Option A)
+## 2. Stack tecnológico (Opción A)
 
-| Package | Stack | Responsibility |
+| Paquete | Stack | Responsabilidad |
 |---------|-------|----------------|
-| `packages/contracts` | **OpenAPI 3.1** (generated from backend Zod schemas) | Single API contract shared by Web and Android clients |
-| `packages/backend` | **Node 24, Fastify 5, TypeScript, Zod, `better-sqlite3`, `pdfkit`** | Auth, hours calculation engine, SQLite WAL migrations, lightweight PDF generation (no Chromium overhead), APK release metadata |
-| `packages/site` | **Astro** (static HTML/CSS, `pt-BR` SEO) | Public brand website at `/`, service catalog (CNAE scope), Fazendinha map, WhatsApp CTA, Schema.org `LocalBusiness` |
-| `packages/web` | **React 19, Vite 6, TypeScript, Tailwind CSS** | Private operations console for Ronaldo at `/app` (clients, contracts, versioned rates, entries, monthly closings, analytics) |
-| `packages/android` | **Kotlin, Jetpack Compose, Hilt, Retrofit, Room** | Field app for Ronaldo with local offline queue (`Room`) and signed APK self-update |
-| Infrastructure | **Docker Compose + Nginx** | Isolated container stack with dedicated named volumes and `.env` |
+| `packages/contracts` | **OpenAPI 3.1** (generado desde los esquemas Zod del backend) | Único contrato de API compartido por los clientes Web y Android |
+| `packages/backend` | **Node 24, Fastify 5, TypeScript, Zod, `better-sqlite3`, `pdfkit`** | Autenticación, motor de cálculo de horas, migraciones SQLite WAL, generación ligera de PDF (sin sobrecarga de Chromium), metadatos de versiones APK |
+| `packages/site` | **Astro** (HTML/CSS estático, SEO en `pt-BR`) | Sitio web público de marca en `/`, catálogo de servicios (alcance CNAE), mapa de Fazendinha, CTA de WhatsApp, Schema.org `LocalBusiness` |
+| `packages/web` | **React 19, Vite 6, TypeScript, Tailwind CSS** | Consola privada de operaciones de Ronaldo en `/app` (clientes, contratos, tarifas versionadas, lanzamientos, cierres mensuales, analítica) |
+| `packages/android` | **Kotlin, Jetpack Compose, Hilt, Retrofit, Room** | Aplicación de campo para Ronaldo con cola offline local (`Room`) y autoactualización con APK firmado |
+| Infraestructura | **Docker Compose + Nginx** | Stack de contenedores aislado con volúmenes nombrados dedicados y `.env` |
 
 ---
 
-## 3. Isolation & VPS Portability Contract
+## 3. Contrato de aislamiento y portabilidad de VPS
 
-If **RMA_Solucoes** initially shares a host alongside other projects and later moves to its own dedicated VPS (or directly to client-owned infrastructure):
+Si **RMA_Solucoes** comparte inicialmente un host con otros proyectos y después se traslada a su propia VPS dedicada (o directamente a infraestructura del cliente):
 
-1. **Dedicated Repository & Toolchain:** Standalone Git repository (<https://github.com/wilkin-barban/RMA_Solucoes>) with independent `package.json`, `docker-compose.yml`, Dockerfiles, and CI workflows.
-2. **Isolated Data Volumes:** Own SQLite database file (`rma_solucoes.db`), own photo/PDF/APK storage volume, and own automated daily snapshot backups.
-3. **Separate Network & Routing:** Runs on its own Docker network and `.env`-configurable localhost ports, exposed strictly through its own Nginx virtual host (`rmasolucoes.duckdns.org` serving `/`, `/app`, `/api`, plus any future `.com.br` domain).
-4. **Independent Credentials & Signing:** Dedicated `.env` secrets, JWT keys, and standalone Android release keystore (`com.rmasolucoes.app`) pointing to `https://rmasolucoes.duckdns.org/api/`.
-5. **One-Step Migration Path:** Moving to a new VPS requires only:
+1. **Repositorio y toolchain dedicados:** repositorio Git independiente (<https://github.com/wilkin-barban/RMA_Solucoes>) con `package.json`, `docker-compose.yml`, Dockerfiles y flujos de CI independientes.
+2. **Volúmenes de datos aislados:** archivo propio de base de datos SQLite (`rma_solucoes.db`), volumen propio de almacenamiento de fotos/PDF/APK y copias de seguridad automáticas diarias propias.
+3. **Red y enrutamiento separados:** se ejecuta en su propia red Docker y puertos localhost configurables por `.env`, expuesto estrictamente a través de su propio host virtual de Nginx (`rmasolucoes.duckdns.org` sirviendo `/`, `/app`, `/api`, más cualquier dominio `.com.br` futuro).
+4. **Credenciales y firma independientes:** secretos `.env` dedicados, claves JWT y keystore de versión Android independiente (`com.rmasolucoes.app`) apuntando a `https://rmasolucoes.duckdns.org/api/`.
+5. **Ruta de migración en un paso:** trasladarse a una VPS nueva requiere solo:
    - `git clone https://github.com/wilkin-barban/RMA_Solucoes.git`
-   - Copying `.env` and the persistent data volume (`rma_solucoes.db` + attachments + APK releases)
-   - Running `docker compose up -d` and updating the DuckDNS / `.com.br` DNS IP to the new server IP
+   - Copiar `.env` y el volumen de datos persistente (`rma_solucoes.db` + adjuntos + versiones APK)
+   - Ejecutar `docker compose up -d` y actualizar la IP DNS de DuckDNS / `.com.br` a la IP del servidor nuevo
 
 ---
 
-## 4. Core Data Model (Replacing the Excel Workbook)
+## 4. Modelo de datos central (reemplazo del libro Excel)
 
-| Entity | Purpose | Key Design Upgrade Over Excel |
+| Entidad | Propósito | Mejora clave de diseño frente a Excel |
 |--------|---------|-------------------------------|
-| `clients` | Client companies (starting with *Casa Croissant*) | Supports multiple clients in one system |
-| `contracts` | Service contracts per client (e.g., *Atendimento 4 Contrato*) | Supports `HOURLY_FROM_FIRST_VISIT` (default) or optional retainer mode |
-| `rate_schedules` | Effective-dated time bands (`normal`, `extra`, `special`) and `BRL` hourly rates | Changing future rates **never mutates closed historical months**; reads bands dynamically |
-| `equipments` | Per-client machinery catalog (*Flowpack*, *Laminadora*, *Pingadeira*, *Forno Ramalhos*, etc.) | Structured history & failure metrics instead of free-text typos |
-| `service_entries` | Individual service visits (`BILLED`, `UNBILLED_SERVICE`, `ABSENCE`) | Allows multiple visits per day, enforces lunch/dinner deductions properly, stores immutable `client_uuid` for offline Android sync |
-| `entry_attachments` / `entry_materials` | Photos and optional spare parts/travel costs per visit | Separates labor from materials and preserves visual repair evidence |
-| `monthly_closings` | Monthly billing lock (`DRAFT → SENT → BILLED → PAID`) + frozen PDF snapshot | One-click client report with RMA brand and payment status tracking |
-| `holidays` | National + Paraná / Curitiba holiday calendar | Automatic `Hora especial` classification without manual lookup |
+| `clients` | Empresas cliente (empezando por *Casa Croissant*) | Admite múltiples clientes en un sistema |
+| `contracts` | Contratos de servicio por cliente (p. ej., *Atendimento 4 Contrato*) | Admite `HOURLY_FROM_FIRST_VISIT` (predeterminado) o modo abono opcional |
+| `rate_schedules` | Franjas horarias con fecha de vigencia (`normal`, `extra`, `special`) y tarifas por hora en `BRL` | Cambiar tarifas futuras **nunca muta los meses históricos cerrados**; lee las franjas dinámicamente |
+| `equipments` | Catálogo de maquinaria por cliente (*Flowpack*, *Laminadora*, *Pingadeira*, *Forno Ramalhos*, etc.) | Historial estructurado y métricas de fallos en lugar de errores de texto libre |
+| `service_entries` | Visitas de servicio individuales (`BILLED`, `UNBILLED_SERVICE`, `ABSENCE`) | Permite múltiples visitas por día, aplica correctamente las deducciones de almuerzo/cena, guarda un `client_uuid` inmutable para la sincronización offline Android |
+| `entry_attachments` / `entry_materials` | Fotos y costos opcionales de piezas de repuesto/desplazamiento por visita | Separa la mano de obra de los materiales y preserva la evidencia visual de la reparación |
+| `monthly_closings` | Bloqueo de facturación mensual (`DRAFT → SENT → BILLED → PAID`) + instantánea PDF congelada | Informe al cliente en un clic con la marca RMA y seguimiento del estado de pago |
+| `holidays` | Calendario de feriados nacionales + Paraná / Curitiba | Clasificación automática de `Hora especial` sin consulta manual |
 
 ---
 
-## 5. API & Security Boundaries
+## 5. Límites de API y seguridad
 
-- **Single Operator Auth:** Dedicated authentication for Ronaldo (`POST /api/auth/login`, `/refresh`, `/logout`) bootstrapped from `.env` initial credentials (no public signup), scrypt password hashing, short-lived access JWT + rotating refresh token. Every session has an absolute **8-hour** lifetime (`SESSION_HOURS`), enforced in the access token middleware, refresh rotation and the web client timer; after that the operator returns to login. The optional **Lembrar sessão** stores only the refresh token and e-mail in `localStorage`; the password is never stored (the browser password manager handles it).
-- **Idempotent Offline Sync:** Android creates records locally in `Room` with a client-generated `client_uuid` so retries after poor signal inside cold rooms or factory floors never duplicate entries.
-- **Immutable Closed Months:** Once a `monthly_closing` reaches `SENT` / `BILLED` / `PAID`, edits to entries or rates in that period require an explicit reopen action with audit logging.
-- **Health & Release Distribution:** `/api/health` for container health checks and `/api/app/latest-release` + `/api/app/download-apk` for controlled Android APK updates.
+- **Autenticación de un único operador:** autenticación dedicada para Ronaldo (`POST /api/auth/login`, `/refresh`, `/logout`) inicializada desde las credenciales iniciales de `.env` (sin registro público), hash de contraseña con scrypt, JWT de acceso de vida corta + token de refresco rotativo. Cada sesión tiene una vida absoluta de **8 horas** (`SESSION_HOURS`), aplicada en el middleware del token de acceso, la rotación de refresco y el temporizador del cliente web; después el operador vuelve al inicio de sesión. La opción **Lembrar sessão** guarda solo el token de refresco y el correo en `localStorage`; la contraseña nunca se guarda (la gestiona el gestor de contraseñas del navegador).
+- **Sincronización offline idempotente:** Android crea los registros localmente en `Room` con un `client_uuid` generado por el cliente, de modo que los reintentos tras mala señal dentro de cámaras frigoríficas o plantas de fábrica nunca duplican lanzamientos.
+- **Meses cerrados inmutables:** una vez que un `monthly_closing` alcanza `SENT` / `BILLED` / `PAID`, las ediciones de lanzamientos o tarifas de ese período requieren una acción explícita de reapertura con registro de auditoría.
+- **Salud y distribución de versiones:** `/api/health` para las comprobaciones de salud del contenedor y `/api/app/latest-release` + `/api/app/download-apk` para actualizaciones controladas del APK Android.
 
 ---
 
-## 6. Target Monorepo Layout (When Implementation Begins)
+## 6. Estructura objetivo del monorepo (cuando comience la implementación)
 
 ```text
 RMA_Solucoes/
-├── branding/                  # Brand identity, palette, and logos
-├── docs/                      # Dossier, audits, domain spec, and architecture
-├── inputs/                    # Reference spreadsheets
-├── docker/                    # Dockerfiles and Nginx configs (future)
-├── scripts/                   # CI, backups, and OpenAPI verification (future)
-└── packages/                  # Application packages (future)
+├── branding/                  # Identidad de marca, paleta y logotipos
+├── docs/                      # Expediente, auditorías, especificación de dominio y arquitectura
+├── inputs/                    # Planillas de referencia
+├── docker/                    # Dockerfiles y configuraciones de Nginx (futuro)
+├── scripts/                   # CI, copias de seguridad y verificación OpenAPI (futuro)
+└── packages/                  # Paquetes de la aplicación (futuro)
     ├── contracts/
     ├── backend/
     ├── site/
