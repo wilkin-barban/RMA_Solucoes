@@ -204,7 +204,7 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
                   : <div><p className="inline-message inline-message--info" role="status">Carregando o pagamento…</p><button data-support-explain="closing-verify-payment" className="btn mt-2 text-xs" type="button" onClick={() => setAttempt(value => value + 1)}>Tentar carregar o pagamento novamente</button></div>}
             </div>
           </>
-        : <><p>{closing?.state === 'PAID' ? 'Este fechamento já foi pago.' : closing && !transitions[closing.state] ? 'Não há ação disponível para esta situação.' : `Próxima ação: ${closing ? transitions[closing.state][1] : 'Criar rascunho'}.`}</p>{billingBlocked && <p className="mt-3 inline-message inline-message--danger" role="alert">A fatura externa difere do total apurado. Corrija ou reemita a fatura com o total apurado no módulo Fechamento para liberar «Marcar como faturado».</p>}</>}
+        : <><p>{closing?.state === 'PAID' ? 'Este fechamento já foi pago.' : closing && !transitions[closing.state] ? 'Não há ação disponível para esta situação.' : `Próxima ação: ${closing ? transitions[closing.state][1] : 'Criar rascunho'}.`}</p>{billingBlocked && <p className="mt-3 inline-message inline-message--danger" role="alert">A fatura externa está abaixo do total apurado e falta valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, no módulo Fechamento para liberar «Marcar como faturado».</p>}</>}
       {closing && <button data-support-explain="closing-pdf" type="button" className="btn mt-3" disabled={blocked} onClick={pdf}>Abrir PDF</button>}
     </>}
   </WizardDialog>;

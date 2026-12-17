@@ -252,7 +252,7 @@ export default function Closing({ shared }) {
             </dl>
             <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={closing?.state ?? summary.state} onOpenEntries={() => shared.openModule('entries')} navigationLocked={paymentLocked} embedded />
             {invoiceDiverges && <p className="mt-4 inline-message inline-message--warn" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
-            {billingBlocked && <p className="mt-4 inline-message inline-message--danger" role="alert">A fatura externa difere do total apurado. Corrija ou reemita a fatura com o total apurado para liberar «Marcar como faturado».</p>}
+            {billingBlocked && <p className="mt-4 inline-message inline-message--danger" role="alert">A fatura externa está abaixo do total apurado e falta valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, para liberar «Marcar como faturado».</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               {!closing && <button className="btn btn-primary" type="button" data-support-target="closing-create" onClick={create} disabled={busy || paymentLocked}>Criar rascunho</button>}
               {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':closing.state==='SENT'?'closing-bill':'closing-advance'} onClick={advance} disabled={busy || paymentLocked || billingBlocked}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}

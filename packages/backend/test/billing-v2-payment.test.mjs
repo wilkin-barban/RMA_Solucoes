@@ -186,43 +186,31 @@ if (!isMainThread) {
     } finally { await ctx.app.close(); }
   });
 
-  test('a differing external invoice blocks payment until corrected, with no partial or mismatch override', async () => {
+  test('payment must equal the external invoice total, including an invoice above the assessed total', async () => {
     const ctx = await payable({ invoiceTotalCents: 21000 });
     try {
       const before = storedState(ctx.db);
-      // Paying the assessed total is not enough while the invoice says more, and paying the
-      // invoice total would overcharge: both are refused and nothing is written.
-      for (const amountCents of [RATE_CENTS, 21000, 21001]) {
-        const refused = await pay(ctx, paymentPayload({ amountCents }));
-        assert.equal(refused.statusCode, 409);
-        assert.equal(refused.json().error, 'invoice_total_mismatch');
-        assert.equal(refused.json().invoiceTotalCents, 21000);
-        assert.equal(refused.json().frozenTotalCents, RATE_CENTS);
-        assert.equal(refused.json().differenceCents, 1000);
-        assert.match(refused.json().message, /Corrija ou reemita a fatura/);
-      }
+      const partial = await pay(ctx, paymentPayload({ amountCents: RATE_CENTS }));
+      assert.equal(partial.statusCode, 409);
+      assert.equal(partial.json().error, 'payment_amount_mismatch');
+      assert.equal(partial.json().expectedCents, 21000);
+      assert.equal(partial.json().providedCents, RATE_CENTS);
+      const over = await pay(ctx, paymentPayload({ amountCents: 21001 }));
+      assert.equal(over.statusCode, 409);
+      assert.equal(over.json().error, 'payment_amount_mismatch');
       const override = await pay(ctx, paymentPayload({ amountCents: RATE_CENTS, override: true }));
       assert.equal(override.statusCode, 400);
       assert.equal(override.json().error, 'invalid_request');
       assert.deepEqual(storedState(ctx.db), before);
-      assert.equal((await closingDetail(ctx)).json().state, 'BILLED');
-      assert.deepEqual(storedPayments(ctx.db, ctx.closingId), []);
-      // Correcting the invoice to the assessed total unblocks the exact payment; a partial
-      // payment against the corrected invoice is still refused.
-      assert.equal((await ctx.app.inject({ method: 'PUT', url: `/api/closings/${ctx.closingId}/invoice`, headers: ctx.headers, payload: { number: 'NF-2026-09', totalCents: RATE_CENTS, issuedAt: '2026-09-30' } })).statusCode, 200);
-      const partial = await pay(ctx, paymentPayload({ amountCents: RATE_CENTS - 100 }));
-      assert.equal(partial.statusCode, 409);
-      assert.equal(partial.json().error, 'payment_amount_mismatch');
-      assert.equal(partial.json().expectedCents, RATE_CENTS);
-      const exact = await pay(ctx, paymentPayload({ amountCents: RATE_CENTS }));
+      const exact = await pay(ctx, paymentPayload({ amountCents: 21000 }));
       assert.equal(exact.statusCode, 200);
-      assert.equal(exact.json().payment.amountCents, RATE_CENTS);
-      assert.equal(exact.json().payment.invoiceTotalCents, RATE_CENTS);
+      assert.equal(exact.json().payment.amountCents, 21000);
+      assert.equal(exact.json().payment.invoiceTotalCents, 21000);
       assert.equal(exact.json().payment.frozenTotalCents, RATE_CENTS);
       const detail = (await closingDetail(ctx)).json();
       assert.equal(detail.state, 'PAID');
-      assert.equal(detail.differenceCents, 0);
-      assert.equal(detail.matchesTotal, true);
+      assert.equal(detail.differenceCents, 1000);
+      assert.equal(detail.matchesTotal, false);
     } finally { await ctx.app.close(); }
   });
 
@@ -232,8 +220,9 @@ if (!isMainThread) {
       const before = storedState(ctx.db);
       const refused = await pay(ctx, paymentPayload({ amountCents: RATE_CENTS - 100 }));
       assert.equal(refused.statusCode, 409);
-      assert.equal(refused.json().error, 'invoice_total_mismatch');
+      assert.equal(refused.json().error, 'invoice_below_calculated_total');
       assert.equal(refused.json().differenceCents, -100);
+      assert.equal(refused.json().missingCents, 100);
       assert.deepEqual(storedState(ctx.db), before);
       assert.equal((await closingDetail(ctx)).json().state, 'BILLED');
       assert.deepEqual(storedPayments(ctx.db, ctx.closingId), []);

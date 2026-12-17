@@ -367,7 +367,7 @@ test('closing shows the difference between the external invoice and the frozen t
   globalThis.fetch = server.fetchStub;
   const { container, root } = await renderClosing(sharedScope());
   try {
-    assert.match(container.textContent, /Diferença de R\$\s15,00/i);
+    assert.match(container.textContent, /Faltam R\$\s15,00/i);
     assert.ok(container.textContent.includes(brl(18500)), 'the external invoice total must be shown');
     assert.ok(container.textContent.includes(brl(20000)), 'the frozen total must be shown for comparison');
     assert.doesNotMatch(container.textContent, /confere com o total apurado/i);
@@ -761,7 +761,7 @@ test('the current closing still registers its own invoice after a stale response
     assert.equal(invoiceB.length, 1, 'the current closing must still register its own invoice');
     assert.deepEqual(invoiceB[0].body, { number: 'NF-B', totalCents: 15000, issuedAt: invoiceB[0].body.issuedAt });
     assert.match(container.textContent, /Fatura NF-B/);
-    assert.match(container.textContent, /Diferença de R\$\s50,00/i);
+    assert.match(container.textContent, /Faltam R\$\s50,00/i);
     assert.doesNotMatch(container.textContent, /Fatura NF-A/);
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
@@ -800,7 +800,7 @@ test('help explains invoice registration and the immutability of a paid invoice'
   assert.match(invoice.explanation, /total/i);
   assert.match(invoice.explanation, /emissão/i);
   assert.match(invoice.explanation, /vencimento/i);
-  assert.match(invoice.explanation, /diferen/i);
+  assert.match(invoice.explanation, /abaixo do total apurado/i);
   assert.match(invoice.explanation, /fechamento pago não pode ser alterada/i);
 });
 

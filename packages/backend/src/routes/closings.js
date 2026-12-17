@@ -42,13 +42,14 @@ const frozenValue = (row, key) => {
 };
 const frozenTotal = row => frozenValue(row, 'amountCents');
 // The external invoice is evidence of what was issued outside the system, so a differing
-// total may be recorded for correction. It must never advance the closing, though: billing
-// or paying a smaller invoice would silently write off money still owed, and a larger one
-// would overcharge the client. Both gates share this rejection and write nothing.
-const invoiceMismatch = (invoiceTotalCents, frozenTotalCents) => invoiceTotalCents == null || invoiceTotalCents === frozenTotalCents ? null : {
-  error: 'invoice_total_mismatch', invoiceTotalCents, frozenTotalCents,
+// total may be recorded for correction. A smaller invoice must never advance the closing,
+// though: billing or paying it would silently write off money still owed. A larger invoice
+// stays the official amount to collect. Both gates share this rejection and write nothing.
+const invoiceBelowTotal = (invoiceTotalCents, frozenTotalCents) => invoiceTotalCents == null || invoiceTotalCents >= frozenTotalCents ? null : {
+  error: 'invoice_below_calculated_total', invoiceTotalCents, frozenTotalCents,
   differenceCents: invoiceTotalCents - frozenTotalCents,
-  message: 'A fatura externa difere do total apurado. Corrija ou reemita a fatura com o total apurado antes de marcar como faturado ou registrar o pagamento; nenhuma alteração foi feita.'
+  missingCents: frozenTotalCents - invoiceTotalCents,
+  message: 'A fatura externa está abaixo do total apurado e falta valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, antes de marcar como faturado ou registrar o pagamento; nenhuma alteração foi feita.'
 };
 const mapPayment = row => ({
   id: row.id, closingId: row.closing_id, source: row.source, amountCents: row.amount_cents ?? null, payerCnpj: row.payer_cnpj ?? null,
@@ -205,7 +206,7 @@ export function registerClosings(app, { db }) {
         if (parsed.data.to === 'PAID') return { status: 409, body: { error: 'payment_validation_required', message: 'Registre o pagamento pelo endpoint de pagamento do fechamento.', paymentEndpoint: `/api/closings/${row.id}/payment` } };
         const summary = summarizeMonth(db, row.contract_id, row.month);
         if (parsed.data.to === 'BILLED') {
-          const mismatch = invoiceMismatch(row.invoice_total_cents, summary.totals.amountCents);
+          const mismatch = invoiceBelowTotal(row.invoice_total_cents, summary.totals.amountCents);
           if (mismatch) return { status: 409, body: mismatch };
         }
         const timestamp = now();
@@ -239,7 +240,7 @@ export function registerClosings(app, { db }) {
           if (frozenCents == null) return { status: 409, body: { error: 'invalid_closing_snapshot', message: 'O valor congelado do fechamento é inválido; reabra e congele o mês novamente antes de registrar o pagamento.' } };
           // Legacy BILLED rows may already carry a differing invoice: payment is the last
           // gate, so it re-checks instead of trusting the earlier transition.
-          const mismatch = invoiceMismatch(row.invoice_total_cents, frozenCents);
+          const mismatch = invoiceBelowTotal(row.invoice_total_cents, frozenCents);
           if (mismatch) return { status: 409, body: mismatch };
           const clientCnpj = String(row.client_cnpj ?? '').replace(/\D/g, '');
           if (!clientCnpj) return { status: 409, body: { error: 'client_cnpj_required', clientId: row.client_id, message: 'Complete o CNPJ do cliente antes de registrar o pagamento.' } };

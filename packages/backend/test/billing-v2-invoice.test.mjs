@@ -78,7 +78,7 @@ test('a differing invoice blocks marking billed until it matches the assessed to
     assert.equal((await app.inject({ method: 'PUT', url: `/api/closings/${id}/invoice`, headers, payload: { number: 'NF-SHORT', totalCents: 19900, issuedAt: '2026-09-30' } })).statusCode, 200);
     const blocked = await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'BILLED' } });
     assert.equal(blocked.statusCode, 409);
-    assert.equal(blocked.json().error, 'invoice_total_mismatch');
+    assert.equal(blocked.json().error, 'invoice_below_calculated_total');
     assert.equal(blocked.json().invoiceTotalCents, 19900);
     assert.equal(blocked.json().frozenTotalCents, 20000);
     assert.equal(blocked.json().differenceCents, -100);
