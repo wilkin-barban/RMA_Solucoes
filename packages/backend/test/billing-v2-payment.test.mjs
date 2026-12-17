@@ -186,34 +186,57 @@ if (!isMainThread) {
     } finally { await ctx.app.close(); }
   });
 
-  test('payment must equal the external invoice total with no partial or mismatch override', async () => {
+  test('a differing external invoice blocks payment until corrected, with no partial or mismatch override', async () => {
     const ctx = await payable({ invoiceTotalCents: 21000 });
     try {
-      let before = storedState(ctx.db);
-      const partial = await pay(ctx, paymentPayload({ amountCents: RATE_CENTS }));
-      assert.equal(partial.statusCode, 409);
-      assert.equal(partial.json().error, 'payment_amount_mismatch');
-      assert.equal(partial.json().expectedCents, 21000);
-      assert.equal(partial.json().providedCents, RATE_CENTS);
-      const over = await pay(ctx, paymentPayload({ amountCents: 21001 }));
-      assert.equal(over.statusCode, 409);
-      assert.equal(over.json().error, 'payment_amount_mismatch');
+      const before = storedState(ctx.db);
+      // Paying the assessed total is not enough while the invoice says more, and paying the
+      // invoice total would overcharge: both are refused and nothing is written.
+      for (const amountCents of [RATE_CENTS, 21000, 21001]) {
+        const refused = await pay(ctx, paymentPayload({ amountCents }));
+        assert.equal(refused.statusCode, 409);
+        assert.equal(refused.json().error, 'invoice_total_mismatch');
+        assert.equal(refused.json().invoiceTotalCents, 21000);
+        assert.equal(refused.json().frozenTotalCents, RATE_CENTS);
+        assert.equal(refused.json().differenceCents, 1000);
+        assert.match(refused.json().message, /Corrija ou reemita a fatura/);
+      }
       const override = await pay(ctx, paymentPayload({ amountCents: RATE_CENTS, override: true }));
       assert.equal(override.statusCode, 400);
       assert.equal(override.json().error, 'invalid_request');
       assert.deepEqual(storedState(ctx.db), before);
       assert.equal((await closingDetail(ctx)).json().state, 'BILLED');
       assert.deepEqual(storedPayments(ctx.db, ctx.closingId), []);
-      assert.ok(!closeEvents(ctx.db, ctx.closingId).some(event => event.action === 'PAYMENT'));
-      const exact = await pay(ctx, paymentPayload({ amountCents: 21000 }));
+      // Correcting the invoice to the assessed total unblocks the exact payment; a partial
+      // payment against the corrected invoice is still refused.
+      assert.equal((await ctx.app.inject({ method: 'PUT', url: `/api/closings/${ctx.closingId}/invoice`, headers: ctx.headers, payload: { number: 'NF-2026-09', totalCents: RATE_CENTS, issuedAt: '2026-09-30' } })).statusCode, 200);
+      const partial = await pay(ctx, paymentPayload({ amountCents: RATE_CENTS - 100 }));
+      assert.equal(partial.statusCode, 409);
+      assert.equal(partial.json().error, 'payment_amount_mismatch');
+      assert.equal(partial.json().expectedCents, RATE_CENTS);
+      const exact = await pay(ctx, paymentPayload({ amountCents: RATE_CENTS }));
       assert.equal(exact.statusCode, 200);
-      assert.equal(exact.json().payment.amountCents, 21000);
-      assert.equal(exact.json().payment.invoiceTotalCents, 21000);
+      assert.equal(exact.json().payment.amountCents, RATE_CENTS);
+      assert.equal(exact.json().payment.invoiceTotalCents, RATE_CENTS);
       assert.equal(exact.json().payment.frozenTotalCents, RATE_CENTS);
       const detail = (await closingDetail(ctx)).json();
       assert.equal(detail.state, 'PAID');
-      assert.equal(detail.differenceCents, 1000);
-      assert.equal(detail.matchesTotal, false);
+      assert.equal(detail.differenceCents, 0);
+      assert.equal(detail.matchesTotal, true);
+    } finally { await ctx.app.close(); }
+  });
+
+  test('an invoice below the assessed total never pays the closing short', async () => {
+    const ctx = await payable({ invoiceTotalCents: RATE_CENTS - 100 });
+    try {
+      const before = storedState(ctx.db);
+      const refused = await pay(ctx, paymentPayload({ amountCents: RATE_CENTS - 100 }));
+      assert.equal(refused.statusCode, 409);
+      assert.equal(refused.json().error, 'invoice_total_mismatch');
+      assert.equal(refused.json().differenceCents, -100);
+      assert.deepEqual(storedState(ctx.db), before);
+      assert.equal((await closingDetail(ctx)).json().state, 'BILLED');
+      assert.deepEqual(storedPayments(ctx.db, ctx.closingId), []);
     } finally { await ctx.app.close(); }
   });
 
@@ -605,6 +628,9 @@ if (!isMainThread) {
       pixReference: 'LEGACY-PIX-FULL', paidAmountCents: 20000, paymentNote: 'Pagamento legado completo'
     });
     const partialId = seedClosing(seed.db, seed.contract, { month: '2026-08', state: 'PAID', paidAmountCents: 12345 });
+    // One assessed hour backs the retained invoice, so reopening and refreezing July
+    // reproduces the same R$ 200,00 total the invoice and legacy payment carry.
+    seed.db.prepare("INSERT INTO service_entries (id, client_uuid, contract_id, date, attendance, start_time, end_time, created_at, updated_at) VALUES (?, ?, ?, '2026-07-02', 'BILLED', '08:00', '09:00', '2026-07-02T00:00:00.000Z', '2026-07-02T00:00:00.000Z')").run(randomUUID(), randomUUID(), seed.contract);
     seed.db.close();
     const { db, app, headers } = await openLegacyApp(path);
     return { dir, path, db, app, headers, contractId: seed.contract, clientId: seed.client, fullId, partialId };
@@ -881,13 +907,13 @@ if (!isMainThread) {
   });
 
   test('a paid closing cannot change its registered invoice until reopened', async () => {
-    const ctx = await payable({ invoiceTotalCents: 21000 });
+    const ctx = await payable({ invoiceTotalCents: RATE_CENTS });
     try {
-      const billedUpdate = await ctx.app.inject({ method: 'PUT', url: `/api/closings/${ctx.closingId}/invoice`, headers: ctx.headers, payload: { number: 'NF-BILLED', totalCents: 21000, issuedAt: '2026-10-01' } });
+      const billedUpdate = await ctx.app.inject({ method: 'PUT', url: `/api/closings/${ctx.closingId}/invoice`, headers: ctx.headers, payload: { number: 'NF-BILLED', totalCents: RATE_CENTS, issuedAt: '2026-10-01' } });
       assert.equal(billedUpdate.statusCode, 200);
       assert.equal(billedUpdate.json().invoiceNumber, 'NF-BILLED');
       assert.equal(billedUpdate.json().dueDate, '2026-10-31');
-      assert.equal((await pay(ctx, paymentPayload({ amountCents: 21000 }))).statusCode, 200);
+      assert.equal((await pay(ctx, paymentPayload({ amountCents: RATE_CENTS }))).statusCode, 200);
       const paidRow = closingRow(ctx.db, ctx.closingId);
       const before = storedState(ctx.db);
       const rejected = await ctx.app.inject({ method: 'PUT', url: `/api/closings/${ctx.closingId}/invoice`, headers: ctx.headers, payload: { number: 'NF-PAID', totalCents: 999, issuedAt: '2026-11-01' } });
@@ -898,12 +924,12 @@ if (!isMainThread) {
       assert.equal((await ctx.app.inject({ method: 'POST', url: `/api/closings/${ctx.closingId}/reopen`, headers: ctx.headers, payload: { reason: 'Corrigir fatura paga' } })).statusCode, 200);
       let detail = (await closingDetail(ctx)).json();
       assert.equal(detail.invoiceNumber, 'NF-BILLED');
-      assert.equal(detail.invoiceTotalCents, 21000);
+      assert.equal(detail.invoiceTotalCents, RATE_CENTS);
       assert.equal(detail.invoiceIssuedAt, '2026-10-01');
       assert.equal(detail.dueDate, '2026-10-31');
       assert.equal((await transition(ctx, 'SENT')).statusCode, 200);
       assert.equal((await transition(ctx, 'BILLED')).statusCode, 200);
-      const afterReopen = await ctx.app.inject({ method: 'PUT', url: `/api/closings/${ctx.closingId}/invoice`, headers: ctx.headers, payload: { number: 'NF-CORRIGIDA', totalCents: 21000, issuedAt: '2026-10-02' } });
+      const afterReopen = await ctx.app.inject({ method: 'PUT', url: `/api/closings/${ctx.closingId}/invoice`, headers: ctx.headers, payload: { number: 'NF-CORRIGIDA', totalCents: RATE_CENTS, issuedAt: '2026-10-02' } });
       assert.equal(afterReopen.statusCode, 200);
       assert.equal(afterReopen.json().invoiceNumber, 'NF-CORRIGIDA');
     } finally { await ctx.app.close(); }

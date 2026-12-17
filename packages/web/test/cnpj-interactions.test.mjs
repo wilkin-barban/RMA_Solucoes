@@ -199,3 +199,37 @@ test('wizard identifies missing fields, refuses a trashed CNPJ before step two, 
     assert.deepEqual(calls, ['11.222.333/0001-81', '11444777000161', '11444777000161']);
   } finally { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; }
 });
+
+test('wizard creates a fixed monthly contract with a pt-BR monthly fee', async () => {
+  const original = globalThis.fetch, calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === '/api/clients/cnpj-check') return new Response(null, { status: 204 });
+    if (options.method === 'POST') calls.push({ url, body: JSON.parse(options.body) });
+    if (url === '/api/clients') return reply({ id: 'client' });
+    if (url === '/api/contracts') return reply({ id: 'contract' });
+    return reply({ id: 'rate' });
+  };
+  const shared = { clients: [], contracts: [], clientId: '', contractId: '', refreshScope: async () => {}, selectScope() {}, refreshData() {} };
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  const next = async () => act(async () => { host.querySelector('.wizard-actions .btn-primary').click(); await tick(); });
+  const field = label => [...host.querySelectorAll('label')].find(item => item.textContent.includes(label))?.querySelector('input,select');
+  try {
+    await act(async () => { root.render(React.createElement(Wizard, { shared, onClose() {}, onSuccess() {} })); await tick(); });
+    await act(async () => { type(host.querySelectorAll('input')[0], 'Cliente fixo'); type(host.querySelector('[name="cnpj"]'), '11222333000181'); });
+    await next();
+    assert.match(host.textContent, /Passo 2 de 3/);
+    // Choose retainer first, then fixed: the hidden retainer mode must not leak, and the
+    // comma fee the field itself formats must pass validation.
+    await act(async () => { const mode = field('Modalidade'); mode.value = 'RETAINER_WITH_INCLUDED_VISITS'; mode.dispatchEvent(new window.Event('change', { bubbles: true })); });
+    await act(async () => { const typeField = field('Tipo de contrato'); typeField.value = 'FIXED_MONTHLY'; typeField.dispatchEvent(new window.Event('change', { bubbles: true })); });
+    await act(async () => type(field('Mensalidade'), '1.200,00'));
+    await next();
+    assert.match(host.textContent, /Passo 3 de 3/, 'a pt-BR monthly fee advances the wizard');
+    await next();
+    const body = calls.find(call => call.url === '/api/contracts')?.body;
+    assert.ok(body, 'the contract is created');
+    assert.equal(body.contractType, 'FIXED_MONTHLY');
+    assert.equal(body.billingMode, 'HOURLY_FROM_FIRST_VISIT');
+    assert.equal(body.monthlyFeeCents, 120000);
+  } finally { await act(async () => root.unmount()); host.remove(); globalThis.fetch = original; }
+});

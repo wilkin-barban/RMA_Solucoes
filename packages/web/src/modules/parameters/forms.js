@@ -47,7 +47,9 @@ export const contractPayload = value => {
   const converting = value.id && value.originalType !== value.contractType;
   const fixed = value.contractType === 'FIXED_MONTHLY';
   return {
-    billingMode: converting && fixed ? 'HOURLY_FROM_FIRST_VISIT' : value.mode,
+    // A new fixed contract may inherit the reference contract's retainer mode as a hidden
+    // default; fixed terms have no retainer, so the mode is always hourly-shaped.
+    billingMode: fixed ? 'HOURLY_FROM_FIRST_VISIT' : value.mode,
     includedVisits: !fixed && retainer(value) ? Number(value.includedVisits) : 0,
     retainerFeeCents: !fixed && retainer(value) ? parseBrlCents(value.retainer) ?? NaN : 0,
     ...(!value.legacyType || converting ? { contractType: value.contractType } : {}),

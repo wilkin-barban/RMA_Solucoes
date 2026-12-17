@@ -66,3 +66,25 @@ test('an invoice accepts a negotiated due date and keeps deriving it when omitte
     assert.equal(impossible.statusCode, 400, 'an impossible date is refused');
   } finally { await app.close(); }
 });
+
+test('a differing invoice blocks marking billed until it matches the assessed total', async () => {
+  const { app, headers, contractId } = await setup();
+  try {
+    await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, start: '08:00', end: '09:00' }) });
+    const id = (await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } })).json().id;
+    assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'SENT' } })).statusCode, 200);
+    // The differing invoice is recorded as evidence (328500-style shortfall scaled to the
+    // fixture), but the closing must not advance while money is missing.
+    assert.equal((await app.inject({ method: 'PUT', url: `/api/closings/${id}/invoice`, headers, payload: { number: 'NF-SHORT', totalCents: 19900, issuedAt: '2026-09-30' } })).statusCode, 200);
+    const blocked = await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'BILLED' } });
+    assert.equal(blocked.statusCode, 409);
+    assert.equal(blocked.json().error, 'invoice_total_mismatch');
+    assert.equal(blocked.json().invoiceTotalCents, 19900);
+    assert.equal(blocked.json().frozenTotalCents, 20000);
+    assert.equal(blocked.json().differenceCents, -100);
+    assert.equal((await app.inject({ method: 'GET', url: `/api/closings/${id}`, headers })).json().state, 'SENT');
+    assert.equal((await app.inject({ method: 'PUT', url: `/api/closings/${id}/invoice`, headers, payload: { number: 'NF-SHORT', totalCents: 20000, issuedAt: '2026-09-30' } })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'BILLED' } })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'GET', url: `/api/closings/${id}`, headers })).json().state, 'BILLED');
+  } finally { await app.close(); }
+});

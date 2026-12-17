@@ -89,9 +89,10 @@ export default function InvoiceForm({ closing, onSaved }) {
           : <p className="mt-1 text-sm leading-relaxed text-soft">Registre o número, o total e a emissão da fatura externa para liberar o pagamento.</p>}
       {closing?.state !== 'DRAFT' && closing?.differenceCents != null && (closing.differenceCents === 0
         ? <p className="mt-1 inline-message inline-message--success" role="status">Total da fatura confere com o total apurado do mês.</p>
-        : <p className="mt-1 inline-message inline-message--warn" role="status">
+        : <p className="mt-1 inline-message inline-message--danger" role="alert">
             Diferença de {brl(Math.abs(closing.differenceCents))}: fatura externa {brl(closing.invoiceTotalCents)}
             {frozenCents != null ? ` · total apurado ${brl(frozenCents)}` : ''}.
+            {paid ? '' : ' Corrija ou reemita a fatura com o total apurado: enquanto houver diferença, o fechamento não pode ser marcado como faturado nem pago.'}
           </p>)}
       {paid
         ? <p className="mt-2 text-sm leading-relaxed text-soft">A fatura de um fechamento pago não pode ser alterada. Reabra o fechamento para corrigir a fatura.</p>

@@ -48,6 +48,9 @@ const legacy = mode => ({ id: 't', clientId: 'c', billingMode: mode, includedVis
 test('creating a fixed monthly contract submits its terms and default payment deadline', async () => {
   await withScreen([], async (node, calls) => { const form = createForm(node); await change(field(form, 'Tipo de contrato'), 'FIXED_MONTHLY'); await change(field(form, 'Mensalidade'), '123.45'); await submit(form); const body = calls.find(call => call.url === '/api/contracts' && call.method === 'POST')?.body; assert.ok(body); assert.equal(body.contractType, 'FIXED_MONTHLY'); assert.equal(body.monthlyFeeCents, 12345); assert.equal(body.paymentTermDays, 30); });
 });
+test('creating a fixed contract from a retainer reference submits hourly-shaped terms', async () => {
+  await withScreen([legacy('RETAINER_WITH_INCLUDED_VISITS')], async (node, calls) => { const form = createForm(node); await change(field(form, 'Tipo de contrato'), 'FIXED_MONTHLY'); await change(field(form, 'Mensalidade'), '1.200,00'); await submit(form); const body = calls.find(call => call.url === '/api/contracts' && call.method === 'POST')?.body; assert.ok(body); assert.equal(body.contractType, 'FIXED_MONTHLY'); assert.equal(body.billingMode, 'HOURLY_FROM_FIRST_VISIT'); assert.equal(body.includedVisits, 0); assert.equal(body.retainerFeeCents, 0); assert.equal(body.monthlyFeeCents, 120000); });
+});
 test('creating a variable contract does not submit a monthly fee', async () => {
   await withScreen([], async (node, calls) => { await submit(createForm(node)); const body = calls.find(call => call.url === '/api/contracts' && call.method === 'POST')?.body; assert.ok(body); assert.equal(body.contractType, 'VARIABLE'); assert.equal(Object.hasOwn(body, 'monthlyFeeCents'), false); });
 });

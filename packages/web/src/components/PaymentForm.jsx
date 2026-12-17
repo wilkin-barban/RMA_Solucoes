@@ -111,6 +111,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
   const clientDigits = digits(client?.cnpj);
   const cnpjComplete = validCnpj(clientDigits);
   const invoiceReady = Boolean(closing?.invoiceNumber) && closing?.invoiceTotalCents != null;
+  const invoiceMismatch = invoiceReady && closing?.differenceCents != null && closing.differenceCents !== 0;
 
   const [amount, setAmount] = useState('');
   const [payerCnpj, setPayerCnpj] = useState('');
@@ -508,6 +509,8 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
           ? <p className="mt-2 text-sm leading-relaxed text-soft">O pagamento só pode ser registrado quando o fechamento estiver faturado.</p>
           : !invoiceReady
             ? <p className="mt-2 inline-message inline-message--warn" role="status">Registre a fatura externa antes de registrar o pagamento.</p>
+            : invoiceMismatch
+              ? <p className="mt-2 inline-message inline-message--danger" role="alert">A fatura externa difere do total apurado. Corrija ou reemita a fatura com o total apurado antes de registrar o pagamento; pagar o total da fatura deixaria diferença em aberto.</p>
             : !cnpjComplete
               ? <div className="mt-2 text-xs leading-relaxed text-warn">
                   <p className="inline-message inline-message--warn" role="status">{clientDigits ? 'O CNPJ do cliente é inválido. Corrija o cadastro antes de registrar o pagamento.' : 'Complete o CNPJ do cliente antes de registrar o pagamento.'}</p>

@@ -373,6 +373,8 @@ test('closing shows the difference between the external invoice and the frozen t
     assert.doesNotMatch(container.textContent, /confere com o total apurado/i);
     assert.equal(container.querySelector('#invoice-number').value, 'NF-1', 'the registered invoice stays editable before payment');
     assert.equal(container.querySelector('#invoice-total').value, '185,00');
+    assert.match(container.textContent, /não pode ser marcado como faturado nem pago/i, 'the block is explained, not only the difference');
+    assert.equal(container.querySelector('#payment-amount'), null, 'no payment form while the invoice differs');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 
