@@ -333,6 +333,12 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
   const current=useOperational(operationalModules.has(module)?scope:null,revision,blocked);
   const radar=useRadar(revision,blocked||!current.pageVisible,module);
   const [radarNotice,setRadarNotice]=useState(null);
+  // Armed whenever the operator is away from Visão geral, so coming back
+  // through the menu re-offers the whole current radar (post-#52 H2). It
+  // is only spent by an offer that actually lands: the radar data may
+  // still be loading when the module first changes.
+  const radarArrival=useRef(false);
+  useEffect(()=>{if(module!=='overview')radarArrival.current=true;},[module]);
   const [guide,setGuide]=useState(null),[dock,setDock]=useState(null),[rateGuide,setRateGuide]=useState(null);
   const [manualMotion,setManualMotion]=useState(false);
   const [idleAct,setIdleAct]=useState(null), [idleCycle,setIdleCycle]=useState(0);
@@ -428,8 +434,9 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
     const settle=setTimeout(()=>{
       if(document.visibilityState==='hidden'||document.querySelector('[aria-modal="true"]'))return;
       const keys=JSON.parse(radarStamp);
-      const fresh=radarGate.offerNew?radarGate.offerNew(keys):(radarGate.offer(keys)?keys:null);
-      if(fresh?.length)setRadarNotice(fresh);
+      const fresh=radarArrival.current&&radarGate.offerAll?radarGate.offerAll(keys)
+        :radarGate.offerNew?radarGate.offerNew(keys):(radarGate.offer(keys)?keys:null);
+      if(fresh?.length){radarArrival.current=false;setRadarNotice(fresh);}
     },850);
     return ()=>clearTimeout(settle);
   },[radarStamp,module,blocked,open,current.pageVisible,radarGate,readyGuide]);
@@ -646,6 +653,10 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
         <button data-support-explain="mascot-radar-close" type="button" className="btn" onClick={()=>{setRadarNotice(null);launcher.current?.focus();}}>Fechar radar</button>
       </div>
       <RadarItems items={radarItems} onOpen={radarOpen} clients={clients}/>
+      {/* The radar lists the three most urgent pendencies by design; when
+          more exist than the panel is showing, it says so instead of
+          letting them read as resolved (post-#52, H2). */}
+      {radar.total>radarItems.length&&<p className="support-radar-more">+{radar.total-radarItems.length} mais {radar.total-radarItems.length===1?'pendência':'pendências'}</p>}
     </section>}
     {showRadarFailure&&<section className="panel support-nudge" style={radarStyle} ref={advisoryRef} aria-label="Radar de pendências indisponível">
       <p className="inline-message inline-message--danger" role="alert">Não foi possível atualizar o radar de pendências agora. O restante do painel continua disponível.</p>

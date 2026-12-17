@@ -128,7 +128,18 @@ export function createRadarGate(quietMs=600000){
     for(const key of fresh)seen.add(key);
     last=now;return fresh;
   };
-  return {offerNew,offer:(keys,now=Date.now())=>Boolean(offerNew(keys,now))};
+  // Arriving at Visão geral by menu navigation is a deliberate look at the
+  // panel, so the whole current radar is offered again (auditoria post-#52,
+  // H2): without this, pendencies already offered once in the session only
+  // resurfaced after a full page reload recreated the gate. The keys still
+  // count as seen, so the periodic in-place offer keeps its new-only rule.
+  const offerAll=(keys,now=Date.now())=>{
+    const all=[...new Set(keys)];
+    if(!all.length)return null;
+    for(const key of all)seen.add(key);
+    last=now;return all;
+  };
+  return {offerNew,offerAll,offer:(keys,now=Date.now())=>Boolean(offerNew(keys,now))};
 }
 const radarLabels={
  invoice_below_total:'Corrigir fatura externa abaixo do total apurado',

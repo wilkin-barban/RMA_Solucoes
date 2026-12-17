@@ -74,7 +74,11 @@ const dateInBrazil = new Intl.DateTimeFormat('en-CA', {
 export function operationalRadar(db, now=new Date(), scope=null){
   const today=dateInBrazil.format(now);
   const month=today.slice(0,7);
-  const items=db.prepare(`
+  // The three-item limit is deliberate (the radar lists the most urgent
+  // pendencies, with the caller's scope filtered inside the query before
+  // the limit), but the answer also carries the full count, so the panel
+  // can say how many pendencies it is not listing (post-#52, H2).
+  const tasksCte=`
     WITH live AS (
       SELECT c.id, c.client_id, c.contract_type FROM contracts c JOIN clients u ON u.id=c.client_id
       WHERE c.active=1 AND c.deleted_at IS NULL AND u.deleted_at IS NULL
@@ -109,9 +113,14 @@ export function operationalRadar(db, now=new Date(), scope=null){
          AND s.effective_from<=date(r.effective_to,'+1 day')
          AND (s.effective_to IS NULL OR s.effective_to>r.effective_to)
       )
-    )
+    )`;
+  const params={today,month,clientId:scope?.clientId??null,contractId:scope?.contractId??null,scopeMonth:scope?.month??null};
+  const items=db.prepare(`${tasksCte}
     SELECT code,clientId,contractId,month,until FROM tasks
     ORDER BY priority,coalesce(until,month),contractId LIMIT 3
-  `).all({today,month,clientId:scope?.clientId??null,contractId:scope?.contractId??null,scopeMonth:scope?.month??null});
-  return {items:items.map(({until,...item})=>until?{...item,until}:item)};
+  `).all(params);
+  const total=db.prepare(`${tasksCte}
+    SELECT count(*) AS total FROM tasks
+  `).get(params).total;
+  return {items:items.map(({until,...item})=>until?{...item,until}:item),total};
 }

@@ -295,6 +295,8 @@ Esta é a regra mais importante do capítulo:
 
 Exemplo: abono de R$ 800,00 com 2 incluídas. Três visitas Cobrado no mês: as duas primeiras ficam R$ 0,00 de horas; a terceira, de 4 horas normais a R$ 180,00, vale R$ 720,00. Com uma peça de R$ 120,00, o mês é R$ 800,00 + R$ 720,00 + R$ 120,00 = **R$ 1.640,00**. Peças são cobradas também nas visitas incluídas.
 
+**Dois cuidados com a cota.** Se você lançar depois uma visita com data mais antiga do que outra que já estava lançada, a ordem muda: a incluída passa a ser a mais antiga, e a outra pode passar a cobrar — confira a lista do mês depois de lançar. E a visita incluída vale zero por inteiro: mesmo que ela caia em horário extra, especial, sábado, domingo ou feriado, não entra diferença nenhuma; a cota cobre a visita toda, não só as horas normais.
+
 ## 8.2 Por hora
 
 Cada visita Cobrado é cobrada pelas horas desde a primeira. Sem visita, não há cobrança de horas; peças só existem dentro de uma visita.
@@ -377,7 +379,7 @@ Em **Suporte** ficam: **Suporte técnico** (e-mail e página profissional de que
 
 Clique na mascote para conversar; arraste se ela estiver na frente de um botão. Ela responde sobre a tela e, quando você pede, **troca de módulo** pelo caminho seguro. Ela não salva, não apaga, não fecha mês, não paga e não manda mensagem a cliente.
 
-Os lembretes e o radar de pendências acompanham o estado atual do trabalho: ao criar um fechamento ou registrar uma fatura, o aviso muda na hora. Se a fatura registrada estiver abaixo do total apurado, o aviso diz que o fechamento fica bloqueado para faturar e pagar até a fatura ser corrigida. O radar aberto cabe na tela, também no celular, e o botão **Fechar radar** fica no topo do painel, sem precisar rolar a página.
+Os lembretes e o radar de pendências acompanham o estado atual do trabalho: ao criar um fechamento ou registrar uma fatura, o aviso muda na hora. Se a fatura registrada estiver abaixo do total apurado, o aviso diz que o fechamento fica bloqueado para faturar e pagar até a fatura ser corrigida. O radar aberto cabe na tela, também no celular, e o botão **Fechar radar** fica no topo do painel, sem precisar rolar a página. O radar lista as três pendências mais urgentes; quando há mais, ele avisa com **+N mais pendências** — as outras continuam lá, só não aparecem na lista curta. E se você fechar o radar e sair da **Visão geral**, ao voltar pelo menu ele reaparece com as pendências do momento.
 
 ![A mascote com a conversa aberta, dados demo](assets/14-mascote.png)
 
