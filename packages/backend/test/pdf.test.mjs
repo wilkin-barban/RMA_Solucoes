@@ -229,3 +229,37 @@ test('R7: a genuinely long A4 has multiple populated pages and keeps its final s
   assert.equal((text.match(/16:00.20:10/g) ?? []).length, 36);
   assert.match(text, /Prestador[\s\S]*Simples Nacional/);
 });
+
+// Empresarial layout: brand logo in the header, Portuguese state label and a paginated footer,
+// without changing any amount (the model assertions above stay the source of truth for values).
+test('the A4 header embeds the RMA logo asset shipped inside the backend package', async () => {
+  const asset = new URL('../src/assets/logo-rma.png', import.meta.url);
+  const logo = await import('node:fs').then(fs => fs.readFileSync(asset));
+  assert.equal(logo.subarray(1, 4).toString(), 'PNG');
+  assert.ok(logo.length > 1000 && logo.length < 100_000, 'print-sized logo, not the 350 KB concept file');
+  const output = await pdf.buildClosingPdf({ ...options, summary });
+  assert.match(output.toString('latin1'), /\/Subtype \/Image/, 'logo image XObject embedded');
+  // The API image only copies packages/backend, so the asset must live there to reach production.
+  const dockerfile = await import('node:fs').then(fs => fs.readFileSync(new URL('../../../docker/Dockerfile.api', import.meta.url), 'utf8'));
+  assert.match(dockerfile, /COPY packages\/backend packages\/backend/);
+});
+
+test('the A4 shows the document title, Portuguese state and page footer', async () => {
+  const output = await pdf.buildClosingPdf({ ...options, closing: { ...options.closing, state: 'PAID' }, summary });
+  const text = pdfText(output);
+  assert.match(text, /FATURA DE SERVIÇOS/);
+  assert.match(text, /Competência 01\/2026 · Pago/);
+  assert.match(text, /Situação: Pago/);
+  assert.doesNotMatch(text, /Situação: PAID/);
+  assert.match(text, /Página 1 de 1/);
+});
+
+test('a long A4 repeats the running header, table header and paginated footer', async () => {
+  const data = hourlyR7Fixture();
+  const sample = data.summary.breakdown.visits[1];
+  data.summary.breakdown.visits.push(...Array.from({ length: 35 }, () => ({ ...sample })));
+  const text = pdfText(await pdf.buildClosingPdf(data));
+  assert.match(text, /Página 2 de \d+/);
+  assert.ok((text.match(/Classificação/g) ?? []).length >= 2, 'visits table header repeats after the page break');
+  assert.ok((text.match(/RMA Soluções Industriais/g) ?? []).length >= 1, 'running header on continuation pages');
+});
