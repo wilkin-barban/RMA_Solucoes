@@ -423,6 +423,16 @@ O arredondamento é feito visita por visita, para centavos, e só depois os valo
 
 Quando a visita cruza a meia-noite (por exemplo, das 23:00 às 02:00), o sistema divide a duração em duas partes: do início até as 24:00, valem as regras do primeiro dia; da 00:00 ao fim, valem as regras do dia seguinte. Isso importa quando a sexta à noite vira sábado, ou o sábado à noite vira domingo ou feriado. A vigência usada é a da data de início da visita.
 
+### 5.7.1 Visita com mais de 12 horas: o painel pede para conferir
+
+Se o tempo entre a entrada e a saída passar de **12 horas brutas**, o painel mostra uma janela chamada **Atendimento longo** antes de salvar. Horas brutas são o tempo inteiro entre a entrada e a saída, antes de descontar almoço ou janta.
+
+A janela mostra a data e a hora em que a visita começa, a hora em que termina, se o fim é no mesmo dia ou no dia seguinte (com a data) e a duração total. Por exemplo, uma visita que começa às 12:00 e termina às 08:00 do dia seguinte dura 20 horas brutas, então o painel pede para conferir.
+
+Confira a data e os horários. Se estiverem certos, confirme para salvar. Se você cancelar, nada é salvo e pode corrigir o lançamento. É só um aviso para evitar erro de digitação: não é um limite do sistema e uma visita longa de verdade pode ser salva depois da confirmação.
+
+Uma visita de exatamente 12 horas não mostra esse aviso. Lançamentos de **Ausência** também não mostram, porque não houve atendimento.
+
 ## 5.8 Os três tipos de lançamento
 
 | Tipo | Horas calculadas | Valor | Quando usar |

@@ -67,7 +67,7 @@ export function summarizeMonth(db, contractId, month) {
   // DRAFT stays live; only a closing that left DRAFT is a frozen snapshot. The state always comes
   // from the closing row: the snapshot keeps the numbers frozen at creation time, when the month
   // was still a draft, so its own `state` field is history, not the current situation.
-  if (closing?.snapshot_json && closing.state !== 'DRAFT') return { ...JSON.parse(closing.snapshot_json), state: closing.state };
+  if (closing?.snapshot_json && closing.state !== 'DRAFT') return { ...JSON.parse(closing.snapshot_json), state: closing.state, hasClosing: true };
   const entries = db.prepare(`SELECT * FROM service_entries WHERE contract_id = ? AND date >= ? AND date <= ?
     ORDER BY date, created_at, id`).all(contractId, `${month}-01`, `${month}-31`);
   const calculated = entries.map(entry => ({ id: entry.id, date: entry.date, start: entry.start_time, end: entry.end_time, attendance: entry.attendance, ...calculateEntry(db, contractId, entry) }));
@@ -98,5 +98,7 @@ export function summarizeMonth(db, contractId, month) {
     workedMinutes: calculated.reduce((sum, visit) => sum + (visit.workedMinutes ?? 0), 0),
     excessVisits: calculated.filter(v => v.attendance === 'BILLED' && !v.included).length,
     rounding: 'per-visit-half-up', bands, visits: calculated };
-  return { contractId, month, state: closing?.state ?? 'DRAFT', entries: calculated, parts, partsTotalCents, totals, breakdown };
+  // `state` keeps its compatibility reading for older clients; `hasClosing` is the additive truth
+  // the panel prints, so a month with no closing is a preview, never a draft (auditoria 17/12, H9).
+  return { contractId, month, state: closing?.state ?? 'DRAFT', hasClosing: Boolean(closing), entries: calculated, parts, partsTotalCents, totals, breakdown };
 }

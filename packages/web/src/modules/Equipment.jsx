@@ -147,7 +147,9 @@ export default function Equipment({ shared }) {
   }
 
   async function remove(item) {
-    if (!await dialog.confirm(`Excluir ${item.name} da frota?`, 'Excluir equipamento')) return;
+    // No trash for equipment yet (a migration decision still pending): the dialog says exactly
+    // what happens instead of borrowing the client/contract promise (auditoria 17/12, H8).
+    if (!await dialog.confirm(`Excluir ${item.name} da frota? A exclusão é permanente: o equipamento não vai para a Lixeira e não pode ser restaurado. Só é possível excluir equipamento sem lançamentos vinculados.`, 'Excluir equipamento')) return;
     setError('');
     try {
       await api.deleteEquipment(item.id);
@@ -245,7 +247,10 @@ export default function Equipment({ shared }) {
         <div className="equipment-form-fields">
           <label className="text-xs text-muted">Máquina<input className="field mt-1" required maxLength="200" placeholder="Ex.: Forno Turbo 1" value={name} onChange={event => setName(event.target.value)} /></label>
           <label className="text-xs text-muted">Categoria<select className="field mt-1" value={category} onChange={event => setCategory(event.target.value)}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-          <button data-support-target="equipment-add" className="btn btn-primary" type="submit" disabled={!name.trim()}>Adicionar à frota</button>
+          <span className="grid gap-1">
+            <button data-support-target="equipment-add" className="btn btn-primary" type="submit" disabled={!name.trim()} aria-describedby={!name.trim() ? 'equipment-add-reason' : undefined}>Adicionar à frota</button>
+            {!name.trim() && <span id="equipment-add-reason" className="text-xs text-muted">Informe o nome da máquina para adicionar à frota.</span>}
+          </span>
         </div>
       </form>
 

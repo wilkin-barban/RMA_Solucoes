@@ -6,6 +6,8 @@ import BrDateField from '../../components/BrDateField.jsx';
 import WizardDialog from '../../components/WizardDialog.jsx';
 import InvoiceForm from '../../components/InvoiceForm.jsx';
 import PaymentForm from '../../components/PaymentForm.jsx';
+import PdfBlockedMessage from '../../components/PdfBlockedMessage.jsx';
+import { openPdfInNewTab } from '../../pdfWindow.js';
 
 // PAID is intentionally absent: the paid state is only reachable through the validated payment
 // endpoint, never by a plain status transition.
@@ -31,6 +33,7 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
   const [detail, setDetail] = useState(null), [detailError, setDetailError] = useState('');
   // The form owns the exits while a payment is pending or its outcome is unresolved.
   const [paymentLocked, setPaymentLocked] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false), [pdfFallback, setPdfFallback] = useState(null);
   const detailToken = useRef(0);
   // Every registered invoice increments the generation: a detail read that started before a newer
   // save describes the previous invoice and must never be applied (R3-001).
@@ -148,15 +151,15 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
   };
 
   async function pdf() {
-    if (busy || paymentLocked) return;
-    setBusy(true); setError('');
+    if (busy || paymentLocked || pdfBusy) return;
+    setBusy(true); setPdfBusy(true); setPdfFallback(null); setError('');
     try {
-      const response = await api.closingPdf(result.closing.id);
-      const url = URL.createObjectURL(await response.blob());
-      window.open(url, '_blank', 'noopener');
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      // Same shared path as the module: the tab is reserved inside the click, the PDF is validated,
+      // and a blocked tab offers the download and a retry instead of silence (auditoria 17/12, H2).
+      const opened = await openPdfInNewTab({ request: () => api.closingPdf(result.closing.id), filename: `fechamento-${month}.pdf` });
+      if (opened.status === 'blocked') setPdfFallback(opened);
     } catch (problem) { setError(problem?.payload?.detail ?? parameterError(problem)); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setPdfBusy(false); }
   }
 
   async function next() {
@@ -205,7 +208,8 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
             </div>
           </>
         : <><p>{closing?.state === 'PAID' ? 'Este fechamento já foi pago.' : closing && !transitions[closing.state] ? 'Não há ação disponível para esta situação.' : `Próxima ação: ${closing ? transitions[closing.state][1] : 'Criar rascunho'}.`}</p>{billingBlocked && <p className="mt-3 inline-message inline-message--danger" role="alert">A fatura externa está abaixo do total apurado e falta valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, no módulo Fechamento para liberar «Marcar como faturado».</p>}</>}
-      {closing && <button data-support-explain="closing-pdf" type="button" className="btn mt-3" disabled={blocked} onClick={pdf}>Abrir PDF</button>}
+      {closing && <button data-support-explain="closing-pdf" type="button" className="btn mt-3" disabled={blocked} onClick={pdf}>{pdfBusy ? 'Gerando PDF…' : 'Abrir PDF'}</button>}
+      <PdfBlockedMessage fallback={pdfFallback} onRetry={pdf} />
     </>}
   </WizardDialog>;
 }

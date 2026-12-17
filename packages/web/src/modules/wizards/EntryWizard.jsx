@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, parameterError } from '../../api.js';
-import { brl, dateReading, hours, isAcceptedDate, settleDateInput } from '../../format.js';
+import { brl, dateReading, hours, isAcceptedDate, longVisitConfirmation, neutralDateForMonth, settleDateInput } from '../../format.js';
 import WizardDialog from '../../components/WizardDialog.jsx';
 import { contractTypeLabel } from '../parameters/contractLabel.js';
 import BrDateField, { BrTimeField } from '../../components/BrDateField.jsx';
+import { useDialog } from '../../components/DialogProvider.jsx';
 
-const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+// One neutral visit for the selected month; changing client or contract starts from it again,
+// date, times, type, pauses, note and machines included (auditoria 17/12, H4).
+const blankVisit = month => ({ date: neutralDateForMonth(month), attendance: 'BILLED', start: '08:00', end: '17:00', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [] });
 
 export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard }) {
   const [step, setStep] = useState(1), [clientId, setClientId] = useState(shared.clientId), [contractId, setContractId] = useState(shared.contractId);
-  const [form, setForm] = useState(() => ({ date: today(), attendance: 'BILLED', start: '08:00', end: '17:00', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [] }));
+  const [form, setForm] = useState(() => blankVisit(shared.month));
+  const dialog = useDialog();
   const [equipment, setEquipment] = useState(null), [equipmentError, setEquipmentError] = useState('');
   const [preview, setPreview] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const uuid = useRef(crypto.randomUUID());
@@ -23,6 +27,7 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
   const payload = useMemo(() => ({ clientUuid: uuid.current, contractId, ...form, ...(fixed && form.chargeTreatment ? { chargeTreatment: form.chargeTreatment } : { chargeTreatment: undefined }), start: form.attendance === 'ABSENCE' ? undefined : form.start, end: form.attendance === 'ABSENCE' ? undefined : form.end, note: form.note || undefined, materials: [] }), [contractId, form, fixed]);
   const signature = JSON.stringify(payload);
   const update = (key, value) => setForm(previous => ({ ...previous, [key]: value }));
+  const resetVisit = () => { const fresh = blankVisit(shared.month); lastAcceptedDate.current = fresh.date; setForm(fresh); setPreview(null); setError(''); };
   const updateDate = value => { setError(''); update('date', value); };
   const settleDate = () => {
     const settled = settleDateInput(form.date, lastAcceptedDate.current);
@@ -56,14 +61,18 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
     if (step < 3) { setStep(step + 1); return; }
     if (!validScope || !equipment || preview?.signature !== signature) return setError('Aguarde uma prévia atualizada antes de salvar.');
     setBusy(true);
+    // Same UI-only proposed guard as the module form: over twelve gross hours is confirmed by
+    // name, and cancelling sends nothing. Busy keeps the wizard itself from closing meanwhile.
+    const longVisit = longVisitConfirmation(form);
+    if (longVisit && !await dialog.confirm(longVisit, 'Atendimento longo')) { setBusy(false); return; }
     try { await api.createEntry(payload); shared.selectScope(clientId, contractId); shared.setMonth(form.date.slice(0, 7)); shared.refreshData(); onSuccess('Lançamento cadastrado com sucesso.'); }
     catch (problem) { setError(parameterError(problem)); }
     finally { setBusy(false); }
   }
   return <WizardDialog title="Novo lançamento" subtitle="Registre o atendimento e confira a prévia antes de salvar." step={step} busy={busy} error={error || equipmentError} onClose={onClose} onBack={() => { setError(''); setStep(step - 1); }} onNext={next} nextLabel={step === 3 ? 'Salvar lançamento' : undefined} nextDisabled={step === 3 && (!equipment || preview?.signature !== signature)}>
     {step === 1 && <div className="wizard-grid">
-      <label className="wizard-label">Cliente<select className="field mt-1" value={clientId} onChange={event => { const id = event.target.value; setClientId(id); setContractId(shared.contracts.find(item => item.clientId === id)?.id ?? ''); update('equipmentIds', []); }}><option value="">Selecione</option>{shared.clients.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label className="wizard-label">Contrato<select className="field mt-1" value={contractId} onChange={event => setContractId(event.target.value)}><option value="">Selecione</option>{available.map(item => <option key={item.id} value={item.id}>{contractTypeLabel(item)} · {item.id.slice(0, 8)}</option>)}</select></label>
+      <label className="wizard-label">Cliente<select className="field mt-1" value={clientId} onChange={event => { const id = event.target.value; setClientId(id); setContractId(shared.contracts.find(item => item.clientId === id)?.id ?? ''); resetVisit(); }}><option value="">Selecione</option>{shared.clients.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label className="wizard-label">Contrato<select className="field mt-1" value={contractId} onChange={event => { setContractId(event.target.value); resetVisit(); }}><option value="">Selecione</option>{available.map(item => <option key={item.id} value={item.id}>{contractTypeLabel(item)} · {item.id.slice(0, 8)}</option>)}</select></label>
       {!available.length && <div><p>Nenhum contrato para este cliente. Cadastre um cliente e contrato para começar.</p><button data-support-explain="overview-client-wizard" className="btn mt-3" type="button" onClick={onClientWizard}>Novo cliente e contrato</button></div>}
     </div>}
     {step === 2 && <div className="wizard-grid">

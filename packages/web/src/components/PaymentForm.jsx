@@ -349,7 +349,11 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
     event.preventDefault();
     if (inFlight.current || gate || operationLocked) return;
     // R3-H06: the amount is typed money, so it reads the pt-BR comma and only ever yields whole cents.
-    const amountCents = parseBrlCents(amount);
+    // Submitting also settles the field: 200.00 typed and sent with Enter is shown back as
+    // 200,00 after a rejection, the amount that was actually read (auditoria 17/12, H1).
+    const settledAmount = settleCostInput(amount);
+    if (settledAmount !== amount) setAmount(settledAmount);
+    const amountCents = parseBrlCents(settledAmount);
     if (amountCents === null) { setError('Informe o valor recebido em reais, com até duas casas decimais.'); return; }
     const payer = payerCnpj.trim();
     if (!payer) { setError('Informe o CNPJ do pagador.'); return; }
@@ -514,7 +518,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
               : <form onSubmit={submit} className="mt-2 grid items-end gap-2 sm:grid-cols-2">
                   {operationLocked && <p className="sm:col-span-2 inline-message inline-message--warn" role="status">Aguarde a conclusão da operação em andamento neste fechamento antes de registrar o pagamento.</p>}
                   <label className="min-w-0 text-xs text-muted">Valor recebido (R$)
-                    <input id="payment-amount" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={amount} onChange={event => setAmount(mergedCostInput(event.target.value, event.nativeEvent))} onBlur={() => setAmount(roundCostInput(settleCostInput(amount)))} />
+                    <input id="payment-amount" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={amount} onChange={event => setAmount(mergedCostInput(event.target.value, { inputType: event.nativeEvent?.inputType, previous: amount }))} onBlur={() => setAmount(roundCostInput(settleCostInput(amount)))} />
                   </label>
                   <label className="min-w-0 text-xs text-muted">CNPJ do pagador
                     <input id="payment-payer-cnpj" className="field mt-1" required name="payerCnpj" maxLength={18} autoCapitalize="characters" placeholder="00.000.000/0000-00" value={payerCnpj} onChange={event => setPayerCnpj(event.target.value)} />

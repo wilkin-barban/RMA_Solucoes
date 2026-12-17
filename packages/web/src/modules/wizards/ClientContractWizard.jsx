@@ -57,7 +57,7 @@ export default function ClientContractWizard({ shared, onClose, onSuccess }) {
       if (!created.current.client) created.current.client = await api.createClient(name.trim(), cnpj.trim());
       if (!created.current.contract) created.current.contract = await api.createContract({ clientId: created.current.client.id, ...contractPayload(contract) });
       if (!created.current.rate) created.current.rate = await api.createRate(created.current.contract.id, ratePayload(rate, rate.effectiveTo || null));
-      shared.selectScope(created.current.client.id, created.current.contract.id);
+      (shared.anchorScope ?? shared.selectScope)(created.current.client.id, created.current.contract.id);
       await shared.refreshScope();
       shared.refreshData(); onSuccess('Cliente, contrato e vigência cadastrados com sucesso.');
     } catch (problem) {

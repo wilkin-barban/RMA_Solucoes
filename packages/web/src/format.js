@@ -139,6 +139,34 @@ export const visitDaysReading = (segments, holidayByDate = new Map()) => segment
   .join(' · ');
 /** Active calendar holidays keyed by date, so a split can name the day that is a holiday. */
 export const holidayNames = holidays => new Map((holidays ?? []).filter(holiday => holiday?.enabled).map(holiday => [holiday.date, holiday.name]));
+
+/** Today on the operator's own clock, never the UTC day a late-night panel would read. */
+export const localDateISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+/** The neutral date a fresh visit draft starts from in one selected month (auditoria 17/12, H4):
+ * today when today belongs to that month, otherwise the first day of the month. A draft never
+ * inherits the date (or the holiday warning that date carried) from the previous client, contract
+ * or month, and a month the scope cannot read falls back to today instead of inventing a day. */
+export const neutralDateForMonth = (month, today = localDateISO()) =>
+  /^\d{4}-(0[1-9]|1[0-2])$/.test(String(month ?? '')) ? (today.slice(0, 7) === month ? today : `${month}-01`) : today;
+
+/** Proposed UI-only guard (auditoria 17/12, H6): a gross window longer than twelve hours asks for
+ * confirmation before saving. The threshold is a product choice still to be confirmed by Wilkin
+ * before merge; it is not a server rule, it caps nothing, and exactly twelve hours, absences and
+ * an edit that keeps the stored date, times and type never ask. Equal start/end keeps the current
+ * semantics untouched (the visit calculation reads 0 minutes while workedMinutes reads 1440; that
+ * divergence is a pending decision, not something this guard settles). */
+export const LONG_VISIT_MINUTES = 12 * 60;
+export const longVisitConfirmation = (visit, previous = null) => {
+  if (!visit || visit.attendance === 'ABSENCE' || !dateReading(visit.date)) return '';
+  if (previous && previous.date === visit.date && (previous.start ?? '') === (visit.start ?? '')
+    && (previous.end ?? '') === (visit.end ?? '') && previous.attendance === visit.attendance) return '';
+  const duration = windowMinutes(visit.start, visit.end);
+  if (duration <= LONG_VISIT_MINUTES) return '';
+  const nextDay = clockMinutes(visit.end) < clockMinutes(visit.start);
+  const endDate = new Date(Date.parse(`${visit.date}T00:00:00.000Z`) + (nextDay ? 86_400_000 : 0)).toISOString().slice(0, 10);
+  return `Este atendimento dura ${hours(duration)} brutas: começa em ${dateBR(visit.date)} às ${visit.start} e termina às ${visit.end} ${nextDay ? `do dia seguinte (${dateBR(endDate)})` : 'do mesmo dia'}. Confira a data e os horários. Salvar mesmo assim?`;
+};
 /** The text an operator reviews before sending the month by WhatsApp (H34). Everything it states comes
  * from the data the caller was given: `stateLabel` is the same localized state the panel shows,
  * `invoiceNumber` is the invoice actually registered on the closing, and `partsTotalCents` is the parts
@@ -183,8 +211,13 @@ const costPresentation = raw => raw.replace(/R\$/gi, '').replace(/[\s\u00a0]/g, 
 const deletedFromGroupedWhole = ({ inputType = '', previous = '' } = {}) => /^delete/i.test(String(inputType)) && /^\d{1,3}(?:\.\d{3})+$/.test(String(previous));
 
 /** What the cost field shows after one keystroke. Digits the operator typed are regrouped in pt-BR
- * form; a comma starts the decimals, and a single dot with one or two trailing digits reads as the
- * decimal separator too, so a pasted `150.00` lands as `150,00` instead of being read as thousands.
+ * form and a comma starts the decimals. A dot is never decided while the operator is still typing
+ * (auditoria 17/12, H1): `1.5` on the way to `1.500,00` used to become `1,5`, so the finished
+ * `1,500,00` was refused by the very format the message recommended. Only a complete insertion
+ * (paste or drop) reads a single dot with one or two trailing digits as the decimal separator, so
+ * a pasted `150.00` lands as `150,00`; a typed one keeps its dot on screen and is settled when the
+ * field is finished (see settleCostInput), where one or two digits are decimals and three are
+ * thousands.
  * Decimals are kept exactly as typed: cutting a third digit here would save an amount the operator
  * never wrote (`12,345` became `12,34`), so an impossible amount stays visible and submit refuses it.
  * The same holds for a contradictory amount: regrouping `1,2,3` would move the decimal break, drop
@@ -201,7 +234,10 @@ export const mergedCostInput = (value, edit = {}) => {
   const cleaned = costPresentation(raw);
   if (!/^[\d.,]*$/.test(cleaned)) return raw;
   // A deletion from a grouped whole keeps the digits the field still shows as one whole amount.
-  const text = !cleaned.includes(',') && cleaned.includes('.') && deletedFromGroupedWhole(edit) ? cleaned.replace(/\./g, '') : !cleaned.includes(',') && /^\d+\.\d{1,2}$/.test(cleaned) ? cleaned.replace('.', ',') : cleaned;
+  // Paste and drop arrive complete, so their dot can be read; every other edit leaves an ambiguous
+  // dot exactly as typed (it is not a readable whole below, so it is returned untouched).
+  const completeInsertion = ['insertFromPaste', 'insertFromDrop'].includes(String(edit?.inputType ?? ''));
+  const text = !cleaned.includes(',') && cleaned.includes('.') && deletedFromGroupedWhole(edit) ? cleaned.replace(/\./g, '') : !cleaned.includes(',') && completeInsertion && /^\d+\.\d{1,2}$/.test(cleaned) ? cleaned.replace('.', ',') : cleaned;
   const [whole = '', fraction, ...extra] = text.split(',');
   if (extra.length || !isReadableWhole(whole) || (fraction !== undefined && !/^\d*$/.test(fraction))) return text;
   const integer = groupWhole(whole.replace(/\./g, ''));
@@ -216,6 +252,11 @@ export const mergedCostInput = (value, edit = {}) => {
  * the save path, so it never sanitizes: a value it cannot read as a pt-BR amount stays unreadable. */
 export const settleCostInput = value => {
   const text = String(value ?? '').trim();
+  // The field is finished, so the dot typing left undecided can be read: a single dot with one or
+  // two trailing digits is the decimal separator (`150.00` → `150,00`), while three trailing
+  // digits stay the thousands grouping the pt-BR reading below already knows (`1.500`).
+  const dotDecimal = /^(\d+)\.(\d{1,2})$/.exec(text);
+  if (dotDecimal) return `${groupWhole(dotDecimal[1]) || '0'},${dotDecimal[2].padEnd(2, '0')}`;
   const match = /^(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{0,2}))?$/.exec(text);
   if (!match) return text;
   const [, whole, fraction] = match;

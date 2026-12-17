@@ -126,7 +126,8 @@ test('the cost field keeps ordinary pt-BR typing and refuses malformed amounts i
     ['150,00', '150,00', 15000],
     ['1.234,56', '1.234,56', 123456],
     ['9.876,54', '9.876,54', 987654],
-    ['150.00', '150,00', 15000],
+    // Without a complete insertion the dot is not decided in the field; settling reads it.
+    ['150.00', '150.00', 15000],
     // presentation that cannot change the amount is read; nothing else is deleted
     ['R$ 150,00', '150,00', 15000],
     ['R$150,00', '150,00', 15000],

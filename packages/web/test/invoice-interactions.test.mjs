@@ -861,15 +861,18 @@ test('the A4 button opens the document in a viewer and releases its object URL',
   const created = [], revoked = [], opened = [];
   URL.createObjectURL = () => { const url = `blob:pdf-${created.length + 1}`; created.push(url); return url; };
   URL.revokeObjectURL = url => revoked.push(url);
-  window.open = (url, target) => { opened.push({ url, target }); return null; };
+  const tab = { opener: {}, document: { title: '', body: { textContent: '' } }, location: { href: '' }, close() {} };
+  window.open = (url, target) => { opened.push({ url, target }); return tab; };
   const server = closingFetch({ closings: [baseClosing], detail: baseDetail });
   globalThis.fetch = async (url, options = {}) => (url.endsWith('/pdf') ? new Response(new Blob(['%PDF-']), { status: 200, headers: { 'content-type': 'application/pdf' } }) : server.fetchStub(url, options));
   const { container, root } = await renderClosing(sharedScope());
   try {
     await click(buttonByText(container, 'Abrir PDF A4'));
-    assert.equal(opened.length, 1, 'the document is opened once');
-    assert.equal(opened[0].url, 'blob:pdf-1');
+    assert.equal(opened.length, 1, 'one tab is reserved, inside the click');
+    assert.equal(opened[0].url, '', 'the tab is reserved before the fetch, not after it (auditoria 17/12)');
     assert.equal(opened[0].target, '_blank');
+    assert.equal(tab.opener, null);
+    assert.equal(tab.location.href, 'blob:pdf-1', 'the validated PDF is navigated into that tab');
     assert.deepEqual(revoked, [], 'the viewer keeps the URL while it renders');
     await settle(2);
   } finally { globalThis.fetch = originalFetch; window.open = originalOpen; await unmount(container, root); }
