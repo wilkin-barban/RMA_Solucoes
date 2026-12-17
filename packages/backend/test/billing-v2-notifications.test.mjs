@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { setup, entryPayload } from './helpers.mjs';
+import { collectNotifications, refreshNotifications } from '../src/services/notifications.js';
 
 const req = (ctx, method, url, payload) => ctx.app.inject({ method, url, headers: ctx.headers, ...(payload === undefined ? {} : { payload }) });
 const ok = (r, status = 200) => { assert.equal(r.statusCode, status, r.body); return r.json(); };
@@ -133,12 +135,14 @@ test('a large refresh does not exceed the SQLite bound-variable limit', async ()
 });
 
 // R3-H07: a fixed-monthly contract is a contract too. The unclosed rule never filtered by contract
-// type, and this pins it: a fixed contract without a closing for the previous month is alerted with
+// type, and this pins it: a fixed contract whose vigência covers the previous month (here from
+// mid-month, as the creation wizard registers it) without a closing for that month is alerted with
 // the same text as any other, so the omission the audit saw cannot come from the rule itself.
 test('a fixed-monthly contract without a closing gets the same alert', async () => {
   const ctx = await setup();
   try {
     const fixed = ok(await req(ctx, 'POST', '/api/contracts', { clientId: ctx.clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'FIXED_MONTHLY', monthlyFeeCents: 50000 }), 201);
+    ok(await req(ctx, 'POST', `/api/contracts/${fixed.id}/rates`, { effectiveFrom: `${PREV}-15`, normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 }), 201);
     ok(await req(ctx, 'POST', '/api/notifications/refresh'));
     const list = ok(await req(ctx, 'GET', '/api/notifications'));
     const alert = list.find(item => item.rule === 'missing_closing' && item.contractId === fixed.id);
@@ -150,5 +154,62 @@ test('a fixed-monthly contract without a closing gets the same alert', async () 
     ok(await req(ctx, 'POST', '/api/notifications/refresh'));
     const after = ok(await req(ctx, 'GET', '/api/notifications'));
     assert.equal(after.some(item => item.rule === 'missing_closing' && item.contractId === fixed.id), false);
+  } finally { await ctx.app.close(); }
+});
+
+// A missing closing is only demanded for a month a vigência covered. The fixed "today" values pin
+// the boundaries regardless of the date the suite runs: the month a vigência starts or ends in is
+// actionable even when it covers only part of it, the months before and after are not, and a
+// contract with no vigência at all (or a gap between vigências) has no closing to demand.
+test('missing closing only alerts for months covered by a vigência', async () => {
+  const ctx = await setup();
+  try {
+    const stamp = '2026-01-01T00:00:00.000Z';
+    const addContract = ({ contractType = 'VARIABLE', monthlyFeeCents = 0, rates = [] } = {}) => {
+      const id = randomUUID();
+      ctx.db.prepare(`INSERT INTO contracts (id, client_id, billing_mode, included_visits, retainer_fee_cents, contract_type, monthly_fee_cents, payment_term_days, created_at)
+        VALUES (?, ?, 'HOURLY_FROM_FIRST_VISIT', 0, 0, ?, ?, 30, ?)`).run(id, ctx.clientId, contractType, monthlyFeeCents, stamp);
+      for (const [from, to] of rates) {
+        ctx.db.prepare(`INSERT INTO rate_schedules (id, contract_id, effective_from, effective_to, normal_start, normal_end, extra_end, normal_rate_cents, extra_rate_cents, special_rate_cents, lunch_minutes, dinner_minutes, created_at)
+          VALUES (?, ?, ?, ?, '08:00', '18:00', '22:00', 20000, 28600, 33000, 60, 60, ?)`).run(randomUUID(), id, from, to, stamp);
+      }
+      return id;
+    };
+    const alerted = (contractId, today) => collectNotifications(ctx.db, today)
+      .some(item => item.rule === 'missing_closing' && item.contractId === contractId);
+
+    // Registered mid-month: November is actionable once December starts, October never was.
+    const started = addContract({ rates: [['2026-11-15', null]] });
+    assert.equal(alerted(started, '2026-11-20'), false, 'the month before the first vigência is not chased');
+    assert.equal(alerted(started, '2026-12-01'), true, 'the partial first month is actionable');
+
+    // Vigência ended mid-month: November is still actionable, December is not.
+    const ended = addContract({ rates: [['2026-01-01', '2026-11-15']] });
+    assert.equal(alerted(ended, '2026-12-01'), true, 'the partial last month is actionable');
+    assert.equal(alerted(ended, '2027-01-01'), false, 'the month after the vigência ended is not chased');
+
+    // Inclusive boundaries: touching the month on its first or last day counts, just outside does not.
+    assert.equal(alerted(addContract({ rates: [['2026-11-30', null]] }), '2026-12-01'), true, 'starting on the last day counts');
+    assert.equal(alerted(addContract({ rates: [['2026-01-01', '2026-11-01']] }), '2026-12-01'), true, 'ending on the first day counts');
+    assert.equal(alerted(addContract({ rates: [['2026-12-01', null]] }), '2026-12-01'), false, 'starting next month does not count');
+    assert.equal(alerted(addContract({ rates: [['2026-01-01', '2026-10-31']] }), '2026-12-01'), false, 'ending last month does not count');
+
+    // No vigência, no exigible closing — including a fixed-monthly contract, whose fee alone does
+    // not price a period, and a gap month between two vigências.
+    const fixedNoRate = addContract({ contractType: 'FIXED_MONTHLY', monthlyFeeCents: 50000 });
+    assert.equal(alerted(fixedNoRate, '2026-12-01'), false, 'a contract without any vigência is not chased');
+    assert.equal(alerted(addContract(), '2026-12-01'), false, 'an hourly contract without any vigência is not chased');
+    const gap = addContract({ rates: [['2026-01-01', '2026-03-31'], ['2026-05-01', null]] });
+    assert.equal(alerted(gap, '2026-05-01'), false, 'the uncovered gap month is not chased');
+    assert.equal(alerted(gap, '2026-06-01'), true, 'the month the next vigência covers is actionable');
+
+    // An alert materialized before this rule existed resolves on the next refresh instead of
+    // lingering in the center: the frontend only renders what the backend still collects.
+    const staleId = randomUUID();
+    ctx.db.prepare(`INSERT INTO notifications (id, key, rule, severity, contract_id, client_id, month, title, message, created_at, updated_at)
+      VALUES (?, ?, 'missing_closing', 'warning', ?, ?, '2026-11', 'Contrato sem fechamento', 'x', ?, ?)`)
+      .run(staleId, `missing_closing:${fixedNoRate}:2026-11`, fixedNoRate, ctx.clientId, stamp, stamp);
+    refreshNotifications(ctx.db, '2026-12-16');
+    assert.ok(ctx.db.prepare('SELECT resolved_at FROM notifications WHERE id = ?').get(staleId).resolved_at, 'the stale alert is resolved');
   } finally { await ctx.app.close(); }
 });

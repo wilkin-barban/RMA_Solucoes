@@ -21,6 +21,10 @@ const previousMonth = date => {
   const [year, month] = isoDate(date).split('-').map(Number);
   return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, '0')}`;
 };
+const monthEnd = month => {
+  const [year, monthNumber] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);
+};
 
 // Collects the current conditions. Pure read: the caller decides when to persist them.
 export function collectNotifications(db, today = new Date().toISOString().slice(0, 10)) {
@@ -65,14 +69,20 @@ export function collectNotifications(db, today = new Date().toISOString().slice(
   }
 
   // A month that ended without a closing is only actionable once the next month has started;
-  // there is no stored closing-day configuration yet, so the rule starts on day one.
+  // there is no stored closing-day configuration yet, so the rule starts on day one. It is only
+  // actionable for a month a vigência (rate schedule) actually covered: without a vigência there
+  // is no priced period to close, so a contract registered mid-month is not chased for the month
+  // before its first vigência, nor after its last one ended. A vigência covering only part of the
+  // month still makes that month actionable, because the closing summarizes the whole month.
   const missingMonth = previousMonth(today);
   const contracts = db.prepare(
     `SELECT t.id, t.client_id, t.contract_type, t.billing_mode, clients.name AS client_name
      FROM contracts t JOIN clients ON clients.id = t.client_id
      WHERE t.deleted_at IS NULL AND clients.deleted_at IS NULL
-       AND NOT EXISTS (SELECT 1 FROM monthly_closings c WHERE c.contract_id = t.id AND c.month = ?)`
-  ).all(missingMonth);
+       AND NOT EXISTS (SELECT 1 FROM monthly_closings c WHERE c.contract_id = t.id AND c.month = ?)
+       AND EXISTS (SELECT 1 FROM rate_schedules r WHERE r.contract_id = t.id
+         AND r.effective_from <= ? AND (r.effective_to IS NULL OR r.effective_to >= ?))`
+  ).all(missingMonth, monthEnd(missingMonth), `${missingMonth}-01`);
   for (const row of contracts) {
     items.push({
       key: `${RULES.UNCLOSED}:${row.id}:${missingMonth}`, rule: RULES.UNCLOSED, severity: 'warning', closingId: null,

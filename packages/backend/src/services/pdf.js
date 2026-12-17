@@ -1,4 +1,6 @@
 import PDFDocument from 'pdfkit';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { validCnpj } from '../routes/resources.js';
 
 const BRL = cents => cents == null ? 'Não disponível' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100);
@@ -107,48 +109,126 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
   };
 }
 
+/** Brand palette from branding/README.md (Steel Navy / Safety Amber / Workshop White). */
+const NAVY = '#0F2942', AMBER = '#E86F1A', SLATE = '#334155', STEEL = '#4A5D70';
+const SURFACE = '#F8FAFC', ZEBRA = '#EFF4F8', BORDER = '#D7E0E8';
+const stateLabel = state => ({ DRAFT: 'Rascunho', SENT: 'Enviado', BILLED: 'Faturado', PAID: 'Pago' })[state] ?? state ?? 'Não informada';
+
+/** The primary logo concept from branding/logo-concept-primary.png, cropped to its artwork and
+ * downscaled for print, lives inside the backend package so the API image (which only copies
+ * packages/backend) ships it. A missing asset must never block the document: the header then
+ * falls back to the wordmark in text. */
+const logoPath = fileURLToPath(new URL('../assets/logo-rma.png', import.meta.url));
+let logoCache;
+const logoImage = () => {
+  if (logoCache === undefined) {
+    try { logoCache = readFileSync(logoPath); } catch { logoCache = null; }
+  }
+  return logoCache;
+};
+
 export function buildClosingPdf({ clientName, clientCnpj, closing, summary }) {
   const model = invoiceModel(summary, { clientName, closing });
-  const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Fechamento ${summary.month}`, Author: 'RMA Soluções Industriais' } });
+  const doc = new PDFDocument({
+    size: 'A4', bufferPages: true,
+    margins: { top: 36, bottom: 40, left: 42, right: 42 },
+    info: { Title: `Fechamento ${summary.month}`, Author: 'RMA Soluções Industriais' }
+  });
   const chunks = [];
   doc.on('data', chunk => chunks.push(chunk));
   const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
   const left = doc.page.margins.left;
   const width = doc.page.width - left - doc.page.margins.right;
+  const right = left + width;
+  const competence = `${model.period.slice(5, 7)}/${model.period.slice(0, 4)}`;
   const ensure = height => {
     if (doc.y + height > doc.page.maxY() && doc.y > doc.page.margins.top) doc.addPage();
   };
   const font = (face, size, color) => doc.font(face).fontSize(size).fillColor(color);
+  const rule = (y, color = BORDER, weight = 0.7) =>
+    doc.save().lineWidth(weight).strokeColor(color).moveTo(left, y).lineTo(right, y).stroke().restore();
+
+  // Continuation pages get a compact running header; the first page carries the full brand block.
+  doc.on('pageAdded', () => {
+    font('Helvetica-Bold', 8.5, NAVY).text('RMA Soluções Industriais', left, 20, { lineBreak: false });
+    font('Helvetica', 8.5, STEEL).text(`Fechamento ${competence} · Nº ${model.number}`, left, 20, { width, align: 'right', lineBreak: false });
+    rule(32, AMBER, 1.4);
+    doc.y = doc.page.margins.top;
+  });
+
   const section = title => {
-    font('Helvetica-Bold', 12, '#0F2942');
-    const before = 8, after = 3;
+    font('Helvetica-Bold', 11, NAVY);
     const height = doc.currentLineHeight(true);
     // Keep the heading with at least the first ordinary line or table row.
-    ensure(before + height + after + 17);
-    doc.y += before;
+    ensure(7 + height + 3 + 15);
+    font('Helvetica-Bold', 11, NAVY); // pageAdded running header may have changed the font
+    doc.y += 7;
     const y = doc.y;
-    doc.text(title, left, y, { lineBreak: false });
-    doc.y = y + height + after;
+    doc.save().rect(left, y + 1, 3, height - 2).fill(AMBER).restore();
+    doc.text(title, left + 9, y, { lineBreak: false });
+    doc.y = y + height + 3;
   };
-  const line = text => {
-    font('Helvetica', 10, '#334155');
-    const singleLine = !/[\r\n]/.test(text) && doc.widthOfString(text) <= width;
+  const line = (text, { size = 9.5, color = SLATE, face = 'Helvetica', gap = 0, indent = 0 } = {}) => {
+    font(face, size, color);
+    const singleLine = !/[\r\n]/.test(text) && doc.widthOfString(text) <= width - indent;
     // Reserve the measured height, not an extra line near the bottom of the A4.
     // A genuinely long paragraph can still continue using PDFKit's normal wrapping.
-    const height = singleLine ? doc.currentLineHeight(true) : doc.heightOfString(text, { width });
-    ensure(height);
+    const height = singleLine ? doc.currentLineHeight(true) : doc.heightOfString(text, { width: width - indent });
+    ensure(height + gap);
+    font(face, size, color); // pageAdded running header may have changed the font
     const y = doc.y;
-    doc.text(text, left, y, singleLine ? { lineBreak: false } : { width });
+    doc.text(text, left + indent, y, singleLine ? { lineBreak: false } : { width: width - indent });
     if (singleLine) doc.y = y + height;
+    doc.y += gap;
   };
-  doc.font('Helvetica-Bold').fontSize(16).fillColor('#0F2942').text('RMA Solução e Prestação de Serviços Ltda.');
-  doc.font('Helvetica').fontSize(10).fillColor('#334155').text(model.footer[1]).text(model.footer[2]);
-  section('FATURA DE SERVIÇOS');
-  line(`Número: ${model.number}    Emissão: ${dateBR(model.issueDate)}    Competência: ${model.period.slice(5, 7)}/${model.period.slice(0, 4)}`);
-  line(`Cliente: ${model.client}`);
-  line(`CNPJ do cliente: ${maskedCnpj(clientCnpj)}`);
-  line(`Modalidade: ${model.modality}`);
-  line(`Contrato: ${closing?.contract_id ?? model.contractId}    Situação: ${model.state ?? 'Não informada'}`);
+
+  /* ---- Brand header ---------------------------------------------------- */
+  const headerTop = doc.y;
+  const logo = logoImage();
+  if (logo) {
+    try { doc.image(logo, left, headerTop, { width: 128 }); }
+    catch { font('Helvetica-Bold', 17, NAVY).text('RMA SOLUÇÕES', left, headerTop + 14, { lineBreak: false }); }
+  } else {
+    font('Helvetica-Bold', 17, NAVY).text('RMA SOLUÇÕES', left, headerTop + 14, { lineBreak: false });
+  }
+  font('Helvetica-Bold', 15, NAVY).text('FATURA DE SERVIÇOS', left, headerTop + 2, { width, align: 'right', lineBreak: false });
+  font('Helvetica', 9.5, STEEL).text(`Competência ${competence} · ${stateLabel(model.state)}`, left, headerTop + 22, { width, align: 'right', lineBreak: false });
+  font('Helvetica', 9, STEEL).text(model.footer[1], left, headerTop + 36, { width, align: 'right', lineBreak: false });
+  doc.y = headerTop + 54;
+  rule(doc.y, AMBER, 2);
+  doc.y += 8;
+
+  /* ---- Client / document boxes ----------------------------------------- */
+  const boxGap = 12, boxWidth = (width - boxGap) / 2, pad = 8;
+  const clientRows = [
+    `Cliente: ${model.client}`,
+    `CNPJ do cliente: ${maskedCnpj(clientCnpj)}`,
+    `Modalidade: ${model.modality}`,
+    `Contrato: ${closing?.contract_id ?? model.contractId}`
+  ];
+  const documentRows = [
+    `Número: ${model.number}`,
+    `Emissão: ${dateBR(model.issueDate)}`,
+    `Competência: ${competence}`,
+    `Situação: ${stateLabel(model.state)}`
+  ];
+  const rowHeight = text => {
+    font('Helvetica', 9.5, SLATE);
+    return Math.max(doc.currentLineHeight(true), doc.heightOfString(text, { width: boxWidth - pad * 2 })) + 1;
+  };
+  const boxHeight = Math.max(...[clientRows, documentRows].map(rows => rows.reduce((sum, text) => sum + rowHeight(text), 0))) + pad * 2 - 1;
+  ensure(boxHeight + 4);
+  const boxTop = doc.y;
+  for (const [index, rows] of [clientRows, documentRows].entries()) {
+    const x = left + index * (boxWidth + boxGap);
+    doc.save().roundedRect(x, boxTop, boxWidth, boxHeight, 5).fillAndStroke(SURFACE, BORDER).restore();
+    let y = boxTop + pad;
+    for (const text of rows) {
+      font('Helvetica', 9.5, SLATE).text(text, x + pad, y, { width: boxWidth - pad * 2 });
+      y += rowHeight(text);
+    }
+  }
+  doc.y = boxTop + boxHeight + 6;
   // The external invoice is the reference Ronaldo reconciles against the bank; the payment line
   // documents the manual PIX settlement. Both are omitted when absent, never invented.
   if (model.invoiceNumber) line(`Fatura externa: ${model.invoiceNumber}${model.invoiceTotalCents == null ? '' : ` · ${BRL(model.invoiceTotalCents)}`}${model.invoiceIssuedAt ? ` · emitida em ${dateBR(model.invoiceIssuedAt)}` : ''}${model.dueDate ? ` · vencimento ${dateBR(model.dueDate)}` : ''}`);
@@ -156,53 +236,124 @@ export function buildClosingPdf({ clientName, clientCnpj, closing, summary }) {
     line(`Pagamento: ${dateBR(model.paidAt.slice(0, 10))}${model.pixReference ? ` · PIX ${model.pixReference}` : ''}${model.paidAmountCents == null ? '' : ` · ${BRL(model.paidAmountCents)}`}`);
     line(`CNPJ do pagador: ${displayCnpj(model.payerCnpj)}`);
   }
-  if (model.draft) { ensure(26); doc.font('Helvetica-Bold').fontSize(10).fillColor('#8A3A2A').text('Documento de conferência — não é fatura definitiva.', left, doc.y, { width }); doc.moveDown(0.5); }
-  section('Detalhamento dos serviços');
-  ensure(30);
-  const row = (values, bold = false) => {
-    ensure(17);
-    const y = doc.y;
-    doc.font(bold ? 'Helvetica-Bold' : 'Courier').fontSize(10).fillColor('#0F2942');
-    const x = [48, 180, 280, 410], widths = [130, 95, 125, 137];
-    values.forEach((value, i) => doc.text(String(value), x[i], y, { width: widths[i], align: i ? 'right' : 'left', lineBreak: false }));
-    doc.y = y + 17;
+  if (model.draft) {
+    ensure(24);
+    const y = doc.y + 3;
+    doc.save().roundedRect(left, y, width, 19, 4).fillAndStroke('#FDF0E7', AMBER).restore();
+    font('Helvetica-Bold', 9.5, '#8A3A2A').text('Documento de conferência — não é fatura definitiva.', left, y + 4.5, { width, align: 'center', lineBreak: false });
+    doc.y = y + 23;
+  }
+
+  /* ---- Tables ----------------------------------------------------------- */
+  // columns: [{ x, width, align }]; header repeats when a table crosses a page.
+  const table = columns => {
+    let zebra = false;
+    const drawRow = (values, { header = false, total = false, size = 9.5, heights = null } = {}) => {
+      const rowH = heights ? Math.max(...heights) + 5 : 15;
+      if (!header && doc.y + rowH > doc.page.maxY() && doc.y > doc.page.margins.top) {
+        doc.addPage();
+        zebra = false;
+        drawRow(columns.map(column => column.label), { header: true });
+      }
+      const y = doc.y;
+      if (header) doc.save().rect(left, y, width, rowH).fill(NAVY).restore();
+      else if (total) doc.save().rect(left, y, width, rowH).fill(NAVY).restore();
+      else if (zebra) doc.save().rect(left, y, width, rowH).fill(ZEBRA).restore();
+      values.forEach((value, i) => {
+        const column = columns[i];
+        font(header || total ? 'Helvetica-Bold' : 'Helvetica', total ? 10.5 : size, header || total ? '#FFFFFF' : i === 0 ? SLATE : NAVY);
+        if (heights && i === 0) // a long first cell (e.g. a part name) wraps instead of truncating
+          doc.text(String(value), column.x + pad, y + 2.5, { width: column.width - pad });
+        else
+          doc.text(String(value), column.x + (i === 0 ? pad : column.inset ?? 0), y + (rowH - doc.currentLineHeight(true)) / 2,
+            { width: column.width - (i === 0 ? pad : (column.inset ?? 0) + 6), align: column.align, lineBreak: false, ellipsis: true });
+      });
+      if (!header && !total) rule(y + rowH);
+      doc.y = y + rowH;
+      if (!header) zebra = !zebra;
+    };
+    drawRow(columns.map(column => column.label), { header: true });
+    return drawRow;
   };
-  row(['Faixa', 'Tempo', 'Tarifa/h', 'Valor referencial'], true);
-  for (const band of model.bands) row([band.label, hours(band.minutes), band.mixedRates ? 'tarifas misturadas' : band.rateCents == null ? '—' : BRL(band.rateCents), BRL(band.amountCents)]);
-  if (model.retainerFeeCents != null) row(['Abono mensal', '', '', BRL(model.retainerFeeCents)]);
-  if (model.fixedFeeCents != null) row(['Valor fixo mensal', '', '', BRL(model.fixedFeeCents)]);
-  if (model.partsTotalCents) row(['Peças', '', '', BRL(model.partsTotalCents)]);
-  row(['Total a faturar', '', '', BRL(model.totalCents)], true);
-  // H33: the client reads what each part cost, not only the parts total. The rows reuse the same
-  // four-column layout as the breakdown, with the part name in the first column.
+  const moneyColumn = { x: right - 112, width: 112, align: 'right', label: 'Valor' };
+
+  section('Detalhamento dos serviços');
+  const breakdownRow = table([
+    { x: left, width: 190, align: 'left', label: 'Faixa' },
+    { x: left + 190, width: 92, align: 'right', label: 'Tempo' },
+    { x: left + 282, width: 117, align: 'right', label: 'Tarifa/h' },
+    { ...moneyColumn, label: 'Valor referencial' }
+  ]);
+  for (const band of model.bands) breakdownRow([band.label, hours(band.minutes), band.mixedRates ? 'tarifas misturadas' : band.rateCents == null ? '—' : BRL(band.rateCents), BRL(band.amountCents)]);
+  if (model.retainerFeeCents != null) breakdownRow(['Abono mensal', '', '', BRL(model.retainerFeeCents)]);
+  if (model.fixedFeeCents != null) breakdownRow(['Valor fixo mensal', '', '', BRL(model.fixedFeeCents)]);
+  if (model.partsTotalCents) breakdownRow(['Peças', '', '', BRL(model.partsTotalCents)]);
+  breakdownRow(['Total a faturar', '', '', BRL(model.totalCents)], { total: true });
+
+  // H33: the client reads what each part cost, not only the parts total.
   if (model.parts.length) {
     section('Peças');
+    const partRow = table([
+      { x: left, width: width - 112, align: 'left', label: 'Peça' },
+      moneyColumn
+    ]);
     for (const part of model.parts) {
-      ensure(17);
-      const y = doc.y;
-      doc.font('Helvetica').fontSize(10).fillColor('#334155').text(part.name, left, y, { width: 330, lineBreak: false, ellipsis: true });
-      doc.font('Courier').fillColor('#0F2942').text(part.costCents == null ? 'não disponível' : BRL(part.costCents), 410, y, { width: 137, align: 'right', lineBreak: false });
-      doc.y = y + 17;
+      font('Helvetica', 9.5, SLATE);
+      const nameHeight = doc.heightOfString(part.name, { width: width - 112 - pad });
+      partRow([part.name, part.costCents == null ? 'não disponível' : BRL(part.costCents)],
+        nameHeight > doc.currentLineHeight(true) ? { heights: [nameHeight] } : {});
     }
-  } else if (!model.partsTotalCents) line('Peças: nenhuma peça registrada no período.');
+  } else if (!model.partsTotalCents) { doc.y += 5; line('Peças: nenhuma peça registrada no período.', { gap: 2 }); }
+
   // Keep both subtotals together, even near a page break.
-  ensure(42);
-  doc.font('Helvetica-Bold').fontSize(10).fillColor('#0F2942')
-    .text(`Total de visitas: ${BRL(model.visitSubtotalCents)}`, left, doc.y, { width })
-    .text(`Total de peças: ${BRL(model.partsTotalCents)}`, left, doc.y, { width });
-  doc.moveDown(0.3);
+  ensure(38);
+  doc.y += 5;
+  const subtotalTop = doc.y;
+  doc.save().roundedRect(right - 232, subtotalTop, 232, 32, 5).fillAndStroke(SURFACE, BORDER).restore();
+  font('Helvetica-Bold', 9.5, NAVY)
+    .text(`Total de visitas: ${BRL(model.visitSubtotalCents)}`, right - 232 + pad, subtotalTop + 4, { width: 232 - pad * 2, align: 'right', lineBreak: false })
+    .text(`Total de peças: ${BRL(model.partsTotalCents)}`, right - 232 + pad, subtotalTop + 18, { width: 232 - pad * 2, align: 'right', lineBreak: false });
+  doc.y = subtotalTop + 36;
+
   if (model.visitRows.length) {
     section('Visitas');
-    line(!model.classified ? 'Abono mensal: informação indisponível neste fechamento antigo.' : model.fixedFeeCents != null ? 'Visitas ordinárias incluídas no valor fixo mensal.' : model.includedQuota == null ? 'Sem abono mensal neste contrato.' : `Incluídas utilizadas: ${model.includedVisits.length} de ${model.includedQuota} · Excedentes: ${model.excessVisits ?? 0}`);
+    line(!model.classified ? 'Abono mensal: informação indisponível neste fechamento antigo.' : model.fixedFeeCents != null ? 'Visitas ordinárias incluídas no valor fixo mensal.' : model.includedQuota == null ? 'Sem abono mensal neste contrato.' : `Incluídas utilizadas: ${model.includedVisits.length} de ${model.includedQuota} · Excedentes: ${model.excessVisits ?? 0}`, { size: 9, color: STEEL, gap: 3 });
+    const visitRow = table([
+      { x: left, width: 76, align: 'left', label: 'Data' },
+      { x: left + 76, width: 98, align: 'left', inset: 6, label: 'Horário' },
+      { x: left + 174, width: 62, align: 'right', label: 'Duração' },
+      { x: left + 236, width: width - 236 - 112, align: 'left', inset: 10, label: 'Classificação' },
+      moneyColumn
+    ]);
     for (const visit of model.visitRows) {
-      line(`${dateBR(visit.date)} · ${visit.start ?? '—'}–${visit.end ?? '—'}${visit.workedMinutes ? ` · ${hours(visit.workedMinutes)}` : ''} · ${visit.label} · ${BRL(visit.amountCents)}`);
-      if (model.mixedRates && visit.detail) line(`    ${visit.detail}`);
+      visitRow([
+        dateBR(visit.date),
+        `${visit.start ?? '—'}–${visit.end ?? '—'}`,
+        visit.workedMinutes ? hours(visit.workedMinutes) : '—',
+        visit.label,
+        BRL(visit.amountCents)
+      ]);
+      if (model.mixedRates && visit.detail) line(`    ${visit.detail}`, { size: 8.5, color: STEEL });
     }
   } else line('Nenhuma visita registrada no mês.');
+
   section('Como foi calculado');
-  for (const note of model.notes) line(note);
+  for (const note of model.notes) line(`•  ${note}`, { size: 8.5, color: STEEL, indent: 11 });
   section('Prestador');
-  for (const item of model.footer) line(item);
+  for (const [index, item] of model.footer.entries())
+    line(item, index === 0 ? { face: 'Helvetica-Bold', color: NAVY } : { size: 9, color: STEEL });
+
+  /* ---- Footer on every page --------------------------------------------- */
+  const pages = doc.bufferedPageRange();
+  for (let i = 0; i < pages.count; i++) {
+    doc.switchToPage(pages.start + i);
+    doc.page.margins.bottom = 12; // footer sits below the content margin; writing there must not add pages
+    const footerY = doc.page.height - 28;
+    rule(footerY - 6);
+    font('Helvetica', 7.5, STEEL)
+      .text(`${model.footer[0]} · ${model.footer[1]}`, left, footerY, { lineBreak: false })
+      .text(`Página ${i + 1} de ${pages.count}`, left, footerY, { width, align: 'right', lineBreak: false });
+  }
   doc.end();
   return done;
 }

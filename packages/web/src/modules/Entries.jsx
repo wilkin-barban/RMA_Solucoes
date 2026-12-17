@@ -427,7 +427,7 @@ export function EntryAmount({ id, refreshKey }) {
   </span>;
 }
 
-function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEntry, reportIssue }) {
+export function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEntry, reportIssue }) {
   const [parts, setParts] = useState(null);
   const [writable, setWritable] = useState(false);
   const [checkingClosing, setCheckingClosing] = useState(true);
@@ -438,9 +438,30 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
   const [form, setForm] = useState({ name: '', cost: '', notes: '', equipmentId: '' });
   const dialog = useDialog();
   const machines = equipments.filter(item => (entry.equipmentIds ?? []).includes(item.id));
+  // The machine the form will actually save. An explicit choice that is still linked to this
+  // visit wins; otherwise a new part with exactly one linked machine is preselected to it, so
+  // linking the only machine (even while this panel stays open, or before the equipment list
+  // arrives) never forces selecting it again and the first attempt already adds the part.
+  // Deriving it instead of storing it keeps it honest when the linked set changes: becoming
+  // several machines drops back to an explicit choice, and a stale choice is never submitted.
+  // Editing is the exception: a part whose machine was unlinked is not silently reassigned to
+  // the sole remaining machine, it waits for an explicit choice like several machines do.
+  const selectedMachineId = machines.some(item => item.id === form.equipmentId)
+    ? form.equipmentId
+    : !editing && machines.length === 1 ? machines[0].id : '';
   const reload = async () => setParts(await api.parts(entry.id));
   useEffect(() => {
     let active = true;
+    // A different visit never inherits this form: the caller already remounts the panel per
+    // visit, and resetting here keeps that true even if the panel is ever reused in place, so
+    // neither an edit in progress nor a machine choice can leak into the next visit.
+    setEditing(null);
+    setForm({ name: '', cost: '', notes: '', equipmentId: '' });
+    setParts(null);
+    setError('');
+    setWritable(false);
+    setCheckingClosing(true);
+    setClosingMessage('Verificando a situação do mês…');
     api.parts(entry.id).then(data => { if (active) setParts(data); }).catch(problem => { if (active) setError(parameterError(problem)); });
     api.closings(contractId).then(rows => {
       if (!active) return;
@@ -479,7 +500,7 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
     const costCents = parseBrlCents(costText);
     const refusal = costCents === null ? costRefusal(costText) : costCents > 100000000 ? costLimitRefusal(costText) : '';
     if (refusal) { setError(refusal); return; }
-    const body = { equipmentId: form.equipmentId, name: form.name.trim(), costCents, notes: form.notes };
+    const body = { equipmentId: selectedMachineId, name: form.name.trim(), costCents, notes: form.notes };
     if (!body.name || !machines.some(item => item.id === body.equipmentId)) { setError('Informe o nome e selecione uma máquina deste lançamento.'); return; }
     await mutate(async () => { if (editing) await api.updatePart(editing, body); else await api.createPart({ ...body, entryId: entry.id }); reset(); });
   }
@@ -514,7 +535,7 @@ function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEnt
       </div>}
       <label>Nome<input className="field" required maxLength={200} value={form.name} disabled={!writable || busy} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
       <label>Custo (R$)<input className="field" required inputMode="decimal" value={form.cost} disabled={!writable || busy} onChange={event => editCost(event.target.value, event)} /></label>
-      {!checkingClosing && <label>Máquina<select className="field parts-machine-select" required value={form.equipmentId} disabled={!writable || busy || !machines.length} onChange={event => setForm(current => ({ ...current, equipmentId: event.target.value }))}><option value="">Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+      {!checkingClosing && <label>Máquina<select className="field parts-machine-select" required value={selectedMachineId} disabled={!writable || busy || !machines.length} onChange={event => setForm(current => ({ ...current, equipmentId: event.target.value }))}><option value="">Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       <label>Observações<textarea className="field" maxLength={2000} value={form.notes} disabled={!writable || busy} onChange={event => setForm({ ...form, notes: event.target.value })} /></label>
       <div className="flex gap-2"><button data-support-target={editing?'entries-save-part':'entries-add-part'} className="btn btn-primary" disabled={!writable || busy || !machines.length}>{editing ? 'Salvar peça' : 'Adicionar peça'}</button>{editing && <button data-support-target="entries-cancel-part" type="button" className="btn" onClick={reset}>Cancelar</button>}</div>
     </form>
