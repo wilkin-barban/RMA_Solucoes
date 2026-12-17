@@ -5,7 +5,7 @@ import { guideDock, guideTip } from './support-guide-dock.mjs';
 import { GUIDE_APPEAR_WINDOW_MS, guideOptions, modalOpen, radarKey, radarLabel, resolveGuideTarget } from './support-assistance.mjs';
 
 export function useRadar(revision,paused,module){
-  const [result,setResult]=useState(null),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
+  const [result,setResult]=useState(null),[total,setTotal]=useState(0),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
   useEffect(()=>{
     if(paused)return;
     let active=true,busy=false;
@@ -14,14 +14,17 @@ export function useRadar(revision,paused,module){
       busy=true;
       try{
         const data=await api.supportRadar();
-        if(active){setResult(data.items.filter(item=>radarLabel(item.code)));setFailed(false);}
-      }catch{if(active){setResult(null);setFailed(true);}}
+        // The radar answers at most three items by design; `total` is how
+        // many pendencies exist, so the panel can say what it is not
+        // showing (auditoria post-#52, H2).
+        if(active){setResult(data.items.filter(item=>radarLabel(item.code)));setTotal(Number.isFinite(data.total)?data.total:data.items.length);setFailed(false);}
+      }catch{if(active){setResult(null);setTotal(0);setFailed(true);}}
       finally{busy=false;}
     };
     const start=setTimeout(load,300),repeat=setInterval(load,60000);
     return ()=>{active=false;clearTimeout(start);clearInterval(repeat);};
   },[revision,paused,retry,module]);
-  return {items:result,failed,reload:()=>setRetry(value=>value+1)};
+  return {items:result,total,failed,reload:()=>setRetry(value=>value+1)};
 }
 
 export function RadarItems({items,onOpen,clients=[]}){

@@ -117,9 +117,11 @@ Os campos são **Vigente desde** (e **Válida até**, opcional), os três preço
 
 **Pausas:** almoço e janta têm duração configurável na vigência, de 0 a 1440 minutos. A tela de lançamento ainda rotula as caixas como "(1h)", mesmo se a vigência tiver outro valor — o que vale é o valor da vigência. Confira a prévia do cálculo: o quadro mostra os totais por faixa, mas não mostra de qual faixa a pausa foi retirada, e não presuma que o desconto "pula" para outra faixa quando aquela não existe na visita. Se o total não baixar como você espera, pare e confira horários e vigência antes de salvar.
 
-**Se faltar vigência** para a data: cadastre primeiro a vigência que cobre a data. O assistente de cadastro bloqueia esse erro; no formulário principal a prévia mostra o problema, mas nem todo lançamento é recusado ao salvar — ausência, visita sem cobrança e visita incluída podem ser guardadas sem vigência. Não use isso como atalho: visita que cobra horas sem vigência não tem preço certo.
+**Se faltar vigência** para a data: cadastre primeiro a vigência que cobre a data. O assistente de cadastro bloqueia esse erro; no formulário principal a prévia mostra o problema. Visita **Cobrado** sem vigência que cubra a data **não é salva**: o painel recusa e pede para cadastrar a vigência primeiro. Só ausência, visita sem cobrança e visita incluída no abono podem ser guardadas sem vigência, porque valem R$ 0,00 de horas.
 
 Excluir uma vigência é **definitivo** (não vai para a Lixeira).
+
+**Como as vigências se encadeiam.** Você não precisa fechar a vigência antiga ao cadastrar a nova: ao salvar a nova, a anterior termina sozinha no dia anterior. O sistema não aceita duas vigências cobrindo a mesma data, nem deixar datas sem tarifa ao editar ou excluir — se a mudança deixasse um buraco, ele recusa e explica o motivo. A única vigência do contrato não pode ser excluída. E nenhuma vigência pode ser criada, editada ou excluída se isso mexer num mês que já foi enviado: mês fechado não muda.
 
 ## 3.4 Feriados
 
@@ -295,6 +297,10 @@ Esta é a regra mais importante do capítulo:
 
 Exemplo: abono de R$ 800,00 com 2 incluídas. Três visitas Cobrado no mês: as duas primeiras ficam R$ 0,00 de horas; a terceira, de 4 horas normais a R$ 180,00, vale R$ 720,00. Com uma peça de R$ 120,00, o mês é R$ 800,00 + R$ 720,00 + R$ 120,00 = **R$ 1.640,00**. Peças são cobradas também nas visitas incluídas.
 
+**Dois cuidados com a cota.** Se você lançar depois uma visita com data mais antiga do que outra que já estava lançada, a ordem muda: a incluída passa a ser a mais antiga, e a outra pode passar a cobrar — confira a lista do mês depois de lançar. E a visita incluída vale zero por inteiro: mesmo que ela caia em horário extra, especial, sábado, domingo ou feriado, não entra diferença nenhuma; a cota cobre a visita toda, não só as horas normais.
+
+**O abono não se parte.** O valor do abono mora no contrato, não na vigência: ele é cobrado uma vez por mês, inteiro, mesmo que você cadastre uma vigência nova no meio do mês. A vigência nova muda só o preço das horas das visitas daquele dia em diante — no abono, só das visitas que passam da cota.
+
 ## 8.2 Por hora
 
 Cada visita Cobrado é cobrada pelas horas desde a primeira. Sem visita, não há cobrança de horas; peças só existem dentro de uma visita.
@@ -377,7 +383,7 @@ Em **Suporte** ficam: **Suporte técnico** (e-mail e página profissional de que
 
 Clique na mascote para conversar; arraste se ela estiver na frente de um botão. Ela responde sobre a tela e, quando você pede, **troca de módulo** pelo caminho seguro. Ela não salva, não apaga, não fecha mês, não paga e não manda mensagem a cliente.
 
-Os lembretes e o radar de pendências acompanham o estado atual do trabalho: ao criar um fechamento ou registrar uma fatura, o aviso muda na hora. Se a fatura registrada estiver abaixo do total apurado, o aviso diz que o fechamento fica bloqueado para faturar e pagar até a fatura ser corrigida. O radar aberto cabe na tela, também no celular, e o botão **Fechar radar** fica no topo do painel, sem precisar rolar a página.
+Os lembretes e o radar de pendências acompanham o estado atual do trabalho: ao criar um fechamento ou registrar uma fatura, o aviso muda na hora. Se a fatura registrada estiver abaixo do total apurado, o aviso diz que o fechamento fica bloqueado para faturar e pagar até a fatura ser corrigida. O radar aberto cabe na tela, também no celular, e o botão **Fechar radar** fica no topo do painel, sem precisar rolar a página. O radar lista as três pendências mais urgentes; quando há mais, ele avisa com **+N mais pendências** — as outras continuam lá, só não aparecem na lista curta. E se você fechar o radar e sair da **Visão geral**, ao voltar pelo menu ele reaparece com as pendências do momento.
 
 ![A mascote com a conversa aberta, dados demo](assets/14-mascote.png)
 

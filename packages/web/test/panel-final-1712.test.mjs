@@ -121,3 +121,13 @@ test('save action: synchronous lock, one success panel, one actionable error', a
     assert.equal(container.querySelectorAll('.inline-message').length, 1);
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
+
+test('radar re-offers everything on a navigation arrival, and the keys stay seen', () => {
+  const gate = createRadarGate(1000);
+  assert.deepEqual(gate.offerNew(['a', 'b'], 0), ['a', 'b'], 'first offer of the session');
+  assert.equal(gate.offerNew(['a', 'b'], 5000), null, 'in place, nothing new is re-offered');
+  assert.deepEqual(gate.offerAll(['a', 'b', 'c'], 6000), ['a', 'b', 'c'], 'arriving by navigation offers the whole current radar, seen or not');
+  assert.equal(gate.offerNew(['a', 'b', 'c'], 7000), null, 'what the arrival offered counts as seen afterwards');
+  assert.deepEqual(gate.offerAll(['a', 'a'], 8000), ['a'], 'duplicates collapse on the arrival offer too');
+  assert.equal(gate.offerAll([], 9000), null, 'an empty radar offers nothing');
+});

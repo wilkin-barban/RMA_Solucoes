@@ -12,7 +12,7 @@ import { aiIsAvailable, browserMascotStorage, claimNamingInvite, clearMascotName
 import { canOpenClosing, guidanceMessage, operationalModules, reminderScope } from './support-reminders.mjs';
 import { createTutorialGate, parseTutorialCommand, stepAfter, tutorialDismissKey, tutorialScripts } from './support-tutorial.mjs';
 import { parseAskCommand } from './support-commands.mjs';
-import { canPlayIdle, nextIdleDelayMs, pickIdleAct } from './support-mascot-idle.mjs';
+import { canPlayIdle, IDLE_ENTER_MS, IDLE_EXIT_MS, nextIdleDelayMs, pickIdleAct } from './support-mascot-idle.mjs';
 
 const pdfName = 'central-noturna-guia-primeiros-passos.pdf';
 const errors = {
@@ -333,9 +333,16 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
   const current=useOperational(operationalModules.has(module)?scope:null,revision,blocked);
   const radar=useRadar(revision,blocked||!current.pageVisible,module);
   const [radarNotice,setRadarNotice]=useState(null);
+  // Armed whenever the operator is away from Visão geral, so coming back
+  // through the menu re-offers the whole current radar (post-#52 H2). It
+  // is only spent by an offer that actually lands: the radar data may
+  // still be loading when the module first changes.
+  const radarArrival=useRef(false);
+  useEffect(()=>{if(module!=='overview')radarArrival.current=true;},[module]);
   const [guide,setGuide]=useState(null),[dock,setDock]=useState(null),[rateGuide,setRateGuide]=useState(null);
   const [manualMotion,setManualMotion]=useState(false);
-  const [idleAct,setIdleAct]=useState(null), [idleCycle,setIdleCycle]=useState(0);
+  const [idleShow,setIdleShow]=useState(null), [idleCycle,setIdleCycle]=useState(0);
+  const idleShowRef=useRef(null), idleExitTimer=useRef(null);
   const [dragging,setDragging]=useState(false), [hovered,setHovered]=useState(false), [focused,setFocused]=useState(false);
   const lastIdleAct=useRef(null);
   const [tutorial,setTutorial]=useState(null), [tutorialNotice,setTutorialNotice]=useState('');
@@ -428,8 +435,9 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
     const settle=setTimeout(()=>{
       if(document.visibilityState==='hidden'||document.querySelector('[aria-modal="true"]'))return;
       const keys=JSON.parse(radarStamp);
-      const fresh=radarGate.offerNew?radarGate.offerNew(keys):(radarGate.offer(keys)?keys:null);
-      if(fresh?.length)setRadarNotice(fresh);
+      const fresh=radarArrival.current&&radarGate.offerAll?radarGate.offerAll(keys)
+        :radarGate.offerNew?radarGate.offerNew(keys):(radarGate.offer(keys)?keys:null);
+      if(fresh?.length){radarArrival.current=false;setRadarNotice(fresh);}
     },850);
     return ()=>clearTimeout(settle);
   },[radarStamp,module,blocked,open,current.pageVisible,radarGate,readyGuide]);
@@ -576,22 +584,41 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
     return ()=>document.removeEventListener('keydown',onEscape);
   },[blocked,open]);
   // Idle repertoire: one short maintenance act every 20-40 s of real idle
-  // time. Any active state (drag, chat, tutorial, pointing, radar/popover,
-  // modal, hover/focus, hidden page, reduced motion) cancels it at once.
+  // time. Acts never cut in or out: each one fades in from the neutral pose
+  // (phase 'enter'), plays, then fades out ('exit') before the stage clears,
+  // and any active state (drag, chat, tutorial, pointing, radar/popover,
+  // modal, hover/focus, hidden page, reduced motion) sends a playing act
+  // through that same exit instead of dropping it at once.
   const idleAllowed=canPlayIdle({blocked,open,tutorial:Boolean(tutorial),guiding:Boolean(readyGuide),
     radar:showRadar||showRadarFailure,nudge:Boolean(nudge||tutorialNudge),dragging,hovered,focused,
     hidden:Boolean(aim?.hidden),pageVisible:current.pageVisible,
     reducedMotion:typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches});
+  const showIdle=next=>{idleShowRef.current=next;setIdleShow(next);};
+  const beginIdleExit=()=>{
+    const current=idleShowRef.current;
+    if(!current||current.phase==='exit')return;
+    showIdle({id:current.id,phase:'exit'});
+    clearTimeout(idleExitTimer.current);
+    idleExitTimer.current=setTimeout(()=>{
+      idleExitTimer.current=null;showIdle(null);setIdleCycle(c=>c+1);
+    },IDLE_EXIT_MS);
+  };
+  useEffect(()=>()=>clearTimeout(idleExitTimer.current),[]);
   useEffect(()=>{
-    if(!idleAllowed){setIdleAct(null);return;}
-    let clearTimer=null;
+    if(!idleAllowed){beginIdleExit();return;}
+    if(idleShowRef.current)return; // an act is entering, playing or leaving; its timers drive it
+    let cancelled=false;
+    const timers=[];
     const wait=Number.isFinite(idleDelayMs)?idleDelayMs:nextIdleDelayMs(idleRandom);
-    const timer=setTimeout(()=>{
+    timers.push(setTimeout(()=>{
+      if(cancelled)return;
       const act=pickIdleAct(idleRandom,lastIdleAct.current);
-      lastIdleAct.current=act.id;setIdleAct(act.id);
-      clearTimer=setTimeout(()=>{setIdleAct(null);setIdleCycle(c=>c+1);},act.durationMs);
-    },wait);
-    return ()=>{clearTimeout(timer);if(clearTimer)clearTimeout(clearTimer);};
+      lastIdleAct.current=act.id;
+      showIdle({id:act.id,phase:'enter'});
+      timers.push(setTimeout(()=>{if(!cancelled)showIdle({id:act.id,phase:'play'});},IDLE_ENTER_MS));
+      timers.push(setTimeout(()=>{if(!cancelled)beginIdleExit();},IDLE_ENTER_MS+act.durationMs));
+    },wait));
+    return ()=>{cancelled=true;timers.forEach(clearTimeout);};
   },[idleAllowed,idleCycle,idleRandom,idleDelayMs]);
   function persist(value) {
     customPosition.current=true;
@@ -637,7 +664,7 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
       onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
       onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}setManualMotion(true);endGuide();setOpen(v=>!v);}}
       onContextMenu={e=>{e.preventDefault();endGuide();if(onOpenSupport()===false){setChatProblem(paymentNavigationMessage);setOpen(true);return;}setOpen(false);}}>
-      <MascotArt mode={aim?.direction?'pointing':showRadar||nudge?'notice':open?(chatGesture?.mode??'listening'):'idle'} direction={aim?.direction} dock={aim} gestureKey={chatGesture?.key} idleAct={idleAllowed?idleAct:null}/>
+      <MascotArt mode={aim?.direction?'pointing':showRadar||nudge?'notice':open?(chatGesture?.mode??'listening'):'idle'} direction={aim?.direction} dock={aim} gestureKey={chatGesture?.key} idleAct={idleShow?.id??null} idlePhase={idleShow?.phase??null}/>
     </button>
     {!blocked&&readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onDock={aimGuide} onDone={endGuide} launcher={launcher} quiet={Boolean(tutorial)}/>}
     {showRadar&&<section className="panel support-nudge" style={radarStyle} ref={advisoryRef} aria-label="Radar de pendências">
@@ -646,6 +673,10 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
         <button data-support-explain="mascot-radar-close" type="button" className="btn" onClick={()=>{setRadarNotice(null);launcher.current?.focus();}}>Fechar radar</button>
       </div>
       <RadarItems items={radarItems} onOpen={radarOpen} clients={clients}/>
+      {/* The radar lists the three most urgent pendencies by design; when
+          more exist than the panel is showing, it says so instead of
+          letting them read as resolved (post-#52, H2). */}
+      {radar.total>radarItems.length&&<p className="support-radar-more">+{radar.total-radarItems.length} mais {radar.total-radarItems.length===1?'pendência':'pendências'}</p>}
     </section>}
     {showRadarFailure&&<section className="panel support-nudge" style={radarStyle} ref={advisoryRef} aria-label="Radar de pendências indisponível">
       <p className="inline-message inline-message--danger" role="alert">Não foi possível atualizar o radar de pendências agora. O restante do painel continua disponível.</p>

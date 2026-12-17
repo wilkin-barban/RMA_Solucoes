@@ -14,6 +14,15 @@ const clamp01 = value => {
   return Number.isFinite(n) ? Math.min(0.999999, Math.max(0, n)) : 0;
 };
 
+// Every act enters and leaves through the neutral pose: a short fade/settle
+// in (IDLE_ENTER_MS), the act itself, then a fade/settle out (IDLE_EXIT_MS).
+// The component's sequencer owns these phases, so an act is always fully out
+// before anything else takes the stage and two acts can never overlap. The
+// matching keyframes live in support.css (support-mascot-act-in/-out and
+// support-mascot-prop-in); keep the durations in sync.
+export const IDLE_ENTER_MS = 450;
+export const IDLE_EXIT_MS = 400;
+
 // One act every 20-40 s of real idle time.
 export function nextIdleDelayMs(random = Math.random) {
   return 20000 + Math.floor(clamp01(random) * 20001);

@@ -54,3 +54,25 @@ test('N1: radar names a below-total invoice before a plain sent review', () => {
     assert.deepEqual(ok.items.map(item => item.code), ['review_sent'], 'at the total the radar goes back to the plain review');
   } finally { db.close(); }
 });
+
+test('H2 (post-#52): the radar keeps its three-item limit and reports the full total', () => {
+  const db = openDatabase(':memory:');
+  const stamp = new Date().toISOString();
+  const currentMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(new Date());
+  const cid = n => 'a0000000-0000-4000-8000-00000000000' + n;
+  const kid = n => 'a1000000-0000-4000-8000-00000000000' + n;
+  const make = (n, state) => {
+    db.prepare('INSERT INTO clients(id,name,created_at) VALUES(?,?,?)').run(cid(n), 'Cliente H2 ' + n, stamp);
+    db.prepare("INSERT INTO contracts(id,client_id,billing_mode,created_at) VALUES(?,?,'HOURLY_FROM_FIRST_VISIT',?)").run(kid(n), cid(n), stamp);
+    if (state) db.prepare('INSERT INTO monthly_closings(id,contract_id,month,state,created_at,updated_at) VALUES(?,?,?,?,?,?)').run('a2000000-0000-4000-8000-00000000000' + n, kid(n), currentMonth, state, stamp, stamp);
+  };
+  make(1, 'SENT'); make(2, 'SENT'); make(3, 'SENT'); make(4, 'DRAFT'); make(5, 'DRAFT'); make(6, null);
+  try {
+    const global = operationalRadar(db);
+    assert.equal(global.items.length, 3, 'the listing stays limited to the three most urgent');
+    assert.equal(global.total, 5, 'the total counts every pendency, listed or not');
+    const scoped = operationalRadar(db, new Date(), { clientId: cid(4), contractId: kid(4), month: currentMonth });
+    assert.equal(scoped.items.length, 1, 'the scope still sees its own pendency');
+    assert.equal(scoped.total, 1, 'the total respects the same scope as the listing');
+  } finally { db.close(); }
+});

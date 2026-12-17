@@ -105,6 +105,7 @@ test('radar returns only three actionable pointers, ordered and private, without
    {code:'rate_expiring',clientId:f.otherClient,contractId:f.otherContract,month,until:date},
    {code:'complete_invoice',clientId:f.clientId,contractId:f.contractId,month:'2000-03'}
  ]);
+ assert.equal(result.json().total,4,'the total counts the pendency the three-item listing leaves out');
  assert.doesNotMatch(result.body,/Never projected|Other client|"invoice[^"]*":|"amount[^"]*":/);
  assert.deepEqual(f.db.serialize(),before);
  rate(f.otherContract,next.toISOString().slice(0,10),null);
@@ -112,7 +113,7 @@ test('radar returns only three actionable pointers, ordered and private, without
  assert.deepEqual((await f.radar()).json().items.map(x=>x.code),['review_sent','review_billed','review_draft']);
  f.db.prepare('UPDATE contracts SET active=0 WHERE id=?').run(f.contractId);
  f.db.prepare('UPDATE clients SET deleted_at=? WHERE id=?').run(now,f.otherClient);
- assert.deepEqual((await f.radar()).json(),{items:[]});
+ assert.deepEqual((await f.radar()).json(),{items:[],total:0});
 });
 
 test('R8-OBS-06: a legacy token without sid cannot read operational or radar projections',async t=>{

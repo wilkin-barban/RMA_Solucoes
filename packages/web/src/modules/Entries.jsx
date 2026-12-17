@@ -110,6 +110,13 @@ export default function Entries({ shared }) {
     ? currentSummary.status : 'loading';
   const dialog = useDialog();
   const loadToken = useRef(0);
+  // One idempotency key per draft, not per render: the payload below is
+  // memoised by identity, and a fresh UUID on every rebuild would both
+  // defeat the key's purpose and re-fire the preview effect (see the
+  // effectiveEquipmentIds note). A new draft — new scope or a saved
+  // visit — gets a new key.
+  const draftUuid = useRef(null);
+  if (draftUuid.current === null) draftUuid.current = crypto.randomUUID();
   const scopeRef = useRef({ contractId, month });
   scopeRef.current = { contractId, month };
 
@@ -133,6 +140,7 @@ export default function Entries({ shared }) {
   };
   useEffect(() => {
     let alive = true;
+    draftUuid.current = crypto.randomUUID();
     if (!contractId || !month) {
       loadToken.current += 1;
       setEntries(null); setSummaryLoad(null); setEquipmentLoad({ clientId: '', items: [], status: 'loading' }); setError(''); save.setFeedback(null); setPristine(false);
@@ -205,10 +213,20 @@ export default function Entries({ shared }) {
   // until the operator makes one, a new visit with exactly one machine of
   // the client is preselected to it, as the parts form already derived.
   // Editing always reads the visit's own stored machines.
-  const effectiveEquipmentIds = editing || equipmentTouched ? form.equipmentIds
-    : equipments.length === 1 ? [equipments[0].id] : form.equipmentIds;
+  // The derived list is memoised on purpose: the payload is memoised by
+  // identity and the preview effect is keyed on it, so a fresh array on
+  // every render (the single-machine branch built one inline) rebuilt the
+  // payload each render — the effect then cleared the preview and asked
+  // again ~every 300 ms, which read as a flicker on entering the module
+  // and kept the preview from ever settling while typing a new visit
+  // (auditoria post-#52: destello + H1). In editing the value was already
+  // the stable form list, which is why the preview only failed in the
+  // new-visit form with exactly one machine.
+  const effectiveEquipmentIds = useMemo(() => (editing || equipmentTouched ? form.equipmentIds
+    : equipments.length === 1 ? [equipments[0].id] : form.equipmentIds),
+  [editing, equipmentTouched, form.equipmentIds, equipments]);
   const payload = useMemo(() => ({
-    clientUuid: editing?.clientUuid ?? crypto.randomUUID(), contractId, date: form.date, attendance: form.attendance,
+    clientUuid: editing?.clientUuid ?? draftUuid.current, contractId, date: form.date, attendance: form.attendance,
     start: form.attendance === 'ABSENCE' ? undefined : form.start, end: form.attendance === 'ABSENCE' ? undefined : form.end,
     lunch: form.lunch, dinner: form.dinner, holiday: form.holiday, note: form.note || undefined,
     equipmentIds: effectiveEquipmentIds,
@@ -264,6 +282,8 @@ export default function Entries({ shared }) {
       setForm({ ...blank, date: savedDate });
       setEquipmentTouched(false);
       setPristine(true);
+      // The saved visit keeps its key; the clean form is a new draft.
+      draftUuid.current = crypto.randomUUID();
       setPreview(null); setPreviewError('');
       await load();
       shared.refreshData?.();
