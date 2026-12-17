@@ -907,3 +907,65 @@ test('the invoice form sends a negotiated due date and omits it when left empty'
     assert.equal(saved.body.dueDate, '2026-11-20', 'the negotiated date reaches the API in ISO form');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
+
+// Reauditoria 17/12: the module used to block «Marcar como faturado» for ANY difference and
+// call a larger invoice "abaixo do total apurado", while the backend only refuses a smaller
+// one. Smaller stays blocked with the reason on the one invoice panel, equal and larger
+// advance, and the larger invoice is named the official document.
+for (const { name, invoiceTotalCents, differenceCents } of [
+  { name: 'smaller', invoiceTotalCents: 19900, differenceCents: -100 },
+  { name: 'equal', invoiceTotalCents: 20000, differenceCents: 0 },
+  { name: 'larger', invoiceTotalCents: 21000, differenceCents: 1000 }
+]) {
+  test(`a SENT closing whose external invoice is ${name} in the module`, async () => {
+    const original = globalThis.fetch;
+    const sent = { ...baseClosing, state: 'SENT', invoiceTotalCents, differenceCents, matchesTotal: differenceCents === 0 };
+    const server = closingFetch({
+      closings: [sent],
+      detail: detailFor(sent),
+      post: ({ url, method, body }) => {
+        if (url !== '/api/closings/closing-1/transition' || method !== 'POST') return undefined;
+        const billed = { ...sent, state: body.to };
+        server.setClosings([billed]);
+        server.setDetail(detailFor(billed));
+        return reply({ id: 'closing-1', state: body.to });
+      }
+    });
+    globalThis.fetch = server.fetchStub;
+    const { container, root } = await renderClosing(sharedScope());
+    try {
+      const panels = container.querySelectorAll('#closing-invoice-difference');
+      assert.equal(panels.length, 1, 'the difference is explained in one panel, never duplicated');
+      const panel = panels[0];
+      const advance = buttonByText(container, 'Marcar como faturado');
+      assert.ok(advance, 'the advance action stays visible');
+      const transitions = () => server.calls.filter(call => call.url === '/api/closings/closing-1/transition');
+      if (differenceCents < 0) {
+        assert.match(panel.textContent, /Faltam R\$\s1,00/);
+        assert.match(panel.textContent, /não pode ser marcado como faturado nem pago/);
+        assert.equal(advance.disabled, true, 'a smaller invoice never advances the closing');
+        assert.equal(advance.getAttribute('aria-describedby'), 'closing-invoice-difference', 'the disabled button keeps its accessible reason');
+        await click(advance);
+        await settle();
+        assert.equal(transitions().length, 0, 'no transition is sent while money is missing');
+        return;
+      }
+      if (differenceCents === 0) assert.match(panel.textContent, /Total da fatura confere com o total apurado do mês\./);
+      else {
+        assert.match(panel.textContent, /Diferença de R\$\s10,00 a maior/);
+        assert.match(panel.textContent, /documento oficial deste fechamento e o valor a cobrar/);
+        assert.match(panel.textContent, /você pode marcar como faturado/);
+        assert.doesNotMatch(container.textContent, /abaixo do total apurado/i, 'a larger invoice is never called smaller');
+      }
+      assert.equal(advance.disabled, false, `a ${name} invoice lets the closing advance`);
+      await click(advance);
+      await settle();
+      assert.equal(transitions().length, 1);
+      assert.deepEqual(transitions()[0].body, { to: 'BILLED' });
+      if (differenceCents > 0) {
+        assert.ok(container.querySelector('#payment-amount'), 'once billed, the larger official invoice can be paid');
+        assert.doesNotMatch(container.textContent, /abaixo do total apurado/i);
+      }
+    } finally { globalThis.fetch = original; await unmount(container, root); }
+  });
+}

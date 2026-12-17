@@ -4,7 +4,7 @@ import { ownsClosing as ownsClosingIdentity } from '../closingIdentity.js';
 import { brl, hours } from '../../format.js';
 import BrDateField from '../../components/BrDateField.jsx';
 import WizardDialog from '../../components/WizardDialog.jsx';
-import InvoiceForm from '../../components/InvoiceForm.jsx';
+import InvoiceForm, { InvoiceDifferenceMessage } from '../../components/InvoiceForm.jsx';
 import PaymentForm from '../../components/PaymentForm.jsx';
 import PdfBlockedMessage from '../../components/PdfBlockedMessage.jsx';
 import { openPdfInNewTab } from '../../pdfWindow.js';
@@ -184,10 +184,12 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
   // While the payment form owns this closing the dialog is busy for every exit: Cancelar and
   // Voltar are disabled, Escape and the backdrop are ignored, and no next action is offered.
   const blocked = busy || paymentLocked;
-  const billingBlocked = closing?.state === 'SENT' && closing?.differenceCents != null && closing.differenceCents !== 0;
+  // Only a smaller external invoice blocks billing, exactly like the backend and the closing
+  // module: a larger one is the official document and the amount to collect (reauditoria 17/12).
+  const billingBlocked = closing?.state === 'SENT' && closing?.differenceCents != null && closing.differenceCents < 0;
   const canAdvance = !(step === 3 && closing && !transitions[closing.state]) && !paymentLocked;
   const detailReady = Boolean(closing) && detail?.id === closing.id;
-  return <WizardDialog title="Fechamento assistido" subtitle="Confira o mês e execute a próxima ação disponível." step={step} busy={blocked} error={error} onClose={onClose} onBack={back} onNext={canAdvance ? next : undefined} nextDisabled={(step === 2 && !result) || (step === 3 && billingBlocked)} nextLabel={step === 3 ? closing ? transitions[closing.state]?.[1] : 'Criar rascunho' : undefined}>
+  return <WizardDialog title="Fechamento assistido" subtitle="Confira o mês e execute a próxima ação disponível." step={step} busy={blocked} error={error} onClose={onClose} onBack={back} onNext={canAdvance ? next : undefined} nextDisabled={(step === 2 && !result) || (step === 3 && billingBlocked)} nextDescribedBy={step === 3 && billingBlocked ? 'wizard-invoice-difference' : undefined} nextLabel={step === 3 ? closing ? transitions[closing.state]?.[1] : 'Criar rascunho' : undefined}>
     {paymentLocked && <p className="mb-3 inline-message inline-message--warn" role="status">Há um pagamento pendente ou não confirmado neste fechamento. Verifique ou libere o registro antes de fechar o assistente.</p>}
     {step === 1 && <div className="wizard-grid"><label className="wizard-label">Contrato<select className="field mt-1" value={contractId} onChange={event => setContractId(event.target.value)}><option value="">Selecione</option>{shared.contracts.map(item => <option key={item.id} value={item.id}>{shared.clients.find(c => c.id === item.clientId)?.name ?? 'Cliente'} · {item.id.slice(0, 8)}</option>)}</select></label><div className="wizard-label"><BrDateField kind="month" id="wizard-month" label="Mês" value={month} onChange={setMonth} /></div></div>}
     {step === 2 && <>{!result && !error && <p>Carregando resumo…</p>}{error && <button data-support-explain="global-retry" type="button" className="btn" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button>}{result && <><p><strong>{client?.name ?? 'Cliente'}</strong> · {month}</p><p>Situação: {closing ? labels[closing.state] ?? closing.state : 'Sem fechamento'}</p><dl className="wizard-totals">{[['Normal', hours(result.summary.totals.normalMinutes)], ['Extra', hours(result.summary.totals.extraMinutes)], ['Especial', hours(result.summary.totals.specialMinutes)], ['Total', brl(result.summary.totals.amountCents)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></>}</>}
@@ -207,7 +209,7 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
                   : <div><p className="inline-message inline-message--info" role="status">Carregando o pagamento…</p><button data-support-explain="closing-verify-payment" className="btn mt-2 text-xs" type="button" onClick={() => setAttempt(value => value + 1)}>Tentar carregar o pagamento novamente</button></div>}
             </div>
           </>
-        : <><p>{closing?.state === 'PAID' ? 'Este fechamento já foi pago.' : closing && !transitions[closing.state] ? 'Não há ação disponível para esta situação.' : `Próxima ação: ${closing ? transitions[closing.state][1] : 'Criar rascunho'}.`}</p>{billingBlocked && <p className="mt-3 inline-message inline-message--danger" role="alert">A fatura externa está abaixo do total apurado e falta valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, no módulo Fechamento para liberar «Marcar como faturado».</p>}</>}
+        : <><p>{closing?.state === 'PAID' ? 'Este fechamento já foi pago.' : closing && !transitions[closing.state] ? 'Não há ação disponível para esta situação.' : `Próxima ação: ${closing ? transitions[closing.state][1] : 'Criar rascunho'}.`}</p>{closing?.state === 'SENT' && <InvoiceDifferenceMessage closing={closing} id="wizard-invoice-difference" className="mt-3" correctInModule />}</>}
       {closing && <button data-support-explain="closing-pdf" type="button" className="btn mt-3" disabled={blocked} onClick={pdf}>{pdfBusy ? 'Gerando PDF…' : 'Abrir PDF'}</button>}
       <PdfBlockedMessage fallback={pdfFallback} onRetry={pdf} />
     </>}

@@ -583,7 +583,13 @@ O botão usado para enviar é **"Enviar para conferência"**.
 
 ## 7.3 Registrar a fatura externa
 
-Informe o número, o total e a data de emissão. O sistema compara o total da fatura com o total apurado e mostra a diferença, se houver. A diferença é um aviso de reconciliação, não um recálculo automático: quem decide o que corrigir é você (veja o exemplo resolvido em 7.8).
+Informe o número, o total e a data de emissão. O sistema compara o total da fatura com o total apurado e mostra a diferença, se houver. Não há recálculo automático, e o que acontece depende do lado da diferença:
+
+- **Fatura igual ao total apurado:** tudo confere, e o mês pode ser marcado como faturado.
+- **Fatura menor que o total apurado:** ela fica registrada como evidência, mas o mês **não** pode ser marcado como faturado nem pago enquanto faltar valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo.
+- **Fatura maior que o total apurado:** o painel avisa a diferença para você conferir, mas não bloqueia. A fatura externa continua sendo o valor oficial a cobrar, e o mês pode ser faturado e pago por esse valor.
+
+Veja também o exemplo resolvido em 7.8.
 
 [IMAGEM — p42: Registrando a fatura externa.]
 
@@ -624,7 +630,7 @@ O pagamento é registrado à mão porque ele acontece fora do sistema, no banco.
 | CNPJ do pagador = CNPJ do cliente | Garante que o dinheiro veio de quem devia pagar. |
 | Referência PIX única | Impede contabilizar o mesmo comprovante duas vezes. |
 
-Quando a fatura externa difere do total apurado, o sistema não bloqueia: ele mostra a diferença em reais e registra a divergência. Depois ela aparece no centro de notificações para você reconciliar.
+Quando a fatura externa difere do total apurado, o sistema mostra a diferença em reais e registra a divergência, que também aparece no centro de notificações. Se a fatura for **menor**, o mês fica bloqueado: não dá para marcar como faturado nem registrar o pagamento enquanto faltar valor a cobrar. Se a fatura for **maior**, não há bloqueio: confira os valores e siga, porque a fatura externa é o valor oficial a cobrar.
 
 ## 7.8 Exemplo resolvido: a fatura externa veio diferente — Padaria Aurora, 12/2026
 
@@ -638,7 +644,7 @@ Este é um caso real, visto no Histórico. Use-o como modelo sempre que uma fatu
 | Fatura externa (NF 2026-12-001) | **R$ 3.636,00** |
 | Diferença | **R$ 85,00 a menos na fatura** (R$ 3.721,00 − R$ 3.636,00) |
 | Vencimento | 19/01/2027 |
-| Situação | **Pago** — o mês foi encerrado mesmo com a divergência registrada; pago em 04/12/2026 |
+| Situação | **Pago** em 04/12/2026, antes da regra atual. Hoje, com a fatura R$ 85,00 menor, o painel não deixaria marcar como faturado nem pagar até a fatura ser corrigida ou o cálculo ser refeito |
 
 **Passo a passo para resolver:**
 
@@ -859,9 +865,9 @@ A mascote é o manômetro sorridente que fica flutuando no canto da tela. Ela ap
 
 ## Perguntar sobre a tela em que você está
 
-Na janelinha de conversa, escreva a dúvida com as suas palavras, por exemplo: "onde registro uma visita?" ou "como baixo o guia?". A mascote responde em português, de forma curta, e muitas vezes mostra um botão **Mostrar**, que aponta com o bracinho exatamente onde fica aquilo que você procura na tela.
+Na janelinha de conversa, escreva a dúvida com as suas palavras, por exemplo: "onde registro uma visita?" ou "como baixo o guia?". A mascote responde em português, de forma curta, e muitas vezes mostra um botão **Mostrar**. Quando aquilo é um módulo, por exemplo **Mostrar Lançamentos**, ela leva você direto para esse módulo. Quando é um botão ou campo da tela, ela aponta com o bracinho exatamente onde fica. Se houver um pagamento pendente bloqueando a troca de tela, ela avisa e não troca de módulo.
 
-Ela explica, mas **não faz nada por você**: não salva, não apaga, não fecha mês e não manda mensagem para cliente. Quem clica e decide é sempre você. Isso é de propósito, para nada acontecer sem você perceber.
+A única coisa que ela faz por você é **trocar de módulo quando você pede**. Ela não salva, não apaga, não clica nos botões de trabalho, não fecha mês e não manda mensagem para cliente. Quem decide e executa o trabalho é sempre você. Isso é de propósito, para nada acontecer sem você perceber.
 
 ## O tutorial guiado: ela mostra o caminho
 
@@ -1013,7 +1019,7 @@ Quatro: Rascunho (DRAFT), Enviado (SENT), Faturado (BILLED) e Pago (PAID). Não 
 Sim. O fechamento existe também para registrar que não houve movimento.
 
 **A fatura externa veio diferente do total calculado. E agora?**
-Siga o exemplo resolvido do capítulo 7.8 (Padaria Aurora, 12/2026, diferença de R$ 85,00). Não corrija o total à mão e não registre o pagamento antes de resolver a divergência.
+Siga o exemplo resolvido do capítulo 7.8 (Padaria Aurora, 12/2026, diferença de R$ 85,00). Não corrija o total à mão. Se a fatura for menor que o total apurado, o mês não pode ser faturado nem pago até resolver; se for maior, confira os valores e siga, porque a fatura externa é o valor oficial a cobrar.
 
 **O cliente pagou um valor diferente da fatura.**
 O sistema não aceita pagamento parcial. Registre a diferença como uma nova fatura ou ajuste a fatura antes do pagamento.

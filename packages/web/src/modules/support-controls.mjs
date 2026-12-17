@@ -185,7 +185,7 @@ local('*',[
  ['mascot-chat-open','Abrir mascote','Abre o chat da mascote. Use para perguntar sobre o painel.','abrir chat de mascota',note],
  ['mascot-chat-close','Fechar mascote','Fecha a conversa. Não cancela nem executa ações do painel.','cerrar chat de mascota',note],
  ['mascot-chat-send','Enviar pergunta','Envia uma pergunta para a mascote. Evite dados de clientes, credenciais ou comprovantes.','enviar pregunta',note],
- ['mascot-show-control','Mostrar controle','Inicia a guia visual de um controle disponível. Só destaca a opção, sem clicar.','mostrar control',note],
+ ['mascot-show-control','Mostrar controle','Para um módulo do menu, abre esse módulo; para qualquer outro controle, só destaca a opção, sem clicar nem executar a ação.','mostrar control',note],
  ['mascot-radar-close','Fechar radar','Fecha o painel de pendências detectadas; não resolve nem ignora pendências do sistema.','cerrar radar',note],
  ['mascot-radar-open-closing','Abrir Fechamento pelo aviso','Abre o fechamento relacionado à pendência em foco. Confira o cliente, contrato e mês.','abrir cierre desde aviso',note],
  ['mascot-radar-link','Abrir item do radar','Abre o contrato ou a competência relacionada à pendência selecionada.','abrir aviso del radar',note],
@@ -255,6 +255,31 @@ export const controlCatalog=Object.freeze(items);
 const here=(e,module)=>e.module===module||e.screens?.includes(module);
 export const guideOptions=module=>Object.hasOwn(panelLabels,module)?controlCatalog.filter(e=>here(e,module)||e.module==='*'):[];
 export const guideEntry=(module,id)=>guideOptions(module).find(e=>e.id===id);
+
+// The one action the mascot chat may really perform is opening a module from
+// the menu: an exact nav-* id for a known panel. Every other control — the
+// account trigger, a wizard, a save, a payment, anything destructive — stays
+// highlight-only, and the tutorial never navigates: it points at the current
+// module's menu entry as one of its steps (aimTutorial does not come through
+// the chat guide at all, and this guard keeps it that way if it ever did).
+export const paymentNavigationMessage='Não posso trocar de módulo agora: há um pagamento pendente ou não confirmado. Conclua ou verifique esse pagamento, ou use «Continuar navegando mesmo assim» no aviso do painel.';
+export function navigationModule(id,source){
+ if(source==='tutorial'||typeof id!=='string'||!id.startsWith('nav-'))return null;
+ const module=id.slice(4);
+ return Object.hasOwn(panelLabels,module)?module:null;
+}
+/** Try the shell navigation for a chat guide request. Only an explicit true
+ *  from the shell is success: a silent refusal (the payment lock) is reported
+ *  as blocked so the caller can keep the chat open with one clear message
+ *  instead of closing it as if the module had opened. Without a navigation
+ *  callback the request degrades to the old visual guide. */
+export function attemptGuideNavigation(id,source,navigate){
+ const module=navigationModule(id,source);
+ if(!module||typeof navigate!=='function')return {kind:'guide'};
+ return navigate(module)===true
+  ?{kind:'navigated',module}
+  :{kind:'blocked',module,message:paymentNavigationMessage};
+}
 
 const normalized=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
  .toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
@@ -339,7 +364,7 @@ export const operationalControl=Object.freeze({
  mark_billed:'closing-bill',link_equipment:'entries-link-machine',register_part:'entries-add-part'
 });
 
-export function controlReply(match,module,inspect){
+export function controlReply(match,module,inspect,options={}){
  if(!match)return null;
  if(match.kind==='list'){
    const entries=guideOptions(module).filter(e=>!e.sensitive&&!e.explainOnly&&inspect(e.id).status==='ready');
@@ -351,8 +376,8 @@ export function controlReply(match,module,inspect){
  }
  if(match.kind==='choose'){
    const ready=match.entries.filter(entry=>!entry.sensitive&&!entry.explainOnly&&inspect(entry.id).status==='ready');
-   if(ready.length===1)return controlReply({kind:match.locate?'locate':'explain',entry:ready[0]},module,inspect);
-   return controlReply({kind:'clarify',labels:(ready.length?ready:match.entries).map(e=>e.label).slice(0,6)},module,inspect);
+   if(ready.length===1)return controlReply({kind:match.locate?'locate':'explain',entry:ready[0]},module,inspect,options);
+   return controlReply({kind:'clarify',labels:(ready.length?ready:match.entries).map(e=>e.label).slice(0,6)},module,inspect,options);
  }
  if(match.kind==='clarify')return {question:'Localizar um controle',reason:'clarify',answer:
     'Qual opção você quer dizer: '+match.labels.join(', ')+'? Diga o nome do botão ou a tela.'};
@@ -360,11 +385,26 @@ export function controlReply(match,module,inspect){
  const question=entry.label;
  if(entry.module!=='*'&&!here(entry,module)){
    const nav='nav-'+entry.module;
-   const control=inspect(nav).status==='ready'?nav:null;
+   // Under the payment lock the menu entry is aria-disabled, so no Mostrar
+   // button can be offered; say why in this same answer instead of telling
+   // the operator to open a module the shell will refuse.
+   if(options.navigationBlocked&&navigationModule(nav))return {question,
+     answer:entry.tip+' Ele fica em '+panelLabels[entry.module]+'. '+paymentNavigationMessage};
+   // Opening the module goes through the shell, not through the menu node,
+   // so it does not depend on the rail being visible in this viewport.
+   const control=navigationModule(nav)?nav:inspect(nav).status==='ready'?nav:null;
    return {question,control,
      answer:entry.tip+' Ele fica em '+panelLabels[entry.module]+'. Abra esse módulo para eu conferir se a opção está disponível.'};
  }
  if(entry.explainOnly)return {question,answer:entry.tip+(match.kind==='locate'?' Para evitar orientar uma ação ou registro errado, explico este controle sem marcá-lo.':'')};
+ // A menu entry is opened through the shell navigation, never highlighted
+ // from the chat, so its DOM node is not inspected at all: under the payment
+ // lock it would only read as a generic disabled control. Name the real
+ // blocker, offer no guide and no button, and the chat stays open with this
+ // single answer. Other disabled controls keep their own explanation below.
+ if(navigationModule(entry.id))return options.navigationBlocked
+  ?{question,answer:entry.tip+' '+paymentNavigationMessage}
+  :{question,answer:entry.tip,control:entry.id,guide:match.kind==='locate'?entry.id:null};
  const state=inspect(entry.id).status;
  if(state==='ready'){
    return {question,answer:entry.tip,control:entry.id,guide:match.kind==='locate'?entry.id:null};

@@ -222,7 +222,11 @@ export default function Closing({ shared }) {
     partsTotalCents: summary.partsTotalCents
   }) : '';
   const invoiceCents = closing?.invoiceTotalCents;
-  const billingBlocked = closing?.state === 'SENT' && closing?.differenceCents != null && closing.differenceCents !== 0;
+  // Only a smaller external invoice blocks billing, exactly like the backend: a larger one
+  // is the official document and the amount to collect, so it only warns (reauditoria 17/12).
+  // The difference itself is explained once, by the invoice form below; the disabled button
+  // points at that panel instead of repeating the same fact in a second one.
+  const billingBlocked = closing?.state === 'SENT' && closing?.differenceCents != null && closing.differenceCents < 0;
   const invoiceDiverges = closing?.state === 'DRAFT' && closing.contractId === contractId && closing.month === month
     && summary?.contractId === contractId && summary.month === month && summary.state === 'DRAFT'
     && Boolean(closing.invoiceNumber) && Number.isSafeInteger(invoiceCents) && Number.isSafeInteger(liveCents)
@@ -260,10 +264,9 @@ export default function Closing({ shared }) {
             </dl>
             <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={shownState} hasClosing={Boolean(closing)} onOpenEntries={() => shared.openModule('entries')} navigationLocked={paymentLocked} embedded />
             {invoiceDiverges && <p className="mt-4 inline-message inline-message--warn" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
-            {billingBlocked && <p id="closing-billing-blocked" className="mt-4 inline-message inline-message--danger" role="alert">A fatura externa está abaixo do total apurado e falta valor a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, para liberar «Marcar como faturado».</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               {!closing && <button className="btn btn-primary" type="button" data-support-target="closing-create" onClick={create} disabled={busy || paymentLocked} aria-describedby={progress ? 'closing-progress' : paymentLocked ? 'closing-payment-locked' : undefined}>{progress || 'Criar rascunho'}</button>}
-              {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':closing.state==='SENT'?'closing-bill':'closing-advance'} onClick={advance} disabled={busy || paymentLocked || billingBlocked} aria-describedby={billingBlocked ? 'closing-billing-blocked' : paymentLocked ? 'closing-payment-locked' : progress ? 'closing-progress' : undefined}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
+              {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':closing.state==='SENT'?'closing-bill':'closing-advance'} onClick={advance} disabled={busy || paymentLocked || billingBlocked} aria-describedby={billingBlocked ? 'closing-invoice-difference' : paymentLocked ? 'closing-payment-locked' : progress ? 'closing-progress' : undefined}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
               {closing && <button className="btn" type="button" data-support-target="closing-pdf" onClick={openPdf} disabled={pdfBusy}>{pdfBusy ? 'Gerando PDF…' : 'Abrir PDF A4'}</button>}
               {message && <a data-support-target="closing-whatsapp" className="btn btn-whatsapp" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" title="Abre o WhatsApp com o resumo do mês para você revisar antes de enviar">Resumo para WhatsApp</a>}
             </div>
@@ -288,6 +291,7 @@ export default function Closing({ shared }) {
             key={`invoice-${closing.id}-${closing.invoiceNumber ?? 'none'}-${closing.invoiceTotalCents ?? 'none'}`}
             closing={closing}
             onSaved={invoiceSaved}
+            differenceMessageId="closing-invoice-difference"
           />
         </div>
       )}

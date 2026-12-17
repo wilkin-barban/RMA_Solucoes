@@ -297,9 +297,12 @@ export default function App() {
   // The expiry timer and the expired-session handler end the session directly, so an automatic
   // sign-out is never blocked by this lock. An explicit escape (below) releases this shell lock
   // after recording the closing for a fresh verification.
+  // Returns whether the module really opened: the mascot chat needs the refusal,
+  // so a payment lock is explained in the open chat instead of looking like success.
   const navigate = useCallback(id => {
-    if (paymentLockRef.current && !paymentEscapedRef.current) return;
+    if (paymentLockRef.current && !paymentEscapedRef.current) return false;
     setActive(id);
+    return true;
   }, []);
   const logoutFromUi = useCallback(() => {
     if (paymentLockRef.current && !paymentEscapedRef.current) return;
@@ -617,7 +620,7 @@ export default function App() {
           </> : null)}
         </main>
       </div>
-      {mascotAvailable && mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} profileName={user.name} module={active} scope={supportScope} context={supportContext} issue={supportIssue?.context===supportContext?supportIssue:null} onUnavailable={reloadSupport} radarGate={radarGate} onOpenRadar={openRadarItem} reminderGate={reminderGate} revision={dataRevision} onOpenClosing={() => { if (supportScope?.contractId) openHistoryClosing(supportScope.clientId, supportScope.contractId, supportScope.month); }} blocked={supportBlocked} onOpenSupport={()=>navigate('support')} configEpoch={supportEpoch} aiAvailable={aiAvailable} statusError={Boolean(supportStatusError?.owner===supportOwner && supportStatusError.error)} />}
+      {mascotAvailable && mascotEnabled && <SupportMascot key={supportIdentity} userId={supportIdentity} profileName={user.name} module={active} scope={supportScope} context={supportContext} issue={supportIssue?.context===supportContext?supportIssue:null} onUnavailable={reloadSupport} radarGate={radarGate} onOpenRadar={openRadarItem} reminderGate={reminderGate} revision={dataRevision} onOpenClosing={() => { if (supportScope?.contractId) openHistoryClosing(supportScope.clientId, supportScope.contractId, supportScope.month); }} blocked={supportBlocked} onOpenSupport={()=>navigate('support')} onNavigate={navigate} navigationBlocked={paymentBlocked} configEpoch={supportEpoch} aiAvailable={aiAvailable} statusError={Boolean(supportStatusError?.owner===supportOwner && supportStatusError.error)} />}
       {extendOpen && (
         <div className="session-extend-backdrop" role="dialog" aria-modal="true" aria-label="Estender sessão">
           <div className="session-extend">
