@@ -67,7 +67,7 @@ test('real fixed-contract PDF reflects frozen charges, invoice and payment', asy
     const billed = await pdf();
     await t.test('fixed fee, extra, parts and total appear in billed PDF', () => {
       for (const figure of ['1.200,00', '200,00', '35,00', '1.435,00']) assert.ok(billed.includes(figure), `missing ${figure}`);
-      assert.match(billed, /BILLED/);
+      assert.match(billed, /Situação: Faturado/); // client-facing state label, not the raw enum
     });
     await t.test('external invoice reference appears in billed PDF', () => assert.match(billed, /NF-PDF-123/));
     await t.test('billed PDF shows the invoice line with its amount, issue date and due date', () => {
@@ -96,7 +96,7 @@ test('real fixed-contract PDF reflects frozen charges, invoice and payment', asy
     ok(await req('POST', `/api/closings/${id}/payment`, { amountCents: 143500, payerCnpj: '11222333000181', pixReference: 'PIX-PDF-123' }));
     const paid = await pdf();
     await t.test('paid PDF contains its state and total', () => {
-      assert.match(paid, /PAID/);
+      assert.match(paid, /Situação: Pago/); // client-facing state label, not the raw enum
       assert.match(paid, /1\.435,00/);
     });
     await t.test('paid PDF retains the external invoice reference', () => assert.match(paid, /NF-PDF-123/));
