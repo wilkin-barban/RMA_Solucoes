@@ -131,6 +131,7 @@ export function createRadarGate(quietMs=600000){
   return {offerNew,offer:(keys,now=Date.now())=>Boolean(offerNew(keys,now))};
 }
 const radarLabels={
+ invoice_below_total:'Corrigir fatura externa abaixo do total apurado',
  review_sent:'Conferir fechamento enviado',
  rate_expiring:'Revisar vigência de tarifas',
  review_billed:'Conferir crédito no banco',

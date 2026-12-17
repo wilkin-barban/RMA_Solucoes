@@ -31,6 +31,7 @@ const CODE_TEXT={
   review_billed:{pt:'verificar o crédito da fatura',es:'verificar el crédito de la factura',en:'verify the invoice credit'},
   complete_invoice:{pt:'completar os dados da fatura',es:'completar los datos de la factura',en:'complete the invoice data'},
   register_invoice:{pt:'registrar a fatura',es:'registrar la factura',en:'register the invoice'},
+  invoice_below_total:{pt:'corrigir a fatura externa que ficou abaixo do total apurado',es:'corregir la factura externa que quedó por debajo del total calculado',en:'correct the external invoice that is below the calculated total'},
   mark_billed:{pt:'marcar o mês como faturado',es:'marcar el mes como facturado',en:'mark the month as billed'},
   verify_credit:{pt:'verificar o crédito do fechamento',es:'verificar el crédito del cierre',en:'verify the closing credit'},
   rate_expiring:{pt:'revisar a tarifa que vence',es:'revisar la tarifa que vence',en:'review the expiring rate'},

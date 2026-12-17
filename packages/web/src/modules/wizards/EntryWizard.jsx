@@ -17,6 +17,9 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
   const [equipment, setEquipment] = useState(null), [equipmentError, setEquipmentError] = useState('');
   const [preview, setPreview] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const uuid = useRef(crypto.randomUUID());
+  // Until the operator picks machines by hand, a client with exactly one
+  // machine has it preselected, as in Lançamentos and in Peças (N4).
+  const equipmentTouched = useRef(false);
   // Same guard as the inline entry form: a damaged year segment returns to the last accepted date.
   const lastAcceptedDate = useRef(form.date);
   useEffect(() => { if (isAcceptedDate(form.date)) lastAcceptedDate.current = form.date; }, [form.date]);
@@ -27,7 +30,7 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
   const payload = useMemo(() => ({ clientUuid: uuid.current, contractId, ...form, ...(fixed && form.chargeTreatment ? { chargeTreatment: form.chargeTreatment } : { chargeTreatment: undefined }), start: form.attendance === 'ABSENCE' ? undefined : form.start, end: form.attendance === 'ABSENCE' ? undefined : form.end, note: form.note || undefined, materials: [] }), [contractId, form, fixed]);
   const signature = JSON.stringify(payload);
   const update = (key, value) => setForm(previous => ({ ...previous, [key]: value }));
-  const resetVisit = () => { const fresh = blankVisit(shared.month); lastAcceptedDate.current = fresh.date; setForm(fresh); setPreview(null); setError(''); };
+  const resetVisit = () => { const fresh = blankVisit(shared.month); lastAcceptedDate.current = fresh.date; equipmentTouched.current = false; setForm(fresh); setPreview(null); setError(''); };
   const updateDate = value => { setError(''); update('date', value); };
   const settleDate = () => {
     const settled = settleDateInput(form.date, lastAcceptedDate.current);
@@ -41,6 +44,10 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
     if (clientId) api.equipments(clientId).then(data => { if (alive) setEquipment(data); }).catch(problem => { if (alive) setEquipmentError(parameterError(problem)); });
     return () => { alive = false; };
   }, [clientId]);
+  useEffect(() => {
+    if (!equipment || equipmentTouched.current || equipment.length !== 1) return;
+    setForm(previous => previous.equipmentIds.length ? previous : { ...previous, equipmentIds: [equipment[0].id] });
+  }, [equipment]);
   useEffect(() => {
     const current = ++generation.current;
     setPreview(null);
@@ -82,7 +89,7 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
       {form.attendance !== 'ABSENCE' && <><BrTimeField label="Início" labelClassName="wizard-label" value={form.start} onChange={next => update('start', next)} /><BrTimeField label="Fim" labelClassName="wizard-label" value={form.end} onChange={next => update('end', next)} /></>}
       <fieldset className="wizard-wide"><legend>Pausas e feriado</legend><div className="wizard-checks">{[['lunch', 'Almoço'], ['dinner', 'Janta'], ['holiday', 'Feriado']].map(([key, label]) => <label key={key}><input type="checkbox" checked={form[key]} onChange={event => update(key, event.target.checked)} /> {label}</label>)}</div></fieldset>
     </div>}
-    {step === 3 && <><fieldset disabled={busy}><legend>Equipamentos</legend><div className="wizard-checks">{equipment?.map(item => <label key={item.id}><input type="checkbox" checked={form.equipmentIds.includes(item.id)} onChange={event => update('equipmentIds', event.target.checked ? [...form.equipmentIds, item.id] : form.equipmentIds.filter(id => id !== item.id))} /> {item.name}</label>)}{equipment && !equipment.length && <span>Nenhum equipamento cadastrado.</span>}{!equipment && !equipmentError && <span>Carregando equipamentos…</span>}</div></fieldset>
+    {step === 3 && <><fieldset disabled={busy}><legend>Equipamentos</legend><div className="wizard-checks">{equipment?.map(item => <label key={item.id}><input type="checkbox" checked={form.equipmentIds.includes(item.id)} onChange={event => { equipmentTouched.current = true; update('equipmentIds', event.target.checked ? [...form.equipmentIds, item.id] : form.equipmentIds.filter(id => id !== item.id)); }} /> {item.name}</label>)}{equipment && !equipment.length && <span>Nenhum equipamento cadastrado.</span>}{!equipment && !equipmentError && <span>Carregando equipamentos…</span>}</div></fieldset>
       <label className="wizard-label">Observação<textarea className="field mt-1" rows={2} maxLength={2000} value={form.note} disabled={busy} onChange={event => update('note', event.target.value)} /></label>
       <div className="wizard-preview" aria-live="polite">{preview?.signature === signature ? <><strong>Prévia: {brl(preview.data.amountCents)}</strong><p>Normal {hours(preview.data.normalMinutes)} · Extra {hours(preview.data.extraMinutes)} · Especial {hours(preview.data.specialMinutes)}</p></> : <p>{error || equipmentError ? 'Prévia indisponível.' : 'Calculando prévia…'}</p>}</div></>}
   </WizardDialog>;

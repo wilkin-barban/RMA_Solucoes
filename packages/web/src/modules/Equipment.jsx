@@ -73,7 +73,7 @@ function PartPhotoThumb({ partId, photo, partName, costCents }) {
 }
 
 export default function Equipment({ shared }) {
-  const { clientId, refreshScope, contracts, clients, openModule } = shared;
+  const { clientId, refreshScope, refreshData, contracts, clients, openModule } = shared;
   const [items, setItems] = useState(null);
   const [filter, setFilter] = useState('all');
   const [contractFilter, setContractFilter] = useState('all');
@@ -128,7 +128,7 @@ export default function Equipment({ shared }) {
     setError('');
     try {
       const created = await api.createEquipment({ clientId, name, category });
-      setName(''); await load(); refreshScope();
+      setName(''); await load(); refreshScope(); refreshData?.();
       if (created?.id) setSelectedId(created.id);
     } catch (problem) { setError(parameterError(problem)); }
   }
@@ -154,7 +154,7 @@ export default function Equipment({ shared }) {
     try {
       await api.deleteEquipment(item.id);
       if (selectedId === item.id) setSelectedId(null);
-      await load();
+      await load(); refreshData?.();
     } catch (problem) { setError(parameterError(problem)); }
   }
 

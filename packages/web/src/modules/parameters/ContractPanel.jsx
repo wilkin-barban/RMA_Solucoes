@@ -110,12 +110,21 @@ export default function ContractPanel({
         )}
       </ul>
 
-      <form onSubmit={onCreate} className="grid items-end gap-2 border-t border-line-soft pt-3 sm:grid-cols-2">
-        <ContractFields value={newContract} onChange={onChangeNew} />
-        <button data-support-target="parameters-contract" className="btn btn-primary contract-create-button" type="submit" disabled={!clientId}>
-          Criar contrato
-        </button>
-      </form>
+      {/* The create form is its own section, titled as such: after editing a
+          contract above, its blank fields read as a new contract, never as
+          the edited one's values (reauditoria 17/12, N5). */}
+      <div className="border-t border-line-soft pt-3">
+        <h3 className="text-sm font-semibold text-text">Novo contrato</h3>
+        <p className="mb-2 text-xs text-muted">
+          Este formulário cria um contrato novo{activeClient ? ` para ${activeClient.name}` : ''}; ele não altera o contrato selecionado acima.
+        </p>
+        <form onSubmit={onCreate} className="grid items-end gap-2 sm:grid-cols-2" aria-label="Novo contrato">
+          <ContractFields value={newContract} onChange={onChangeNew} />
+          <button data-support-target="parameters-contract" className="btn btn-primary contract-create-button" type="submit" disabled={!clientId}>
+            Criar contrato
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

@@ -24,7 +24,7 @@ const CLIENT_CNPJ_MISSING = 'Informe o CNPJ do cliente. Ele é obrigatório para
 const CLIENT_CNPJ_INVALID = 'Informe um CNPJ válido: 12 posições com dígitos ou letras (ex.: 12.ABC.345/01DE-35) e os 2 dígitos verificadores numéricos corretos.';
 
 export default function Parameters({ shared }) {
-  const { clients, clientId, setClientId, contractId, setContractId, contracts, refreshScope } = shared;
+  const { clients, clientId, setClientId, contractId, setContractId, contracts, refreshScope, refreshData } = shared;
   const { rates, holidays, error, setError, reload, refreshHolidays, lifetime } = useParametersData(contractId);
   const dialog = useDialog();
 
@@ -75,13 +75,18 @@ export default function Parameters({ shared }) {
   const scopeChanged = async (localUpdate, call, errorHint = '', reportError = setError) => {
     try {
       await call();
-      return await completeScopeMutation(lifetime.current, localUpdate, refreshScope);
+      const refreshed = await completeScopeMutation(lifetime.current, localUpdate, refreshScope);
+      // Every Parâmetros write funnels through here: bump the shared data
+      // revision so the mascot's radar and reminders reread contracts, rates
+      // and closings at once instead of a minute later (reauditoria 17/12, N1).
+      if (refreshed) refreshData?.();
+      return refreshed;
     } catch (problem) {
       lifetime.current.run(() => reportError(`${parameterError(problem)}${errorHint}`));
     }
   };
   const runLocally = (call, localUpdate) => call()
-    .then(() => lifetime.current.run(localUpdate))
+    .then(() => { lifetime.current.run(localUpdate); refreshData?.(); })
     .catch(problem => lifetime.current.run(() => setError(parameterError(problem))));
 
   const renderHolidayLocks = () => lifetime.current.run(() => setPendingHolidays([...new Set([...holidayInFlight.current.keys(), ...holidayAwaiting.current.keys()])]));
@@ -253,7 +258,7 @@ export default function Parameters({ shared }) {
   const saveContract = event => {
     event.preventDefault();
     if (!editingContract) return;
-    const invalid = validateContractDraft(editingContract);
+    const invalid = validateContractDraft(editingContract, { requirePositiveAmount: false });
     if (invalid) { setError(invalid.message); return; }
     setError('');
     setSavingContract(true);

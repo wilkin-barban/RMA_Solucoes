@@ -22,16 +22,33 @@ export function visitBreakdown(db,{clientId,contractId,month,entryId}) {
 
 // A projection for the operator, not a tool for the model. The panel currently grants
 // authenticated users the same record-read scope; verify every supplied relation here.
+// The total a sent closing was frozen at, read the same way the closings
+// routes read it: the snapshot totals of a non-DRAFT closing.
+const frozenTotalCents = close => {
+  if (!close || close.state === 'DRAFT' || !close.snapshot_json) return null;
+  try { const value = JSON.parse(close.snapshot_json)?.totals?.amountCents; return Number.isSafeInteger(value) && value >= 0 ? value : null; }
+  catch { return null; }
+};
+// A registered invoice below the frozen total blocks billing and payment
+// (PR #45), so "invoice registered" alone must never read as "ready to bill":
+// the guidance names the block instead of the advance (reauditoria 17/12, N1).
+export const invoiceBelowFrozenTotal = close => {
+  if (!close?.hasInvoice) return false;
+  const frozen = frozenTotalCents(close);
+  return frozen !== null && Number.isSafeInteger(close.invoice_total_cents) && close.invoice_total_cents < frozen;
+};
+
 export function operationalGuidance(db,{clientId,contractId,month,entryId}) {
   const contract=db.prepare('SELECT 1 FROM contracts c JOIN clients u ON u.id=c.client_id WHERE c.id=? AND u.id=? AND c.deleted_at IS NULL AND u.deleted_at IS NULL').get(contractId,clientId);
   if(!contract)return null;
-  const close=db.prepare('SELECT state, invoice_number IS NOT NULL AND length(trim(invoice_number))>0 AND invoice_total_cents IS NOT NULL AS hasInvoice FROM monthly_closings WHERE contract_id=? AND month=?').get(contractId,month);
+  const close=db.prepare('SELECT state, invoice_total_cents, snapshot_json, invoice_number IS NOT NULL AND length(trim(invoice_number))>0 AND invoice_total_cents IS NOT NULL AS hasInvoice FROM monthly_closings WHERE contract_id=? AND month=?').get(contractId,month);
   const hasVisits=Boolean(db.prepare('SELECT 1 FROM service_entries WHERE contract_id=? AND date>=? AND date<=? LIMIT 1').get(contractId,month+'-01',month+'-31'));
   let next;
   if(!close)next='create_closing';
   else if(close.state==='DRAFT')next='review_draft';
   else if(close.state==='PAID')next='paid';
   else if(!close.hasInvoice)next='register_invoice';
+  else if(invoiceBelowFrozenTotal(close))next='invoice_below_total';
   else next=close.state==='SENT'?'mark_billed':'verify_credit';
   let visit=null;
   if(entryId){
@@ -69,11 +86,17 @@ export function operationalRadar(db, now=new Date(), scope=null){
       FROM rate_schedules r JOIN live c ON c.id=r.contract_id
       WHERE c.contract_type='VARIABLE' AND r.effective_from<=@today AND (r.effective_to IS NULL OR r.effective_to>=@today)
     ), tasks AS (
-      SELECT CASE m.state WHEN 'SENT' THEN 'review_sent' WHEN 'BILLED' THEN
+      SELECT CASE WHEN m.state='SENT' AND length(trim(coalesce(m.invoice_number,'')))>0 AND m.invoice_total_cents IS NOT NULL
+          AND json_extract(m.snapshot_json,'$.totals.amountCents') IS NOT NULL
+          AND m.invoice_total_cents < CAST(json_extract(m.snapshot_json,'$.totals.amountCents') AS INTEGER) THEN 'invoice_below_total'
+        WHEN m.state='SENT' THEN 'review_sent' WHEN m.state='BILLED' THEN
           CASE WHEN length(trim(m.invoice_number))>0 AND m.invoice_total_cents IS NOT NULL THEN 'review_billed' ELSE 'complete_invoice' END
           ELSE 'review_draft' END AS code,
         c.client_id AS clientId,c.id AS contractId,m.month AS month,NULL AS until,
-        CASE m.state WHEN 'SENT' THEN 1 WHEN 'BILLED' THEN 3 ELSE 4 END AS priority
+        CASE WHEN m.state='SENT' AND length(trim(coalesce(m.invoice_number,'')))>0 AND m.invoice_total_cents IS NOT NULL
+          AND json_extract(m.snapshot_json,'$.totals.amountCents') IS NOT NULL
+          AND m.invoice_total_cents < CAST(json_extract(m.snapshot_json,'$.totals.amountCents') AS INTEGER) THEN 1
+        WHEN m.state='SENT' THEN 2 WHEN m.state='BILLED' THEN 3 ELSE 4 END AS priority
       FROM monthly_closings m JOIN live c ON c.id=m.contract_id
       WHERE m.state IN ('SENT','BILLED','DRAFT') AND m.month<=@month
        AND (@scopeMonth IS NULL OR m.month=@scopeMonth)

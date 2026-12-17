@@ -84,7 +84,9 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 @keyframes support-mascot-indicate{0%,100%{opacity:1}52%{opacity:.64}}
 @media(prefers-reduced-motion:reduce){.support-mascot-art *{animation:none!important}}
 /* R8-H05: left/top/width come from nudgePlacement (anchored to the mascot). */
-.support-nudge{position:fixed;z-index:16;width:min(17rem,calc(100vw - 2rem));display:grid;gap:.5rem;background:var(--color-card-deep);border-left:3px solid var(--color-accent);box-shadow:var(--shadow-pop);padding:.7rem;font-size:.85rem}
+.support-nudge{position:fixed;z-index:16;width:min(17rem,calc(100vw - 2rem));max-height:calc(100dvh - 1rem);overflow-y:auto;display:grid;gap:.5rem;background:var(--color-card-deep);border-left:3px solid var(--color-accent);box-shadow:var(--shadow-pop);padding:.7rem;font-size:.85rem}
+.support-nudge-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.support-nudge-head .btn{flex:none}
 .support-nudge .btn{font-size:.8rem}
 .support-radar-items{display:grid;gap:.35rem;margin:.15rem 0;list-style:none;padding:0}
 .support-radar-items .btn{text-align:left;width:100%}

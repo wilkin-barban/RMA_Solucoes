@@ -419,6 +419,10 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
   const showRadarFailure=module==='overview'&&!blocked&&!open&&current.pageVisible&&radar.failed&&!radarFailureDismissed&&!readyGuide&&!showRadar;
   useEffect(()=>{if(!radar.failed)setRadarFailureDismissed(false);},[radar.failed]);
   const bubbleStyle=nudgePlacement(layout,viewportSize);
+  // The radar is taller than a one-line reminder: place it with its real
+  // height estimate so the whole panel, close button included, starts inside
+  // the viewport instead of growing past it (reauditoria 17/12, N1).
+  const radarStyle=nudgePlacement(layout,viewportSize,{width:272,height:320});
   useEffect(()=>{
     if(module!=='overview'||blocked||open||!current.pageVisible||readyGuide||radarStamp==='[]'||!radarGate)return;
     const settle=setTimeout(()=>{
@@ -636,12 +640,14 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
       <MascotArt mode={aim?.direction?'pointing':showRadar||nudge?'notice':open?(chatGesture?.mode??'listening'):'idle'} direction={aim?.direction} dock={aim} gestureKey={chatGesture?.key} idleAct={idleAllowed?idleAct:null}/>
     </button>
     {!blocked&&readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onDock={aimGuide} onDone={endGuide} launcher={launcher} quiet={Boolean(tutorial)}/>}
-    {showRadar&&<section className="panel support-nudge" style={bubbleStyle} ref={advisoryRef} aria-label="Radar de pendências">
-      <strong role="status">Radar de pendências</strong>
+    {showRadar&&<section className="panel support-nudge" style={radarStyle} ref={advisoryRef} aria-label="Radar de pendências">
+      <div className="support-nudge-head">
+        <strong role="status">Radar de pendências</strong>
+        <button data-support-explain="mascot-radar-close" type="button" className="btn" onClick={()=>{setRadarNotice(null);launcher.current?.focus();}}>Fechar radar</button>
+      </div>
       <RadarItems items={radarItems} onOpen={radarOpen} clients={clients}/>
-      <button data-support-explain="mascot-radar-close" type="button" className="btn" onClick={()=>{setRadarNotice(null);launcher.current?.focus();}}>Fechar radar</button>
     </section>}
-    {showRadarFailure&&<section className="panel support-nudge" style={bubbleStyle} ref={advisoryRef} aria-label="Radar de pendências indisponível">
+    {showRadarFailure&&<section className="panel support-nudge" style={radarStyle} ref={advisoryRef} aria-label="Radar de pendências indisponível">
       <p className="inline-message inline-message--danger" role="alert">Não foi possível atualizar o radar de pendências agora. O restante do painel continua disponível.</p>
       <div className="support-actions">
         <button data-support-explain="mascot-radar-retry" type="button" className="btn" onClick={()=>radar.reload()}>Tentar novamente</button>

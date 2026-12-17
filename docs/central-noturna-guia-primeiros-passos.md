@@ -100,6 +100,8 @@ O procedimento completo de cada modelo está no capítulo 8.
 
 Com o cliente selecionado, escolha o **Tipo de contrato**, a modalidade quando ela aparecer, o **Prazo de pagamento (dias)** e clique em **Criar contrato**. O contrato nasce ativo, com um resumo do que ele significa. Um cliente pode ter mais de um contrato; cada contrato tem as suas próprias vigências e o seu próprio fechamento, por isso confira sempre qual está selecionado.
 
+A mensalidade e o abono precisam ser maiores que zero: se ficarem em R$ 0,00, a tela aponta o campo e não salva — assim o contrato nunca nasce valendo zero por esquecimento. E repare no título do formulário: **Novo contrato** serve só para criar um contrato novo; ele não altera o contrato selecionado acima, mesmo logo depois de uma edição.
+
 | O que | Onde mora | Muda quando |
 |---|---|---|
 | Tipo, modalidade e prazo | No contrato | Você edita o contrato, se ele ainda puder ser editado |
@@ -151,7 +153,7 @@ As fotos **não** ficam aqui: ficam em Lançamentos, dentro da peça (capítulo 
 
 ![Lançamentos do cliente demo, painel atual](assets/03-lanzamientos.png)
 
-Confira **cliente, contrato e mês** antes de digitar. Preencha data, tipo, início, fim, pausas e marque sempre a máquina: sem máquina, a visita fica "Sem máquina", a frota não ganha histórico e as peças ficam bloqueadas. Confira a prévia **Como este total foi calculado** e só então salve. Depois de salvar, confira a linha na lista do mês antes de lançar outra.
+Confira **cliente, contrato e mês** antes de digitar. Preencha data, tipo, início, fim, pausas e marque sempre a máquina: sem máquina, a visita fica "Sem máquina", a frota não ganha histórico e as peças ficam bloqueadas. Se o cliente tiver uma única máquina vinculada, ela já vem marcada. Confira a prévia **Como este total foi calculado** e só então salve. Depois de salvar, confira a linha na lista do mês antes de lançar outra: o formulário volta vazio, pronto para a visita seguinte, e a prévia só aparece de novo quando você digitar o horário dela.
 
 | Campo | O que preencher |
 |---|---|
@@ -374,6 +376,8 @@ Em **Suporte** ficam: **Suporte técnico** (e-mail e página profissional de que
 ## O que a mascote faz — e os limites
 
 Clique na mascote para conversar; arraste se ela estiver na frente de um botão. Ela responde sobre a tela e, quando você pede, **troca de módulo** pelo caminho seguro. Ela não salva, não apaga, não fecha mês, não paga e não manda mensagem a cliente.
+
+Os lembretes e o radar de pendências acompanham o estado atual do trabalho: ao criar um fechamento ou registrar uma fatura, o aviso muda na hora. Se a fatura registrada estiver abaixo do total apurado, o aviso diz que o fechamento fica bloqueado para faturar e pagar até a fatura ser corrigida. O radar aberto cabe na tela, também no celular, e o botão **Fechar radar** fica no topo do painel, sem precisar rolar a página.
 
 ![A mascote com a conversa aberta, dados demo](assets/14-mascote.png)
 

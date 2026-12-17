@@ -362,6 +362,7 @@ export function interpretControlQuestion(raw,module,lastId){
 
 export const operationalControl=Object.freeze({
  create_closing:'closing-create',review_draft:'closing-review',register_invoice:'closing-save-invoice',
+ invoice_below_total:'closing-save-invoice',
  mark_billed:'closing-bill',link_equipment:'entries-link-machine',register_part:'entries-add-part'
 });
 

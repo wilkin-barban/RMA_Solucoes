@@ -48,14 +48,26 @@ const retainer = value => value.mode === 'RETAINER_WITH_INCLUDED_VISITS';
  * accepted by the other, and a refusal always names the field to fix instead of a
  * generic "dados inválidos" (auditoria 16/12, A1). Amounts read pt-BR: 600,00,
  * 900,00 and 1.500,00 are all valid. */
-export const validateContractDraft = value => {
-  if (value.contractType === 'FIXED_MONTHLY' && parseBrlCents(value.monthlyFee) === null)
-    return { field: 'monthlyFee', message: 'Informe a mensalidade em reais, por exemplo 1.500,00.' };
+export const validateContractDraft = (value, { requirePositiveAmount = true } = {}) => {
+  if (value.contractType === 'FIXED_MONTHLY') {
+    // A fixed contract born at R$ 0,00 bills nothing and only surfaces later
+    // as a wrong month: the amount that defines the modality must be typed
+    // in the wizard/Parâmetros, never defaulted (reauditoria 17/12, N3).
+    // The zero refusal guards creation; editing an existing contract keeps
+    // the previous behavior, so a type-conversion attempt still reaches
+    // the server and surfaces its own message.
+    if (parseBrlCents(value.monthlyFee) === null)
+      return { field: 'monthlyFee', message: 'Informe a mensalidade em reais, por exemplo 1.500,00.' };
+    if (requirePositiveAmount && parseBrlCents(value.monthlyFee) <= 0)
+      return { field: 'monthlyFee', message: 'Informe uma mensalidade maior que zero, por exemplo 1.500,00.' };
+  }
   if (value.contractType !== 'FIXED_MONTHLY' && retainer(value)) {
     if (!/^\d+$/.test(String(value.includedVisits)) || !Number.isSafeInteger(Number(value.includedVisits)))
       return { field: 'includedVisits', message: 'Informe as visitas incluídas como um número inteiro não negativo, por exemplo 1.' };
     if (parseBrlCents(value.retainer) === null)
       return { field: 'retainer', message: 'Informe o abono mensal em reais, por exemplo 600,00.' };
+    if (requirePositiveAmount && parseBrlCents(value.retainer) <= 0)
+      return { field: 'retainer', message: 'Informe um abono mensal maior que zero, por exemplo 600,00.' };
   }
   if (!/^\d+$/.test(String(value.paymentTermDays)) || !Number.isSafeInteger(Number(value.paymentTermDays)))
     return { field: 'paymentTermDays', message: 'Informe o prazo de pagamento em dias como um número inteiro não negativo, por exemplo 30.' };
