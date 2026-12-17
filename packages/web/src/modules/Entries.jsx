@@ -95,7 +95,13 @@ export default function Entries({ shared }) {
   const busy = save.busy;
   // After a save the blank form is pristine: no hypothetical 08:00-17:00
   // preview is calculated until the operator touches the form again.
+  // Reauditoria N2: changing only the date after saving revived that
+  // preview, so only typing a start or end time clears this flag.
   const [pristine, setPristine] = useState(false);
+  // Whether the operator picked the machines by hand. Until they do, a
+  // client with exactly one machine has it preselected in a new visit,
+  // exactly like the parts form already did (reauditoria 17/12, N4).
+  const [equipmentTouched, setEquipmentTouched] = useState(false);
   const [editing, setEditing] = useState(null);
   const [selectedEntry, setSelectedEntry] = useState(null);
   useEffect(() => () => shared.setSupportEntry?.(null), [contractId, month]);
@@ -131,12 +137,12 @@ export default function Entries({ shared }) {
       loadToken.current += 1;
       setEntries(null); setSummaryLoad(null); setEquipmentLoad({ clientId: '', items: [], status: 'loading' }); setError(''); save.setFeedback(null); setPristine(false);
       setSelectedEntry(null);
-      setEditing(null);
+      setEditing(null); setEquipmentTouched(false);
       setDateNotice(''); setPreview(null); setPreviewError(''); setHolidayCalendar({ date: '', holidays: [], error: false });
       const fresh = blankFor(month); lastAcceptedDate.current = fresh.date; setForm(fresh);
       return () => { alive = false; loadToken.current += 1; };
     }
-    setEntries(null); setError(''); save.setFeedback(null); setPristine(false);
+    setEntries(null); setError(''); save.setFeedback(null); setPristine(false); setEquipmentTouched(false);
     setSelectedEntry(null);
     setEditing(null);
     setDateNotice(''); setPreview(null); setPreviewError(''); setHolidayCalendar({ date: '', holidays: [], error: false });
@@ -195,14 +201,20 @@ export default function Entries({ shared }) {
   // summary answers, so a fixed contract never falls back to the retainer wording.
   const modality = fixed ? 'FIXED_MONTHLY' : summary?.breakdown?.modality;
   const monthClosed = Boolean(monthState) && monthState !== 'DRAFT';
+  // The machines the form will actually save (N4): an explicit choice wins;
+  // until the operator makes one, a new visit with exactly one machine of
+  // the client is preselected to it, as the parts form already derived.
+  // Editing always reads the visit's own stored machines.
+  const effectiveEquipmentIds = editing || equipmentTouched ? form.equipmentIds
+    : equipments.length === 1 ? [equipments[0].id] : form.equipmentIds;
   const payload = useMemo(() => ({
     clientUuid: editing?.clientUuid ?? crypto.randomUUID(), contractId, date: form.date, attendance: form.attendance,
     start: form.attendance === 'ABSENCE' ? undefined : form.start, end: form.attendance === 'ABSENCE' ? undefined : form.end,
     lunch: form.lunch, dinner: form.dinner, holiday: form.holiday, note: form.note || undefined,
-    equipmentIds: form.equipmentIds,
+    equipmentIds: effectiveEquipmentIds,
     ...(fixed && form.chargeTreatment ? { chargeTreatment: form.chargeTreatment } : {}),
     materials: (editing?.materials ?? []).map(material => ({ description: material.description, quantity: material.quantity, ...(material.unitPriceCents != null ? { unitPriceCents: material.unitPriceCents } : {}) }))
-  }), [form, contractId, editing, fixed]);
+  }), [form, contractId, editing, fixed, effectiveEquipmentIds]);
 
   useEffect(() => {
     // A date the guard would refuse is not calculated: the preview never answers for a date the
@@ -245,15 +257,21 @@ export default function Entries({ shared }) {
       if (`${scopeRef.current.contractId}:${scopeRef.current.month}` !== startedScope) return '';
       setEditing(null);
       setDateNotice('');
+      // After saving, the form is a clean new visit and stays pristine:
+      // the preview only returns when the operator types a start or end
+      // time for the next visit (N2). The saved visit keeps its own values
+      // in the list; editing it again loads them back, checkboxes included.
       setForm({ ...blank, date: savedDate });
+      setEquipmentTouched(false);
       setPristine(true);
       setPreview(null); setPreviewError('');
       await load();
+      shared.refreshData?.();
       return wasEditing ? `Lançamento de ${dateBR(savedDate)} atualizado.` : `Lançamento de ${dateBR(savedDate)} salvo.`;
     }, problem => parameterError(problem));
   }
 
-  function update(key, value) { setPristine(false); setForm(previous => ({ ...previous, [key]: value })); }
+  function update(key, value) { if (key === 'start' || key === 'end') setPristine(false); setForm(previous => ({ ...previous, [key]: value })); }
 
   function updateDate(value) {
     setDateNotice('');
@@ -287,6 +305,8 @@ export default function Entries({ shared }) {
   async function startEdit(entry) {
     if (!entry || !await canChangeEntry(entry)) return;
     setEditing(entry);
+    setPristine(false);
+    setEquipmentTouched(true);
     // The stored date is the reference the edit returns to, even if it predates the accepted
     // window: the form never replaces a date the record already has.
     lastAcceptedDate.current = entry.date;
@@ -308,6 +328,7 @@ export default function Entries({ shared }) {
     setEditing(null);
     setDateNotice('');
     setForm({ ...blank, date: form.date });
+    setEquipmentTouched(false);
     setPreview(null); setPreviewError('');
   }
 
@@ -326,6 +347,7 @@ export default function Entries({ shared }) {
       await api.deleteEntry(entry.id);
       if (editing?.id === entry.id) cancelEdit();
       await load();
+      shared.refreshData?.();
     } catch (problem) { setError(parameterError(problem)); }
   }
 
@@ -370,7 +392,7 @@ export default function Entries({ shared }) {
               <div className="flex flex-wrap gap-3 text-xs">
                 {equipments.map(equipment => (
                   <label key={equipment.id} className="flex items-center gap-2">
-                    <input type="checkbox" checked={form.equipmentIds.includes(equipment.id)} onChange={event => update('equipmentIds', event.target.checked ? [...form.equipmentIds, equipment.id] : form.equipmentIds.filter(id => id !== equipment.id))} />
+                    <input type="checkbox" checked={effectiveEquipmentIds.includes(equipment.id)} onChange={event => { setEquipmentTouched(true); update('equipmentIds', event.target.checked ? [...effectiveEquipmentIds, equipment.id] : effectiveEquipmentIds.filter(id => id !== equipment.id)); }} />
                     {equipment.name}
                   </label>
                 ))}
@@ -418,7 +440,7 @@ export default function Entries({ shared }) {
                       <td data-label="Valor" className="num"><EntryAmount id={entry.id} refreshKey={revision} /></td>
                       <td data-label="Ações" className="actions-cell"><div className="actions-row"><button data-support-target={selectedEntry===entry.id?'entries-close-parts':'entries-parts'} className="btn text-xs" type="button" onClick={() => { const selected = selectedEntry === entry.id ? null : entry.id; setSelectedEntry(selected); shared.setSupportEntry?.(selected); }} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button data-support-target="entries-edit" className="btn text-xs" type="button" onClick={() => { shared.setSupportEntry?.(entry.id); startEdit(entry); }} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button data-support-target="entries-remove" className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
                     </tr>
-                    {selectedEntry === entry.id && <tr className="entries-parts-row"><td colSpan={5}><PartsPanel key={`${contractId}:${month}:${selectedEntry}`} entry={entry} equipments={equipments} contractId={contractId} month={month} onChanged={load} reportIssue={shared.recordSupportIssue} onEditEntry={() => startEdit(entry)} /></td></tr>}
+                    {selectedEntry === entry.id && <tr className="entries-parts-row"><td colSpan={5}><PartsPanel key={`${contractId}:${month}:${selectedEntry}`} entry={entry} equipments={equipments} contractId={contractId} month={month} onChanged={() => { load(); shared.refreshData?.(); }} reportIssue={shared.recordSupportIssue} onEditEntry={() => startEdit(entry)} /></td></tr>}
                     </Fragment>
                   ))}
                 </tbody>

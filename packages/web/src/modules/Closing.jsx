@@ -151,6 +151,7 @@ export default function Closing({ shared }) {
       };
     });
     // The durable history is refreshed: the recorded payment must be visible, not only assumed.
+    shared.refreshData?.();
     return refreshDetail();
   }, [refreshDetail]);
 
@@ -171,6 +172,10 @@ export default function Closing({ shared }) {
       await save.run(async () => {
         const created = await api.createClosing({ contractId, month });
         setClosing(created); setProgress('Atualizando fechamento…'); await load();
+        // The mascot reads the closing state through the shared revision:
+        // without this bump its reminders kept the previous state until the
+        // next minute tick (reauditoria 17/12, N1).
+        shared.refreshData?.();
         return 'Rascunho do fechamento criado.';
       }, problem => parameterError(problem));
     } finally { setProgress(''); }
@@ -182,6 +187,7 @@ export default function Closing({ shared }) {
     try {
       await save.run(async () => {
         await api.transition(closing.id, target); await load();
+        shared.refreshData?.();
         return target === 'SENT' ? 'Fechamento enviado para conferência.' : 'Fechamento marcado como faturado.';
       }, problem => parameterError(problem));
     } finally { setProgress(''); }
@@ -191,7 +197,7 @@ export default function Closing({ shared }) {
     if (paymentLocked || save.inFlight.current) return;
     setProgress('Reabrindo fechamento…');
     try {
-      await save.run(async () => { await api.reopen(closing.id, reason); setReason(''); await load(); return 'Fechamento reaberto.'; },
+      await save.run(async () => { await api.reopen(closing.id, reason); setReason(''); await load(); shared.refreshData?.(); return 'Fechamento reaberto.'; },
         problem => parameterError(problem));
     } finally { setProgress(''); }
   }
@@ -235,6 +241,9 @@ export default function Closing({ shared }) {
     const target = closingRef.current;
     setClosing(current => (current && target && current.id === target.id ? { ...current, ...saved } : current));
     void refreshDetail(true);
+    // A registered invoice changes what the mascot may say next (registered is
+    // not the same as sufficient); refresh its facts at once (N1).
+    shared.refreshData?.();
     save.setFeedback({ kind: 'success', message: 'Fatura externa registrada.' });
   };
   // A DRAFT summary is live; a summary obtained before a concurrent reopen can instead
