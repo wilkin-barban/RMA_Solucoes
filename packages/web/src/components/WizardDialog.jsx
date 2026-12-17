@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { handleDialogKey, restoreDialogFocus } from './DialogProvider.jsx';
 
-export default function WizardDialog({ title, subtitle, step, total = 3, busy, error, onClose, onBack, onNext, nextLabel, nextDisabled, children }) {
+export default function WizardDialog({ title, subtitle, step, total = 3, busy, error, onClose, onBack, onNext, nextLabel, nextDisabled, nextDescribedBy, children }) {
   const panel = useRef(null);
   const latest = useRef({ busy, onClose });
   latest.current = { busy, onClose };
@@ -21,7 +21,7 @@ export default function WizardDialog({ title, subtitle, step, total = 3, busy, e
       <footer className="dialog-actions wizard-actions">
         {step > 1 && <button data-support-explain="global-wizard-back" type="button" className="btn" disabled={busy} onClick={onBack}>Voltar</button>}
         <button data-support-explain="global-cancel" type="button" className="btn" disabled={busy} onClick={onClose}>Cancelar</button>
-        {onNext && <button data-support-explain={step === total ? 'global-wizard-finish' : 'global-wizard-next'} type="button" className="btn btn-primary" disabled={busy || nextDisabled} onClick={onNext}>{busy ? 'Aguarde…' : nextLabel ?? (step === total ? 'Concluir' : 'Próximo')}</button>}
+        {onNext && <button data-support-explain={step === total ? 'global-wizard-finish' : 'global-wizard-next'} type="button" className="btn btn-primary" disabled={busy || nextDisabled} aria-describedby={nextDescribedBy} onClick={onNext}>{busy ? 'Aguarde…' : nextLabel ?? (step === total ? 'Concluir' : 'Próximo')}</button>}
       </footer>
     </div>
   </div>;

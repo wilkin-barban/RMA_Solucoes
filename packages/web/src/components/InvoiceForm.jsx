@@ -3,15 +3,49 @@ import { api, localIsoDate, parameterError } from '../api.js';
 import { brl, brlInput, dateBR, dateReading, mergedCostInput, parseBrlCents, roundCostInput, settleCostInput } from '../format.js';
 import BrDateField from './BrDateField.jsx';
 
-export default function InvoiceForm({ closing, onSaved }) {
+// One readable panel for the one fact: how the external invoice compares with the frozen
+// total. The closing module shows it inside the invoice form (and points the disabled
+// advance button at it); the assisted wizard has no invoice form while the closing is SENT,
+// so it renders this same panel instead of wording the difference a second way. Only a
+// smaller invoice blocks anything, exactly like the backend: billing or paying it would
+// write off money still owed. A larger invoice is the official document and the amount to
+// collect, so it warns and lets the closing advance.
+export function InvoiceDifferenceMessage({ closing, id, className = 'mt-1', correctInModule = false }) {
+  if (!closing || closing.state === 'DRAFT' || closing.differenceCents == null) return null;
+  // The API returns the difference against the frozen snapshot total, so the snapshot
+  // total is recovered from the invoice instead of recalculating the month here.
+  const frozenCents = closing.invoiceTotalCents != null ? closing.invoiceTotalCents - closing.differenceCents : null;
+  if (closing.differenceCents === 0) {
+    return <p id={id} className={`${className} inline-message inline-message--success`} role="status">Total da fatura confere com o total apurado do mês.</p>;
+  }
+  if (closing.differenceCents < 0) {
+    return (
+      <p id={id} className={`${className} inline-message inline-message--danger`} role="alert">
+        Faltam {brl(Math.abs(closing.differenceCents))}: fatura externa {brl(closing.invoiceTotalCents)}
+        {frozenCents != null ? ` · total apurado ${brl(frozenCents)}` : ''}.
+        {closing.state === 'PAID' ? '' : correctInModule
+          ? ' Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo, no módulo Fechamento: enquanto faltar valor, «Marcar como faturado» fica bloqueado.'
+          : ' Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo: enquanto faltar valor, o fechamento não pode ser marcado como faturado nem pago.'}
+      </p>
+    );
+  }
+  return (
+    <p id={id} className={`${className} inline-message inline-message--warn`} role="status">
+      Diferença de {brl(Math.abs(closing.differenceCents))} a maior: fatura externa {brl(closing.invoiceTotalCents)}
+      {frozenCents != null ? ` · total apurado ${brl(frozenCents)}` : ''}. A fatura externa é o documento oficial deste fechamento e o valor a cobrar.
+      {closing.state === 'SENT'
+        ? ' Confira os valores; se estiverem certos, você pode marcar como faturado.'
+        : closing.state === 'BILLED' ? ' Confira os valores antes de registrar o pagamento.' : ''}
+    </p>
+  );
+}
+
+export default function InvoiceForm({ closing, onSaved, differenceMessageId }) {
   const hasInvoice = Boolean(closing?.invoiceNumber) && closing?.invoiceTotalCents != null;
   // A paid closing is closed evidence, not a checklist: it is never told to register an invoice,
   // even when it never had one (legacy PAID rows imported by the migration carry no invoice).
   // The immutable notice below stays as the readonly explanation in both cases.
   const paid = closing?.state === 'PAID';
-  // The API returns the difference against the frozen snapshot total, so the snapshot
-  // total is recovered from the invoice instead of recalculating the month here.
-  const frozenCents = hasInvoice && closing.differenceCents != null ? closing.invoiceTotalCents - closing.differenceCents : null;
   const [number, setNumber] = useState(closing?.invoiceNumber ?? '');
   // H32: the total is a pt-BR amount, not a number control. A registered total may carry a fraction
   // of a cent from the month arithmetic, so it is shown rounded; typing keeps the comma and groups
@@ -89,18 +123,7 @@ export default function InvoiceForm({ closing, onSaved }) {
           // closing would refuse.
           ? <p className="mt-1 text-sm leading-relaxed text-soft">Este fechamento está pago e não tem fatura externa registrada.</p>
           : <p className="mt-1 text-sm leading-relaxed text-soft">Registre o número, o total e a emissão da fatura externa para liberar o pagamento.</p>}
-      {closing?.state !== 'DRAFT' && closing?.differenceCents != null && (closing.differenceCents === 0
-        ? <p className="mt-1 inline-message inline-message--success" role="status">Total da fatura confere com o total apurado do mês.</p>
-        : closing.differenceCents < 0
-          ? <p className="mt-1 inline-message inline-message--danger" role="alert">
-              Faltam {brl(Math.abs(closing.differenceCents))}: fatura externa {brl(closing.invoiceTotalCents)}
-              {frozenCents != null ? ` · total apurado ${brl(frozenCents)}` : ''}.
-              {paid ? '' : ' Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o cálculo: enquanto faltar valor, o fechamento não pode ser marcado como faturado nem pago.'}
-            </p>
-          : <p className="mt-1 inline-message inline-message--warn" role="status">
-              Diferença de {brl(Math.abs(closing.differenceCents))} a maior: fatura externa {brl(closing.invoiceTotalCents)}
-              {frozenCents != null ? ` · total apurado ${brl(frozenCents)}` : ''}. Confira os valores antes de faturar.
-            </p>)}
+      <InvoiceDifferenceMessage closing={closing} id={differenceMessageId} />
       {paid
         ? <p className="mt-2 text-sm leading-relaxed text-soft">A fatura de um fechamento pago não pode ser alterada. Reabra o fechamento para corrigir a fatura.</p>
         : closing?.state === 'DRAFT'

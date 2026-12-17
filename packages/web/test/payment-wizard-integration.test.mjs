@@ -753,3 +753,58 @@ test('an invoice save response is discarded after a real scope change', async ()
     assert.equal(server.writes().length, 1, 'no other write is started by the discarded response');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
+
+// Reauditoria 17/12: same rule in the assisted wizard, whose SENT step has no invoice form.
+// The shared difference panel is the one explanation there: smaller blocks «Marcar como
+// faturado» with an accessible reason, equal and larger advance, and a larger invoice is
+// the official document, never "abaixo do total apurado".
+for (const { name, invoiceTotalCents, differenceCents } of [
+  { name: 'smaller', invoiceTotalCents: 19900, differenceCents: -100 },
+  { name: 'equal', invoiceTotalCents: 20000, differenceCents: 0 },
+  { name: 'larger', invoiceTotalCents: 21000, differenceCents: 1000 }
+]) {
+  test(`a SENT closing whose external invoice is ${name} in the wizard`, async () => {
+    const original = globalThis.fetch;
+    const sent = { ...baseClosing, state: 'SENT', invoiceTotalCents, differenceCents, matchesTotal: differenceCents === 0 };
+    const server = wizardServer({ closings: [sent], detail: { ...baseDetail, ...sent } });
+    server.on(async ({ url, method, body }) => {
+      if (url === '/api/closings/closing-1/transition' && method === 'POST') return reply({ id: 'closing-1', state: body.to });
+      return undefined;
+    });
+    globalThis.fetch = server.fetchStub;
+    const { container, root, successes } = await renderWizard(scope());
+    try {
+      await reachClosingStep(container);
+      assertAbsent(container.querySelector('#invoice-number'), 'the SENT step still has no invoice form');
+      const panels = container.querySelectorAll('#wizard-invoice-difference');
+      assert.equal(panels.length, 1, 'the difference is explained in one panel, never duplicated');
+      const panel = panels[0];
+      const advance = nextButton(container);
+      assert.equal(advance.textContent.trim(), 'Marcar como faturado');
+      if (differenceCents < 0) {
+        assert.match(panel.textContent, /Faltam R\$\s1,00/);
+        assert.match(panel.textContent, /no módulo Fechamento/);
+        assert.match(panel.textContent, /«Marcar como faturado» fica bloqueado/);
+        assert.equal(advance.disabled, true, 'a smaller invoice never advances the closing');
+        assert.equal(advance.getAttribute('aria-describedby'), 'wizard-invoice-difference', 'the disabled button keeps its accessible reason');
+        await click(advance);
+        await settle();
+        assert.deepEqual(server.writes(), [], 'no transition is sent while money is missing');
+        return;
+      }
+      if (differenceCents === 0) assert.match(panel.textContent, /Total da fatura confere com o total apurado do mês\./);
+      else {
+        assert.match(panel.textContent, /Diferença de R\$\s10,00 a maior/);
+        assert.match(panel.textContent, /documento oficial deste fechamento e o valor a cobrar/);
+        assert.match(panel.textContent, /você pode marcar como faturado/);
+        assert.doesNotMatch(container.textContent, /abaixo do total apurado/i, 'a larger invoice is never called smaller');
+      }
+      assert.equal(advance.disabled, false, `a ${name} invoice lets the closing advance`);
+      await click(advance);
+      await settle();
+      assert.deepEqual(server.writes().map(call => call.url), ['/api/closings/closing-1/transition']);
+      assert.deepEqual(server.writes()[0].body, { to: 'BILLED' });
+      assert.deepEqual(successes, ['Fechamento atualizado com sucesso.']);
+    } finally { globalThis.fetch = original; await unmount(container, root); }
+  });
+}

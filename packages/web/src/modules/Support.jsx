@@ -1,4 +1,4 @@
-import { controlReply, guideEntry, interpretControlQuestion, operationalControl } from './support-controls.mjs';
+import { attemptGuideNavigation, controlReply, guideEntry, interpretControlQuestion, navigationModule, operationalControl, paymentNavigationMessage } from './support-controls.mjs';
 import { MascotArt } from './SupportMascotArt.jsx';
 import { conversationOrigin } from './support-chat-origin.mjs';
 import { brl } from '../format.js';
@@ -323,7 +323,7 @@ function useOperational(scope,revision,paused){
   return {id,result:snapshot?.id===id?snapshot?.result:null,failed:snapshot?.id===id&&snapshot?.failed,pageVisible,reload:()=>setRefresh(n=>n+1)};
 }
 
-export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,configEpoch,scope,revision,reminderGate,onOpenClosing,context,issue,onUnavailable,radarGate,onOpenRadar,aiAvailable,statusError,idleRandom,idleDelayMs}) {
+export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,onNavigate,navigationBlocked,configEpoch,scope,revision,reminderGate,onOpenClosing,context,issue,onUnavailable,radarGate,onOpenRadar,aiAvailable,statusError,idleRandom,idleDelayMs}) {
   const [chatGesture,setChatGesture]=useState(null);
   const [initialPosition]=useState(()=>getPosition(userId));
   const [pos,setPos]=useState(initialPosition.pos), [open,setOpen]=useState(false);
@@ -461,9 +461,19 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
     },100);
     return ()=>{clearTimeout(expire);clearInterval(look);};
   },[rateGuide,blocked,open,current.pageVisible,module,context,scope?.contractId,scope?.clientId]);
+  // Chat guides only; the tutorial aims its own beacon in aimTutorial and
+  // never comes through here. An exact nav-* menu entry really opens that
+  // module through the shell navigation (which owns the payment lock);
+  // every other control is only highlighted, never clicked. A refused
+  // navigation returns blocked without closing the chat or starting a
+  // highlight, so the chat can explain the payment lock in one message.
   function showGuide(id,source){
+    const navigation=attemptGuideNavigation(id,source,onNavigate);
+    if(navigation.kind==='blocked')return navigation;
     launcher.current?.focus();
+    if(navigation.kind==='navigated'){endGuide();setOpen(false);return navigation;}
     setGuide({id,context,source});setOpen(false);
+    return navigation;
   }
   const code=current.result?.reminder;
   const dedupScope=reminderScope(scope,code);
@@ -621,7 +631,7 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
       onMouseEnter={()=>setHovered(true)} onMouseLeave={()=>setHovered(false)}
       onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
       onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}setManualMotion(true);endGuide();setOpen(v=>!v);}}
-      onContextMenu={e=>{e.preventDefault();endGuide();setOpen(false);onOpenSupport();}}>
+      onContextMenu={e=>{e.preventDefault();endGuide();if(onOpenSupport()===false){setChatProblem(paymentNavigationMessage);setOpen(true);return;}setOpen(false);}}>
       <MascotArt mode={aim?.direction?'pointing':showRadar||nudge?'notice':open?(chatGesture?.mode??'listening'):'idle'} direction={aim?.direction} dock={aim} gestureKey={chatGesture?.key} idleAct={idleAllowed?idleAct:null}/>
     </button>
     {!blocked&&readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onDock={aimGuide} onDone={endGuide} launcher={launcher} quiet={Boolean(tutorial)}/>}
@@ -649,7 +659,7 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,c
       draft={chatDraft} setDraft={setChatDraft} turns={chatTurns} setTurns={setChatTurns}
       problem={chatProblem} setProblem={setChatProblem}
       thread={chatThread} speech={chatSpeech} lastControl={chatLastControl}
-      onGuide={showGuide} onGesture={setChatGesture} onTutorial={()=>startTutorial(module)} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
+      onGuide={showGuide} navigationBlocked={navigationBlocked} onGesture={setChatGesture} onTutorial={()=>startTutorial(module)} onClose={()=>{setOpen(false);launcher.current?.focus();}}/>}
   </aside>
   {tutorial&&<section className="panel support-tutorial" role="region" aria-label="Tutorial guiado" ref={tutorialPanel} tabIndex={-1}
     aria-hidden={blocked||undefined} inert={blocked?true:undefined}
@@ -710,7 +720,7 @@ const chatTime = value => new Date(value).toLocaleTimeString('pt-BR',{hour:'2-di
 const chatTypingDelay = text => (typeof text==='string'&&text.length>80)?Math.min(800,300+text.length*4):0;
 const chatReducedMotion = () => typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function MascotAvatar(){return <span className="support-message-avatar" aria-hidden="true"><svg viewBox="0 0 18 18" width="12" height="12" fill="none"><circle cx="9" cy="9" r="3" stroke="currentColor" strokeWidth="1.5"/><path d="M9 2.2v2.2M9 13.6v2.2M2.2 9h2.2M13.6 9h2.2M4.2 4.2l1.6 1.6M12.2 12.2l1.6 1.6M13.8 4.2l-1.6 1.6M5.8 12.2l-1.6 1.6" stroke="currentColor" strokeWidth="1.4"/></svg></span>;}
-function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,onClose,onGuide,onGesture,onTutorial,aiAvailable,statusError,draft,setDraft,turns,setTurns,problem,setProblem,thread,speech,lastControl}) {
+function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,onClose,onGuide,navigationBlocked,onGesture,onTutorial,aiAvailable,statusError,draft,setDraft,turns,setTurns,problem,setProblem,thread,speech,lastControl}) {
   const [busy,setBusy]=useState(false), [typing,setTyping]=useState(false);
   const [commandMenu,setCommandMenu]=useState(false);
   const freeMode=Boolean(parseAskCommand(draft));
@@ -767,6 +777,13 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     setTurns(previous=>[...previous.slice(-5),{source:'local',serial,question:'/tuto',at:Date.now(),answer:'Este módulo ainda não tem tutorial. Estou preparando os próximos.'}]);
     return false;
   }
+  // A refused module navigation (payment lock) keeps this chat open and
+  // shows the shell's one clear message; nothing else is added.
+  function guideOrProblem(id,source){
+    const outcome=onGuide(id,source);
+    if(outcome?.kind==='blocked')setProblem(outcome.message);
+    return outcome;
+  }
   async function askModel(question){
     if(!question){setProblem('Escreva a pergunta depois de /livre. Exemplo: /livre Tenho algo pendente?');return;}
     if(aiOff){setProblem('O modo livre precisa do DeepSeek configurado e ativado em Suporte. O guia local e o tutorial continuam disponíveis sem IA.');return;}
@@ -802,10 +819,13 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
     const inspect=id=>inspectGuideTarget(root,module,id);
     const matched=interpretControlQuestion(text,module,lastControl.current);
     if(matched){
-      const answer=controlReply(matched,module,inspect);
-      setDraft('');setProblem('');
+      const answer=controlReply(matched,module,inspect,{navigationBlocked});
       lastControl.current=answer.control??null;
-      if(answer.guide){onGuide(answer.guide,'local');return;}
+      if(answer.guide){
+        if(guideOrProblem(answer.guide,'local')?.kind!=='blocked'){setDraft('');setProblem('');}
+        return;
+      }
+      setDraft('');setProblem('');
       const serial=++speech.current;
       setTurns(previous=>[...previous.slice(-5),{...answer,source:'local',serial,question:text,at:Date.now()}]);
       return;
@@ -829,8 +849,11 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       pendingFetch.current=request;
       const {value:response}=await boundedWait(request);
       if(waitToken.current!==token)return; // cancelled while waiting
+      if(response.guide&&guideOptions(module).some(option=>option.id===response.guide)){
+        if(guideOrProblem(response.guide,response.source)?.kind!=='blocked')setDraft('');
+        return;
+      }
       setDraft('');
-      if(response.guide&&guideOptions(module).some(option=>option.id===response.guide)){onGuide(response.guide,response.source);return;}
       const detail=response.diagnostic&&response.diagnostic===issue?.kind?issueMessage(issue.code):null;
       const next=Object.hasOwn(operationalControl,response.operation)?operationalControl[response.operation]:null;
       const control=next&&guideEntry(module,next)&&inspect(next).status==='ready'?next:null;
@@ -888,7 +911,16 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
           {turn.reason==='provider'&&<small>Não foi possível usar a resposta do DeepSeek nesta pergunta.</small>}
           {turn.control&&<button data-support-explain="mascot-show-control" type="button" className="btn text-xs"
             onClick={()=>{
-              if(inspectGuideTarget(document.querySelector('main[data-support-screen]'),module,turn.control).status==='ready')onGuide(turn.control,'local');
+              // A menu entry opens through the shell, not its DOM node. The
+              // lock may have engaged after this button was offered, so name
+              // the payment instead of a generic unavailable control, and
+              // keep the chat open.
+              if(navigationModule(turn.control)){
+                if(navigationBlocked)setProblem(paymentNavigationMessage);
+                else guideOrProblem(turn.control,'local');
+                return;
+              }
+              if(inspectGuideTarget(document.querySelector('main[data-support-screen]'),module,turn.control).status==='ready')guideOrProblem(turn.control,'local');
               else setProblem('Esse controle não está disponível nesta vista agora. Confira a seleção e o estado do registro.');
             }}>Mostrar {guideEntry(module,turn.control)?.label}</button>}
           {!turn.control&&turn.offerGuide&&<small>Se quiser, pergunte «Onde fica?».</small>}
