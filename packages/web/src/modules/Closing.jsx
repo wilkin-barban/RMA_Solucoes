@@ -6,12 +6,13 @@ import { BillingBreakdown } from './Overview.jsx';
 import { brl, hours, whatsappSummary } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
-import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
+import { useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 import InvoiceForm from '../components/InvoiceForm.jsx';
 import PaymentForm from '../components/PaymentForm.jsx';
 import PdfBlockedMessage from '../components/PdfBlockedMessage.jsx';
-import { openPdfInNewTab } from '../pdfWindow.js';
+import { downloadPdf, openPdfInNewTab } from '../pdfWindow.js';
+import { BusyLabel, SaveFeedback, useSaveAction } from '../components/SaveFeedback.jsx';
 
 // PAID is intentionally absent: the paid state is only reachable through the validated payment
 // endpoint, never by a plain status transition.
@@ -30,11 +31,13 @@ export default function Closing({ shared }) {
   const [summary, setSummary] = useState(null);
   const [error, setError] = useErrorState();
   const [detailError, setDetailError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const save = useSaveAction();
+  const busy = save.busy;
   // What a busy closing is doing, in the operator's words (auditoria 17/12, H9): creating the
   // draft and refreshing after it used to be a silent wait with Enviar disabled for no stated reason.
   const [progress, setProgress] = useState('');
-  const [pdfBusy, setPdfBusy] = useState(false);
+  const pdfSave = useSaveAction();
+  const pdfBusy = pdfSave.busy;
   const [pdfFallback, setPdfFallback] = useState(null);
   const [reason, setReason] = useState('');
   const [paymentLocked, setPaymentLocked] = useState(false);
@@ -45,7 +48,6 @@ export default function Closing({ shared }) {
   const saveGeneration = useRef(0);
   const closingRef = useRef(null);
   const scopeRef = useRef({ contractId, month });
-  const dialog = useDialog();
 
   scopeRef.current = { contractId, month };
   useEffect(() => { closingRef.current = closing; }, [closing]);
@@ -55,7 +57,7 @@ export default function Closing({ shared }) {
     const token = ++loadToken.current;
     detailToken.current += 1;
     closingRef.current = null;
-    setError(''); setClosing(null); setDetail(null); setDetailError(''); setSummary(null); setPdfFallback(null);
+    setError(''); setClosing(null); setDetail(null); setDetailError(''); setSummary(null); setPdfFallback(null); pdfSave.setFeedback(null);
     try {
       const list = await api.closings(contractId);
       if (token !== loadToken.current) return;
@@ -86,6 +88,9 @@ export default function Closing({ shared }) {
     } catch (problem) { if (token === loadToken.current) setError(parameterError(problem)); }
   };
   useEffect(() => {
+    // A result belongs to the scope that produced it: changing client or month
+    // never leaves the previous closing's success or error on screen.
+    save.setFeedback(null); pdfSave.setFeedback(null);
     if (!contractId || !month) { loadToken.current += 1; detailToken.current += 1; closingRef.current = null; setClosing(null); setDetail(null); setSummary(null); setError(''); return; }
     load();
     return () => { loadToken.current += 1; detailToken.current += 1; };
@@ -156,34 +161,63 @@ export default function Closing({ shared }) {
     shared.openModule?.('parameters');
   }
 
+  // One synchronous lock for every closing write (auditoria final 17/12):
+  // create and advance had no busy guard at all, so a second click before the
+  // render could repeat them, and neither said it had worked.
   async function create() {
-    if (paymentLocked || !month) return;
-    setBusy(true); setProgress('Criando rascunho…');
-    try { const created = await api.createClosing({ contractId, month }); setClosing(created); setProgress('Atualizando fechamento…'); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); setProgress(''); }
+    if (paymentLocked || !month || save.inFlight.current) return;
+    setProgress('Criando rascunho…');
+    try {
+      await save.run(async () => {
+        const created = await api.createClosing({ contractId, month });
+        setClosing(created); setProgress('Atualizando fechamento…'); await load();
+        return 'Rascunho do fechamento criado.';
+      }, problem => parameterError(problem));
+    } finally { setProgress(''); }
   }
   async function advance() {
-    if (paymentLocked || !closing || !next[closing.state]) return;
-    setBusy(true); setProgress('Atualizando fechamento…');
-    try { await api.transition(closing.id, next[closing.state]); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); setProgress(''); }
+    if (paymentLocked || !closing || !next[closing.state] || save.inFlight.current) return;
+    const target = next[closing.state];
+    setProgress(target === 'SENT' ? 'Enviando para conferência…' : 'Marcando como faturado…');
+    try {
+      await save.run(async () => {
+        await api.transition(closing.id, target); await load();
+        return target === 'SENT' ? 'Fechamento enviado para conferência.' : 'Fechamento marcado como faturado.';
+      }, problem => parameterError(problem));
+    } finally { setProgress(''); }
   }
   async function reopen(event) {
     event.preventDefault();
-    if (paymentLocked || busy) return;
-    setBusy(true); setProgress('Atualizando fechamento…');
-    try { await api.reopen(closing.id, reason); setReason(''); await load(); } catch (problem) { setError(parameterError(problem)); } finally { setBusy(false); setProgress(''); }
+    if (paymentLocked || save.inFlight.current) return;
+    setProgress('Reabrindo fechamento…');
+    try {
+      await save.run(async () => { await api.reopen(closing.id, reason); setReason(''); await load(); return 'Fechamento reaberto.'; },
+        problem => parameterError(problem));
+    } finally { setProgress(''); }
   }
   async function openPdf() {
-    if (pdfBusy || !closing) return;
+    if (pdfSave.inFlight.current || !closing) return;
     shared.recordSupportIssue?.('pdf',null);
-    setPdfFallback(null); setPdfBusy(true);
-    try {
-      // "Abrir PDF A4" keeps opening a viewer (the download lives in Histórico), but the tab is
-      // reserved inside this click and a blocked tab comes back as one message with the download
-      // and a retry, never as silence (auditoria 17/12, H2).
+    setPdfFallback(null);
+    await pdfSave.run(async () => {
+      // The tab is reserved inside this click and a blocked tab comes back as
+      // one message with the download and a retry, never as silence (H2).
       const result = await openPdfInNewTab({ request: () => api.closingPdf(closing.id), filename: `fechamento-${month}.pdf` });
-      if (result.status === 'blocked') setPdfFallback(result);
-    } catch (problem) { shared.recordSupportIssue?.('pdf',issueCode('pdf',problem)); setError(problem?.payload?.detail ?? parameterError(problem)); }
-    finally { setPdfBusy(false); }
+      if (result.status === 'blocked') { setPdfFallback(result); return ''; }
+      return 'PDF do fechamento aberto em uma nova guia.';
+    }, problem => { shared.recordSupportIssue?.('pdf',issueCode('pdf',problem)); return problem?.payload?.detail ?? parameterError(problem); });
+  }
+  // A real download beside the viewer (auditoria final 17/12): a popup can be
+  // swallowed by the browser, a downloaded file can be checked. Same
+  // validation, same single feedback panel.
+  async function downloadClosingPdf() {
+    if (pdfSave.inFlight.current || !closing) return;
+    shared.recordSupportIssue?.('pdf',null);
+    setPdfFallback(null);
+    await pdfSave.run(async () => {
+      await downloadPdf({ request: () => api.closingPdf(closing.id), filename: `fechamento-${month}.pdf` });
+      return `PDF baixado: fechamento-${month}.pdf.`;
+    }, problem => { shared.recordSupportIssue?.('pdf',issueCode('pdf',problem)); return problem?.payload?.detail ?? parameterError(problem); });
   }
 
   const clientName = activeClient?.name ?? '';
@@ -201,7 +235,7 @@ export default function Closing({ shared }) {
     const target = closingRef.current;
     setClosing(current => (current && target && current.id === target.id ? { ...current, ...saved } : current));
     void refreshDetail(true);
-    dialog?.notify('Fatura externa registrada.', 'Concluído');
+    save.setFeedback({ kind: 'success', message: 'Fatura externa registrada.' });
   };
   // A DRAFT summary is live; a summary obtained before a concurrent reopen can instead
   // be a frozen snapshot. Require both response scope and state before comparing.
@@ -265,16 +299,19 @@ export default function Closing({ shared }) {
             <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={shownState} hasClosing={Boolean(closing)} onOpenEntries={() => shared.openModule('entries')} navigationLocked={paymentLocked} embedded />
             {invoiceDiverges && <p className="mt-4 inline-message inline-message--warn" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
             <div className="mt-4 flex flex-wrap gap-2">
-              {!closing && <button className="btn btn-primary" type="button" data-support-target="closing-create" onClick={create} disabled={busy || paymentLocked} aria-describedby={progress ? 'closing-progress' : paymentLocked ? 'closing-payment-locked' : undefined}>{progress || 'Criar rascunho'}</button>}
-              {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':closing.state==='SENT'?'closing-bill':'closing-advance'} onClick={advance} disabled={busy || paymentLocked || billingBlocked} aria-describedby={billingBlocked ? 'closing-invoice-difference' : paymentLocked ? 'closing-payment-locked' : progress ? 'closing-progress' : undefined}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</button>}
-              {closing && <button className="btn" type="button" data-support-target="closing-pdf" onClick={openPdf} disabled={pdfBusy}>{pdfBusy ? 'Gerando PDF…' : 'Abrir PDF A4'}</button>}
+              {!closing && <button className="btn btn-primary" type="button" data-support-target="closing-create" onClick={create} disabled={busy || paymentLocked} aria-describedby={progress ? 'closing-progress' : paymentLocked ? 'closing-payment-locked' : undefined}><BusyLabel busy={busy} busyText={progress || 'Criando rascunho…'}>Criar rascunho</BusyLabel></button>}
+              {closing && next[closing.state] && <button className="btn btn-primary" type="button" data-support-target={closing.state==='DRAFT'?'closing-review':closing.state==='SENT'?'closing-bill':'closing-advance'} onClick={advance} disabled={busy || paymentLocked || billingBlocked} aria-describedby={billingBlocked ? 'closing-invoice-difference' : paymentLocked ? 'closing-payment-locked' : progress ? 'closing-progress' : undefined}><BusyLabel busy={busy} busyText={progress || 'Atualizando fechamento…'}>{advanceLabels[closing.state] ?? `Avançar para ${stateLabels[next[closing.state]] ?? next[closing.state]}`}</BusyLabel></button>}
+              {closing && <button className="btn" type="button" data-support-target="closing-pdf" onClick={openPdf} disabled={pdfBusy}><BusyLabel busy={pdfBusy} busyText="Gerando PDF…">Abrir PDF A4</BusyLabel></button>}
+              {closing && <button className="btn" type="button" data-support-explain="closing-pdf" onClick={downloadClosingPdf} disabled={pdfBusy}>Baixar PDF A4</button>}
               {message && <a data-support-target="closing-whatsapp" className="btn btn-whatsapp" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" title="Abre o WhatsApp com o resumo do mês para você revisar antes de enviar">Resumo para WhatsApp</a>}
             </div>
+            <SaveFeedback feedback={save.feedback} />
+            <SaveFeedback feedback={pdfSave.feedback} />
             <PdfBlockedMessage fallback={pdfFallback} onRetry={openPdf} />
             {closing && closing.state !== 'DRAFT' && (
               <form onSubmit={reopen} className="mt-4 flex flex-wrap items-end gap-2 border-t border-line pt-3">
                 <label className="field-cap flex-1 text-xs text-muted">Reabrir com motivo registrado<input className="field mt-1" required minLength={1} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
-                <button data-support-target="closing-reopen" className="btn" type="submit" disabled={busy || paymentLocked}>Reabrir</button>
+                <button data-support-target="closing-reopen" className="btn" type="submit" disabled={busy || paymentLocked}><BusyLabel busy={busy} busyText="Reabrindo…">Reabrir</BusyLabel></button>
               </form>
             )}
           </div>

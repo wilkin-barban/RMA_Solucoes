@@ -76,7 +76,7 @@ export default function NotificationCenter({ onOpenClosing }) {
       <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.2a4.3 4.3 0 00-4.3 4.3v3L3.2 12h11.6l-1.5-2.5v-3A4.3 4.3 0 009 2.2zM7.4 14.2a1.7 1.7 0 003.2 0" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
       {count > 0 && <span className="ml-1 rounded-full bg-warn px-1.5 text-xs font-semibold text-field" aria-hidden="true">{count}</span>}
     </button>
-    {open && <div className="absolute right-0 z-20 mt-2 w-[min(92vw,26rem)] rounded-lg border border-line bg-field p-3 shadow-xl" role="dialog" aria-label="Central de notificações">
+    {open && <div className="notification-panel z-30 rounded-lg border border-line bg-field p-3 shadow-xl" role="dialog" aria-label="Central de notificações">
       <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold">Notificações</h2><button data-support-target="global-notification-close" type="button" className="text-xs underline" onClick={() => setOpen(false)}>Fechar</button></div>
       {error && <p role="alert" className="inline-message inline-message--danger">Não foi possível atualizar as notificações. <button data-support-target="global-notification-retry" type="button" className="underline" onClick={load}>Tentar novamente</button></p>}
       {!error && items == null && <p role="status" className="inline-message inline-message--info">Carregando notificações…</p>}

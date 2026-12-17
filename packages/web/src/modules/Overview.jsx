@@ -42,6 +42,19 @@ export function BillingBreakdown({ breakdown, total, state, hasClosing = true, o
   // The lines must reconcile with the total the month shows; when they do not, say so instead of
   // printing a total the reader cannot rebuild.
   const lineTotal = labour + partsTotal + feeTotal;
+  // Auditoria final 17/12: a retainer band valued the included visits too
+  // (360 min / R$ 1.200,00), which read as the charge instead of abono
+  // R$ 800,00 + excedente R$ 400,00. The panel derives the excess value from
+  // the visits it already has, exactly like a fixed contract's extras; the
+  // stored band is only a fallback when no visit list arrived.
+  const excessVisits = (breakdown?.visits ?? []).filter(visit => visit.attendance === 'BILLED' && !visit.included);
+  const excessCents = excessVisits.reduce((sum, visit) => sum + Number(visit.amountCents ?? 0), 0);
+  const bandAmount = (key, band) => {
+    if (!retainer || !(breakdown?.visits?.length)) return band.amountCents;
+    const rate = { normal: 'normalRateCents', extra: 'extraRateCents', special: 'specialRateCents' }[key];
+    const weighted = excessVisits.reduce((sum, visit) => sum + (visit.schedule ? Number(visit[`${key}Minutes`] ?? 0) * Number(visit.schedule[rate] ?? 0) : 0), 0);
+    return Math.floor((weighted + 30) / 60);
+  };
   const reconciles = lineTotal === Number(total ?? 0);
   // A faixa label means the same word but not the same thing in every modality: a fixed contract
   // sums every minute and values only the extras, a retainer values the included minutes too, and
@@ -49,7 +62,7 @@ export function BillingBreakdown({ breakdown, total, state, hasClosing = true, o
   const bandMeaning = fixed
     ? 'Minutos de todas as visitas com vigência; o valor considera apenas as visitas extras.'
     : retainer
-      ? 'Minutos e valor de todas as visitas com vigência, inclusive as que estão incluídas no abono.'
+      ? 'Minutos de todas as visitas com vigência; o valor considera apenas as visitas excedentes, porque as incluídas já estão no abono.'
       : breakdown?.modality === 'HOURLY_FROM_FIRST_VISIT'
         ? 'Minutos e valor de todas as visitas com vigência; não há cota de abono.'
         : 'Minutos e valor das visitas com vigência, conforme a modalidade registrada.';
@@ -86,7 +99,7 @@ export function BillingBreakdown({ breakdown, total, state, hasClosing = true, o
                   <span>{label}</span>
                   <strong className="tabular">{band.minutes} min</strong>
                   <small>{band.mixedRates ? 'tarifas misturadas' : band.rateCents === null ? 'sem tarifa aplicada' : `${brl(band.rateCents)}/hora`}</small>
-                  <b className="tabular">{brl(band.amountCents)}</b>
+                  <b className="tabular">{brl(bandAmount(key, band))}</b>
                   <small className="billing-band-meaning">{bandMeaning}</small>
                 </div>;
               })}
@@ -94,7 +107,7 @@ export function BillingBreakdown({ breakdown, total, state, hasClosing = true, o
             <p className="billing-note">{fixed
               ? 'No mensal fixo, os minutos de cada faixa somam todas as visitas e o valor considera apenas as visitas extras; as faixas são informativas e o total usa o valor de cada visita.'
               : retainer
-                ? 'No abono, os minutos e os valores de cada faixa somam todas as visitas, inclusive as incluídas; as faixas são informativas e o total usa o valor de cada visita.'
+                ? 'No abono, os minutos de cada faixa somam todas as visitas e o valor considera apenas as excedentes; as incluídas são pagas pelo abono mensal, não pela faixa. O total usa o valor de cada visita.'
                 : breakdown.modality === 'HOURLY_FROM_FIRST_VISIT'
                   ? 'No contrato por hora não há cota de abono: cada faixa soma os minutos e os valores das visitas com vigência, e o total usa o valor de cada visita.'
                   : 'As faixas incluem minutos de visitas incluídas e são informativas; não representam necessariamente a cobrança. O total usa o valor de cada visita.'}</p>
@@ -108,8 +121,11 @@ export function BillingBreakdown({ breakdown, total, state, hasClosing = true, o
             <h3>Fechamento das linhas</h3>
             <ul className="billing-lines">
               {fixed && <li><span>Mensalidade do contrato</span><strong className="tabular">{brl(feeTotal)}</strong></li>}
-              {retainer && <li><span>Abono mensal</span><strong className="tabular">{brl(feeTotal)}</strong></li>}
-              <li><span>Visitas do mês ({breakdown.visits?.length ?? 0})</span><strong className="tabular">{brl(labour)}</strong></li>
+              {retainer && <li><span>Abono mensal · cota de {breakdown.includedVisits} visita(s), {breakdown.includedUsed} utilizada(s)</span><strong className="tabular">{brl(feeTotal)}</strong></li>}
+              {retainer
+                ? <li><span>Visitas excedentes ({excessVisits.length})</span><strong className="tabular">{brl(excessCents)}</strong></li>
+                : <li><span>Visitas do mês ({breakdown.visits?.length ?? 0})</span><strong className="tabular">{brl(labour)}</strong></li>}
+              {retainer && labour !== excessCents && <li><span>Outras visitas do mês</span><strong className="tabular">{brl(labour - excessCents)}</strong></li>}
               <li><span>Peças do mês</span><strong className="tabular">{brl(partsTotal)}</strong></li>
               <li className="billing-lines-total"><span>Total das linhas</span><strong className="tabular">{brl(lineTotal)}</strong></li>
             </ul>
@@ -126,8 +142,11 @@ export function BillingBreakdown({ breakdown, total, state, hasClosing = true, o
 export function VisitCounts({ entries, state, hasClosing = true }) {
   return <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
     <div><dt className="text-muted">Lançamentos</dt><dd className="tabular">{entries.length}</dd></div>
-    <div><dt className="text-muted">Com cobrança</dt><dd className="tabular">{entries.filter(entry => entry.attendance === 'BILLED').length}</dd></div>
-    <div><dt className="text-muted">Sem cobrança</dt><dd className="tabular">{entries.filter(entry => entry.attendance !== 'BILLED').length}</dd></div>
+    {/* Auditoria final 17/12: «Com cobrança 3» com duas visitas a R$ 0,00.
+        Cobrança é valor, não o tipo lançado: incluídas no abono ou na
+        mensalidade não cobram nada além da quota. */}
+    <div><dt className="text-muted">Com cobrança</dt><dd className="tabular">{entries.filter(entry => Number(entry.amountCents ?? 0) > 0).length}</dd></div>
+    <div><dt className="text-muted">Sem cobrança adicional</dt><dd className="tabular">{entries.filter(entry => !(Number(entry.amountCents ?? 0) > 0)).length}</dd></div>
     <div><dt className="text-muted">Situação</dt><dd>{hasClosing === false ? <span className="status status-NONE">Sem fechamento · Prévia</span> : <span className={`status status-${state}`}>{statuses.find(([code]) => code === state)?.[1] ?? state}</span>}</dd></div>
   </dl>;
 }

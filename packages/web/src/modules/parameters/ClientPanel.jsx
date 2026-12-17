@@ -1,4 +1,16 @@
+import { useState } from 'react';
 import { Empty } from '../../components/State.jsx';
+
+// Accent-insensitive, by name or CNPJ (auditoria final 17/12: 19 clientes sem
+// busca). Exported so the reading is testable without mounting the panel.
+const plain = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const filterClients = (clients, query) => {
+  const wanted = plain(query).trim();
+  if (!wanted) return clients ?? [];
+  const digits = wanted.replace(/[^a-z0-9]/g, '');
+  return (clients ?? []).filter(client => plain(client.name).includes(wanted)
+    || (digits && String(client.cnpj ?? '').replace(/[^0-9a-z]/gi, '').toLowerCase().includes(digits)));
+};
 
 const fieldAttrs = (error, field, alertId) => error?.field === field ? { 'aria-invalid': true, 'aria-describedby': alertId } : {};
 const fieldError = (error, field, id) => error && error.field === field
@@ -34,6 +46,12 @@ export default function ClientPanel({
     groups.get(key).push(client);
   }
   const duplicates = [...groups].filter(([, group]) => group.length > 1);
+  const [query, setQuery] = useState('');
+  // The selected client always stays listed, so the chain above never points
+  // at a row the search hid.
+  const found = filterClients(clients, query);
+  const visible = found.some(client => client.id === clientId) || !clientId ? found
+    : [...(clients ?? []).filter(client => client.id === clientId), ...found];
   return (
     <div className="panel client-panel p-4">
       <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-line-soft pb-2">
@@ -44,8 +62,12 @@ export default function ClientPanel({
         <p>CNPJ duplicado: confirme os dados de cada cliente e edite o CNPJ somente após decidir a correção. Nenhum dado foi alterado automaticamente.</p>
         {duplicates.map(([cnpj, group]) => <p key={cnpj}>{cnpj}: {group.map(client => `${client.name} (${client.id})`).join(', ')}</p>)}
       </div>}
+      <label className="mb-3 block text-xs text-muted" htmlFor="client-search">Buscar cliente
+        <input id="client-search" className="field mt-1" type="search" placeholder="Nome ou CNPJ" value={query} onChange={event => setQuery(event.target.value)} />
+      </label>
+      {query && <p className="mb-2 text-xs text-muted" role="status">{found.length} cliente(s) para «{query}».</p>}
       <ul className="mb-4 space-y-1.5 text-sm">
-        {clients?.map(client => (
+        {visible.map(client => (
           <li
             key={client.id}
             data-support-active-row={client.id===clientId?'true':undefined}
@@ -93,25 +115,21 @@ export default function ClientPanel({
               </form>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div data-support-target="parameters-select-client"
-                  className="min-w-0 flex-1 cursor-pointer"
+                <button data-support-target="parameters-select-client"
+                  type="button"
+                  className="client-select min-w-0 flex-1"
+                  aria-pressed={client.id === clientId}
+                  aria-label={`Selecionar ${client.name}`}
                   onClick={() => onSelect(client.id)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      onSelect(client.id);
-                    }
-                  }}
                 >
                   <span className="font-medium break-words text-text">{client.name}</span>
+                  {client.cnpj && <span className="client-select-cnpj">{client.cnpj}</span>}
                   {client.id === clientId && (
                     <span className="ml-2 inline-flex items-center rounded bg-success-bg px-1.5 py-0.5 text-xs font-semibold text-success">
                       selecionado
                     </span>
                   )}
-                </div>
+                </button>
                 <div className="flex items-center gap-1.5">
                   <button
                     className="btn text-xs"
@@ -141,6 +159,9 @@ export default function ClientPanel({
           <li>
             <Empty>Nenhum cliente.</Empty>
           </li>
+        )}
+        {clients?.length > 0 && found.length === 0 && (
+          <li><Empty>Nenhum cliente para esta busca. Limpe a busca para ver todos.</Empty></li>
         )}
       </ul>
 

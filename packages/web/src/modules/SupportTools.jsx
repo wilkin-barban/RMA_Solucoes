@@ -24,10 +24,15 @@ export function useRadar(revision,paused,module){
   return {items:result,failed,reload:()=>setRetry(value=>value+1)};
 }
 
-export function RadarItems({items,onOpen}){
-  return <ul className="support-radar-items">{items.map(item=><li key={radarKey(item)}>
+export function RadarItems({items,onOpen,clients=[]}){
+  // The radar projection carries ids only; the name is read from the list the
+  // panel already has, so two pending closings never read as duplicates
+  // without a client (auditoria final 17/12). Repeated keys collapse to one.
+  const unique=[...new Map((items??[]).map(item=>[radarKey(item),item])).values()];
+  return <ul className="support-radar-items">{unique.map(item=><li key={radarKey(item)}>
     <button data-support-explain="mascot-radar-link" type="button" className="btn" onClick={()=>onOpen(item)}>
-      {radarLabel(item.code)} <small>· {item.until?item.until.split('-').reverse().join('/'):item.month.split('-').reverse().join('/')}</small>
+      <span>{radarLabel(item.code)}</span>
+      <small>{clients.find(client=>client.id===item.clientId)?.name ?? 'Cliente'} · {item.until?item.until.split('-').reverse().join('/'):item.month.split('-').reverse().join('/')}</small>
     </button>
   </li>)}</ul>;
 }

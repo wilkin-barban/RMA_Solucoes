@@ -86,7 +86,12 @@ export function summarizeMonth(db, contractId, month) {
       const count = visit[`${name}Minutes`], rate = visit.schedule[`${name}RateCents`];
       minutes += count;
       if (count) rates.add(rate);
-      if (contract.contract_type !== 'FIXED_MONTHLY' || (visit.attendance === 'BILLED' && !visit.included)) weighted += count * rate;
+      // Minutes cover every visit with a schedule, but a band value must never
+      // charge again what a quota already pays: fixed extras and retainer
+      // excess visits only. An hourly month has no quota, so it keeps valuing
+      // every scheduled minute as a reference.
+      const quota = contract.contract_type === 'FIXED_MONTHLY' || contract.billing_mode === 'RETAINER_WITH_INCLUDED_VISITS';
+      if (!quota || (visit.attendance === 'BILLED' && !visit.included)) weighted += count * rate;
     }
     return [name, { minutes, rateCents: rates.size === 1 ? [...rates][0] : null, ...(rates.size > 1 ? { mixedRates: true } : {}), amountCents: Math.floor((weighted + 30) / 60) }];
   }));

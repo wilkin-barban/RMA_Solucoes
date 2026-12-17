@@ -1,5 +1,5 @@
 import { issueCode } from './support-assistance.mjs';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { api, closedMonthMessage, parameterError } from '../api.js';
 import { buildPhotoPreview } from '../photoPreview.js';
 import { VisitCalculation } from './Overview.jsx';
@@ -9,6 +9,7 @@ import BrDateField, { BrTimeField } from '../components/BrDateField.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
+import { BusyLabel, SaveFeedback, useSaveAction } from '../components/SaveFeedback.jsx';
 
 const blank = { start: '08:00', end: '17:00', attendance: 'BILLED', lunch: false, dinner: false, holiday: false, note: '', equipmentIds: [], chargeTreatment: '' };
 // A fresh draft is built for the scope it belongs to, never from a module-level date captured at
@@ -67,7 +68,10 @@ export function PreviewContext({ breakdown, status, preview, date, attendance, m
 export default function Entries({ shared }) {
   const { clientId, contractId, month, clients, dataRevision } = shared;
   const [entries, setEntries] = useState(null);
-  const [equipments, setEquipments] = useState([]);
+  // Equipments belong to one client and are keyed by it: while the new list
+  // loads, the previous client's machines are neither visible nor selectable
+  // (auditoria final 17/12 — they stayed on screen for seconds).
+  const [equipmentLoad, setEquipmentLoad] = useState({ clientId: '', items: [], status: 'loading' });
   const [holidayCalendar, setHolidayCalendar] = useState({ date: '', holidays: [], error: false });
   // The rows of the month read from the same calendar the form warns with: one read, both uses.
   const [visitCalendar, setVisitCalendar] = useState([]);
@@ -87,7 +91,11 @@ export default function Entries({ shared }) {
   // Editar and Excluir buttons do, instead of letting the operator write everything and fail at save.
   const [monthState, setMonthState] = useState(null);
   const [error, setError] = useErrorState();
-  const [busy, setBusy] = useState(false);
+  const save = useSaveAction();
+  const busy = save.busy;
+  // After a save the blank form is pristine: no hypothetical 08:00-17:00
+  // preview is calculated until the operator touches the form again.
+  const [pristine, setPristine] = useState(false);
   const [editing, setEditing] = useState(null);
   const [selectedEntry, setSelectedEntry] = useState(null);
   useEffect(() => () => shared.setSupportEntry?.(null), [contractId, month]);
@@ -108,6 +116,10 @@ export default function Entries({ shared }) {
     setRevision(value => value + 1);
   }, [dataRevision]);
 
+  const scopeClientId = shared.contracts.find(contract => contract.id === contractId)?.clientId ?? '';
+  const equipments = equipmentLoad.clientId === scopeClientId && equipmentLoad.status === 'ready' ? equipmentLoad.items : [];
+  const equipmentsLoading = Boolean(contractId) && (equipmentLoad.clientId !== scopeClientId || equipmentLoad.status === 'loading');
+  const equipmentsFailed = equipmentLoad.clientId === scopeClientId && equipmentLoad.status === 'error';
   const load = () => {
     if (scopeRef.current.contractId !== contractId || scopeRef.current.month !== month) return Promise.resolve();
     const token = ++loadToken.current;
@@ -117,14 +129,14 @@ export default function Entries({ shared }) {
     let alive = true;
     if (!contractId || !month) {
       loadToken.current += 1;
-      setEntries(null); setSummaryLoad(null); setEquipments([]); setError('');
+      setEntries(null); setSummaryLoad(null); setEquipmentLoad({ clientId: '', items: [], status: 'loading' }); setError(''); save.setFeedback(null); setPristine(false);
       setSelectedEntry(null);
       setEditing(null);
       setDateNotice(''); setPreview(null); setPreviewError(''); setHolidayCalendar({ date: '', holidays: [], error: false });
       const fresh = blankFor(month); lastAcceptedDate.current = fresh.date; setForm(fresh);
       return () => { alive = false; loadToken.current += 1; };
     }
-    setEntries(null); setError('');
+    setEntries(null); setError(''); save.setFeedback(null); setPristine(false);
     setSelectedEntry(null);
     setEditing(null);
     setDateNotice(''); setPreview(null); setPreviewError(''); setHolidayCalendar({ date: '', holidays: [], error: false });
@@ -132,8 +144,10 @@ export default function Entries({ shared }) {
     // included. The date is only kept after saving or cancelling inside this same scope.
     const fresh = blankFor(month); lastAcceptedDate.current = fresh.date; setForm(fresh);
     load();
-    const clientId = shared.contracts.find(contract => contract.id === contractId)?.clientId;
-    api.equipments(clientId).then(data => { if (alive) setEquipments(data); }).catch(() => { if (alive) setEquipments([]); });
+    const owner = shared.contracts.find(contract => contract.id === contractId)?.clientId ?? '';
+    setEquipmentLoad({ clientId: owner, items: [], status: 'loading' });
+    api.equipments(owner).then(data => { if (alive) setEquipmentLoad({ clientId: owner, items: data, status: 'ready' }); })
+      .catch(() => { if (alive) setEquipmentLoad({ clientId: owner, items: [], status: 'error' }); });
     return () => { alive = false; loadToken.current += 1; };
   }, [clientId, contractId, month]);
 
@@ -193,7 +207,7 @@ export default function Entries({ shared }) {
   useEffect(() => {
     // A date the guard would refuse is not calculated: the preview never answers for a date the
     // form cannot keep, and it returns as soon as the operator's date is accepted again.
-    if (!contractId || !isAcceptedDate(form.date)) { setPreview(null); setPreviewError(''); return; }
+    if (pristine || !contractId || !isAcceptedDate(form.date)) { setPreview(null); setPreviewError(''); return; }
     // An absence is always zero, so its preview needs no round trip and no clock window.
     if (form.attendance === 'ABSENCE') { setPreview(absencePreview); setPreviewError(''); return; }
     if (!form.start || !form.end) { setPreview(null); setPreviewError(''); return; }
@@ -201,35 +215,45 @@ export default function Entries({ shared }) {
     setPreview(null); setPreviewError('');
     const timer = setTimeout(() => { api.createPreview(payload).then(data => { if (active) setPreview(data); }).catch(problem => { if (active) { setPreview(null); setPreviewError(parameterError(problem)); } }); }, 250);
     return () => { active = false; clearTimeout(timer); };
-  }, [payload, contractId]);
+  }, [payload, contractId, pristine]);
 
   async function submit(event) {
     event.preventDefault();
+    if (save.inFlight.current) return;
     const settled = settleDateInput(form.date, lastAcceptedDate.current, editing?.date);
     if (settled.notice) {
       setForm(previous => ({ ...previous, date: settled.value }));
       setDateNotice(settled.notice);
       return;
     }
-    if (fixed && !form.chargeTreatment) { setError('Selecione se o atendimento está incluído na mensalidade ou é extra.'); return; }
+    if (!form.date) { save.setFeedback({ kind: 'danger', message: 'Informe a data do atendimento em DD/MM/AAAA antes de salvar.' }); return; }
+    if (form.attendance !== 'ABSENCE' && (!form.start || !form.end)) {
+      save.setFeedback({ kind: 'danger', message: `Informe ${!form.start && !form.end ? 'o início e o fim' : !form.start ? 'o início' : 'o fim'} do atendimento em HH:MM, de 00:00 a 23:59. O lançamento não foi salvo.` });
+      return;
+    }
+    if (fixed && !form.chargeTreatment) { save.setFeedback({ kind: 'danger', message: 'Selecione se o atendimento está incluído na mensalidade ou é extra.' }); return; }
     // UI-only guard, proposed threshold: a gross window over twelve hours is confirmed by name
     // before anything is sent; cancelling sends nothing (auditoria 17/12, H6).
     const longVisit = longVisitConfirmation(form, editing);
     if (longVisit && !await dialog.confirm(longVisit, 'Atendimento longo')) return;
     const startedScope = `${contractId}:${month}`;
-    setBusy(true); setError('');
-    try {
+    const wasEditing = Boolean(editing);
+    const savedDate = form.date;
+    setError('');
+    await save.run(async () => {
       if (editing) await api.updateEntry(editing.id, payload); else await api.createEntry(payload);
-      if (`${scopeRef.current.contractId}:${scopeRef.current.month}` !== startedScope) return;
+      if (`${scopeRef.current.contractId}:${scopeRef.current.month}` !== startedScope) return '';
       setEditing(null);
       setDateNotice('');
-      setForm({ ...blank, date: form.date });
+      setForm({ ...blank, date: savedDate });
+      setPristine(true);
+      setPreview(null); setPreviewError('');
       await load();
-    } catch (problem) { setError(parameterError(problem)); }
-    finally { setBusy(false); }
+      return wasEditing ? `Lançamento de ${dateBR(savedDate)} atualizado.` : `Lançamento de ${dateBR(savedDate)} salvo.`;
+    }, problem => parameterError(problem));
   }
 
-  function update(key, value) { setForm(previous => ({ ...previous, [key]: value })); }
+  function update(key, value) { setPristine(false); setForm(previous => ({ ...previous, [key]: value })); }
 
   function updateDate(value) {
     setDateNotice('');
@@ -350,13 +374,16 @@ export default function Entries({ shared }) {
                     {equipment.name}
                   </label>
                 ))}
-                {equipments.length === 0 && <span className="text-muted">Nenhum equipamento cadastrado.</span>}
+                {equipmentsLoading && <span className="text-muted" role="status">Carregando equipamentos deste cliente…</span>}
+                {equipmentsFailed && <span className="text-muted" role="status">Não foi possível carregar os equipamentos deste cliente. Troque de cliente e volte, ou recarregue a página.</span>}
+                {!equipmentsLoading && !equipmentsFailed && equipments.length === 0 && <span className="text-muted">Nenhum equipamento cadastrado.</span>}
               </div>
             </fieldset>
             <label className="text-xs text-muted sm:col-span-2">Observação<textarea className="field mt-1" rows={2} maxLength={2000} value={form.note} onChange={event => update('note', event.target.value)} /></label>
-            <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button data-support-target="entries-cancel" className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" data-support-target="entries-save" type="submit" disabled={busy || monthClosed}>{busy ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar lançamento'}</button></div>
+            <div className="flex flex-wrap items-end justify-end gap-2 sm:col-span-2">{editing && <button data-support-target="entries-cancel" className="btn" type="button" onClick={cancelEdit} disabled={busy}>Cancelar edição</button>}<button className="btn btn-primary" data-support-target="entries-save" type="submit" disabled={busy || monthClosed}><BusyLabel busy={busy} busyText="Salvando…">{editing ? 'Salvar alterações' : 'Salvar lançamento'}</BusyLabel></button></div>
             </fieldset>
           </form>
+          <SaveFeedback feedback={save.feedback} />
           {previewError && <p className="mt-4 inline-message inline-message--warn" role="status">{previewError}
             {/* OBS-03: a refused preview for another month must also say the date is not in this month. */}
             {form.date.slice(0, 7) !== month && /^\d{4}-\d{2}-\d{2}$/.test(form.date) && <> A data {dateBR(form.date)} pertence a outro mês ({monthLabel(form.date.slice(0, 7))}). Selecione esse mês para calcular a prévia.</>}
@@ -383,19 +410,21 @@ export default function Entries({ shared }) {
                 <thead><tr><th>Data e máquina</th><th>Tipo</th><th>Horário</th><th className="num">Valor</th><th className="actions-head">Ações</th></tr></thead>
                 <tbody>
                   {entries.map(entry => (
-                    <tr data-support-active-row={selectedEntry===entry.id?'true':undefined} key={`${entry.id}:${entry.date}:${entry.start}:${entry.end}:${entry.attendance}:${entry.lunch}:${entry.dinner}:${entry.holiday}`}>
-                      <td><span className="tabular entry-date">{dateBR(entry.date)}</span><span className="entry-equipment-names">{entry.equipmentIds?.length ? entry.equipmentIds.map(id => equipments.find(item => item.id === id)?.name ?? id.slice(0, 8)).join(', ') : 'Sem máquina vinculada'}</span></td>
-                      <td>{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
-                      <td className="tabular entry-window">{entry.start && entry.end ? `${entry.start}–${entry.end}` : '—'}{entry.start && entry.end && <EntryDays date={entry.date} start={entry.start} end={entry.end} holidays={holidaysByDate} />}</td>
-                      <td className="num"><EntryAmount id={entry.id} refreshKey={revision} /></td>
-                      <td className="actions-cell"><div className="actions-row"><button data-support-target={selectedEntry===entry.id?'entries-close-parts':'entries-parts'} className="btn text-xs" type="button" onClick={() => { const selected = selectedEntry === entry.id ? null : entry.id; setSelectedEntry(selected); shared.setSupportEntry?.(selected); }} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button data-support-target="entries-edit" className="btn text-xs" type="button" onClick={() => { shared.setSupportEntry?.(entry.id); startEdit(entry); }} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button data-support-target="entries-remove" className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
+                    <Fragment key={`${entry.id}:${entry.date}:${entry.start}:${entry.end}:${entry.attendance}:${entry.lunch}:${entry.dinner}:${entry.holiday}`}>
+                    <tr data-support-active-row={selectedEntry===entry.id?'true':undefined}>
+                      <td data-label="Data e máquina"><span className="tabular entry-date">{dateBR(entry.date)}</span><span className="entry-equipment-names">{entry.equipmentIds?.length ? entry.equipmentIds.map(id => equipments.find(item => item.id === id)?.name ?? id.slice(0, 8)).join(', ') : 'Sem máquina vinculada'}</span></td>
+                      <td data-label="Tipo">{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
+                      <td data-label="Horário" className="tabular entry-window">{entry.start && entry.end ? `${entry.start}–${entry.end}` : '—'}{entry.start && entry.end && <EntryDays date={entry.date} start={entry.start} end={entry.end} holidays={holidaysByDate} />}</td>
+                      <td data-label="Valor" className="num"><EntryAmount id={entry.id} refreshKey={revision} /></td>
+                      <td data-label="Ações" className="actions-cell"><div className="actions-row"><button data-support-target={selectedEntry===entry.id?'entries-close-parts':'entries-parts'} className="btn text-xs" type="button" onClick={() => { const selected = selectedEntry === entry.id ? null : entry.id; setSelectedEntry(selected); shared.setSupportEntry?.(selected); }} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button data-support-target="entries-edit" className="btn text-xs" type="button" onClick={() => { shared.setSupportEntry?.(entry.id); startEdit(entry); }} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button data-support-target="entries-remove" className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
                     </tr>
+                    {selectedEntry === entry.id && <tr className="entries-parts-row"><td colSpan={5}><PartsPanel key={`${contractId}:${month}:${selectedEntry}`} entry={entry} equipments={equipments} contractId={contractId} month={month} onChanged={load} reportIssue={shared.recordSupportIssue} onEditEntry={() => startEdit(entry)} /></td></tr>}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-          {entries?.find(entry => entry.id === selectedEntry) && <PartsPanel key={`${contractId}:${month}:${selectedEntry}`} entry={entries.find(entry => entry.id === selectedEntry)} equipments={equipments} contractId={contractId} month={month} onChanged={load} reportIssue={shared.recordSupportIssue} onEditEntry={() => startEdit(entries.find(entry => entry.id === selectedEntry))} />}
         </div>
       </div>
     </section>
@@ -451,10 +480,15 @@ export function PartsPanel({ entry, equipments, contractId, month, onChanged, on
   const [checkingClosing, setCheckingClosing] = useState(true);
   const [closingMessage, setClosingMessage] = useState('Verificando a situação do mês…');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const partSave = useSaveAction();
+  const busy = partSave.busy;
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ name: '', cost: '', notes: '', equipmentId: '' });
   const dialog = useDialog();
+  const panelRef = useRef(null);
+  // The panel opens under its own row and is brought into view: below a long
+  // table it used to look like the button had done nothing (auditoria final).
+  useEffect(() => { panelRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [entry.id]);
   const machines = equipments.filter(item => (entry.equipmentIds ?? []).includes(item.id));
   // The machine the form will actually save. An explicit choice that is still linked to this
   // visit wins; otherwise a new part with exactly one linked machine is preselected to it, so
@@ -476,7 +510,7 @@ export function PartsPanel({ entry, equipments, contractId, month, onChanged, on
     setEditing(null);
     setForm({ name: '', cost: '', notes: '', equipmentId: '' });
     setParts(null);
-    setError('');
+    setError(''); partSave.setFeedback(null);
     setWritable(false);
     setCheckingClosing(true);
     setClosingMessage('Verificando a situação do mês…');
@@ -496,17 +530,22 @@ export function PartsPanel({ entry, equipments, contractId, month, onChanged, on
   // is regrouped as they type. The submitted value is still integer cents from the same strict
   // reading, so the API receives exactly the amount that was always sent; R3-001 forwards the keystroke.
   const editCost = (value, previous) => setForm(current => ({ ...current, cost: mergedCostInput(value, { inputType: previous?.nativeEvent?.inputType, previous: form.cost }) }));
-  async function mutate(action) {
-    if (!writable || busy) return;
-    setBusy(true); setError('');
-    try { await action(); await reload(); await onChanged(); }
-    // H18: the API already answers a duplicate with the exact sentence the operator needs, so the
-    // panel repeats it verbatim instead of replacing it with a generic refusal.
-    catch (problem) {
-      setError(problem?.payload?.message ?? parameterError(problem));
+  async function mutate(action, successMessage) {
+    // Never a silent no-op (auditoria final 17/12): a part either saves, or
+    // the panel says exactly what blocks it.
+    if (partSave.inFlight.current) return;
+    if (!writable) { setError(closingMessage || 'Este mês não permite alterar peças agora. Confira a situação em Fechamento.'); return; }
+    setError('');
+    await partSave.run(async () => {
+      await action();
+      try { await reload(); await onChanged(); }
+      catch { return `${successMessage ?? 'Alteração salva.'} A lista não foi atualizada agora; recarregue a página para conferir.`; }
+      return successMessage ?? '';
+    }, problem => {
       if ((problem?.payload?.error ?? problem?.message) === 'closing_closed') { setWritable(false); setClosingMessage(PARTS_CLOSED); }
-    }
-    finally { setBusy(false); }
+      // H18: the API already answers a duplicate with the exact sentence the operator needs.
+      return problem?.payload?.message ?? parameterError(problem);
+    });
   }
   async function save(event) {
     event.preventDefault();
@@ -520,16 +559,17 @@ export function PartsPanel({ entry, equipments, contractId, month, onChanged, on
     if (refusal) { setError(refusal); return; }
     const body = { equipmentId: selectedMachineId, name: form.name.trim(), costCents, notes: form.notes };
     if (!body.name || !machines.some(item => item.id === body.equipmentId)) { setError('Informe o nome e selecione uma máquina deste lançamento.'); return; }
-    await mutate(async () => { if (editing) await api.updatePart(editing, body); else await api.createPart({ ...body, entryId: entry.id }); reset(); });
+    await mutate(async () => { if (editing) await api.updatePart(editing, body); else await api.createPart({ ...body, entryId: entry.id }); reset(); }, editing ? 'Peça atualizada.' : 'Peça adicionada.');
   }
   async function remove(part) {
-    if (await dialog.confirm(`Excluir a peça ${part.name} e suas fotos?`, 'Excluir peça')) await mutate(() => api.deletePart(part.id));
+    if (await dialog.confirm(`Excluir a peça ${part.name} e suas fotos?`, 'Excluir peça')) await mutate(() => api.deletePart(part.id), 'Peça excluída.');
   }
-  return <section className="parts-panel" aria-label={`Peças do lançamento de ${dateBR(entry.date)}`}>
+  return <section ref={panelRef} className="parts-panel" aria-label={`Peças do lançamento de ${dateBR(entry.date)}`}>
     <header className="parts-panel-head"><h3 className="font-semibold">Peças · {dateBR(entry.date)}</h3><span className="text-xs text-muted">{parts ? `${parts.length} peça(s)` : ''}</span></header>
     {closingMessage && <p role="status" className="my-2 inline-message inline-message--info">{closingMessage}</p>}
-    {error && <p role="alert" className="my-2 inline-message inline-message--danger">{error}</p>}
-    {!parts && !error && <Loading />}
+    {error && <div className="my-2 inline-message inline-message--danger" role="alert"><p>{error}</p>{!parts && <button data-support-explain="global-retry" type="button" className="btn mt-2 text-xs" onClick={() => { setError(''); reload().catch(problem => setError(parameterError(problem))); }}>Tentar carregar as peças novamente</button>}</div>}
+    <SaveFeedback feedback={partSave.feedback} className="my-2" />
+    {!parts && !error && <Loading label="Carregando peças…" />}
     {parts?.length === 0 && <p className="my-2 text-xs">Nenhuma peça neste lançamento.</p>}
     {parts?.map(part => <article key={part.id} className="part-card">
       <div className="part-card-head">
@@ -559,7 +599,7 @@ export function PartsPanel({ entry, equipments, contractId, month, onChanged, on
         <button data-support-target="entries-link-machine" type="button" className="btn text-xs" onClick={onEditEntry}>Editar lançamento e associar máquina</button>
       </div>}
       <label>Observações<textarea className="field" maxLength={2000} value={form.notes} disabled={!writable || busy} onChange={event => setForm({ ...form, notes: event.target.value })} /></label>
-      <div className="flex gap-2"><button data-support-target={editing?'entries-save-part':'entries-add-part'} className="btn btn-primary" disabled={!writable || busy || !machines.length}>{editing ? 'Salvar peça' : 'Adicionar peça'}</button>{editing && <button data-support-target="entries-cancel-part" type="button" className="btn" onClick={reset}>Cancelar</button>}</div>
+      <div className="flex gap-2"><button data-support-target={editing?'entries-save-part':'entries-add-part'} type="submit" className="btn btn-primary" disabled={!writable || busy || !machines.length}><BusyLabel busy={busy} busyText="Salvando peça…">{editing ? 'Salvar peça' : 'Adicionar peça'}</BusyLabel></button>{editing && <button data-support-target="entries-cancel-part" type="button" className="btn" onClick={reset}>Cancelar</button>}</div>
     </form>
   </section>;
 }

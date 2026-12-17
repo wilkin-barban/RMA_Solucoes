@@ -141,8 +141,9 @@ test('a visit marked as holiday on a normal day is rejected with that reason, no
     assert.match(preview, /desmarque/i, preview);
     await submit(mounted.host.querySelector('form'));
     await settle();
-    const dialog = document.querySelector('#app-dialog-message');
-    assert.ok(dialog, 'the rejected save is reported to the operator');
+    const alerts = [...mounted.host.querySelectorAll('[role="alert"]')].filter(node => /feriado/i.test(node.textContent));
+    assert.equal(alerts.length, 1, 'the rejected save is one inline actionable error, not a dialog or a stack');
+    const dialog = alerts[0];
     assert.match(dialog.textContent, /feriado/i, dialog.textContent);
     assert.match(dialog.textContent, /desmarque/i, dialog.textContent);
     assert.doesNotMatch(dialog.textContent, /Não foi possível concluir a operação/i);

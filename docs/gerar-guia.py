@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Gera o PDF do Guia da Central Noturna a partir do Markdown ao lado.
+Requer reportlab e Pillow. Uso: python3 gerar-guia.py
+PDF com sumário clicável, marcadores (bookmarks) e numeração de páginas.
+"""
+import html, os, re
+from PIL import Image as PILImage
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_JUSTIFY
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.platypus import (BaseDocTemplate, Frame, Image, PageBreak,
+    PageTemplate, Paragraph, Spacer, Table, TableStyle)
+from reportlab.platypus.tableofcontents import TableOfContents
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MD = os.path.join(HERE, "central-noturna-guia-primeiros-passos.md")
+OUT = os.path.join(HERE, "central-noturna-guia-primeiros-passos.pdf")
+NAVY = colors.HexColor("#0d2b3e"); ORANGE = colors.HexColor("#e86a10")
+LIGHT = colors.HexColor("#eef3f6"); GREY = colors.HexColor("#44555f")
+
+S = {
+ "title": ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=26, leading=31, textColor=NAVY, spaceAfter=10),
+ "h1": ParagraphStyle("h1", fontName="Helvetica-Bold", fontSize=17, leading=21, textColor=NAVY, spaceBefore=14, spaceAfter=8, keepWithNext=1),
+ "h2": ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=13, leading=16, textColor=NAVY, spaceBefore=11, spaceAfter=5, keepWithNext=1),
+ "body": ParagraphStyle("b", fontName="Helvetica", fontSize=10.5, leading=15, alignment=TA_JUSTIFY, spaceAfter=6),
+ "quote": ParagraphStyle("q", fontName="Helvetica", fontSize=10.5, leading=15, leftIndent=10, borderPadding=(6,6,6), backColor=LIGHT, spaceAfter=8),
+ "li": ParagraphStyle("li", fontName="Helvetica", fontSize=10.5, leading=15, leftIndent=14, bulletIndent=4, spaceAfter=3),
+ "cell": ParagraphStyle("c", fontName="Helvetica", fontSize=9.5, leading=12.5),
+ "cap": ParagraphStyle("cap", fontName="Helvetica-Oblique", fontSize=8.5, leading=11, textColor=GREY, spaceBefore=3, spaceAfter=9),
+}
+
+def inline(t):
+    t = html.escape(t)
+    t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
+    t = re.sub(r"(?<!\*)\*([^*]+?)\*(?!\*)", r"<i>\1</i>", t)
+    t = re.sub(r"`([^`]+?)`", r'<font face="Courier" size="10">\1</font>', t)
+    t = re.sub(r"(https?://[^\s)]+)", r'<link href="\1">\1</link>', t)
+    return t
+
+class Doc(BaseDocTemplate):
+    def afterFlowable(self, f):
+        if isinstance(f, Paragraph) and f.style.name in ("h1", "h2"):
+            txt = f.getPlainText(); lvl = 0 if f.style.name == "h1" else 1
+            key = "h-%d" % abs(hash((txt, self.page)))
+            self.canv.bookmarkPage(key)
+            self.canv.addOutlineEntry(txt, key, level=lvl, closed=False)
+            self.notify("TOCEntry", (lvl, txt, self.page, key))
+
+def footer(c, d):
+    c.saveState(); c.setFont("Helvetica", 8); c.setFillColor(GREY)
+    c.drawString(18*mm, 12*mm, "Guia da Central Noturna · Versão 2.0 · 17/12/2026")
+    c.drawRightString(A4[0]-18*mm, 12*mm, str(d.page))
+    c.setStrokeColor(ORANGE); c.setLineWidth(1.2)
+    c.line(18*mm, A4[1]-14*mm, A4[0]-18*mm, A4[1]-14*mm); c.restoreState()
+
+def build():
+    lines = open(MD, encoding="utf-8").read().splitlines()
+    story, i, first_title = [], 0, True
+    toc_done = False
+    while i < len(lines):
+        ln = lines[i].rstrip()
+        if not ln.strip(): i += 1; continue
+        m = re.match(r"!\[(.*?)\]\((.*?)\)", ln)
+        if m:
+            p = os.path.join(HERE, m.group(2)); im = PILImage.open(p)
+            w = 174*mm; h = w * im.height / im.width
+            if h > 150*mm: h = 150*mm; w = h * im.width / im.height
+            story += [Image(p, width=w, height=h), Paragraph(inline(m.group(1)), S["cap"])]; i += 1; continue
+        if ln.startswith("|"):
+            rows = []
+            while i < len(lines) and lines[i].startswith("|"):
+                cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
+                if not all(re.fullmatch(r"-+", c) for c in cells): rows.append(cells)
+                i += 1
+            n = max(len(r) for r in rows)
+            data = [[Paragraph(inline(c), S["cell"]) for c in r + [""]*(n-len(r))] for r in rows]
+            t = Table(data, colWidths=[174*mm/n]*n, repeatRows=1)
+            t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),LIGHT),("GRID",(0,0),(-1,-1),.4,colors.HexColor("#c3ced4")),
+                ("VALIGN",(0,0),(-1,-1),"TOP"),("TOPPADDING",(0,0),(-1,-1),4),("BOTTOMPADDING",(0,0),(-1,-1),4)]))
+            story += [t, Spacer(1, 6)]; continue
+        if ln.startswith("# "):
+            txt = ln[2:].strip()
+            if first_title:
+                story.append(Paragraph(inline(txt), S["title"])); first_title = False
+            else:
+                story.append(Paragraph(inline(txt), S["h1"]))
+            i += 1; continue
+        if ln.startswith("## "):
+            story.append(Paragraph(inline(ln[3:].strip()), S["h2"])); i += 1; continue
+        if ln.startswith("> "):
+            story.append(Paragraph(inline(ln[2:]), S["quote"])); i += 1; continue
+        m = re.match(r"(\d+)\. (.*)", ln)
+        if m:
+            story.append(Paragraph(inline(m.group(2)), S["li"], bulletText=m.group(1)+".")); i += 1; continue
+        if ln.startswith("- "):
+            story.append(Paragraph(inline(ln[2:]), S["li"], bulletText="•")); i += 1; continue
+        # parágrafo (junta linhas seguintes simples)
+        buf = [ln]; i += 1
+        while i < len(lines) and lines[i].strip() and not re.match(r"(#|##|> |- |\||\d+\. |!\[)", lines[i]):
+            buf.append(lines[i].strip()); i += 1
+        story.append(Paragraph(inline(" ".join(buf)), S["body"]))
+        if not toc_done and "Versão 2.0" in " ".join(buf):
+            pass
+    # Insere sumário depois do bloco inicial de imagens (3º elemento em diante é variável):
+    # posição fixa segura: após título + subtítulo + versão + nota de imagens
+    toc = TableOfContents()
+    toc.levelStyles = [ParagraphStyle("toc1", fontName="Helvetica-Bold", fontSize=10.5, leading=15, textColor=NAVY),
+                       ParagraphStyle("toc2", fontName="Helvetica", fontSize=9.5, leading=13, leftIndent=12)]
+    story[4:4] = [Paragraph("Sumário", S["h1"]), toc, PageBreak()]
+    doc = Doc(OUT, pagesize=A4, leftMargin=18*mm, rightMargin=18*mm, topMargin=19*mm, bottomMargin=16*mm,
+              title="Guia da Central Noturna — Versão 2.0 (17/12/2026)", author="RMA Soluções")
+    doc.addPageTemplates([PageTemplate(id="p", frames=[Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height)], onPage=footer)])
+    doc.multiBuild(story)
+    print(OUT)
+
+if __name__ == "__main__":
+    build()

@@ -100,7 +100,7 @@ export default function Equipment({ shared }) {
   useEffect(() => {
     let alive = true;
     if (!clientId) { loadToken.current += 1; setItems(null); setSelectedId(null); setError(''); return () => { alive = false; }; }
-    setItems(null); setSelectedId(null); setContractFilter('all'); setError(''); load();
+    setItems(null); setSelectedId(null); setDetail(null); setEditForm(null); setName(''); setSearch(''); setContractFilter('all'); setError(''); load();
     return () => { alive = false; loadToken.current += 1; };
   }, [clientId]);
 

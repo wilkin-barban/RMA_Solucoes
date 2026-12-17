@@ -77,28 +77,57 @@ export default function BrDateField({ kind = 'date', id, label, value, required 
 
 /** A time field that prints HH:MM itself (R9-H13): the native time control follows the browser
  * locale («08:00 a.m.») and needed a duplicated pt-BR reading under it. This field is the single
- * reading; the stored value stays `HH:MM` for the payload. */
+ * reading; the stored value stays `HH:MM` for the payload.
+ *
+ * Auditoria final 17/12: typing over a full field used to keep the first four
+ * digits and drop the new ones («21:00» over «08:00» became a refused «10:0»,
+ * then a generic "Dados inválidos" at save). Focus now selects the whole
+ * reading, digits typed against a full field start a new reading, and an
+ * incomplete or impossible time is named beside the field. */
+export const maskTimeBR = (raw, previous = '') => {
+  let digits = String(raw ?? '').replace(/\D/g, '');
+  const before = String(previous ?? '').replace(/\D/g, '');
+  if (digits.length > 4 && before.length === 4) {
+    // New digits against a complete reading: the ones just typed are the new
+    // time, whether they arrived at the end, at the start or as a whole paste.
+    digits = digits.startsWith(before) ? digits.slice(4)
+      : digits.endsWith(before) ? digits.slice(0, digits.length - 4)
+        : digits.slice(-4);
+  }
+  digits = digits.slice(0, 4);
+  return digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+};
+export const validTimeBR = text => /^([01]\d|2[0-3]):[0-5]\d$/.test(text ?? '');
+
 export function BrTimeField({ label, value, required = true, labelClassName = 'text-xs text-muted', inputClassName = 'field mt-1 tabular', onChange }) {
   const [draft, setDraft] = useState(value ?? '');
+  const [notice, setNotice] = useState('');
   const reported = useRef(value ?? '');
   useEffect(() => {
     if ((value ?? '') === reported.current) return;
     reported.current = value ?? '';
     setDraft(value ?? '');
+    setNotice('');
   });
   const change = raw => {
-    const digits = raw.replace(/\D/g, '').slice(0, 4);
-    const text = digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+    const text = maskTimeBR(raw, draft);
     setDraft(text);
-    const valid = /^([01]\d|2[0-3]):[0-5]\d$/.test(text) ? text : '';
+    setNotice('');
+    const valid = validTimeBR(text) ? text : '';
     reported.current = valid;
     onChange(valid);
+  };
+  const settle = () => {
+    if (draft && !validTimeBR(draft)) setNotice(`O horário ${draft} não é válido. Informe em HH:MM, de 00:00 a 23:59.`);
   };
   return (
     <label className={labelClassName}>
       {label}
       <input className={inputClassName} type="text" inputMode="numeric" autoComplete="off" placeholder="HH:MM"
-        required={required} value={draft} onChange={event => change(event.currentTarget.value)} />
+        required={required} value={draft} aria-invalid={notice ? 'true' : undefined}
+        onFocus={event => event.currentTarget.select?.()} onBlur={settle}
+        onChange={event => change(event.currentTarget.value)} />
+      {notice && <span className="field-notice" role="status">{notice}</span>}
     </label>
   );
 }

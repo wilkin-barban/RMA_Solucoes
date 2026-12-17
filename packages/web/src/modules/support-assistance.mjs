@@ -117,14 +117,18 @@ export function diagnosticReport(issue){
   if(!Number.isFinite(stamp.getTime()))return null;
   return ['Suporte · Central Noturna','Módulo: '+modules[issue.module],'Data/hora: '+supportDate.format(stamp)+' (Brasília)','Código: '+(issue.kind+'-'+issue.code).replaceAll('_','-').toUpperCase()].join('\n');
 }
-export function createRadarGate(quietMs=45000){
+export function createRadarGate(quietMs=600000){
   let last=-Infinity;
   const seen=new Set();
-  return {offer(keys,now=Date.now()){
-    if(!keys.length||now-last<quietMs||seen.size>=256||keys.every(key=>seen.has(key)))return false;
-    for(const key of keys)seen.add(key);
-    last=now;return true;
-  }};
+  // Only what is new is offered (auditoria final 17/12): one new pending item
+  // used to reopen the whole radar, duplicates included, every 45 seconds.
+  const offerNew=(keys,now=Date.now())=>{
+    const fresh=[...new Set(keys)].filter(key=>!seen.has(key));
+    if(!fresh.length||now-last<quietMs||seen.size>=256)return null;
+    for(const key of fresh)seen.add(key);
+    last=now;return fresh;
+  };
+  return {offerNew,offer:(keys,now=Date.now())=>Boolean(offerNew(keys,now))};
 }
 const radarLabels={
  review_sent:'Conferir fechamento enviado',

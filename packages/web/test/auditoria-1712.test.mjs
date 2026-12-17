@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { build } from 'esbuild';
 import { longVisitConfirmation, mergedCostInput, neutralDateForMonth, parseBrlCents, settleCostInput } from '../src/format.js';
 import { downloadPdf, openPdfInNewTab, PDF_URL_TTL_MS } from '../src/pdfWindow.js';
-import { scopeFor, withAnchoredScope, withClient } from '../src/modules/moduleScope.js';
+import { clientScope } from '../src/modules/moduleScope.js';
 import { blankContract, contractPayload, validateContractDraft } from '../src/modules/parameters/forms.js';
 
 // Auditoria 17/12/2026: the money mask at keystroke level, the PDF tab, clean scope drafts,
@@ -211,15 +211,11 @@ test('H11/H14: an empty trash says why Esvaziar is disabled and reads local time
   } finally { if (previous === undefined) delete process.env.TZ; else process.env.TZ = previous; }
 });
 
-test('H12: the alta anchor moves every scoped module, manual navigation still moves one', () => {
+test('H12: one client context for the alta and for manual navigation alike', () => {
+  // Auditoria final 17/12 superseded the per-module selection: the alta, a
+  // manual selector and cross-module navigation all move the same context, so
+  // no module can land on the previous client.
   const contracts = [{ id: 'a', clientId: 'c1' }, { id: 'b', clientId: 'c2' }, { id: 'c', clientId: 'c3' }];
-  const shared = { clientId: 'c1', contractId: 'a' };
-  const before = withClient({}, 'entries', 'c1', contracts);
-  const anchored = withAnchoredScope(before, { clientId: 'c2', contractId: 'b' });
-  for (const module of ['overview', 'entries', 'equipment', 'parameters', 'closing']) {
-    assert.deepEqual(scopeFor(module, anchored, shared, contracts), { clientId: 'c2', contractId: 'b' }, module);
-  }
-  const manual = withClient(anchored, 'entries', 'c3', contracts);
-  assert.deepEqual(scopeFor('entries', manual, shared, contracts), { clientId: 'c3', contractId: 'c' });
-  assert.deepEqual(scopeFor('parameters', manual, shared, contracts), { clientId: 'c2', contractId: 'b' }, 'R3-H02 survives the anchor');
+  assert.deepEqual(clientScope('c2', contracts), { clientId: 'c2', contractId: 'b' });
+  assert.deepEqual(clientScope('c3', contracts), { clientId: 'c3', contractId: 'c' });
 });

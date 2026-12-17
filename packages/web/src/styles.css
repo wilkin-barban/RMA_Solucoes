@@ -655,3 +655,39 @@ input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: va
 .action-card { display: grid; align-content: start; gap: .35rem; height: 100%; text-align: left; cursor: pointer; }
 .action-card:hover { border-color: var(--color-accent); background: var(--color-card-hover); }
 .action-card .action-card-go { color: var(--color-accent); font-weight: 600; font-size: .8125rem; }
+
+/* Auditoria final 17/12/2026 — painel */
+.save-spinner { display: inline-block; width: .85em; height: .85em; margin-right: .45em; vertical-align: -.1em; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: save-spin .7s linear infinite; }
+@keyframes save-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .save-spinner { animation-duration: 2s; } }
+
+/* A mascote fixa nunca fica sobre a última ação: o conteúdo pode rolar até
+   deixar botões e avisos acima dela, e quem rola por foco/âncora também. */
+.app-main { padding-bottom: 8rem; scroll-padding-bottom: 8rem; }
+.app-main button, .app-main a.btn, .app-main .parts-panel { scroll-margin-bottom: 8rem; }
+
+/* Notificações: presas à janela, não ao sino (o painel de 92vw a partir do
+   sino saía cortado à esquerda no móvel). */
+.notification-panel { position: fixed; top: 4rem; right: .5rem; left: auto; width: min(26rem, calc(100vw - 1rem)); max-height: calc(100dvh - 5rem); overflow-y: auto; }
+@media (max-width: 640px) { .notification-panel { left: .5rem; right: .5rem; width: auto; } }
+
+/* Parâmetros: a linha do cliente é um botão real, com o nome inteiro. */
+.client-select { display: block; text-align: left; background: none; border: 0; padding: .25rem; cursor: pointer; overflow-wrap: anywhere; }
+.client-select:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.client-select-cnpj { display: block; font-size: .8125rem; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+
+/* Lançamentos no móvel: cada visita é um cartão legível, sem colunas
+   cortadas nem deslocamento horizontal; as peças abrem dentro do cartão. */
+@media (max-width: 767px) {
+  .entries-table thead { display: none; }
+  .entries-table, .entries-table tbody, .entries-table tr, .entries-table td { display: block; width: 100%; }
+  .entries-table tr { padding: .6rem .8rem; border-bottom: 1px solid var(--color-line-soft); }
+  .entries-table td { padding: .2rem 0; border: 0; white-space: normal; }
+  .entries-table td[data-label]::before { content: attr(data-label); display: block; font-size: .8125rem; text-transform: uppercase; letter-spacing: .04em; color: var(--color-muted); }
+  .entries-table td.num { text-align: left; }
+  .entries-table td.actions-cell .actions-row { flex-wrap: wrap; justify-content: flex-start; }
+  .entries-table tr.entries-parts-row { padding: 0; }
+  .entries-table tr.entries-parts-row td { padding: 0; }
+  .entry-window { white-space: normal; }
+}
+.entries-parts-row > td { padding: 0; }

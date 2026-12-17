@@ -263,3 +263,24 @@ test('a long A4 repeats the running header, table header and paginated footer', 
   assert.ok((text.match(/Classificação/g) ?? []).length >= 2, 'visits table header repeats after the page break');
   assert.ok((text.match(/RMA Soluções Industriais/g) ?? []).length >= 1, 'running header on continuation pages');
 });
+
+test('auditoria final 17/12: a faixa do abono valora só o excedente, sem mudar o total', async () => {
+  const schedule = { effectiveFrom: '2026-12-01', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000 };
+  const visit = (id, date, included, amountCents) => ({ id, date, start: '08:00', end: '10:00', attendance: 'BILLED',
+    normalMinutes: 120, extraMinutes: 0, specialMinutes: 0, workedMinutes: 120, included, amountCents, schedule });
+  // Snapshot as stored before the fix: the Normal band valued the quota too.
+  const frozen = { month: '2026-12', totals: { amountCents: 120000 }, parts: [], partsTotalCents: 0,
+    breakdown: { modality: 'RETAINER_WITH_INCLUDED_VISITS', retainerFeeCents: 80000, includedVisits: 2, includedUsed: 2, excessVisits: 1,
+      bands: { normal: { minutes: 360, rateCents: 20000, amountCents: 120000 }, extra: { minutes: 0, rateCents: null, amountCents: 0 }, special: { minutes: 0, rateCents: null, amountCents: 0 } },
+      visits: [visit('1', '2026-12-14', true, 0), visit('2', '2026-12-15', true, 0), visit('3', '2026-12-16', false, 40000)] } };
+  const model = pdf.invoiceModel(frozen, options);
+  assert.deepEqual(model.bands[0], { label: 'Normal', minutes: 360, rateCents: 20000, amountCents: 40000 }, 'minutes cover everyone, value is the excess only');
+  assert.equal(model.retainerFeeCents, 80000);
+  assert.equal(model.visitSubtotalCents, 40000);
+  assert.equal(model.totalCents, 120000, 'the frozen total is never recomputed');
+  assert.match(model.notes.join(' '), /valor por faixa considera apenas as visitas excedentes, porque as incluídas já estão no abono mensal/);
+  const text = pdfText(await pdf.buildClosingPdf({ ...options, summary: frozen }));
+  assert.match(text, /Normal06h00R\$\s*200,00R\$\s*400,00/);
+  assert.match(text, /Abono mensalR\$\s*800,00/);
+  assert.match(text, /Total a faturarR\$\s*1\.200,00/);
+});

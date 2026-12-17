@@ -52,6 +52,8 @@ test('retainer includes the first visit and bills a second visit on the same day
     assert.equal(billed.amountCents, 20000);
     const summary = (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers })).json();
     assert.equal(summary.totals.amountCents, 20000);
+    assert.equal(summary.breakdown.bands.normal.minutes, 120, 'band minutes cover the included visit too');
+    assert.equal(summary.breakdown.bands.normal.amountCents, 20000, 'band value is the excess only, never the quota again');
   } finally { await app.close(); }
 });
 

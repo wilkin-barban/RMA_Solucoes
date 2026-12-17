@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, localIsoDate, parameterError } from '../api.js';
 import { brl, brlInput, dateBR, dateReading, mergedCostInput, parseBrlCents, roundCostInput, settleCostInput } from '../format.js';
 import BrDateField from './BrDateField.jsx';
+import { BusyLabel } from './SaveFeedback.jsx';
 
 // One readable panel for the one fact: how the external invoice compares with the frozen
 // total. The closing module shows it inside the invoice form (and points the disabled
@@ -139,7 +140,7 @@ export default function InvoiceForm({ closing, onSaved, differenceMessageId }) {
                 <input id="invoice-issued-at" className="field mt-1" type="date" required value={issuedAt} onChange={event => setIssuedAt(event.target.value)} />
               </label>
               <BrDateField id="invoice-due-date" label="Vencimento (opcional)" value={dueDate} required={false} onChange={setDueDate} />
-              <button data-support-target="closing-save-invoice" className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar fatura'}</button>
+              <button data-support-target="closing-save-invoice" className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy}><BusyLabel busy={busy} busyText="Salvando…">Salvar fatura</BusyLabel></button>
               {error && <p className="sm:col-span-2 inline-message inline-message--danger" role="alert">{error}</p>}
             </form>}
     </section>
