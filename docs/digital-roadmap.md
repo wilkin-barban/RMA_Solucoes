@@ -1,45 +1,45 @@
-# Digital Transformation Roadmap
+# Hoja de ruta de transformación digital
 
-End-to-end plan to establish **RMA Solução e Prestação de Serviços Ltda.** online and replace its manual Excel spreadsheet with synchronized **Web** and **Android** operational applications.
+Plan de extremo a extremo para establecer en línea a **RMA Solução e Prestação de Serviços Ltda.** y reemplazar su planilla manual de Excel por aplicaciones operativas sincronizadas **Web** y **Android**.
 
-## Phase Overview
+## Resumen de fases
 
-| Phase | Objective | Key Deliverables | Dependency |
+| Fase | Objetivo | Entregables clave | Dependencia |
 |-------|-----------|------------------|------------|
-| **1. Brand Foundation** | Establish visual identity and consistent naming | Final logo files, color palette, typography, commercial display name | Client confirmation of logo concept |
-| **2. Online Visibility** | Make the company discoverable and credible to Curitiba B2B/B2C clients | `.com.br` domain, corporate email, Google Business Profile, landing page (`docs/public-website-design.md`), WhatsApp Business, Instagram/LinkedIn | Design blueprint ready; awaiting image/code green light |
-| **3. Spreadsheet Discovery** | Reverse-engineer the Excel workbook into exact business rules | Data dictionary, formula parity spec, user roles, edge-case catalog | **Completed** (`docs/spreadsheet-analysis.md` & `docs/domain-specification.md`) |
-| **4. Web & Android Apps** | Replace spreadsheet calculations & accounting with reliable software | Shared backend/API, responsive Web admin/operations app, native Android field/workshop app | Architecture confirmed (`docs/architecture.md`); awaiting implementation authorization |
+| **1. Base de marca** | Establecer la identidad visual y un nombre coherente | Archivos finales de logotipo, paleta de colores, tipografía, nombre comercial visible | Confirmación del cliente del concepto de logotipo |
+| **2. Visibilidad en línea** | Hacer que la empresa sea localizable y creíble para clientes B2B/B2C de Curitiba | Dominio `.com.br`, correo corporativo, Perfil de Empresa de Google, página de destino (`docs/public-website-design.md`), WhatsApp Business, Instagram/LinkedIn | Plano de diseño listo; en espera de luz verde para imágenes/código |
+| **3. Descubrimiento de la planilla** | Ingeniería inversa del libro Excel hasta reglas de negocio exactas | Diccionario de datos, especificación de paridad de fórmulas, roles de usuario, catálogo de casos límite | **Completada** (`docs/spreadsheet-analysis.md` y `docs/domain-specification.md`) |
+| **4. Aplicaciones Web y Android** | Reemplazar los cálculos y la contabilidad de la planilla por software confiable | Backend/API compartido, aplicación Web responsive de administración/operaciones, aplicación Android nativa de campo/taller | Arquitectura confirmada (`docs/architecture.md`); en espera de autorización de implementación |
 
 ---
 
-## Phase 1 — Brand Foundation
+## Fase 1 — Base de marca
 
-1. Confirm whether the public commercial name will be **RMA Soluções Industriais**, **RMA Soluções Técnicas**, or **RMA Soluções Curitiba** (avoiding confusion with *RMA Soluções em TI* in Batel and *RMA Soluções em Aço* in SP).
-2. Select and refine the logo from [branding/](../branding/README.md) and export SVG/PNG sizes for web, Android adaptive icon, uniforms, quotes/PDFs, and WhatsApp.
-3. Run a formal **INPI BuscaWeb** trademark check (`22.248.823/0001-73` and `"RMA"`) before investing in signage or printing.
+1. Confirmar si el nombre comercial público será **RMA Soluções Industriais**, **RMA Soluções Técnicas** o **RMA Soluções Curitiba** (evitando la confusión con *RMA Soluções em TI* en Batel y *RMA Soluções em Aço* en SP).
+2. Elegir y refinar el logotipo de [branding/](../branding/README.md) y exportar tamaños SVG/PNG para web, icono adaptativo Android, uniformes, presupuestos/PDF y WhatsApp.
+3. Ejecutar una verificación formal de marca registrada en **INPI BuscaWeb** (`22.248.823/0001-73` y `"RMA"`) antes de invertir en señalización o impresión.
 
-## Phase 2 — Internet & Social Visibility
+## Fase 2 — Visibilidad en internet y redes sociales
 
-- **Domain & Email:** Initial project DNS `rmasolucoes.duckdns.org` is already active (`13.140.37.20`, verified `2026-11-27`) for staging, API, and app access. For public B2B credibility and email (`contato@<domain>.com.br`), register a `.com.br` domain under the company CNPJ when ready.
-- **Google Business Profile:** High-priority for local Curitiba industrial searches (`manutenção de máquinas industriais Curitiba`, `peças industriais Fazendinha`); add categories aligned with CNAEs `33.14-7/99`, `46.63-0/00`, and `47.44-0/01`.
-- **Institutional Landing Page (Portuguese `pt-BR`):** Fast static/SSR site highlighting service scope (preventive/corrective repair, parts wholesale, hardware/tools), Fazendinha location map, CNPJ trust badge, and direct WhatsApp CTA.
-- **Social Channels:**
-  - **WhatsApp Business:** Catalog of maintenance services, business hours, automated greeting, and quick quote intake.
-  - **Instagram & LinkedIn:** Before/after repair showcases (with client privacy respected), equipment types serviced, and B2B credibility for Curitiba/CIC/Araucária industrial hubs.
+- **Dominio y correo:** el DNS inicial del proyecto `rmasolucoes.duckdns.org` ya está activo (`13.140.37.20`, verificado el `2026-11-27`) para staging, API y acceso a la aplicación. Para credibilidad B2B pública y correo (`contato@<domain>.com.br`), registrar un dominio `.com.br` bajo el CNPJ de la empresa cuando esté listo.
+- **Perfil de Empresa de Google:** prioridad alta para búsquedas industriales locales en Curitiba (`manutenção de máquinas industriais Curitiba`, `peças industriais Fazendinha`); añadir categorías alineadas con los CNAE `33.14-7/99`, `46.63-0/00` y `47.44-0/01`.
+- **Página institucional de destino (portugués `pt-BR`):** sitio rápido estático/SSR que destaque el alcance del servicio (reparación preventiva/correctiva, venta mayorista de piezas, herrajes/herramientas), mapa de ubicación en Fazendinha, insignia de confianza con CNPJ y CTA directo a WhatsApp.
+- **Canales sociales:**
+  - **WhatsApp Business:** catálogo de servicios de mantenimiento, horario comercial, saludo automatizado y recepción rápida de presupuestos.
+  - **Instagram y LinkedIn:** muestras de reparaciones antes/después (respetando la privacidad del cliente), tipos de equipo atendidos y credibilidad B2B para los polos industriales de Curitiba/CIC/Araucária.
 
-## Phase 3 — Excel Workbook Discovery (Completed Baseline)
+## Fase 3 — Descubrimiento del libro Excel (línea base completada)
 
-Audited [`PLANILHA DE HORAS MÉS 09.2026 CROASSANT ATENDIMENTO CONTRATO.xlsx`](../inputs/spreadsheets/PLANILHA%20DE%20HORAS%20M%C3%89S%2009.2026%20CROASSANT%20ATENDIMENTO%20CONTRATO.xlsx) — see full findings in [Spreadsheet Analysis](spreadsheet-analysis.md) and rules in [Domain Specification](domain-specification.md):
-- **Single Operator Scope Confirmed:** Ronaldo manages all entries, clients, and contracts directly; clients receive external PDF/WhatsApp reports.
-- **Confirmed Calculation Rules:** `08:00–18:00` Normal, `18:00–22:00` + Saturdays Extra, `22:00–08:00` + Sundays + public holidays Special.
-- **Spreadsheet Bugs Identified:** Missing lunch formula (`Col H` rows `7:357`), hardcoded time bands ignoring `PARÂMETROS!C3:D5`, retroactive global rate edits, `1904` date epoch hazard, and unstructured parts/travel notes inside `OBSERVAÇÕES`.
-- **Remaining Owner Questions:** Meaning of April `AUSÊNCIA` entries (`1–4`), whether spare parts/travel have line-item billing, and fixed vs. variable lunch duration.
+Se auditó [`PLANILHA DE HORAS MÉS 09.2026 CROASSANT ATENDIMENTO CONTRATO.xlsx`](../inputs/spreadsheets/PLANILHA%20DE%20HORAS%20M%C3%89S%2009.2026%20CROASSANT%20ATENDIMENTO%20CONTRATO.xlsx): ver los hallazgos completos en [Análisis de la planilla](spreadsheet-analysis.md) y las reglas en [Especificación de dominio](domain-specification.md):
+- **Alcance de un único operador confirmado:** Ronaldo gestiona directamente todas las entradas, clientes y contratos; los clientes reciben informes externos en PDF/WhatsApp.
+- **Reglas de cálculo confirmadas:** `08:00–18:00` Normal, `18:00–22:00` + sábados Extra, `22:00–08:00` + domingos + feriados Especial.
+- **Defectos de la planilla identificados:** fórmula de almuerzo ausente (`Col H` filas `7:357`), franjas horarias fijas en el código que ignoran `PARÂMETROS!C3:D5`, ediciones globales retroactivas de tarifas, riesgo de época de fecha `1904` y notas no estructuradas de piezas/desplazamiento dentro de `OBSERVAÇÕES`.
+- **Preguntas restantes al propietario:** significado de las entradas de abril `AUSÊNCIA` (`1–4`), si las piezas de repuesto/desplazamientos se facturan por línea y si la duración del almuerzo es fija o variable.
 
-## Phase 4 — Web & Android Application Architecture (Next Design Step)
+## Fase 4 — Arquitectura de las aplicaciones Web y Android (siguiente paso de diseño)
 
-Core principles grounded in the audited workbook and confirmed single-operator workflow:
-- **Single Source of Truth:** One backend/database and shared calculation engine so Web and Android produce identical, audited results without fragile Excel formulas.
-- **Versioned Parameters & Multi-Client Contracts:** Effective-dated rate and time-band schedules per client/contract so rate renewals never alter historical months.
-- **Brazilian Localization (`pt-BR` UI):** Currency (`BRL` / `R$`), CPF/CNPJ validation, Brazilian holiday calendar, Curitiba DDD `(41)` formatting, PDF measurement reports with the RMA brand, and WhatsApp-ready summaries.
-- **Android Field Reliability:** Fast check-in/check-out or manual entry with offline local queue for factory floors and cold rooms, structured equipment selection, photo attachments, and optional parts/materials tracking.
+Principios centrales basados en el libro auditado y en el flujo confirmado de un único operador:
+- **Una única fuente de verdad:** un backend/base de datos y un motor de cálculo compartido para que Web y Android produzcan resultados idénticos y auditados, sin fórmulas frágiles de Excel.
+- **Parámetros versionados y contratos multicliente:** cronogramas de tarifas y franjas horarias con fecha de vigencia por cliente/contrato, para que las renovaciones de tarifas nunca alteren meses históricos.
+- **Localización brasileña (UI en `pt-BR`):** moneda (`BRL` / `R$`), validación de CPF/CNPJ, calendario de feriados brasileños, formato DDD `(41)` de Curitiba, informes PDF de medición con la marca RMA y resúmenes listos para WhatsApp.
+- **Confiabilidad de campo Android:** check-in/check-out rápido o entrada manual con cola local offline para plantas de fábrica y cámaras frigoríficas, selección estructurada de equipos, adjuntos fotográficos y seguimiento opcional de piezas/materiales.

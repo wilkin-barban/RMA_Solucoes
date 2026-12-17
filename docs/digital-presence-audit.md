@@ -1,71 +1,71 @@
-# Digital Presence & Domain Audit
+# Auditoría de presencia digital y dominios
 
-Baseline audit conducted on **2026-11-27** for **RMA Solução e Prestação de Serviços Ltda.** (`22.248.823/0001-73`).
+Auditoría de línea base realizada el **2026-11-27** para **RMA Solução e Prestação de Serviços Ltda.** (`22.248.823/0001-73`).
 
-## Executive Finding
+## Hallazgo ejecutivo
 
-The company currently has **zero owned public web presence**: no corporate website, no `.br` domain registered under its CNPJ, no indexed social media channels, and no rich Google Business Profile (photos, reviews, hours, or services).
+La empresa tiene actualmente **cero presencia web pública propia**: sin sitio web corporativo, sin dominio `.br` registrado bajo su CNPJ, sin canales de redes sociales indexados y sin un Perfil de Empresa de Google enriquecido (fotos, reseñas, horarios o servicios).
 
-## Domain Audit (`Registro.br` RDAP & HTTP Checks)
+## Auditoría de dominios (RDAP de `Registro.br` y comprobaciones HTTP)
 
-### Active Project DNS (Operational / Staging)
-- **`rmasolucoes.duckdns.org`** (verified `2026-11-27`): resolves to **`13.140.37.20`**. Confirmed routing uses this single domain (`/` for the public Astro site, `/app` for Ronaldo's React panel, and `/api` for the Fastify API); Nginx vhost and TLS certificate are not yet deployed.
-- Suitable immediately for backend API hosting, Ronaldo's private web panel, and Android APK distribution/sync; for public B2B branding and Google Curitiba SEO, registering a `.com.br` domain later remains recommended.
+### DNS activo del proyecto (operativo / staging)
+- **`rmasolucoes.duckdns.org`** (verificado el `2026-11-27`): resuelve a **`13.140.37.20`**. El enrutamiento confirmado usa este único dominio (`/` para el sitio público Astro, `/app` para el panel React de Ronaldo y `/api` para la API Fastify); el vhost de Nginx y el certificado TLS aún no están desplegados.
+- Adecuado de inmediato para alojar la API backend, el panel web privado de Ronaldo y la distribución/sincronización del APK Android; para la marca B2B pública y el SEO de Google en Curitiba, sigue recomendándose registrar más adelante un dominio `.com.br`.
 
-### CNPJ Entity Check
-- Query `https://rdap.registro.br/entity/22248823000173` returned **HTTP 404** (no `.br` domain registered to this CNPJ).
+### Comprobación de la entidad CNPJ
+- La consulta a `https://rdap.registro.br/entity/22248823000173` devolvió **HTTP 404** (ningún dominio `.br` registrado a este CNPJ).
 
-### Registered Lookalike Domains (Belong to Other Businesses)
+### Dominios parecidos registrados (pertenecen a otros negocios)
 
-| Domain | Registered Holder | Collision Risk |
+| Dominio | Titular registrado | Riesgo de colisión |
 |--------|-------------------|----------------|
-| `rmasolucoes.com.br` | *RMA Soluções em Aço Ltda.* (`52.572.894/0001-98`, Limeira/SP) | High — avoid confusing customers |
-| `rmasolucao.com.br` | *Rodrigo Medeiros Assunção Consultoria em Tecnologia* (`65.454.240/0001-01`) | High |
-| `rmamanutencao.com.br` | *Ricardo Agudo Romão Junior* | High |
-| `rma.com.br` | *RMA Construtora Ltda.* (`02.481.571/0001-10`) | High |
+| `rmasolucoes.com.br` | *RMA Soluções em Aço Ltda.* (`52.572.894/0001-98`, Limeira/SP) | Alto: evitar confundir a los clientes |
+| `rmasolucao.com.br` | *Rodrigo Medeiros Assunção Consultoria em Tecnologia* (`65.454.240/0001-01`) | Alto |
+| `rmamanutencao.com.br` | *Ricardo Agudo Romão Junior* | Alto |
+| `rma.com.br` | *RMA Construtora Ltda.* (`02.481.571/0001-10`) | Alto |
 
-### Unregistered `.com.br` Candidates (Observed Available on `2026-11-27`)
+### Candidatos `.com.br` sin registrar (observados disponibles el `2026-11-27`)
 
-| Candidate Domain | Fit | Notes |
+| Dominio candidato | Encaje | Notas |
 |------------------|-----|-------|
-| `rmasolucoescuritiba.com.br` | Strong (Local SEO) | Clear geographic differentiator from SP/SC companies |
-| `rmasolucoespr.com.br` | Strong (Regional SEO) | Good if serving Região Metropolitana / Paraná |
-| `rmamaquinas.com.br` | Strong (Service clarity) | Directly communicates industrial machinery repair & parts |
-| `rmaequipamentos.com.br` | Strong | Pairs well with CNAE `33.14-7/99` + `46.63-0/00` |
-| `rmaindustrial.com.br` | Strong | B2B positioning |
-| `rmasolucoescwb.com.br` | Moderate | Short Curitiba airport-code variant |
-| `rmaservicos.com.br` | Moderate | Generic; easily confused with outsourcing firms |
-| `rmaprestacaodeservicos.com.br` | Low | Too long for verbal sharing |
+| `rmasolucoescuritiba.com.br` | Fuerte (SEO local) | Diferenciador geográfico claro frente a empresas de SP/SC |
+| `rmasolucoespr.com.br` | Fuerte (SEO regional) | Bueno si atiende la Região Metropolitana / Paraná |
+| `rmamaquinas.com.br` | Fuerte (claridad de servicio) | Comunica directamente reparación de maquinaria industrial y piezas |
+| `rmaequipamentos.com.br` | Fuerte | Combina bien con los CNAE `33.14-7/99` + `46.63-0/00` |
+| `rmaindustrial.com.br` | Fuerte | Posicionamiento B2B |
+| `rmasolucoescwb.com.br` | Moderado | Variante corta con el código de aeropuerto de Curitiba |
+| `rmaservicos.com.br` | Moderado | Genérico; se confunde fácilmente con empresas de outsourcing |
+| `rmaprestacaodeservicos.com.br` | Bajo | Demasiado largo para compartirlo verbalmente |
 
-> Tested `.com` equivalents (`rmasolucoes.com`, `rmasolucao.com`, `rmasolucoescuritiba.com`, `rmaservicos.com`, `rmasolucoescwb.com`) returned no active web response during HTTP header checks. Availability must be verified via a domain registrar before purchasing.
+> Los equivalentes `.com` probados (`rmasolucoes.com`, `rmasolucao.com`, `rmasolucoescuritiba.com`, `rmaservicos.com`, `rmasolucoescwb.com`) no devolvieron respuesta web activa en las comprobaciones de cabeceras HTTP. La disponibilidad debe verificarse con un registrador de dominios antes de comprar.
 
-## Social Media, Maps, and Directory Findings
+## Hallazgos de redes sociales, mapas y directorios
 
-| Platform | Observed Status | Details |
+| Plataforma | Estado observado | Detalles |
 |----------|-----------------|---------|
-| Official Website | Missing | Registered contact uses free email `rmasolucoes@outlook.com.br` |
-| Google Maps / Business Profile | Unclaimed / Minimal | No indexed rich listing with photos, logo, reviews, or opening hours |
-| Instagram | None indexed | No public profile tied to CNPJ, address, phone, or owner in Curitiba |
-| Facebook | None indexed | No verified business page found |
-| LinkedIn | None indexed | Important gap for B2B industrial maintenance contracts |
-| YouTube | None indexed | No channel found |
-| Local Directories | Passive mirrors only | Telelistas (`telelistas.com`) and CNPJ scrapers (`juridicoonline`, etc.) mirror RFB data |
-| Reclame Aqui | Clean / No history | No complaints or reputation profile indexed |
-| INPI (Trademarks) | None indexed | Verify directly by holder CNPJ on `https://busca.inpi.gov.br/pePI/` before finalizing trademarked visuals |
+| Sitio web oficial | Ausente | El contacto registrado usa el correo gratuito `rmasolucoes@outlook.com.br` |
+| Google Maps / Perfil de Empresa | Sin reclamar / mínimo | Sin ficha enriquecida indexada con fotos, logotipo, reseñas u horarios |
+| Instagram | Ninguno indexado | Sin perfil público vinculado al CNPJ, la dirección, el teléfono o el propietario en Curitiba |
+| Facebook | Ninguno indexado | Sin página empresarial verificada |
+| LinkedIn | Ninguno indexado | Brecha importante para contratos B2B de mantenimiento industrial |
+| YouTube | Ninguno indexado | Sin canal |
+| Directorios locales | Solo espejos pasivos | Telelistas (`telelistas.com`) y raspadores de CNPJ (`juridicoonline`, etc.) reflejan los datos de la RFB |
+| Reclame Aqui | Limpio / sin historial | Sin quejas ni perfil de reputación indexado |
+| INPI (marcas registradas) | Ninguna indexada | Verificar directamente por CNPJ titular en `https://busca.inpi.gov.br/pePI/` antes de cerrar los visuales con marca |
 
-## Name Collision Map in Curitiba
+## Mapa de colisión de nombres en Curitiba
 
-When setting up SEO, Google Business Profile, and social handles, explicitly differentiate **RMA Soluções (Fazendinha — Manutenção Industrial)** from unrelated entities sharing the `RMA` acronym:
+Al configurar el SEO, el Perfil de Empresa de Google y los identificadores sociales, diferenciar explícitamente **RMA Soluções (Fazendinha — Manutenção Industrial)** de las entidades sin relación que comparten la sigla `RMA`:
 
-- **RMA Soluções em TI Ltda.** (`20.892.974/0001-34`, Batel, Curitiba — computer/IT repair)
-- **Rma Performance Ltda.** (`54.396.033/0001-21`, Portão, Curitiba — sales promotion)
-- **RMA Automação** (`rma.ind.br` — Chapecó, SC)
-- **RMA Advogados** (`rma.adv.br` — law firm headquartered in São Paulo)
-- **RMA Eletricista** (`48.945.373/0001-61` — closed Curitiba electrical ME)
+- **RMA Soluções em TI Ltda.** (`20.892.974/0001-34`, Batel, Curitiba: reparación de computadoras/TI)
+- **Rma Performance Ltda.** (`54.396.033/0001-21`, Portão, Curitiba: promoción de ventas)
+- **RMA Automação** (`rma.ind.br`: Chapecó, SC)
+- **RMA Advogados** (`rma.adv.br`: estudio jurídico con sede en São Paulo)
+- **RMA Eletricista** (`48.945.373/0001-61`: ME eléctrica de Curitiba cerrada)
 
-## Priority Actions for Visibility
+## Acciones prioritarias de visibilidad
 
-- [ ] Register one primary `.com.br` domain under CNPJ `22.248.823/0001-73` (recommended: `rmasolucoescuritiba.com.br` or `rmamaquinas.com.br`).
-- [ ] Provision corporate email (`contato@<domain>.com.br`) instead of `@outlook.com.br`.
-- [ ] Claim and verify **Google Business Profile** (*Perfil da Empresa no Google*) with Fazendinha address, verified phone/WhatsApp, CNAE service categories, hours, logo, and real workshop/service photos.
-- [ ] Standardize social handles across **Instagram**, **LinkedIn**, and **WhatsApp Business**.
+- [ ] Registrar un dominio `.com.br` principal bajo el CNPJ `22.248.823/0001-73` (recomendado: `rmasolucoescuritiba.com.br` o `rmamaquinas.com.br`).
+- [ ] Aprovisionar correo corporativo (`contato@<domain>.com.br`) en lugar de `@outlook.com.br`.
+- [ ] Reclamar y verificar el **Perfil de Empresa de Google** (*Perfil da Empresa no Google*) con la dirección de Fazendinha, teléfono/WhatsApp verificado, categorías de servicio CNAE, horarios, logotipo y fotos reales del taller/servicio.
+- [ ] Estandarizar los identificadores sociales en **Instagram**, **LinkedIn** y **WhatsApp Business**.

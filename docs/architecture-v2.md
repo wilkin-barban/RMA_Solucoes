@@ -1,131 +1,133 @@
-# RMA Soluções — Billing and Operations Architecture v2
+# RMA Soluções — Arquitectura de facturación y operaciones v2
 
-**Status:** proposed architecture and implementation plan. No code has been changed for this document.
-**Owner:** Ronaldo (single administrator and owner). There is no second operator and no role model in this version.
-**Sources:** current implementation, `docs/domain-specification.md`, `docs/spreadsheet-analysis.md`, and Ronaldo's answers captured in this document.
+**Estado:** arquitectura y plan de implementación propuestos. No se ha cambiado código para este documento.
+**Propietario:** Ronaldo (único administrador y propietario). No hay un segundo operador ni modelo de roles en esta versión.
+**Fuentes:** implementación actual, `docs/domain-specification.md`, `docs/spreadsheet-analysis.md` y las respuestas de Ronaldo recogidas en este documento.
 
-## 1. Product shift
+## 1. Cambio de producto
 
-The current application is a monthly hours invoice calculator. The target application is the operator's **internal contract, service, parts and collection ledger**:
+La aplicación actual es una calculadora mensual de factura por horas. La aplicación objetivo es el **libro interno de contratos, servicios, piezas y cobro** del operador:
 
-- The Receita Federal issues the official invoice.
-- RMA does not send an invoice to the client.
-- RMA calculates and records the expected amount, stores the external invoice reference, and lets the operator compare both.
-- The PDF is an internal collection/control document, not a tax invoice.
-- Payment is recorded manually when the PIX is received.
+- Receita Federal emite la factura oficial.
+- RMA no envía una factura al cliente.
+- RMA calcula y registra el monto esperado, guarda la referencia de la factura externa y permite al operador comparar ambos.
+- El PDF es un documento interno de cobro/control, no una factura fiscal.
+- El pago se registra manualmente cuando se recibe el PIX.
 
-## 2. Confirmed decisions
+## 2. Decisiones confirmadas
 
-| Topic | Decision |
+| Tema | Decisión |
 |---|---|
-| Fixed monthly contract | The monthly fee covers **unlimited ordinary visits**. Extra services and parts can be added separately; each fixed-contract entry uses an explicit `INCLUDED`/`EXTRA` treatment. |
-| Variable contract | Keep the optional monthly abono with included visits, merged with hourly billing into one `VARIABLE` type. |
-| Payment | Full payment only. Due date is the external Receita Federal invoice issue date + the contract's configurable payment-term days (default 30). The app total must match the external invoice total. The payer CNPJ from the bank PIX is checked against the client CNPJ. |
-| Roles | No roles. Ronaldo is the single administrator and owner. |
-| Parts | Parts belong to machines and cannot exist without a service entry. Maximum 5 "before" photos and 5 "after" photos. Photos only, each up to 10 MB. |
-| Holidays | Automatic from the holiday calendar, with an administrator option to disable a holiday. |
-| Excel | The workbook is a parity oracle only; historical months are not imported in this phase. The app must reproduce its calculations and pass parity tests. |
+| Contrato mensual fijo | La cuota mensual cubre **visitas ordinarias ilimitadas**. Los servicios extra y las piezas pueden añadirse por separado; cada lanzamiento de contrato fijo usa un tratamiento explícito `INCLUDED`/`EXTRA`. |
+| Contrato variable | Mantener el abono mensual opcional con visitas incluidas, fusionado con la facturación por hora en un único tipo `VARIABLE`. |
+| Pago | Solo pago completo. La fecha de vencimiento es la fecha de emisión de la factura externa de Receita Federal + los días de plazo de pago configurables del contrato (predeterminado 30). El total de la aplicación debe coincidir con el total de la factura externa. El CNPJ del pagador del PIX bancario se verifica contra el CNPJ del cliente. |
+| Roles | Sin roles. Ronaldo es el único administrador y propietario. |
+| Piezas | Las piezas pertenecen a máquinas y no pueden existir sin un lanzamiento de servicio. Máximo 5 fotos «antes» y 5 fotos «después». Solo fotos, cada una hasta 10 MB. |
+| Feriados | Automáticos desde el calendario de feriados, con una opción del administrador para desactivar un feriado. |
+| Excel | El libro es solo un oráculo de paridad; los meses históricos no se importan en esta fase. La aplicación debe reproducir sus cálculos y pasar las pruebas de paridad. |
 
-## 3. Domain vocabulary
+## 3. Vocabulario de dominio
 
-- **Cliente:** company receiving the service.
-- **Contrato Fixo:** monthly fee covers ordinary visits; extras are charged separately.
-- **Contrato Variável:** hourly billing with optional monthly abono and included visits.
-- **Lançamento:** one service visit or extra service in a month.
-- **Peça:** replacement part installed during a lançamento, with cost and before/after photos.
-- **Cobrança:** the closed monthly amount for a contract, pending or paid.
-- **Fatura externa:** the official document issued by the Receita Federal, referenced in the app but not generated by it.
-- **Histórico:** consultation and management of clients, contracts, months and collections.
+Los términos de dominio se conservan en pt-BR, tal como aparecen en el panel:
 
-## 4. Contract model
+- **Cliente:** empresa que recibe el servicio.
+- **Contrato Fixo:** la cuota mensual cubre las visitas ordinarias; los extras se cobran por separado.
+- **Contrato Variável:** facturación por hora con abono mensual opcional y visitas incluidas.
+- **Lançamento:** una visita de servicio o servicio extra en un mes.
+- **Peça:** pieza de repuesto instalada durante un lançamento, con costo y fotos antes/después.
+- **Cobrança:** el monto mensual cerrado de un contrato, pendiente o pagado.
+- **Fatura externa:** el documento oficial emitido por Receita Federal, referenciado en la aplicación pero no generado por ella.
+- **Histórico:** consulta y gestión de clientes, contratos, meses y cobros.
 
-### 4.1 Final types
+## 4. Modelo de contrato
+
+### 4.1 Tipos finales
 
 ```text
-FIXED_MONTHLY  -> fixed monthly fee; ordinary visits included
-VARIABLE       -> hourly; optional abono with included visits
+FIXED_MONTHLY  -> cuota mensual fija; visitas ordinarias incluidas
+VARIABLE       -> por hora; abono opcional con visitas incluidas
 ```
 
-The current two modes migrate into `VARIABLE`:
+Los dos modos actuales migran a `VARIABLE`:
 
-| Current mode | New type |
+| Modo actual | Tipo nuevo |
 |---|---|
-| `HOURLY_FROM_FIRST_VISIT` | `VARIABLE`, abono fee 0, included visits 0 |
-| `RETAINER_WITH_INCLUDED_VISITS` | `VARIABLE`, abono fee and included visits preserved |
+| `HOURLY_FROM_FIRST_VISIT` | `VARIABLE`, cuota de abono 0, visitas incluidas 0 |
+| `RETAINER_WITH_INCLUDED_VISITS` | `VARIABLE`, cuota de abono y visitas incluidas preservadas |
 
-A fixed contract still needs rate schedules only when an extra hour/service must be priced.
+Un contrato fijo sigue necesitando cronogramas de tarifas solo cuando un servicio/hora extra debe cotizarse.
 
-### 4.2 Fixed contract and extras
+### 4.2 Contrato fijo y extras
 
-Fixed monthly visits are included. A lançamento under a fixed contract must say whether it is:
+Las visitas mensuales fijas están incluidas. Un lançamento bajo un contrato fijo debe decir si es:
 
-- **Included in the monthly fee** (default for ordinary visits).
-- **Extra service charged separately.**
+- **Incluido en la cuota mensual** (predeterminado para visitas ordinarias).
+- **Servicio extra cobrado por separado.**
 
-The app must not guess. The operator selects the charge treatment when creating/editing the lançamento.
-
-```text
-fixed monthly fee
-+ extra services
-+ extra hours when applicable
-+ parts
-= expected invoice total
-```
-
-### 4.3 Variable contract
+La aplicación no debe adivinar. El operador elige el tratamiento de cargo al crear/editar el lançamento.
 
 ```text
-abono fee (if configured)
-+ billable visits after included visits
-+ parts
-= expected invoice total
+cuota mensual fija
++ servicios extra
++ horas extra cuando aplique
++ piezas
+= total esperado de la factura
 ```
 
-When the abono is not configured, every billable visit is calculated by hours. The existing visit-quota logic remains for contracts with included visits. API clients can send `contractType: "VARIABLE"` with optional `includedVisits` and `retainerFeeCents`; legacy `billingMode` inputs remain supported. In the unified update form, omitted abono values are retained.
+### 4.3 Contrato variable
 
-## 5. Lançamentos
+```text
+cuota de abono (si está configurada)
++ visitas facturables después de las visitas incluidas
++ piezas
+= total esperado de la factura
+```
 
-### 5.1 Variable meal breaks
+Cuando el abono no está configurado, cada visita facturable se calcula por horas. La lógica existente de cuota de visitas permanece para contratos con visitas incluidas. Los clientes de la API pueden enviar `contractType: "VARIABLE"` con `includedVisits` y `retainerFeeCents` opcionales; las entradas heredadas `billingMode` siguen admitidas. En el formulario de actualización unificado, los valores de abono omitidos se conservan.
 
-Replace the fixed schedule deduction with per-entry minutes:
+## 5. Lanzamientos
 
-- `lunch_minutes` and `dinner_minutes` on `service_entries`.
-- When “Almoço” is selected, show hour/minute input and require a positive duration.
-- When “Comida/Janta” is selected, show the same input.
-- If a meal is not selected, its deduction is zero.
-- The calculation subtracts the entry-specific minutes, then clamps to the worked time.
-- Preserve `normal + extra + special = net worked minutes`.
-- Rate-schedule meal durations become UI suggestions/defaults only; they must not override the entry.
+### 5.1 Pausas de comida variables
 
-Migration: for open months, existing `lunch=1`/`dinner=1` entries are backfilled from the applicable rate schedule; closed snapshots remain untouched.
+Reemplazar la deducción fija del cronograma por minutos por lanzamiento:
 
-### 5.2 Holidays
+- `lunch_minutes` y `dinner_minutes` en `service_entries`.
+- Cuando se elige «Almoço», mostrar la entrada de hora/minuto y exigir una duración positiva.
+- Cuando se elige «Comida/Janta», mostrar la misma entrada.
+- Si no se elige una comida, su deducción es cero.
+- El cálculo resta los minutos específicos del lanzamiento y después limita al tiempo trabajado.
+- Preservar `normal + extra + special = net worked minutes`.
+- Las duraciones de comida del cronograma de tarifas pasan a ser solo sugerencias/valores predeterminados de UI; no deben sobrescribir el lanzamiento.
 
-- The holiday calendar is the source of truth.
-- On the entry date, if a holiday exists, show the holiday name and mark it as holiday automatically.
-- If the date is not a holiday, do not show a holiday selector.
-- The backend validates the date against the calendar.
-- The administrator can disable or re-enable an individual holiday; disabled holidays do not classify a date as special. The API uses `PATCH /api/holidays/:date` with `{ "enabled": false }` or `{ "enabled": true }`, and `GET /api/holidays` includes `enabled`.
-- Entry preview/create/update reject `holiday: true` when the date is not an enabled calendar holiday, with `invalid_holiday`. Overnight entries apply each enabled calendar date to its own minutes.
-- Historical snapshots are not recalculated.
+Migración: para meses abiertos, los lanzamientos existentes `lunch=1`/`dinner=1` se completan desde el cronograma de tarifas aplicable; las instantáneas cerradas quedan intactas.
 
-### 5.3 Extra services and parts
+### 5.2 Feriados
 
-- Fixed contracts have an explicit `INCLUDED`/`EXTRA` treatment.
-- Parts are always chargeable and linked to an entry, client and machine.
-- The part cost is manual and copied to the collection snapshot.
-- No invented part prices.
+- El calendario de feriados es la fuente de verdad.
+- En la fecha del lanzamiento, si existe un feriado, mostrar el nombre del feriado y marcarlo como feriado automáticamente.
+- Si la fecha no es feriado, no mostrar un selector de feriado.
+- El backend valida la fecha contra el calendario.
+- El administrador puede desactivar o reactivar un feriado individual; los feriados desactivados no clasifican una fecha como especial. La API usa `PATCH /api/holidays/:date` con `{ "enabled": false }` o `{ "enabled": true }`, y `GET /api/holidays` incluye `enabled`.
+- La vista previa/creación/actualización de lanzamiento rechaza `holiday: true` cuando la fecha no es un feriado de calendario habilitado, con `invalid_holiday`. Los lanzamientos que cruzan la medianoche aplican cada fecha de calendario habilitada a sus propios minutos.
+- Las instantáneas históricas no se recalculan.
 
-## 6. Parts and machines
+### 5.3 Servicios extra y piezas
 
-The existing `equipments` table remains the machine catalog. Parts are a separate concept.
+- Los contratos fijos tienen un tratamiento explícito `INCLUDED`/`EXTRA`.
+- Las piezas siempre son cobrables y están vinculadas a un lanzamiento, un cliente y una máquina.
+- El costo de la pieza es manual y se copia a la instantánea de cobro.
+- Nada de precios de piezas inventados.
+
+## 6. Piezas y máquinas
+
+La tabla existente `equipments` sigue siendo el catálogo de máquinas. Las piezas son un concepto separado.
 
 ```text
 parts
   id
   client_id
-  entry_id          NOT NULL  (a part cannot exist without a lançamento)
-  equipment_id      NOT NULL  (machine that received the part)
+  entry_id          NOT NULL  (una pieza no puede existir sin un lançamento)
+  equipment_id      NOT NULL  (máquina que recibió la pieza)
   name
   cost_cents
   notes
@@ -142,148 +144,148 @@ part_photos
   created_at
 ```
 
-Rules:
+Reglas:
 
-- At most 5 `BEFORE` and 5 `AFTER` photos per part.
-- Only image content types are accepted; validate the actual bytes and extension.
-- Each photo must be at most 10 MB.
-- Photos are stored privately and served only through authenticated routes.
-- A part cannot be created or saved without a service entry.
-- A part is linked to a client, a machine and an entry.
-- The machine history must show parts and photos.
-- Deleting an entry that has parts must require explicit confirmation and must be blocked once the month is closed.
-- Part cost is included in the expected invoice total.
+- Como máximo 5 fotos `BEFORE` y 5 `AFTER` por pieza.
+- Solo se aceptan tipos de contenido de imagen; validar los bytes reales y la extensión.
+- Cada foto debe tener como máximo 10 MB.
+- Las fotos se guardan de forma privada y se sirven solo por rutas autenticadas.
+- Una pieza no puede crearse ni guardarse sin un lanzamiento de servicio.
+- Una pieza está vinculada a un cliente, una máquina y un lanzamiento.
+- El historial de la máquina debe mostrar piezas y fotos.
+- Borrar un lanzamiento que tiene piezas debe exigir confirmación explícita y debe bloquearse una vez cerrado el mes.
+- El costo de la pieza se incluye en el total esperado de la factura.
 
-## 7. Cobrança and payment
+## 7. Cobro y pago
 
-Replace the client-invoice lifecycle with:
+Reemplazar el ciclo de vida de factura al cliente por:
 
 ```text
-ABIERTO  -> not yet closed; editable
-PENDENTE -> closed; amount frozen; awaiting full payment (red)
-PAGO     -> full payment received (green)
+ABIERTO  -> aún no cerrado; editable
+PENDENTE -> cerrado; monto congelado; en espera de pago completo (rojo)
+PAGO     -> pago completo recibido (verde)
 ```
 
-- `ABIERTO` is not a payment status; it means the month has not been closed.
-- Closing a month freezes the calculation snapshot and creates a `PENDENTE` charge.
-- The operator marks a charge as `PAGO` manually after receiving the PIX.
-- Payment is full only; no partial payment in this version.
-- Store `closed_at`, `due_date`, `paid_at`, `paid_by`, `payer_cnpj`, `pix_reference`, `paid_amount_cents` and the payment note.
-- A manual payment must match the full expected amount and the client CNPJ before it can mark a charge as paid. A mismatch is rejected or explicitly reconciled with an audit reason.
-- `payment_term_days` belongs to the contract (default 30).
-- `due_date` is **external invoice issue date + payment_term_days**, not closing date + 30.
-- The external invoice issue date is recorded by the administrator when the Receita Federal invoice is received.
-- Reopening a paid/closed charge requires an explicit reason and is audited.
-- Legacy states map as follows:
+- `ABIERTO` no es un estado de pago; significa que el mes aún no se ha cerrado.
+- Cerrar un mes congela la instantánea de cálculo y crea un cargo `PENDENTE`.
+- El operador marca un cargo como `PAGO` manualmente después de recibir el PIX.
+- El pago es solo completo; sin pago parcial en esta versión.
+- Guardar `closed_at`, `due_date`, `paid_at`, `paid_by`, `payer_cnpj`, `pix_reference`, `paid_amount_cents` y la nota de pago.
+- Un pago manual debe coincidir con el monto esperado completo y con el CNPJ del cliente antes de poder marcar un cargo como pagado. Una discrepancia se rechaza o se reconcilia explícitamente con un motivo de auditoría.
+- `payment_term_days` pertenece al contrato (predeterminado 30).
+- `due_date` es **fecha de emisión de la factura externa + payment_term_days**, no fecha de cierre + 30.
+- La fecha de emisión de la factura externa la registra el administrador cuando se recibe la factura de Receita Federal.
+- Reabrir un cargo pagado/cerrado exige un motivo explícito y se audita.
+- Los estados heredados se asignan así:
 
-| Legacy | New |
+| Heredado | Nuevo |
 |---|---|
 | `DRAFT` | `ABIERTO` |
 | `SENT` | `PENDENTE` |
 | `BILLED` | `PENDENTE` |
 | `PAID` | `PAGO` |
 
-### 7.1 External invoice reconciliation
+### 7.1 Reconciliación de la factura externa
 
-The official invoice is issued by the Receita Federal. The app should store, per charge:
+La factura oficial la emite Receita Federal. La aplicación debe guardar, por cargo:
 
-- external invoice number;
-- external invoice total;
-- issue date;
-- optional notes.
+- número de factura externa;
+- total de factura externa;
+- fecha de emisión;
+- notas opcionales.
 
-For a frozen closing, `PUT /api/closings/:id/invoice` accepts `{ "number", "totalCents", "issuedAt" }` and returns the due date and difference against the frozen total. `GET /api/closings` and `GET /api/closings/:id` return the stored reference and current reconciliation; while reopened, the difference is unavailable until the month is frozen again. Invalid frozen snapshots are rejected with `invalid_closing_snapshot`.
+Para un cierre congelado, `PUT /api/closings/:id/invoice` acepta `{ "number", "totalCents", "issuedAt" }` y devuelve la fecha de vencimiento y la diferencia contra el total congelado. `GET /api/closings` y `GET /api/closings/:id` devuelven la referencia guardada y la reconciliación actual; mientras está reabierto, la diferencia no está disponible hasta que el mes se congele de nuevo. Las instantáneas congeladas inválidas se rechazan con `invalid_closing_snapshot`.
 
-Each successful invoice registration or correction writes a distinct closing history event with the authenticated actor and timestamp in the same transaction as the invoice update. Rejected writes leave both unchanged. Closing detail exposes the actor ID and current readable name; legacy events remain without an actor and are not backfilled. Invoice events retain the current state for legacy schema compatibility but are not state transitions in the UI.
+Cada registro o corrección exitosa de factura escribe un evento distinto del historial del cierre con el actor autenticado y la marca de tiempo en la misma transacción que la actualización de la factura. Las escrituras rechazadas dejan ambos sin cambios. El detalle del cierre expone el ID del actor y su nombre legible actual; los eventos heredados quedan sin actor y no se completan retroactivamente. Los eventos de factura conservan el estado actual por compatibilidad de esquema heredado, pero no son transiciones de estado en la UI.
 
-The app must show a **difference** when `calculated_total_cents != invoice_total_cents`. The difference is a reconciliation warning, not an automatic recalculation. The operator decides what to correct.
+La aplicación debe mostrar una **diferencia** cuando `calculated_total_cents != invoice_total_cents`. La diferencia es un aviso de reconciliación, no un recálculo automático. El operador decide qué corregir.
 
-### 7.2 Internal PDF
+### 7.2 PDF interno
 
-The PDF becomes **“Espelho interno de cobrança”**:
+El PDF pasa a ser **«Espelho interno de cobrança»**:
 
-- internal control for Ronaldo;
-- never presented as a tax invoice;
-- can be shared by WhatsApp if the operator chooses;
-- includes contract, client, CNPJ, month, visits, hours, extras, parts, totals and payment status;
-- no “send to client” action and no automatic delivery.
+- control interno para Ronaldo;
+- nunca presentado como factura fiscal;
+- puede compartirse por WhatsApp si el operador lo elige;
+- incluye contrato, cliente, CNPJ, mes, visitas, horas, extras, piezas, totales y estado de pago;
+- sin acción «enviar al cliente» y sin entrega automática.
 
-## 8. Client data
+## 8. Datos del cliente
 
-Add:
+Añadir:
 
-- `cnpj` (normalized, validated check digits; **required for all new clients**; legacy clients without one are flagged until completed);
-- optional contact name and phone, if already known;
-- payment terms (`payment_term_days`, default 30);
-- no invented address or contact data.
+- `cnpj` (normalizado, dígitos verificadores validados; **obligatorio para todos los clientes nuevos**; los clientes heredados sin uno se marcan hasta completarlo);
+- nombre y teléfono de contacto opcionales, si ya se conocen;
+- plazos de pago (`payment_term_days`, predeterminado 30);
+- nada de datos de dirección o contacto inventados.
 
-The CNPJ appears in the client card, history, charge and internal PDF.
+El CNPJ aparece en la tarjeta del cliente, el historial, el cargo y el PDF interno.
 
-## 9. History module
+## 9. Módulo de historial
 
-New **Histórico** module for the administrator:
+Nuevo módulo **Histórico** para el administrador:
 
-- Search by client, CNPJ and contract.
-- Filter by year, month, contract type and payment status.
-- One row per contract/month with:
-  - client;
-  - contract type;
-  - calculated total;
-  - external invoice number/total;
-  - due date;
-  - payment status (red/green);
-  - paid date.
-- Actions:
-  - open the month/charge;
-  - download the internal PDF;
-  - WhatsApp share;
-  - mark as paid (full);
-  - reopen with reason and audit;
-  - view client/machine/part history.
+- Buscar por cliente, CNPJ y contrato.
+- Filtrar por año, mes, tipo de contrato y estado de pago.
+- Una fila por contrato/mes con:
+  - cliente;
+  - tipo de contrato;
+  - total calculado;
+  - número/total de factura externa;
+  - fecha de vencimiento;
+  - estado de pago (rojo/verde);
+  - fecha de pago.
+- Acciones:
+  - abrir el mes/cargo;
+  - descargar el PDF interno;
+  - compartir por WhatsApp;
+  - marcar como pagado (completo);
+  - reabrir con motivo y auditoría;
+  - ver el historial de cliente/máquina/pieza.
 
-The current per-contract `Fechamento` remains the working screen for the current month. `Histórico` is the global, filterable archive and collection-management view.
+El `Fechamento` actual por contrato sigue siendo la pantalla de trabajo del mes actual. `Histórico` es la vista global y filtrable de archivo y gestión de cobro.
 
-## 10. Notifications
+## 10. Notificaciones
 
-Initial scope: in-app notification center, no roles.
+Alcance inicial: centro de notificaciones dentro de la aplicación, sin roles.
 
-Daily job rules:
+Reglas del trabajo diario:
 
-- `PENDENTE` charge with `due_date` in the past: “Pagamento pendente há mais de 30 dias”.
-- Contract without a closing for the previous month after its configured closing day: “Contrato sem fechamento”.
-- Charge closed and unpaid: reminder as due date approaches.
-- External invoice total differs from calculated total: reconciliation notification.
+- Cargo `PENDENTE` con `due_date` en el pasado: «Pagamento pendente há mais de 30 dias».
+- Contrato sin cierre del mes anterior después de su día de cierre configurado: «Contrato sem fechamento».
+- Cargo cerrado e impago: recordatorio a medida que se acerca la fecha de vencimiento.
+- El total de la factura externa difiere del total calculado: notificación de reconciliación.
 
-Each notification has:
+Cada notificación tiene:
 
-- type;
-- contract/client/month;
-- created date;
-- read/dismissed state;
-- deduplication key.
+- tipo;
+- contrato/cliente/mes;
+- fecha de creación;
+- estado leído/descartado;
+- clave de deduplicación.
 
-Later, the same notification can be delivered by the existing Telegram bot. No external notification is required in the first version.
+Más adelante, la misma notificación puede entregarse por el bot de Telegram existente. No se requiere notificación externa en la primera versión.
 
-## 11. Data model summary
+## 11. Resumen del modelo de datos
 
 ### `clients`
 
 ```text
 + cnpj
-+ contact_name (optional)
-+ contact_phone (optional)
-+ payment_term_days (default 30)
++ contact_name (opcional)
++ contact_phone (opcional)
++ payment_term_days (predeterminado 30)
 ```
 
 ### `contracts`
 
 ```text
 + type: FIXED_MONTHLY | VARIABLE
-+ monthly_fee_cents (fixed)
++ monthly_fee_cents (fijo)
 + included_visits (variable)
 + abono_fee_cents (variable)
 + payment_term_days
-+ closing_day (optional)
++ closing_day (opcional)
 ```
 
 ### `service_entries`
@@ -291,8 +293,8 @@ Later, the same notification can be delivered by the existing Telegram bot. No e
 ```text
 + lunch_minutes
 + dinner_minutes
-+ charge_treatment: INCLUDED | EXTRA (fixed contracts)
-+ holiday resolved from the calendar
++ charge_treatment: INCLUDED | EXTRA (contratos fijos)
++ feriado resuelto desde el calendario
 ```
 
 ### `monthly_closings`
@@ -310,163 +312,165 @@ Later, the same notification can be delivered by the existing Telegram bot. No e
 + payment_note
 ```
 
-### New tables
+### Tablas nuevas
 
 ```text
-parts (with direct entry_id link)
+parts (con vínculo directo entry_id)
 part_photos
 notifications
 ```
 
-`entry_materials` remains legacy/read-only; new priced parts link directly to service entries through `parts.entry_id`.
+`entry_materials` sigue heredada/de solo lectura; las piezas nuevas con precio se vinculan directamente a los lanzamientos de servicio mediante `parts.entry_id`.
 
-## 12. API impact
+## 12. Impacto en la API
 
-- Contracts: new type/monthly fee/abono fields.
-- Clients: CNPJ and payment terms.
-- Entries: meal minutes, fixed-contract charge treatment, validated holiday, parts linkage.
-- Parts: CRUD and photo upload endpoints.
-- Closings: close, mark paid, reopen, invoice reconciliation.
-- History: filtered contract/month listing.
-- Notifications: list, read, dismiss; internal scheduler.
-- PDF: internal collection document.
-- OpenAPI/Zod/contracts updates in the same change as each endpoint.
+- Contratos: campos nuevos de tipo/cuota mensual/abono.
+- Clientes: CNPJ y plazos de pago.
+- Lanzamientos: minutos de comida, tratamiento de cargo de contrato fijo, feriado validado, vinculación de piezas.
+- Piezas: endpoints CRUD y de subida de fotos.
+- Cierres: cerrar, marcar pagado, reabrir, reconciliación de factura.
+- Historial: listado filtrado de contrato/mes.
+- Notificaciones: listar, leer, descartar; programador interno.
+- PDF: documento interno de cobro.
+- Actualizaciones de OpenAPI/Zod/contracts en el mismo cambio que cada endpoint.
 
-## 13. UI impact
+## 13. Impacto en la UI
 
-- **Visão geral:** pending/paid totals, overdue alerts, history shortcuts.
-- **Lançamentos:** variable meal duration, auto holiday chip, part picker/cost, fixed-contract extra toggle.
-- **Equipamentos:** machine catalog + parts with before/after photos.
-- **Parâmetros:** CNPJ, fixed/variable contract, monthly fee, abono, payment terms, holiday enable/disable.
-- **Fechamento:** close month, pending/paid states, invoice reference, internal PDF, WhatsApp share.
-- **Histórico:** global client/contract/month archive and payment management.
-- **Lixeira:** preserve financial history and parts; no destructive purge of historical charges.
-- **Ajuda:** replace all “fatura”, “enviar ao cliente” and “DRAFT/SENT/BILLED” explanations with the new model.
-- **Wizards:** update client/contract, entry and closing flows.
+Los nombres de módulo se conservan en pt-BR, tal como aparecen en el panel:
 
-## 14. Migration rules
+- **Visão geral:** totales pendientes/pagados, alertas de vencimiento, atajos al historial.
+- **Lançamentos:** duración variable de comida, chip automático de feriado, selector/costo de pieza, interruptor de extra de contrato fijo.
+- **Equipamentos:** catálogo de máquinas + piezas con fotos antes/después.
+- **Parâmetros:** CNPJ, contrato fijo/variable, cuota mensual, abono, plazos de pago, habilitar/deshabilitar feriados.
+- **Fechamento:** cerrar el mes, estados pendiente/pagado, referencia de factura, PDF interno, compartir por WhatsApp.
+- **Histórico:** archivo global de cliente/contrato/mes y gestión de pagos.
+- **Lixeira:** preservar el historial financiero y las piezas; sin purga destructiva de cargos históricos.
+- **Ajuda:** reemplazar todas las explicaciones de «fatura», «enviar ao cliente» y «DRAFT/SENT/BILLED» por el modelo nuevo.
+- **Asistentes:** actualizar los flujos de cliente/contrato, lanzamiento y cierre.
 
-1. Additive migrations only; no destructive table rewrite.
-2. Preserve every existing `snapshot_json` for closed months.
-3. Recalculate only open months; closed months retain old values.
-4. Backfill meal minutes from the rate schedule applicable to each open entry.
-5. Migrate contract modes to `VARIABLE`; create `FIXED_MONTHLY` only for new records.
-6. Map closing states as defined above; keep a legacy-state audit event.
-7. Keep old PDFs readable; new PDFs use the new internal template.
-8. Back up the database before migration.
-9. Verify against the Excel workbook before accepting the migration.
+## 14. Reglas de migración
 
-## 15. Strict TDD plan
+1. Solo migraciones aditivas; sin reescritura destructiva de tablas.
+2. Preservar cada `snapshot_json` existente de meses cerrados.
+3. Recalcular solo meses abiertos; los meses cerrados conservan los valores antiguos.
+4. Completar los minutos de comida desde el cronograma de tarifas aplicable a cada lanzamiento abierto.
+5. Migrar los modos de contrato a `VARIABLE`; crear `FIXED_MONTHLY` solo para registros nuevos.
+6. Asignar los estados de cierre como se definió arriba; conservar un evento de auditoría del estado heredado.
+7. Mantener legibles los PDF antiguos; los PDF nuevos usan la plantilla interna nueva.
+8. Hacer copia de seguridad de la base de datos antes de la migración.
+9. Verificar contra el libro Excel antes de aceptar la migración.
 
-No implementation starts without a failing test.
+## 15. Plan TDD estricto
 
-### Calculation tests
+Ninguna implementación empieza sin una prueba que falle.
 
-- Lunch selected with 37 minutes deducts exactly 37 minutes.
-- Dinner selected with 25 minutes deducts exactly 25 minutes.
-- No meal selected deducts zero.
-- Minutes greater than worked time clamp safely and preserve the minute invariant.
-- Holiday date is special automatically; disabled holiday is not.
-- Non-holiday date cannot be submitted as holiday.
-- Fixed contract: ordinary visit included; extra service adds to the total.
-- Variable contract: hourly and abono modes preserve current parity.
-- Part cost is added exactly once and copied into the snapshot.
-- External invoice total mismatch is reported.
+### Pruebas de cálculo
 
-### API and data tests
+- Almuerzo elegido con 37 minutos deduce exactamente 37 minutos.
+- Cena elegida con 25 minutos deduce exactamente 25 minutos.
+- Ninguna comida elegida deduce cero.
+- Los minutos mayores que el tiempo trabajado se limitan con seguridad y preservan el invariante de minutos.
+- La fecha feriado es especial automáticamente; el feriado desactivado no lo es.
+- Una fecha no feriado no puede enviarse como feriado.
+- Contrato fijo: visita ordinaria incluida; el servicio extra suma al total.
+- Contrato variable: los modos por hora y abono preservan la paridad actual.
+- El costo de la pieza se añade exactamente una vez y se copia a la instantánea.
+- La discrepancia del total de la factura externa se informa.
 
-- CNPJ normalization/check-digit validation.
-- Contract type migration and closed snapshot preservation.
-- Meal-minute migration.
-- Payment requires full amount; pending/paid transitions; reopen audit.
-- Notification deduplication and 30-day rule.
-- History filters and permissions.
-- Part cannot exist without entry; entry/equipment/client linkage.
-- 5 before + 5 after photo limits; MIME and 10 MB rejection.
+### Pruebas de API y datos
 
-### Excel parity tests
+- Normalización del CNPJ/validación del dígito verificador.
+- Migración del tipo de contrato y preservación de la instantánea cerrada.
+- Migración de minutos de comida.
+- El pago exige el monto completo; transiciones pendiente/pagado; auditoría de reapertura.
+- Deduplicación de notificaciones y regla de 30 días.
+- Filtros y permisos del historial.
+- La pieza no puede existir sin lanzamiento; vinculación lanzamiento/equipo/cliente.
+- Límites de 5 fotos antes + 5 después; rechazo por MIME y 10 MB.
 
-- Use the workbook's January–September 2026 cases as fixtures.
-- Reproduce the six documented parity rows and the monthly totals.
-- Compare normal/extra/special minutes and per-visit rounded amount.
-- Add a regression whenever a business rule changes.
+### Pruebas de paridad con Excel
 
-### UI checks
+- Usar los casos de enero–septiembre de 2026 del libro como fixtures.
+- Reproducir las seis filas de paridad documentadas y los totales mensuales.
+- Comparar minutos normal/extra/especial y el monto redondeado por visita.
+- Añadir una regresión cada vez que cambie una regla de negocio.
 
-- Component tests where the existing happy-dom harness supports them.
-- Browser QA desktop/mobile for fixed/variable contracts, meal inputs, holiday chip, parts/photos, pending/paid colors, history filters and PDF.
-- No console errors, no overflow, keyboard/focus checks.
+### Comprobaciones de UI
 
-## 16. Delivery phases
+- Pruebas de componentes donde el arnés happy-dom existente las admita.
+- QA en navegador de escritorio/móvil para contratos fijo/variable, entradas de comida, chip de feriado, piezas/fotos, colores pendiente/pagado, filtros de historial y PDF.
+- Sin errores de consola, sin desborde, comprobaciones de teclado/foco.
 
-### Phase 0 — Decisions and fixtures
+## 16. Fases de entrega
 
-- Confirm the fixed-contract extra rule.
-- Freeze Excel parity fixtures.
-- Add architecture/task documents.
+### Fase 0 — Decisiones y fixtures
 
-### Phase 1 — Schema and migrations
+- Confirmar la regla de extras del contrato fijo.
+- Congelar los fixtures de paridad con Excel.
+- Añadir documentos de arquitectura/tareas.
 
-- Clients CNPJ.
-- Contract types and fixed fields.
-- Entry meal minutes and charge treatment.
-- Closing status/payment/invoice fields.
-- Parts with direct entry links and photos.
-- Tests for additive/idempotent migration.
+### Fase 1 — Esquema y migraciones
 
-### Phase 2 — Calculation/API
+- CNPJ de clientes.
+- Tipos de contrato y campos fijos.
+- Minutos de comida y tratamiento de cargo del lanzamiento.
+- Estado de cierre/campos de pago/factura.
+- Piezas con vínculos directos a lanzamientos y fotos.
+- Pruebas de migración aditiva/idempotente.
 
-- Variable and fixed totals.
-- Meal minutes, holiday validation.
-- External invoice reconciliation.
-- Parts costs.
-- OpenAPI/Zod updates.
-- Strict RED→GREEN tests.
+### Fase 2 — Cálculo/API
 
-### Phase 3 — Primary UI
+- Totales variable y fijo.
+- Minutos de comida, validación de feriados.
+- Reconciliación de la factura externa.
+- Costos de piezas.
+- Actualizaciones de OpenAPI/Zod.
+- Pruebas estrictas RED→GREEN.
 
-- Entries, Parameters, Closing, Overview.
-- History module.
-- Internal PDF and help text.
-- Component/browser tests.
+### Fase 3 — UI principal
 
-### Phase 4 — Parts/photos
+- Lanzamientos, Parámetros, Cierre, Visión general.
+- Módulo de historial.
+- PDF interno y texto de ayuda.
+- Pruebas de componentes/navegador.
 
-- CRUD, uploads, limits, MIME/bytes validation, machine history.
-- Transactional link to entries.
-- Storage/backup verification.
+### Fase 4 — Piezas/fotos
 
-### Phase 5 — Notifications
+- CRUD, subidas, límites, validación MIME/bytes, historial de máquina.
+- Vínculo transaccional a lanzamientos.
+- Verificación de almacenamiento/copia de seguridad.
 
-- In-app notification center.
-- Daily scheduler.
-- Due/overdue/unclosed rules.
-- Optional Telegram delivery later.
+### Fase 5 — Notificaciones
 
-### Phase 6 — Migration and release
+- Centro de notificaciones dentro de la aplicación.
+- Programador diario.
+- Reglas de vencimiento/vencido/sin cerrar.
+- Entrega opcional por Telegram más adelante.
 
-- Copy production DB and dry-run.
-- Compare totals with Excel.
-- Native review per high-risk slice.
-- Deploy, verify, document.
+### Fase 6 — Migración y versión
 
-## 17. Open decisions
+- Copiar la base de datos de producción y ejecutar en seco.
+- Comparar totales con Excel.
+- Revisión nativa por corte de alto riesgo.
+- Desplegar, verificar, documentar.
 
-These are the only points still needing an explicit answer:
+## 17. Decisiones abiertas
 
-1. Resolved: explicit `INCLUDED`/`EXTRA` treatment, default `INCLUDED` for ordinary visits. The operator decides extras when creating the lançamento.
-2. Confirmed: the fixed monthly fee covers **unlimited ordinary visits**.
-3. Can a disabled holiday be re-enabled later? Recommendation: yes, per holiday, with audit.
-4. Confirmed: due date is **external invoice issue date + configurable payment-term days**; the administrator sets the term on the contract. The PIX payer CNPJ must match the client CNPJ.
-5. Resolved: “Edinaldo” was a naming mistake; it is Ronaldo, the same single administrator. No user or role changes.
-6. Resolved: every part requires a machine and a lançamento; deleting a lançamento with parts is blocked after closing.
-7. Resolved: Excel is a parity oracle only; no historical import in this phase. Future imports require a separate validated migration.
+Estos son los únicos puntos que aún necesitan una respuesta explícita:
 
-## 18. Risks
+1. Resuelto: tratamiento explícito `INCLUDED`/`EXTRA`, predeterminado `INCLUDED` para visitas ordinarias. El operador decide los extras al crear el lançamento.
+2. Confirmado: la cuota mensual fija cubre **visitas ordinarias ilimitadas**.
+3. ¿Puede reactivarse más adelante un feriado desactivado? Recomendación: sí, por feriado, con auditoría.
+4. Confirmado: la fecha de vencimiento es **fecha de emisión de la factura externa + días de plazo de pago configurables**; el administrador define el plazo en el contrato. El CNPJ del pagador del PIX debe coincidir con el CNPJ del cliente.
+5. Resuelto: «Edinaldo» fue un error de nombre; es Ronaldo, el mismo único administrador. Sin cambios de usuario ni de roles.
+6. Resuelto: cada pieza requiere una máquina y un lançamento; borrar un lançamento con piezas se bloquea después del cierre.
+7. Resuelto: Excel es solo un oráculo de paridad; sin importación histórica en esta fase. Las importaciones futuras requieren una migración validada separada.
 
-- **Data migration:** contract and closing-state changes affect financial history. Snapshot preservation and backups are mandatory.
-- **Double billing:** included fixed visits versus extra services must be explicit; otherwise the app can charge twice or omit a charge.
-- **Invoice mismatch:** the external RF invoice may include taxes, discounts or rounding not represented in the app; reconciliation is a required screen, not an automatic assumption.
-- **Photos:** malware, oversized files and storage exhaustion require strict validation and limits.
-- **Notifications:** a missed scheduled job must not lose alerts; deduplication and a visible in-app center are required.
-- **No roles:** a single administrator account means any operator has full access. This is accepted for now; audit remains important.
+## 18. Riesgos
+
+- **Migración de datos:** los cambios de contrato y de estado de cierre afectan el historial financiero. La preservación de instantáneas y las copias de seguridad son obligatorias.
+- **Doble facturación:** las visitas fijas incluidas frente a los servicios extra deben ser explícitas; en caso contrario, la aplicación puede cobrar dos veces u omitir un cargo.
+- **Discrepancia de factura:** la factura externa de la RF puede incluir impuestos, descuentos o redondeos no representados en la aplicación; la reconciliación es una pantalla obligatoria, no un supuesto automático.
+- **Fotos:** el malware, los archivos sobredimensionados y el agotamiento del almacenamiento exigen validación y límites estrictos.
+- **Notificaciones:** un trabajo programado perdido no debe perder alertas; se requieren deduplicación y un centro visible dentro de la aplicación.
+- **Sin roles:** una única cuenta de administrador significa que cualquier operador tiene acceso completo. Esto se acepta por ahora; la auditoría sigue siendo importante.
