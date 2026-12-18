@@ -3792,6 +3792,136 @@
         }
       }
     },
+    "/api/inbox": {
+      "get": {
+        "operationId": "listInbox",
+        "summary": "List the caller's notification mailbox (centro de avisos)",
+        "description": "The per-user mailbox of Fase 0.3: one delivery per user and server fact, keyed by a unique source_key, with its own read state. It is NOT the web notification center at /api/notifications (the currently open conditions, a bare array): facts are generated from server events whichever application caused them, including the web, and stay as history after the condition resolves. Listing sweeps in any new facts first (idempotent), then answers the page and the caller's unread count. Items are newest first. afterId pages to items newer than the given one (polling), beforeId to older ones; the two are mutually exclusive and an unknown cursor answers 400 invalid_request.",
+        "parameters": [
+          {
+            "name": "afterId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "beforeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The mailbox page and unread count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: malformed query or unknown cursor"
+          },
+          "401": {
+            "description": "unauthorized"
+          }
+        }
+      }
+    },
+    "/api/inbox/read-all": {
+      "post": {
+        "operationId": "markAllInboxRead",
+        "summary": "Mark every mailbox item of the caller as read",
+        "responses": {
+          "200": {
+            "description": "How many items were newly marked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "updated",
+                    "unreadCount"
+                  ],
+                  "properties": {
+                    "updated": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "unreadCount": {
+                      "type": "integer",
+                      "const": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized"
+          }
+        }
+      }
+    },
+    "/api/inbox/{id}/read": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "markInboxItemRead",
+        "summary": "Mark one mailbox item as read",
+        "description": "Reading is scoped to the caller: an id that belongs to another user answers 404 not_found, exactly like an unknown id. Marking an already read item keeps its first read time.",
+        "responses": {
+          "200": {
+            "description": "The item, now read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: the id is not a UUID"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "404": {
+            "description": "not_found"
+          }
+        }
+      }
+    },
     "/api/support/radar": {
       "get": {
         "operationId": "getOperationalRadar",
@@ -7136,6 +7266,129 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "InboxItem": {
+        "description": "One delivery of the per-user notification mailbox (Fase 0.3). kind is the catalog event; level says how it may surface (alert may sound, reminder is a silent notification, info lives only in the center). clientOrigin records the application whose action generated the fact when the fact itself knows it (web | android), and is null for server-derived conditions.",
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "level",
+          "title",
+          "message",
+          "closingId",
+          "contractId",
+          "clientId",
+          "month",
+          "clientOrigin",
+          "createdAt",
+          "readAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "missing_closing",
+              "overdue_payment",
+              "payment_due_soon",
+              "invoice_below_total",
+              "closing_sent_aging",
+              "closing_billed",
+              "payment_registered",
+              "rate_schedule_created",
+              "session_started",
+              "missing_rate_schedule",
+              "month_summary"
+            ]
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "alert",
+              "reminder",
+              "info"
+            ]
+          },
+          "closingId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "contractId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          },
+          "clientOrigin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "web",
+              "android",
+              null
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "InboxPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "unreadCount"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            }
+          },
+          "unreadCount": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from
 import { z } from 'zod';
 import { generateTotpSecret, otpauthUrl, verifyTotp } from './services/totp.js';
 import { auditContext, isClientOrigin } from './services/request-context.js';
+import { recordSessionNotice } from './services/notification-inbox.js';
 
 const KEY_LENGTH = 64;
 // Fase 0.2: a login may declare which application opens the session (web | android) and the
@@ -226,9 +227,15 @@ export function registerAuth(app, { db, config, audit }) {
   );
   const issueTokens = (user, sessionStartedAt = now(), sessionId = randomUUID(), client = { origin: 'web', deviceName: null }) => {
     const sessionExpiresAt = new Date(new Date(sessionStartedAt).getTime() + config.sessionHours * 3_600_000).toISOString();
+    const refreshToken = issueRefresh(db, user.id, config.refreshDays, sessionStartedAt, sessionId, null, client);
+    // Fase 0.3: a brand-new session is one of the mailbox's two alert events. This is the
+    // single place sessions are born (login, MFA and recovery all end here; refresh
+    // rotation does not), so one login is exactly one notice. The recorder is guarded:
+    // a mailbox failure can never break a login.
+    recordSessionNotice(db, { userId: user.id, sessionId, clientOrigin: client.origin, deviceName: client.deviceName });
     return {
       accessToken: signAccessToken(user, sessionStartedAt, sessionId, client.origin),
-      refreshToken: issueRefresh(db, user.id, config.refreshDays, sessionStartedAt, sessionId, null, client),
+      refreshToken,
       user: publicUser(user),
       sessionExpiresAt
     };
