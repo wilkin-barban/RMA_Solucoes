@@ -1,0 +1,93 @@
+# Central Noturna — app Android planificada
+
+> **Estado al 18/12/2026: planificado y decidido, sin código.** Esta ficha no describe una app existente. Nadie debe dar por implementada ninguna pantalla, endpoint nuevo o comportamiento Android hasta que exista su PR, su verificación y su despliegue autorizados.
+
+## Specs
+
+- **S1 — Espejo funcional:** la app Android reproducirá el flujo completo de `/app` con patrones nativos: Dashboard, Clientes, Lançamentos, Peças y fotos, Equipamentos, Fechamento, Histórico, Parâmetros, Lixeira y Minha Conta.
+- **S2 — Exclusiones permanentes decididas:** Suporte y la mascota quedan solo en la web. No se multiplica desde el móvil la superficie del chat con IA ni su coste.
+- **S3 — Una sola verdad:** el backend actual seguirá calculando dinero, cuota, vigencias y estados. Android pedirá la previa y los totales al servidor; nunca calculará importes por su cuenta.
+- **S4 — Diseño elegido:** B «Clara»: interfaz moderna y espaciosa, tarjetas grandes redondeadas, degradado índigo y mucho aire. Las maquetas están fuera del repo, en el espacio de documentos de Wilkin (`diseno-android-rma/`), con Dashboard, Lançamentos y Fechamento para las tres direcciones exploradas.
+- **S5 — Stack elegido:** Kotlin + Jetpack Compose (Material 3), MVVM y repositories, Retrofit/OkHttp, Room solo como caché de lectura, DataStore, WorkManager, CameraX + Photo Picker e Hilt. Es el mismo stack general de Trindade para no mantener dos tecnologías Android.
+- **S6 — Fotos nativas:** cámara dentro de la app con revisión antes de aceptar, o selector de fotos del sistema para galería; compresión razonable, subida multipart con progreso/reintento y cola local de fotos cuando no haya red. La visita de negocio debe existir en el servidor; la foto es la única escritura diferida.
+- **S7 — Mensajes acotados:** cinco piezas solamente: snackbar con acción, hoja inferior, diálogo de confirmación para decisiones con consecuencia, mensaje junto al campo y pantalla de error con reintento. Los códigos de negocio del servidor se traducen a mensajes accionables, nunca se muestran crudos.
+- **S8 — Logging separado:** el backend registrará origen `web | android`, versión de app e id de correlación por operación; Android conservará un registro local rotado y pequeño. El operador podrá compartirlo solo al pulsar «Enviar registro de suporte». No habrá telemetría silenciosa de terceros.
+
+## Decisiones cerradas por Wilkin el 18/12/2026
+
+| # | Decisión | Elección |
+|---|---|---|
+| Diseño | Dirección visual | **B «Clara»** |
+| 1 | Alcance | **Por fases:** Fase 0 cimientos, Fase 1 MVP, Fase 2 espejo completo, Fase 3 pulido |
+| 2 | Conectividad | **Online con caché de lectura**; sin escritura de negocio sin conexión |
+| 3 | Distribución | **APK propio servido desde el servidor**, como Trindade; no Play Store |
+| 4 | Silencio de notificaciones | **Sin ventana de silencio**; solo suenan los urgentes y el resto va al centro |
+| 5 | Sesión | **Sesión larga con desbloqueo biométrico**; contraseña/2FA solo al caducar o revocarse |
+| 6 | Nombre e icono | **«Central Noturna»**, con el icono/logotipo del panel |
+| 7 | Centro de avisos | **Recoge también eventos generados desde la web** |
+
+## Notificaciones previstas
+
+El diseño adapta el buzón probado en Trindade a un solo operador:
+
+- Tabla de avisos por usuario con `source_key` único e idempotente, estado leído/no leído y endpoint paginado por cursor.
+- Canal con sonido solo para factura externa por debajo del total y sesión nueva.
+- Recordatorios sin sonido para contrato sin fechamento y fechamento enviado envejecido, con límite por contrato.
+- Centro de avisos para todo el catálogo, venga el evento de la web o de Android.
+- Sondeo WorkManager aproximado cada 15 minutos, además de consulta al abrir la app y tras login. Sin FCM en la primera versión.
+- Tocar un aviso debe abrir el registro exacto, no solo el Dashboard.
+
+## Actualización no bloqueante — requisito expreso de Wilkin
+
+- El backend publicará en `GET /api/app/latest-release` la versión, `versionCode`, URL del APK, tamaño, SHA-256, fecha y **notas de la versión en pt-BR**.
+- Las notas se redactan en el mismo acto de desplegar cada versión, a partir de sus cambios reales. Sin notas, la versión no se anuncia.
+- La app comprueba al abrir y en segundo plano. Si hay una versión nueva, solo crea un aviso silencioso en el centro y una tarjeta no modal descartable en el Dashboard.
+- La descarga ocurre en segundo plano con progreso discreto. La app sigue plenamente operativa con la versión instalada.
+- Instalar exige un toque expreso en «Instalar agora» y pasa por el instalador del sistema. Si se ignora, el recordatorio vuelve como máximo una vez por semana.
+- El campo `minSupportedVersionCode` existirá vacío/inactivo por defecto. Solo podría activarlo una decisión expresa futura de Wilkin ante una incompatibilidad real de backend, comunicada antes en notas; mientras tanto no hay circunstancia en la que una actualización pendiente bloquee el trabajo.
+
+## Fases aprobadas como plan
+
+### Fase 0 — cimientos del backend, sin Android
+
+1. **OpenAPI completo** para las rutas que la app consumirá; hoy el contrato documenta solo una parte pequeña de la API.
+2. **Origen de sesión e id de correlación** para separar web y Android en registros y sesiones.
+3. **Buzón de notificaciones** con lectura, sin tocar el radar web calculado actual.
+4. **`latest-release` con notas** para el sistema de actualización no bloqueante.
+
+Cada cambio irá en su propio PR, con CI verde, merge y despliegue autorizados por separado y verificación en producción. La web de Ronaldo no admite regresiones.
+
+La Fase 0 solo se considera terminada si el OpenAPI cubre el alcance, una sesión web y una de prueba se distinguen por origen, un error se sigue por su id de correlación, un evento genera exactamente un aviso legible por el endpoint y `latest-release` responde con su estructura completa.
+
+### Fase 1 — MVP Android
+
+Incluye login/2FA/biometría, Dashboard con radar, consulta de clientes/contratos/vigencias, Lançamentos completo con previa del servidor, Peças con cámara/galería y cola de fotos, Fechamento completo hasta Pago con PDF compartible, centro de avisos y actualización no bloqueante.
+
+Quedan fuera del MVP el alta/edición de clientes, la creación/edición de contratos y vigencias, Histórico completo, Lixeira, Parâmetros completos y Minha Conta avanzada. Todo eso es Fase 2.
+
+El APK se prueba primero en emulador. La aceptación real exige repetir el ciclo completo en un teléfono real con un cliente real y comprobar que el resultado en el servidor es indistinguible de haberlo hecho en la web, salvo el origen `android` en los registros.
+
+### Fases 2 y 3
+
+- **Fase 2:** espejo completo según el mapa aprobado.
+- **Fase 3:** solo pulido que el uso real pida; no prometer widget, enlaces profundos exhaustivos ni cambios de avisos antes de observar la Fase 1.
+
+## Fuentes
+
+- Planificación completa fuera del repo: `~/workspace/user/files/Planificacion-App-Android-RMA.md`.
+- Plan de ejecución: `~/workspace/user/files/Plan-Fases-0-1-App-Android-RMA.md`.
+- Maquetas: `~/workspace/user/files/diseno-android-rma/`.
+- Especificación durable en este repo: `openspec/specs/central-noturna-android-client/spec.md`.
+
+## Tasks
+
+- **T1 | S1–S8 | hecho como planificación** — Cerrar idea, stack, diseño, cuestionario y requisito de actualización no bloqueante.
+- **T2 | Fase 0 | no iniciado** — No escribir código hasta que Wilkin apruebe expresamente el arranque de cada PR de la Fase 0.
+- **T3 | Fase 1 | bloqueado por Fase 0** — No construir el MVP contra un OpenAPI incompleto ni contra endpoints de avisos/latest-release inexistentes.
+- **T4 | S3 | permanente** — Si durante el desarrollo aparece una necesidad de endpoint agregado de lectura, documentarla y autorizarla; no mover reglas de negocio al teléfono.
+
+## Log
+
+- **L1:** Wilkin pidió primero desarrollar la idea y ver diseños, sin tirar código. Se exploraron tres direcciones completas y eligió B «Clara».
+- **L2:** Wilkin aceptó las siete recomendaciones del cuestionario y añadió el requisito de actualización no bloqueante con notas visibles.
+- **L3:** El plan de Fases 0–1 ya existe como documento separado; esta ficha lo resume y lo enlaza, pero no autoriza por sí sola su ejecución.
