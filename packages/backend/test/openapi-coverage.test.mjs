@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { openDatabase } from '../src/db.js';
+import { buildApp } from '../src/app.js';
+import { config } from './helpers.mjs';
+
+// The OpenAPI document is the contract the Android client is generated from, so a route
+// that ships without being documented (or a documented route that no longer exists)
+// fails here instead of drifting silently again. The support chat surface stays out of
+// the contract on purpose: only its radar and notices projections are business API.
+const EXCLUDED_PREFIX = '/api/support/';
+const INCLUDED_SUPPORT = new Set(['/api/support/radar', '/api/support/notices']);
+const METHODS = new Set(['get', 'post', 'put', 'patch', 'delete']);
+
+test('openapi documents every mounted business route and nothing else', async () => {
+  const db = openDatabase(':memory:');
+  const app = buildApp({ db, config });
+  const mounted = new Set();
+  app.addHook('onRoute', (route) => {
+    if (route.method === 'HEAD' || route.method === 'OPTIONS') return;
+    const url = route.url.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    if (url.startsWith(EXCLUDED_PREFIX) && !INCLUDED_SUPPORT.has(url)) return;
+    mounted.add(`${route.method} ${url}`);
+  });
+  await app.ready();
+
+  // /api/health is registered synchronously by buildApp itself, before any onRoute
+  // hook added by callers can observe it, so it never reaches the hook above.
+  // It is part of the mounted set by construction; prove it answers and add it.
+  const health = await app.inject({ method: 'GET', url: '/api/health' });
+  assert.equal(health.statusCode, 200);
+  mounted.add('GET /api/health');
+
+  const document = JSON.parse(
+    await readFile(new URL('../../contracts/openapi.json', import.meta.url), 'utf8')
+  );
+  const documented = new Set();
+  for (const [path, item] of Object.entries(document.paths)) {
+    for (const method of Object.keys(item)) {
+      if (METHODS.has(method)) documented.add(`${method.toUpperCase()} ${path}`);
+    }
+  }
+
+  assert.deepEqual(
+    [...mounted].filter((route) => !documented.has(route)).sort(),
+    [],
+    'mounted but not documented'
+  );
+  assert.deepEqual(
+    [...documented].filter((route) => !mounted.has(route)).sort(),
+    [],
+    'documented but not mounted'
+  );
+
+  await app.close();
+  db.close();
+});
