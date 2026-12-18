@@ -11,6 +11,7 @@ import { registerAttachments } from './routes/attachments.js';
 import { registerParts } from './routes/parts.js';
 import { registerNotifications } from './routes/notifications.js';
 import { registerInbox } from './routes/inbox.js';
+import { registerAppRelease } from './routes/app-release.js';
 import { registerTrash } from './routes/trash.js';
 import { registerSupport } from './routes/support.js';
 import { attachRequestContext } from './services/request-context.js';
@@ -107,6 +108,7 @@ export function buildApp({ config = loadConfig(), db, audit, supportFetch = glob
   registerParts(app, { db: database, config });
   registerNotifications(app, { db: database });
   registerInbox(app, { db: database });
+  registerAppRelease(app, { config });
   registerSupport(app, { db: database, config, fetcher: supportFetch });
   return app;
 }

@@ -12,6 +12,7 @@ export function loadConfig(env = process.env) {
     port: Number(env.PORT ?? 3000),
     databasePath: env.DATABASE_PATH ?? 'data/rma.db',
     photosDir: env.PHOTOS_DIR ?? 'data/photos',
+    appReleaseDir: env.APP_RELEASE_DIR ?? 'data/app-release',
     auditDir: env.AUDIT_DIR ?? '',
     backupDir: env.BACKUP_DIR ?? '/app/data/backups',
     jwtSecret: secret || 'development-only-secret-not-for-production',
