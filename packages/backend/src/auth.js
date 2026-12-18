@@ -1,17 +1,26 @@
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { generateTotpSecret, otpauthUrl, verifyTotp } from './services/totp.js';
+import { auditContext, isClientOrigin } from './services/request-context.js';
 
 const KEY_LENGTH = 64;
-const credentialsSchema = z.strictObject({ email: z.email().max(200), password: z.string().min(8).max(200) });
+// Fase 0.2: a login may declare which application opens the session (web | android) and the
+// device name. Both fields are optional and additive: the web panel sends neither and is
+// recorded as web, exactly as every session was before this field existed. The server only
+// accepts the closed enum, so the declared origin can be trusted once it is stamped into
+// the session (refresh row + access-token claim).
+const clientOriginField = z.enum(['web', 'android']).optional();
+const deviceNameField = z.string().trim().min(1).max(120).optional();
+const sessionClient = data => ({ origin: isClientOrigin(data?.client) ? data.client : 'web', deviceName: data?.deviceName ?? null });
+const credentialsSchema = z.strictObject({ email: z.email().max(200), password: z.string().min(8).max(200), client: clientOriginField, deviceName: deviceNameField });
 const profileSchema = z.strictObject({ name: z.string().trim().min(1).max(120), email: z.email().max(200), currentPassword: z.string().max(200).optional() });
 const passwordSchema = z.strictObject({ currentPassword: z.string().min(1).max(200), newPassword: z.string().min(8).max(200) });
 const mfaCodeSchema = z.string().regex(/^\d{6}$/);
-const mfaLoginSchema = z.strictObject({ mfaToken: z.string().min(1), code: mfaCodeSchema });
+const mfaLoginSchema = z.strictObject({ mfaToken: z.string().min(1), code: mfaCodeSchema, client: clientOriginField, deviceName: deviceNameField });
 const mfaEnableSchema = z.strictObject({ code: mfaCodeSchema });
 const recoveryInputSchema = z.string().min(1).max(100);
 const mfaDisableSchema = z.strictObject({ password: z.string().min(1).max(200), code: recoveryInputSchema });
-const recoveryLoginSchema = z.strictObject({ mfaToken: z.string().min(1), code: recoveryInputSchema });
+const recoveryLoginSchema = z.strictObject({ mfaToken: z.string().min(1), code: recoveryInputSchema, client: clientOriginField, deviceName: deviceNameField });
 const refreshSchema = z.strictObject({ refreshToken: z.string().regex(/^[0-9a-f]{64}$/) });
 const normalizeEmail = value => value.trim().toLowerCase();
 const now = () => new Date().toISOString();
@@ -45,13 +54,14 @@ export function verifyPassword(password, stored) {
   return target.length === actual.length && timingSafeEqual(target, actual);
 }
 
-function issueRefresh(db, userId, days, sessionStartedAt, sessionId, origin = null) {
+function issueRefresh(db, userId, days, sessionStartedAt, sessionId, origin = null, client = null) {
   const token = randomBytes(32).toString('hex');
   const expires = new Date(Date.now() + days * 86_400_000).toISOString();
   const stamped = origin ? null : now();
-  db.prepare('INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, session_started_at, created_at, session_id, legacy_adopted_at, legacy_grace_until, legacy_origin, legacy_origin_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  db.prepare('INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, session_started_at, created_at, session_id, legacy_adopted_at, legacy_grace_until, legacy_origin, legacy_origin_at, client_origin, device_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run(randomUUID(), userId, hashToken(token), expires, sessionStartedAt, now(), sessionId,
-      origin?.adoptedAt ?? null, origin?.graceUntil ?? null, origin?.legacy ?? 'modern', origin ? null : stamped);
+      origin?.adoptedAt ?? null, origin?.graceUntil ?? null, origin?.legacy ?? 'modern', origin ? null : stamped,
+      isClientOrigin(client?.origin) ? client.origin : 'web', client?.deviceName ?? null);
   return token;
 }
 
@@ -152,7 +162,7 @@ export function registerAuth(app, { db, config, audit }) {
   // transaction makes about a token is taken inside the lock, never from a read made before it.
   // It is built on the first rotation, not at registration: registering the routes must not depend on
   // a database handle that can transact, and there is no fallback for one that cannot.
-  const tokenColumns = 'id, user_id, expires_at, revoked_at, revoked_reason, reuse_detected_at, session_started_at, session_id, legacy_adopted_at, legacy_grace_until, legacy_origin, legacy_origin_at, created_at, replaced_by';
+  const tokenColumns = 'id, user_id, expires_at, revoked_at, revoked_reason, reuse_detected_at, session_started_at, session_id, legacy_adopted_at, legacy_grace_until, legacy_origin, legacy_origin_at, created_at, replaced_by, client_origin, device_name';
   let rotateRefreshToken = null;
   const rotation = () => (rotateRefreshToken ??= db.transaction(tokenHash => {
     const row = db.prepare(`SELECT ${tokenColumns} FROM refresh_tokens WHERE token_hash = ?`).get(tokenHash);
@@ -189,7 +199,10 @@ export function registerAuth(app, { db, config, audit }) {
     const origin = row.session_id
       ? (adoptedOrigin(row) && { legacy: row.legacy_origin, adoptedAt: row.legacy_origin === 'legacy' ? row.legacy_adopted_at : null, graceUntil: row.legacy_grace_until })
       : { legacy: 'legacy', adoptedAt: now() };
-    const refreshToken = issueRefresh(db, user.id, config.refreshDays, sessionStartedAt, sessionId, origin);
+    // Fase 0.2: the successor inherits the application and device the session opened with.
+    // A row written before this build has neither and rotates as web, which is what it is.
+    const client = { origin: isClientOrigin(row.client_origin) ? row.client_origin : 'web', deviceName: row.device_name ?? null };
+    const refreshToken = issueRefresh(db, user.id, config.refreshDays, sessionStartedAt, sessionId, origin, client);
     // The retired token joins the session it was rotated for. Without this, a late retry of the very
     // token that started adoption would look like a live token of no session and be read as theft,
     // revoking every other session of the account.
@@ -198,21 +211,24 @@ export function registerAuth(app, { db, config, audit }) {
     // Retiring nothing means this rotation does not own the presented token. The successor is rolled
     // back with this throw: it is never committed and never answered.
     if (!retired) throw Object.assign(new Error('refresh token was not retired by this rotation'), { code: 'refresh_not_retired' });
-    return { kind: 'rotated', user, refreshToken, sessionId, sessionStartedAt };
+    return { kind: 'rotated', user, refreshToken, sessionId, sessionStartedAt, clientOrigin: client.origin };
   }).immediate);
-  const recordAudit = (action, actorId = null) => {
-    try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'auth', actorId, action, actorId, now()); }
+  const recordAudit = (action, actorId = null, request = null) => {
+    const { clientOrigin, correlationId } = auditContext(request);
+    try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), 'auth', actorId, action, actorId, now(), clientOrigin, correlationId); }
     catch (problem) { app.log.warn({ err: problem, action }, 'audit event could not be recorded'); }
   };
-  const signAccessToken = (user, sessionStartedAt, sessionId) => app.jwt.sign(
-    { sub: user.id, email: user.email, ver: user.auth_version ?? 0, sst: Date.parse(sessionStartedAt), sid: sessionId },
+  // Fase 0.2: the access token carries the session origin as an additive claim. Tokens issued
+  // before this build have no claim and are read as web, which is what every one of them is.
+  const signAccessToken = (user, sessionStartedAt, sessionId, clientOrigin = 'web') => app.jwt.sign(
+    { sub: user.id, email: user.email, ver: user.auth_version ?? 0, sst: Date.parse(sessionStartedAt), sid: sessionId, origin: isClientOrigin(clientOrigin) ? clientOrigin : 'web' },
     { expiresIn: config.accessTokenTtl }
   );
-  const issueTokens = (user, sessionStartedAt = now(), sessionId = randomUUID()) => {
+  const issueTokens = (user, sessionStartedAt = now(), sessionId = randomUUID(), client = { origin: 'web', deviceName: null }) => {
     const sessionExpiresAt = new Date(new Date(sessionStartedAt).getTime() + config.sessionHours * 3_600_000).toISOString();
     return {
-      accessToken: signAccessToken(user, sessionStartedAt, sessionId),
-      refreshToken: issueRefresh(db, user.id, config.refreshDays, sessionStartedAt, sessionId),
+      accessToken: signAccessToken(user, sessionStartedAt, sessionId, client.origin),
+      refreshToken: issueRefresh(db, user.id, config.refreshDays, sessionStartedAt, sessionId, null, client),
       user: publicUser(user),
       sessionExpiresAt
     };
@@ -243,14 +259,14 @@ export function registerAuth(app, { db, config, audit }) {
       if (!attempt.allowed) return tooMany(reply, attempt.retryAfter);
       const user = db.prepare('SELECT id, name, email, password_hash, auth_version, mfa_enabled, mfa_secret FROM users WHERE lower(email) = ?').get(email);
       if (!user || !verifyPassword(parsed.data.password, user.password_hash)) {
-        recordAudit('auth.login_failed');
+        recordAudit('auth.login_failed', null, request);
         return reply.code(401).send({ error: 'invalid_credentials' });
       }
       loginLimiter.reset(email);
       if (user.mfa_enabled === 1) {
         return reply.send({ mfaRequired: true, mfaToken: app.jwt.sign({ sub: user.id, purpose: 'mfa', ver: user.auth_version ?? 0 }, { expiresIn: '5m' }) });
       }
-      return reply.send(issueTokens(user));
+      return reply.send(issueTokens(user, now(), randomUUID(), sessionClient(parsed.data)));
     });
 
     auth.post('/login/mfa', async (request, reply) => {
@@ -264,11 +280,11 @@ export function registerAuth(app, { db, config, audit }) {
       const attempt = mfaLimiter.hit(user.id);
       if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitos códigos inválidos. Aguarde alguns minutos e tente novamente.');
       if (!verifyTotp(user.mfa_secret, parsed.data.code)) {
-        recordAudit('auth.mfa_failed', user.id);
+        recordAudit('auth.mfa_failed', user.id, request);
         return reply.code(401).send({ error: 'invalid_mfa_code' });
       }
       mfaLimiter.reset(user.id);
-      return reply.send(issueTokens(user));
+      return reply.send(issueTokens(user, now(), randomUUID(), sessionClient(parsed.data)));
     });
 
     auth.post('/login/recovery', async (request, reply) => {
@@ -282,12 +298,12 @@ export function registerAuth(app, { db, config, audit }) {
       const attempt = mfaLimiter.hit(user.id);
       if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitos códigos inválidos. Aguarde alguns minutos e tente novamente.');
       if (!consumeRecoveryCode(db, user.id, parsed.data.code)) {
-        recordAudit('auth.mfa_failed', user.id);
+        recordAudit('auth.mfa_failed', user.id, request);
         return reply.code(401).send({ error: 'invalid_recovery_code' });
       }
-      recordAudit('auth.mfa_recovery_used', user.id);
+      recordAudit('auth.mfa_recovery_used', user.id, request);
       mfaLimiter.reset(user.id);
-      return reply.send(issueTokens(user));
+      return reply.send(issueTokens(user, now(), randomUUID(), sessionClient(parsed.data)));
     });
 
     auth.post('/refresh', async (request, reply) => {
@@ -318,12 +334,12 @@ export function registerAuth(app, { db, config, audit }) {
         // storage refused leaves no live token behind and no pair is ever returned. The presented token
         // is untouched, so a later attempt can still rotate it.
         if (problem?.code !== 'refresh_not_retired') throw problem;
-        recordAudit('auth.refresh_not_rotated');
+        recordAudit('auth.refresh_not_rotated', null, request);
         return reply.code(401).send({ error: 'invalid_refresh_token' });
       }
       if (outcome.kind === 'rotated') {
         const sessionExpiresAt = new Date(Date.parse(outcome.sessionStartedAt) + config.sessionHours * 3_600_000).toISOString();
-        return reply.send({ accessToken: signAccessToken(outcome.user, outcome.sessionStartedAt, outcome.sessionId), refreshToken: outcome.refreshToken, user: publicUser(outcome.user), sessionExpiresAt });
+        return reply.send({ accessToken: signAccessToken(outcome.user, outcome.sessionStartedAt, outcome.sessionId, outcome.clientOrigin), refreshToken: outcome.refreshToken, user: publicUser(outcome.user), sessionExpiresAt });
       }
       if (outcome.kind === 'capped') return reply.code(401).send({ error: 'session_expired' });
       if (outcome.kind === 'limited') return tooMany(reply, outcome.retryAfter);
@@ -368,7 +384,9 @@ export function registerAuth(app, { db, config, audit }) {
 
     auth.get('/sessions', { preHandler: app.authenticate }, async request => {
       const currentSessionId = request.user.sid ?? null;
-      const rows = db.prepare(`SELECT session_id AS id, MIN(COALESCE(session_started_at, created_at)) AS started_at, MAX(created_at) AS last_refreshed_at
+      const rows = db.prepare(`SELECT session_id AS id, MIN(COALESCE(session_started_at, created_at)) AS started_at, MAX(created_at) AS last_refreshed_at,
+          (SELECT client_origin FROM refresh_tokens latest WHERE latest.session_id = refresh_tokens.session_id ORDER BY latest.created_at DESC, latest.rowid DESC LIMIT 1) AS client_origin,
+          (SELECT device_name FROM refresh_tokens latest WHERE latest.session_id = refresh_tokens.session_id ORDER BY latest.created_at DESC, latest.rowid DESC LIMIT 1) AS device_name
         FROM refresh_tokens WHERE user_id = ? AND session_id IS NOT NULL AND revoked_at IS NULL AND expires_at > ?
         GROUP BY session_id`).all(request.user.sub, now());
       const sessions = rows
@@ -378,7 +396,12 @@ export function registerAuth(app, { db, config, audit }) {
           startedAt: row.started_at,
           lastRefreshedAt: row.last_refreshed_at,
           expiresAt: new Date(Date.parse(row.started_at) + config.sessionHours * 3_600_000).toISOString(),
-          current: row.id === currentSessionId
+          current: row.id === currentSessionId,
+          // Fase 0.2: which application opened the session, so Minha Conta can tell web and
+          // Android sessions apart. Rows written before this build carry no origin and are
+          // web sessions, which is what the fallback states.
+          clientOrigin: isClientOrigin(row.client_origin) ? row.client_origin : 'web',
+          deviceName: row.device_name ?? null
         }))
         .sort((left, right) => Date.parse(right.lastRefreshedAt) - Date.parse(left.lastRefreshedAt));
       return { sessions };
@@ -397,7 +420,7 @@ export function registerAuth(app, { db, config, audit }) {
       const current = request.user.sid != null && sessionId === request.user.sid;
       db.transaction(() => {
         revokeSession(db, request.user.sub, sessionId, 'session_revoked');
-        recordAudit('auth.session_revoked', request.user.sub);
+        recordAudit('auth.session_revoked', request.user.sub, request);
       })();
       // R1-001: a sessionless access token minted before session ids existed cannot be reached by
       // any revocation. When one could still exist, the answer names the residual until its own
@@ -431,7 +454,7 @@ export function registerAuth(app, { db, config, audit }) {
           if (emailChanged) {
             db.prepare('UPDATE users SET auth_version = auth_version + 1 WHERE id = ?').run(current.id);
             revokeFamily(db, current.id);
-            recordAudit('auth.email_changed', current.id);
+            recordAudit('auth.email_changed', current.id, request);
           }
         })();
       } catch (problem) {
@@ -455,7 +478,7 @@ export function registerAuth(app, { db, config, audit }) {
       db.transaction(() => {
         db.prepare('UPDATE users SET password_hash = ?, auth_version = auth_version + 1 WHERE id = ?').run(hash, current.id);
         revokeFamily(db, current.id);
-        recordAudit('auth.password_changed', current.id);
+        recordAudit('auth.password_changed', current.id, request);
       })();
       passwordLimiter.reset(current.id);
       return { success: true };
@@ -482,7 +505,7 @@ export function registerAuth(app, { db, config, audit }) {
         db.prepare('UPDATE users SET mfa_enabled = 1, auth_version = auth_version + 1 WHERE id = ?').run(user.id);
         revokeFamily(db, user.id);
         const codes = replaceRecoveryCodes(db, user.id);
-        recordAudit('auth.mfa_enabled', user.id);
+        recordAudit('auth.mfa_enabled', user.id, request);
         return codes;
       })();
       mfaLimiter.reset(user.id);
@@ -525,7 +548,7 @@ export function registerAuth(app, { db, config, audit }) {
         const changed = db.prepare('UPDATE mfa_recovery_codes SET confirmed = 1 WHERE user_id = ? AND batch_id = ? AND confirmed = 0').run(token.sub, token.batch).changes;
         if (changed) {
           db.prepare('DELETE FROM mfa_recovery_codes WHERE user_id = ? AND (batch_id IS NULL OR batch_id != ?)').run(token.sub, token.batch);
-          recordAudit('auth.mfa_recovery_generated', token.sub);
+          recordAudit('auth.mfa_recovery_generated', token.sub, request);
           return true;
         }
         return Boolean(db.prepare('SELECT 1 FROM mfa_recovery_codes WHERE user_id = ? AND batch_id = ? AND confirmed = 1 LIMIT 1').get(token.sub, token.batch));
@@ -547,7 +570,7 @@ export function registerAuth(app, { db, config, audit }) {
         db.prepare('DELETE FROM mfa_recovery_codes WHERE user_id = ?').run(user.id);
         db.prepare('UPDATE users SET mfa_secret = NULL, mfa_enabled = 0, auth_version = auth_version + 1 WHERE id = ?').run(user.id);
         revokeFamily(db, user.id);
-        recordAudit('auth.mfa_disabled', user.id);
+        recordAudit('auth.mfa_disabled', user.id, request);
         return true;
       })();
       if (!disabled) return reply.code(400).send({ error: 'invalid_mfa_credentials' });

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { clientSchema, contractSchema, effectiveRateScheduleSchema, equipmentSchema, holidaySchema } from '@rma/contracts';
 import { nextHolidayRevision } from '../holidays.js';
 import { cnpjKeySql, ensureClientCnpjProtection } from '../db.js';
+import { auditContext } from '../services/request-context.js';
 
 const idParam = z.object({ id: z.uuid() });
 const now = () => new Date().toISOString();
@@ -162,7 +163,7 @@ export function registerResources(app, { db }) {
         const timestamp = now();
         db.prepare('UPDATE clients SET deleted_at = ?, deleted_by = ? WHERE id = ?').run(timestamp, request.user.sub, params.data.id);
         ensureClientCnpjProtection(db);
-        db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'client', params.data.id, 'client.trashed', request.user.sub, timestamp);
+        db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), 'client', params.data.id, 'client.trashed', request.user.sub, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
         return null;
       }).immediate();
       if (result === 'not_found') return missing(reply);
@@ -180,7 +181,7 @@ export function registerResources(app, { db }) {
         const owner = cnpjOwner(client.cnpj, client.id, false);
         if (owner) return { owner };
         db.prepare('UPDATE clients SET deleted_at = NULL, deleted_by = NULL WHERE id = ?').run(client.id);
-        db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'client', client.id, 'client.restored', request.user.sub, now());
+        db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), 'client', client.id, 'client.restored', request.user.sub, now(), auditContext(request).clientOrigin, auditContext(request).correlationId);
         return { client: mapClient(client) };
       }).immediate();
       if (result.error === 'not_found') return missing(reply);
@@ -348,8 +349,8 @@ export function registerResources(app, { db }) {
         if (db.prepare('SELECT 1 FROM monthly_closings WHERE contract_id = ?').get(id)) return 'contract_has_closings';
         const timestamp = now();
         db.prepare('UPDATE contracts SET deleted_at = ?, deleted_by = ? WHERE id = ?').run(timestamp, request.user.sub, id);
-        db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-          .run(randomUUID(), 'contract', id, 'contract.trashed', request.user.sub, timestamp);
+        db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(randomUUID(), 'contract', id, 'contract.trashed', request.user.sub, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
         return null;
       }).immediate();
       if (result === 'not_found') return missing(reply);
@@ -367,8 +368,8 @@ export function registerResources(app, { db }) {
         if (db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NOT NULL').get(contract.client_id)) return { error: 'client_trashed' };
         const timestamp = now();
         db.prepare('UPDATE contracts SET deleted_at = NULL, deleted_by = NULL WHERE id = ?').run(contract.id);
-        db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-          .run(randomUUID(), 'contract', contract.id, 'contract.restored', request.user.sub, timestamp);
+        db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(randomUUID(), 'contract', contract.id, 'contract.restored', request.user.sub, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
         return { contract: mapContract(contract) };
       }).immediate();
       if (result.error === 'not_found') return missing(reply);

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { unlinkSync } from 'node:fs';
 import { z } from 'zod';
 import { backupDatabase } from '../services/backup.js';
+import { auditContext } from '../services/request-context.js';
 
 export function registerTrash(app, { db, config }) {
   // Every row that points at a contract dies with it, deepest first: a leftover notification
@@ -67,16 +68,17 @@ export function registerTrash(app, { db, config }) {
               ? db.prepare(`SELECT c.id FROM contracts c JOIN clients cl ON cl.id = c.client_id
                   WHERE c.deleted_at IS NOT NULL AND cl.deleted_at IS NOT NULL`).all()
               : db.prepare('SELECT id FROM contracts WHERE deleted_at IS NOT NULL').all();
-            const audit = db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+            const audit = db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+            const { clientOrigin, correlationId } = auditContext(request);
             const time = new Date().toISOString();
             for (const { id } of contracts) {
               purgeContract(id);
-              audit.run(randomUUID(), 'contract', id, 'contract.purged', request.user.sub, time);
+              audit.run(randomUUID(), 'contract', id, 'contract.purged', request.user.sub, time, clientOrigin, correlationId);
             }
             for (const { id } of clients) {
               purgeClientRows(id);
               db.prepare('DELETE FROM clients WHERE id = ?').run(id);
-              audit.run(randomUUID(), 'client', id, 'client.purged', request.user.sub, time);
+              audit.run(randomUUID(), 'client', id, 'client.purged', request.user.sub, time, clientOrigin, correlationId);
             }
             return { clients: clients.length, contracts: contracts.length };
           }).immediate();

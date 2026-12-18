@@ -4,6 +4,7 @@ import { summarizeMonth } from '../services/calculation.js';
 import { buildClosingPdf } from '../services/pdf.js';
 import { nextPaymentSequence, paymentHistoryState, captureLegacyPaymentHistory, hasReservationConflict, normalizePixReference } from '../db.js';
 import { normalizeCnpj, validCnpj } from './resources.js';
+import { auditContext } from '../services/request-context.js';
 
 const now = () => new Date().toISOString();
 const idParam = z.object({ id: z.uuid() });
@@ -177,7 +178,7 @@ export function registerClosings(app, { db }) {
         paymentHistoryStatus: history.status, pendingPaymentId: history.pendingPaymentId,
         pendingPayment: history.preview ?? null,
         events: db.prepare(`SELECT e.action, e.from_state AS fromState, e.to_state AS toState, e.reason, e.created_at AS createdAt,
-          e.actor_id AS actorId, u.name AS actorName FROM closing_events e LEFT JOIN users u ON u.id = e.actor_id
+          e.actor_id AS actorId, u.name AS actorName, e.client_origin AS clientOrigin FROM closing_events e LEFT JOIN users u ON u.id = e.actor_id
           WHERE e.closing_id = ? ORDER BY e.created_at, e.rowid`).all(row.id) };
     });
 
@@ -193,7 +194,7 @@ export function registerClosings(app, { db }) {
       db.transaction(() => {
         db.prepare(`INSERT INTO monthly_closings (id, contract_id, month, state, snapshot_json, created_at, updated_at) VALUES (?, ?, ?, 'DRAFT', ?, ?, ?)`)
           .run(id, parsed.data.contractId, parsed.data.month, null, timestamp, timestamp);
-        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, 'CREATE', null, 'DRAFT', timestamp);
+        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), id, 'CREATE', null, 'DRAFT', timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
       })();
       return reply.code(201).send({ id, contractId: parsed.data.contractId, month: parsed.data.month, state: 'DRAFT' });
     });
@@ -217,7 +218,7 @@ export function registerClosings(app, { db }) {
         const timestamp = now();
         db.prepare('UPDATE monthly_closings SET state = ?, snapshot_json = ?, locked_at = ?, updated_at = ? WHERE id = ?')
           .run(parsed.data.to, JSON.stringify(summary), timestamp, timestamp, row.id);
-        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'TRANSITION', row.state, parsed.data.to, parsed.data.reason ?? null, timestamp);
+        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'TRANSITION', row.state, parsed.data.to, parsed.data.reason ?? null, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
         return { body: { id: row.id, state: parsed.data.to } };
       });
       if (outcome.status) return reply.code(outcome.status).send(outcome.body);
@@ -284,8 +285,8 @@ export function registerClosings(app, { db }) {
           }
           db.prepare(`UPDATE monthly_closings SET state = 'PAID', paid_at = ?, paid_by = ?, payer_cnpj = ?, pix_reference = ?, paid_amount_cents = ?, payment_note = ?, updated_at = ? WHERE id = ?`)
             .run(paidAt, request.user.sub, payerCnpj, pixReference, parsed.data.amountCents, parsed.data.note ?? null, timestamp, row.id);
-          db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            .run(randomUUID(), row.id, 'PAYMENT', row.state, 'PAID', parsed.data.note ?? null, timestamp);
+          db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(randomUUID(), row.id, 'PAYMENT', row.state, 'PAID', parsed.data.note ?? null, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
           return { body: { id: row.id, state: 'PAID', payment: mapPayment(payment) } };
         });
       } catch (error) {
@@ -312,8 +313,8 @@ export function registerClosings(app, { db }) {
         const timestamp = now();
         db.prepare('UPDATE monthly_closings SET invoice_number = ?, invoice_total_cents = ?, invoice_issued_at = ?, due_date = ?, updated_at = ? WHERE id = ?')
           .run(parsed.data.number, parsed.data.totalCents, parsed.data.issuedAt, dueDate, timestamp, row.id);
-        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .run(randomUUID(), row.id, row.invoice_number == null ? 'INVOICE_REGISTERED' : 'INVOICE_CORRECTED', row.state, row.state, request.user.sub, timestamp);
+        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(randomUUID(), row.id, row.invoice_number == null ? 'INVOICE_REGISTERED' : 'INVOICE_CORRECTED', row.state, row.state, request.user.sub, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
         const differenceCents = parsed.data.totalCents - total;
         return { invoiceNumber: parsed.data.number, invoiceTotalCents: parsed.data.totalCents, invoiceIssuedAt: parsed.data.issuedAt, dueDate, differenceCents, matchesTotal: differenceCents === 0 };
       });
@@ -335,7 +336,7 @@ export function registerClosings(app, { db }) {
         captureLegacyPayment(db, row);
         const timestamp = now();
         db.prepare(`UPDATE monthly_closings SET state = 'DRAFT', snapshot_json = NULL, locked_at = NULL, reopened_reason = ?, reopened_at = ?, updated_at = ? WHERE id = ?`).run(parsed.data.reason, timestamp, timestamp, row.id);
-        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'REOPEN', row.state, 'DRAFT', parsed.data.reason, timestamp);
+        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'REOPEN', row.state, 'DRAFT', parsed.data.reason, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
         return { body: { id: row.id, state: 'DRAFT' } };
       });
       if (outcome.status) return reply.code(outcome.status).send(outcome.body);
@@ -351,7 +352,7 @@ export function registerClosings(app, { db }) {
       let pdf;
       try { pdf = await buildClosingPdf({ clientName: row.client_name, clientCnpj: row.client_cnpj, closing: row, summary: { ...summary, state: row.state } }); }
       catch (problem) {
-        try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), 'closing', row.id, 'closing.pdf_failed', request.user.sub, now()); } catch { /* audit must not mask the failure */ }
+        try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), 'closing', row.id, 'closing.pdf_failed', request.user.sub, now(), auditContext(request).clientOrigin, auditContext(request).correlationId); } catch { /* audit must not mask the failure */ }
         throw Object.assign(new Error('Não foi possível gerar o PDF do fechamento.'), { statusCode: 500, code: 'pdf_generation_failed', exposeDetail: true, detail: `O fechamento ${row.month} (${row.id.slice(0, 8)}) continua salvo. Tente novamente; se persistir, informe este código ao suporte.` });
       }
       return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="fechamento-${row.month}.pdf"`).send(pdf);

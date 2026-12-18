@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { verifyPassword } from '../auth.js';
 import { createCandidateStore, createProviderBuckets, deepSeek, decryptKey, encryptKey, guideContent, guidesByLanguage, masterKey, masterKeyState } from '../services/support.js';
 import { DEFAULT_MASTER, buildAskMessages, parseProviderAnswer, classifyIntent, helpAction, hasPersonalData, hasSecretMention, helpModule, helpTopic } from '../services/support-ask.js';
+import { auditContext } from '../services/request-context.js';
 
 const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
 const sample = new URL('../services/support-sample.png', import.meta.url);
@@ -112,8 +113,9 @@ export function registerSupport(app,{db,config,fetcher}) {
   // R8-OBS-05: configuration changes leave an audit trail (who/when/what) in the existing
   // audit_events table, without the key, the prompt text or any other secret.
   const recordAudit=(request,action,entityId=null)=>{
-    try{db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(randomUUID(),'support',entityId,action,request.user.sub,new Date().toISOString());}
+    const {clientOrigin,correlationId}=auditContext(request);
+    try{db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(randomUUID(),'support',entityId,action,request.user.sub,new Date().toISOString(),clientOrigin,correlationId);}
     catch(problem){request.log.warn({err:problem,action},'support audit event could not be recorded');}
   };
   const fail=(reply,status,error)=>reply.code(status).send({error});
