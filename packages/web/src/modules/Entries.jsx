@@ -281,7 +281,11 @@ export default function Entries({ shared }) {
     const savedDate = form.date;
     setError('');
     await save.run(async () => {
-      if (editing) await api.updateEntry(editing.id, payload); else await api.createEntry(payload);
+      const saved = editing ? await api.updateEntry(editing.id, payload) : await api.createEntry(payload);
+      // The save response carries the amount calculated inside the write, so the saved row is
+      // seeded with its final value before the list reloads and never passes through the
+      // placeholder while its own recalculation is still on its way (1712J-H1).
+      seedEntryAmount(saved?.id ?? editing?.id, saved?.amountCents);
       if (`${scopeRef.current.contractId}:${scopeRef.current.month}` !== startedScope) return '';
       setEditing(null);
       setDateNotice('');
@@ -494,24 +498,38 @@ function EntryDays({ date, start, end, holidays }) {
 
 // R4-H02: a holiday toggle refreshes the whole month, and a refreshed row used to come back as a
 // fresh component showing "…" while its amount was recalculated. The last amount each entry showed
-// survives the remount, so the operator keeps reading a value — marked as updating — instead of dots.
+// survives the remount, so the operator keeps reading a value instead of dots.
+// 1712J-H1: the remount also stamped that value as «atualizando» for as long as the row's own
+// recalculation took — and after a save every row recalculates at once, so on a busy server the
+// marker (and the dots on the just-saved row, which had no known amount yet) lasted seconds. A
+// row that already has a value now reconciles in the background: the number stays as it is, with
+// no dots and no marker, and simply changes if the server answers with a different one. The saved
+// row does not wait for that round trip at all: the save response carries the amount the backend
+// calculated inside the write transaction, and the form seeds it through seedEntryAmount.
 const knownAmounts = new Map();
+
+export function seedEntryAmount(id, amountCents) {
+  if (id == null || amountCents == null) return;
+  knownAmounts.set(id, amountCents);
+  if (knownAmounts.size > 500) knownAmounts.delete(knownAmounts.keys().next().value);
+}
 
 export function EntryAmount({ id, refreshKey }) {
   const [state, setState] = useState(() => knownAmounts.has(id)
-    ? { status: 'updating', amount: knownAmounts.get(id), message: '' }
+    ? { status: 'ready', amount: knownAmounts.get(id), message: '' }
     : { status: 'loading', amount: null, message: '' });
   const request = useRef(0);
   const load = () => {
     const current = ++request.current;
-    // A recalculation never blanks an amount the operator is reading: the last known value stays
-    // on screen, marked as updating, until the server answers or explains why it could not.
-    setState(previous => ({ status: previous.amount == null ? 'loading' : 'updating', amount: previous.amount, message: '' }));
+    // A recalculation never blanks or flags an amount the operator is reading: the last known
+    // value stays on screen as-is until the server answers or explains why it could not.
+    setState(previous => previous.amount == null
+      ? { status: 'loading', amount: null, message: '' }
+      : { status: 'ready', amount: previous.amount, message: '' });
     api.calculation(id)
       .then(data => {
         if (current !== request.current) return;
-        knownAmounts.set(id, data.amountCents);
-        if (knownAmounts.size > 500) knownAmounts.delete(knownAmounts.keys().next().value);
+        seedEntryAmount(id, data.amountCents);
         setState({ status: 'ready', amount: data.amountCents, message: '' });
       })
       .catch(problem => { if (current === request.current) setState(previous => ({ status: 'error', amount: previous.amount, message: parameterError(problem) })); });
@@ -524,7 +542,6 @@ export function EntryAmount({ id, refreshKey }) {
   </span>;
   return <span className="tabular">
     {state.amount == null ? '…' : brl(state.amount)}
-    {state.status === 'updating' && <span role="status" className="ml-1 inline-message inline-message--info inline-message--compact">atualizando</span>}
   </span>;
 }
 

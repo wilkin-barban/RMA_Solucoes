@@ -164,7 +164,7 @@ test('the cost field keeps ordinary pt-BR typing and refuses malformed amounts i
   assert.equal(mergedCostInput('1.23', { inputType: 'insertFromPaste', previous: '150,00' }), '1,23', 'a pasted dot-decimal keeps its reading');
 });
 
-test('a recalculation keeps the amount already on screen and marks it as updating', async () => {
+test('a recalculation keeps the amount already on screen and reconciles it without a marker', async () => {
   let calculation = () => json({ amountCents: 80000 });
   let parts = [];
   const mounted = await mount(async (url, options = {}) => {
@@ -191,12 +191,13 @@ test('a recalculation keeps the amount already on screen and marks it as updatin
     await settle();
 
     assert.match(amountText(mounted.host), /R\$ 800,00/, 'the amount the operator was reading is still there');
-    assert.match(amountText(mounted.host), /atualizando/i, 'the row states that a new amount is on its way');
+    assert.doesNotMatch(amountText(mounted.host), /atualizando/i, 'no updating marker while the value is already known (1712J-H1)');
+    assert.doesNotMatch(amountText(mounted.host), /…/, 'and no dots either');
 
     await act(async () => { recalculation.resolve({ amountCents: 95000 }); await tick(); });
     await settle();
-    assert.match(amountText(mounted.host), /R\$ 950,00/);
-    assert.doesNotMatch(amountText(mounted.host), /atualizando/i, 'the marker ends with the answer');
+    assert.match(amountText(mounted.host), /R\$ 950,00/, 'the number itself changes when the answer arrives');
+    assert.doesNotMatch(amountText(mounted.host), /atualizando/i);
   } finally {
     await mounted.close();
   }
@@ -259,8 +260,10 @@ test('a first calculation that fails shows the reason instead of an ellipsis', a
 });
 
 // R4-H02: reactivating a holiday re-prices the month, and the refreshed row came back as a new
-// component showing "…" while its amount was recalculated. The last amount stays on screen, marked
-// as updating, until the server answers.
+// component showing "…" while its amount was recalculated. The last amount stays on screen until
+// the server answers. 1712J-H1: it is no longer stamped «atualizando» meanwhile — the value
+// reconciles silently, because after a save every row recalculates at once and on a busy server
+// the stamp lasted seconds.
 test('a recalculated amount keeps the last value on screen instead of dots', async () => {
   const { createRoot, EntryAmount } = module.exports;
   const calls = [];
@@ -284,10 +287,54 @@ test('a recalculated amount keeps the last value on screen instead of dots', asy
       await React.act(async () => { rootSecond.render(React.createElement(EntryAmount, { id: 'entry-r4', refreshKey: 2 })); await new Promise(resolve => setTimeout(resolve, 5)); });
       assert.doesNotMatch(second.textContent, /^…$/, 'never dots while the value is known');
       assert.match(second.textContent, /R\$\s1\.320,00/, 'the last amount is still readable');
-      assert.match(second.textContent, /atualizando/, 'and it says it is updating');
+      assert.doesNotMatch(second.textContent, /atualizando/, 'and no updating marker while it reconciles (1712J-H1)');
       await React.act(async () => { release(); await new Promise(resolve => setTimeout(resolve, 20)); });
       assert.match(second.textContent, /R\$\s1\.320,00/);
       assert.doesNotMatch(second.textContent, /atualizando/, 'the notice leaves once the answer arrives');
     } finally { await React.act(async () => rootSecond.unmount()); second.remove(); }
   } finally { await React.act(async () => rootFirst.unmount()); first.remove(); globalThis.fetch = original; }
+});
+
+// 1712J-H1: after a save, the just-saved row used to show "…" (it had no known amount yet) and
+// every other row wore «atualizando» until its own recalculation landed — seconds on the busy
+// production server, although the save itself had already calculated the final amount inside the
+// write transaction and thrown it away. The save response now carries that amount, the form seeds
+// it, and the saved row shows its final value at once even if its recalculation never lands. The
+// preview deliberately answers a different amount below, so the value on the row can only have
+// come from the save response.
+test('a just-saved visit shows the amount from the save response at once, without dots or a marker', async () => {
+  const savedVisit = { ...visit, id: 'saved-visit', date: '2026-12-09' };
+  let entries = [visit];
+  const hanging = deferred();
+  const mounted = await mount(async (url, options = {}) => {
+    const method = options.method ?? 'GET';
+    if (url.startsWith('/api/entries?')) return json(entries);
+    if (url === '/api/entries/preview' && method === 'POST') return json({ normalMinutes: 540, extraMinutes: 0, specialMinutes: 0, totalMinutes: 540, amountCents: 43000, schedule: null, included: false, workedMinutes: 540 });
+    if (url === '/api/entries' && method === 'POST') { entries = [visit, savedVisit]; return json({ ...savedVisit, amountCents: 44000 }, 201); }
+    if (url.startsWith('/api/equipments')) return json([{ id: 'machine', name: 'Forno' }]);
+    if (url.startsWith('/api/closings')) return json([]);
+    if (url === '/api/holidays') return json([]);
+    if (url.includes('/summary')) return json({});
+    if (url.endsWith('/calculation')) {
+      if (url.includes('saved-visit')) return hanging.promise.then(() => json({ amountCents: 44000 }));
+      return json({ amountCents: 80000 });
+    }
+    return json({});
+  });
+  try {
+    await settle();
+    assert.match(amountText(mounted.host), /R\$ 800,00/);
+    const form = mounted.host.querySelector('form');
+    assert.ok(form, 'the entry form is on screen');
+    await act(async () => { form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await tick(); });
+    await settle();
+    const cells = [...mounted.host.querySelectorAll('td.num')].map(cell => cell.textContent.replace(/\u00a0/g, ' '));
+    assert.equal(cells.length, 2, `both visits are listed after the save, got: ${cells.join(' | ')}`);
+    assert.ok(cells.some(text => /R\$ 440,00/.test(text)), `the saved row shows the amount from the save response, got: ${cells.join(' | ')}`);
+    assert.ok(cells.some(text => /R\$ 800,00/.test(text)), 'the pre-existing row keeps its amount');
+    assert.ok(!cells.some(text => /…/.test(text)), 'no row waits on dots');
+    assert.ok(!cells.some(text => /atualizando/i.test(text)), 'no row wears the updating marker');
+  } finally {
+    await mounted.close();
+  }
 });
