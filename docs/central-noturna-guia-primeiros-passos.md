@@ -121,7 +121,7 @@ Os campos são **Vigente desde** (e **Válida até**, opcional), os três preço
 
 Excluir uma vigência é **definitivo** (não vai para a Lixeira).
 
-**Como as vigências se encadeiam.** Você não precisa fechar a vigência antiga ao cadastrar a nova: ao salvar a nova, a anterior termina sozinha no dia anterior. O sistema não aceita duas vigências cobrindo a mesma data, nem deixar datas sem tarifa ao editar ou excluir — se a mudança deixasse um buraco, ele recusa e explica o motivo. A única vigência do contrato não pode ser excluída. E nenhuma vigência pode ser criada, editada ou excluída se isso mexer num mês que já foi enviado: mês fechado não muda.
+**Como as vigências se encadeiam.** Você não precisa fechar a vigência antiga ao cadastrar a nova: se a anterior está aberta (sem **Válida até**), ela termina sozinha no dia anterior ao início da nova — tanto faz se você deixar o **Válida até** da nova vazio ou preenchido. Se a vigência anterior já tem **Válida até** preenchida e esse prazo cobre a data da nova, o sistema recusa por sobreposição: ele não encurta sozinho um prazo que foi definido com data explícita; nesse caso, escolha um início depois do fim da anterior ou fale com o suporte técnico. O sistema não aceita duas vigências cobrindo a mesma data, nem deixar datas sem tarifa ao editar ou excluir — se a mudança deixasse um buraco, ele recusa e explica o motivo. A única vigência do contrato não pode ser excluída. E nenhuma vigência pode ser criada, editada ou excluída se isso mexer num mês que já foi enviado: mês fechado não muda.
 
 ## 3.4 Feriados
 

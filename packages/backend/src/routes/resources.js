@@ -544,7 +544,14 @@ export function registerResources(app, { db }) {
           ORDER BY effective_from LIMIT 1`).get(params.data.id, from);
         const end = schedule.data.effectiveTo ?? (next ? dayBefore(next.effective_from) : null);
         if (next && end >= next.effective_from) return { error: 'overlapping_rate_schedule' };
-        const autoClose = schedule.data.effectiveTo == null && previous?.effective_to === null;
+        // Chaining (auditoria 1712I): an open previous vintage closes the day before
+        // the new one starts whether or not the new vintage carries its own explicit
+        // end. Requiring an empty «Válida até» made the explicit-end path a dead end —
+        // the create was rejected as overlapping the still-open previous, and closing
+        // the previous by hand was rejected as a coverage gap. A previous vintage with
+        // its own explicit end is never shortened silently: a real overlap with it
+        // still rejects in the overlap check below.
+        const autoClose = previous?.effective_to === null;
         const overlap = db.prepare(`SELECT 1 FROM rate_schedules WHERE contract_id = ? AND id != ?
           AND effective_from <= coalesce(?, '9999-12-31') AND (effective_to IS NULL OR effective_to >= ?) LIMIT 1`)
           .get(params.data.id, autoClose ? previous.id : '', end, from);

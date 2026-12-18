@@ -115,7 +115,7 @@ export default function RatesPanel({
         </table>
       </div>
 
-      <form onSubmit={onCreate} className="rate-create-form mt-4" aria-label="Cadastrar nova vigência"><div className="rate-create-head"><h3>Cadastrar nova vigência</h3><span>Os valores passam a valer a partir da data informada, só neste contrato.</span></div><div className="rate-create-fields">
+      <form onSubmit={onCreate} className="rate-create-form mt-4" aria-label="Cadastrar nova vigência"><div className="rate-create-head"><h3>Cadastrar nova vigência</h3><span>Os valores passam a valer a partir da data informada, só neste contrato. Se a vigência anterior estiver aberta (sem «Válida até»), ela termina sozinha no dia anterior ao início desta — mesmo que você preencha o «Válida até» desta.</span></div><div className="rate-create-fields">
         <RateFields value={newRate} onChange={onChangeNew} />
         <button data-support-target="parameters-new-rate" className="btn btn-primary" type="submit" disabled={!canCreate}>
           Nova vigência

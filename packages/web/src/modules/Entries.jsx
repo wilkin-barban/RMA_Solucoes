@@ -19,6 +19,16 @@ const blankFor = month => ({ ...blank, date: neutralDateForMonth(month) });
 // An absence has no clock window and no amount to calculate, so its preview is a local zero
 // instead of a request: the operator still sees, before saving, what the record is worth.
 const absencePreview = { normalMinutes: 0, extraMinutes: 0, specialMinutes: 0, totalMinutes: 0, amountCents: 0, schedule: null, included: false, workedMinutes: 0 };
+// E4 (auditoria 1712I): the missing-vigência warning read the same for every visit
+// type, although only a charged visit is actually blocked by it — a «sem cobrança»
+// saves at R$ 0,00 without any vigência. Name the block where it applies and keep
+// the plain informational text for the visits that do not need a schedule.
+const previewProblem = (problem, attendance) => {
+  const message = parameterError(problem);
+  return (problem?.payload?.error ?? problem?.message) === 'missing_rate_schedule' && attendance === 'BILLED'
+    ? `${message} O lançamento não será salvo enquanto a data não tiver vigência.`
+    : message;
+};
 // The same closed-month rule the API answers with, so the panel never reads as a second rule.
 const ENTRIES_CLOSED = closedMonthMessage('alterar lançamentos');
 const PARTS_CLOSED = closedMonthMessage('alterar peças ou fotos');
@@ -243,7 +253,7 @@ export default function Entries({ shared }) {
     if (!form.start || !form.end) { setPreview(null); setPreviewError(''); return; }
     let active = true;
     setPreview(null); setPreviewError('');
-    const timer = setTimeout(() => { api.createPreview(payload).then(data => { if (active) setPreview(data); }).catch(problem => { if (active) { setPreview(null); setPreviewError(parameterError(problem)); } }); }, 250);
+    const timer = setTimeout(() => { api.createPreview(payload).then(data => { if (active) setPreview(data); }).catch(problem => { if (active) { setPreview(null); setPreviewError(previewProblem(problem, payload.attendance)); } }); }, 250);
     return () => { active = false; clearTimeout(timer); };
   }, [payload, contractId, pristine]);
 
@@ -288,7 +298,9 @@ export default function Entries({ shared }) {
       await load();
       shared.refreshData?.();
       return wasEditing ? `Lançamento de ${dateBR(savedDate)} atualizado.` : `Lançamento de ${dateBR(savedDate)} salvo.`;
-    }, problem => parameterError(problem));
+    }, problem => (problem?.payload?.error ?? problem?.message) === 'missing_rate_schedule'
+      ? `O lançamento não foi salvo. ${parameterError(problem)}`
+      : parameterError(problem));
   }
 
   function update(key, value) { if (key === 'start' || key === 'end') setPristine(false); setForm(previous => ({ ...previous, [key]: value })); }

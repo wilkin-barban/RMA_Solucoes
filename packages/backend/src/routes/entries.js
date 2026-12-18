@@ -131,6 +131,14 @@ export function registerEntries(app, { db }) {
         for (const material of parsed.data.materials) db.prepare('INSERT INTO entry_materials (id, entry_id, description, quantity, unit_price_cents) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), id, material.description, material.quantity, material.unitPriceCents ?? null);
         affectedDate = entry.data.attendance === 'BILLED' ? quotaShiftBlocked(entry.data.contractId, entry.data.date) : null;
         if (affectedDate) throw Object.assign(new Error('quota shift'), { code: 'quota_shift_requires_rate' });
+        // E4 (auditoria 1712I): this save path never calculated the entry itself, so a
+        // chargeable visit on a date with no covering vigência persisted and only
+        // failed later, per row, as «Erro · recalcular» — while the preview had already
+        // answered 409. Calculate the stored row inside the transaction: a missing
+        // schedule aborts the write, nothing is persisted, and the operator gets the
+        // same actionable 409 the preview gives. Visits the calculation tolerates
+        // without a schedule (incluída na cota, sem cobrança, ausência) keep saving.
+        calculateEntry(db, entry.data.contractId, db.prepare('SELECT * FROM service_entries WHERE id = ?').get(id));
       })(); } catch (problem) { if (problem.code !== 'quota_shift_requires_rate') throw problem; }
       if (affectedDate) return quotaShiftError(affectedDate)(reply);
       return reply.code(201).send(loadEntry(db, id));
@@ -168,6 +176,9 @@ export function registerEntries(app, { db }) {
         for (const material of parsed.data.materials) db.prepare('INSERT INTO entry_materials (id, entry_id, description, quantity, unit_price_cents) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), params.data.id, material.description, material.quantity, material.unitPriceCents ?? null);
         affectedDate = entry.data.attendance === 'BILLED' ? quotaShiftBlocked(entry.data.contractId, entry.data.date, params.data.id) : null;
         if (affectedDate) throw Object.assign(new Error('quota shift'), { code: 'quota_shift_requires_rate' });
+        // Same E4 gate as the create path: an edit that leaves a chargeable visit on a
+        // date with no covering vigência aborts, and the stored visit keeps its data.
+        calculateEntry(db, entry.data.contractId, db.prepare('SELECT * FROM service_entries WHERE id = ?').get(params.data.id));
       })(); } catch (problem) { if (problem.code !== 'quota_shift_requires_rate') throw problem; }
       if (affectedDate) return quotaShiftError(affectedDate)(reply);
       return loadEntry(db, params.data.id);
