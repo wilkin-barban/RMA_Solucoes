@@ -110,7 +110,14 @@ export function registerEntries(app, { db }) {
       if (!entry.success) return bad(reply, entry.error.issues);
       if (parsed.data.chargeTreatment && db.prepare("SELECT 1 FROM contracts WHERE id = ? AND contract_type != 'FIXED_MONTHLY'").get(parsed.data.contractId)) return reply.code(400).send({ error: 'charge_treatment_not_supported' });
       const existing = db.prepare('SELECT * FROM service_entries WHERE client_uuid = ?').get(parsed.data.clientUuid);
-      if (existing) return reply.code(200).send({ ...loadEntry(db, existing.id), idempotent: true });
+      if (existing) {
+        // The replay carries the amount too when the stored row still calculates, so the panel
+        // shows the saved value at once; a legacy row that no longer calculates (the error state
+        // the list renders per row) keeps the plain replay it always had.
+        let amountCents;
+        try { amountCents = calculateEntry(db, existing.contract_id, existing).amountCents; } catch { amountCents = undefined; }
+        return reply.code(200).send({ ...loadEntry(db, existing.id), ...(amountCents == null ? {} : { amountCents }), idempotent: true });
+      }
       if (invalidHoliday(db, parsed.data)) return reply.code(400).send({ error: 'invalid_holiday' });
       if (new Set(parsed.data.equipmentIds).size !== parsed.data.equipmentIds.length) return reply.code(400).send({ error: 'duplicate_equipment' });
       const contract = db.prepare('SELECT client_id, contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
@@ -123,6 +130,7 @@ export function registerEntries(app, { db }) {
       }
       const id = entry.data.id;
       let affectedDate = null;
+      let savedAmountCents = null;
       try { db.transaction(() => {
         db.prepare(`INSERT INTO service_entries (id, client_uuid, contract_id, date, attendance, start_time, end_time, lunch, dinner, lunch_minutes, dinner_minutes, lunch_minutes_explicit, dinner_minutes_explicit, holiday, holiday_legacy, charge_treatment, note, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`)
@@ -138,10 +146,12 @@ export function registerEntries(app, { db }) {
         // schedule aborts the write, nothing is persisted, and the operator gets the
         // same actionable 409 the preview gives. Visits the calculation tolerates
         // without a schedule (incluída na cota, sem cobrança, ausência) keep saving.
-        calculateEntry(db, entry.data.contractId, db.prepare('SELECT * FROM service_entries WHERE id = ?').get(id));
+        // The result rides the response as amountCents (auditoria 1712J, H1): the panel was
+        // throwing this value away and asking for it again row by row after every save.
+        savedAmountCents = calculateEntry(db, entry.data.contractId, db.prepare('SELECT * FROM service_entries WHERE id = ?').get(id)).amountCents;
       })(); } catch (problem) { if (problem.code !== 'quota_shift_requires_rate') throw problem; }
       if (affectedDate) return quotaShiftError(affectedDate)(reply);
-      return reply.code(201).send(loadEntry(db, id));
+      return reply.code(201).send({ ...loadEntry(db, id), amountCents: savedAmountCents });
     });
 
     api.put('/entries/:id', async (request, reply) => {
@@ -167,6 +177,7 @@ export function registerEntries(app, { db }) {
       const lunchExplicit = parsed.data.lunch && (parsed.data.lunchMinutes === undefined ? current.lunch_minutes_explicit : parsed.data.lunchMinutes != null);
       const dinnerExplicit = parsed.data.dinner && (parsed.data.dinnerMinutes === undefined ? current.dinner_minutes_explicit : parsed.data.dinnerMinutes != null);
       let affectedDate = null;
+      let savedAmountCents = null;
       try { db.transaction(() => {
         db.prepare(`UPDATE service_entries SET contract_id = ?, date = ?, attendance = ?, start_time = ?, end_time = ?, lunch = ?, dinner = ?, lunch_minutes = ?, dinner_minutes = ?, lunch_minutes_explicit = ?, dinner_minutes_explicit = ?, holiday = ?, holiday_legacy = ?, charge_treatment = ?, note = ?, updated_at = ? WHERE id = ?`)
           .run(entry.data.contractId, entry.data.date, entry.data.attendance, entry.data.start ?? null, entry.data.end ?? null, Number(entry.data.lunch ?? false), Number(entry.data.dinner ?? false), lunchMinutes, dinnerMinutes, Number(lunchExplicit), Number(dinnerExplicit), Number(entry.data.holiday ?? false), current.date === entry.data.date && current.holiday === 1 && entry.data.holiday ? current.holiday_legacy : 0, entry.data.chargeTreatment ?? current.charge_treatment, entry.data.note ?? null, now(), params.data.id);
@@ -178,10 +189,11 @@ export function registerEntries(app, { db }) {
         if (affectedDate) throw Object.assign(new Error('quota shift'), { code: 'quota_shift_requires_rate' });
         // Same E4 gate as the create path: an edit that leaves a chargeable visit on a
         // date with no covering vigência aborts, and the stored visit keeps its data.
-        calculateEntry(db, entry.data.contractId, db.prepare('SELECT * FROM service_entries WHERE id = ?').get(params.data.id));
+        // Its amount rides the response too, for the same 1712J-H1 reason as the create path.
+        savedAmountCents = calculateEntry(db, entry.data.contractId, db.prepare('SELECT * FROM service_entries WHERE id = ?').get(params.data.id)).amountCents;
       })(); } catch (problem) { if (problem.code !== 'quota_shift_requires_rate') throw problem; }
       if (affectedDate) return quotaShiftError(affectedDate)(reply);
-      return loadEntry(db, params.data.id);
+      return { ...loadEntry(db, params.data.id), amountCents: savedAmountCents };
     });
 
     api.delete('/entries/:id', async (request, reply) => {

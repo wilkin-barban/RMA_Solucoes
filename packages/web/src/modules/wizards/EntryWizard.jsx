@@ -3,6 +3,7 @@ import { api, parameterError } from '../../api.js';
 import { brl, dateReading, hours, isAcceptedDate, longVisitConfirmation, neutralDateForMonth, settleDateInput } from '../../format.js';
 import WizardDialog from '../../components/WizardDialog.jsx';
 import { contractTypeLabel } from '../parameters/contractLabel.js';
+import { seedEntryAmount } from '../Entries.jsx';
 import BrDateField, { BrTimeField } from '../../components/BrDateField.jsx';
 import { useDialog } from '../../components/DialogProvider.jsx';
 
@@ -72,7 +73,7 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
     // name, and cancelling sends nothing. Busy keeps the wizard itself from closing meanwhile.
     const longVisit = longVisitConfirmation(form);
     if (longVisit && !await dialog.confirm(longVisit, 'Atendimento longo')) { setBusy(false); return; }
-    try { await api.createEntry(payload); shared.selectScope(clientId, contractId); shared.setMonth(form.date.slice(0, 7)); shared.refreshData(); onSuccess('Lançamento cadastrado com sucesso.'); }
+    try { const saved = await api.createEntry(payload); seedEntryAmount(saved?.id, saved?.amountCents); shared.selectScope(clientId, contractId); shared.setMonth(form.date.slice(0, 7)); shared.refreshData(); onSuccess('Lançamento cadastrado com sucesso.'); }
     catch (problem) { setError(parameterError(problem)); }
     finally { setBusy(false); }
   }

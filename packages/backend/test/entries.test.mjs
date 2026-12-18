@@ -22,6 +22,25 @@ test('service entries are idempotent by client_uuid and expose a live calculatio
     assert.equal(summary.json().clientName, 'Casa Croissant');
   } finally { await app.close(); }
 });
+test('the save responses carry the amount calculated inside the write (1712J-H1)', async () => {
+  const { app, headers, contractId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    assert.equal(created.statusCode, 201);
+    assert.equal(created.json().amountCents, 116683, 'the create response carries the final amount, with no second round trip');
+    const id = created.json().id;
+    const replay = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, clientUuid: created.json().clientUuid }) });
+    assert.equal(replay.statusCode, 200);
+    assert.equal(replay.json().idempotent, true);
+    assert.equal(replay.json().amountCents, 116683, 'the idempotent replay carries it too');
+    const updated = await app.inject({ method: 'PUT', url: `/api/entries/${id}`, headers, payload: entryPayload({ contractId, clientUuid: created.json().clientUuid, start: '13:00', end: '14:00' }) });
+    assert.equal(updated.statusCode, 200, updated.body);
+    assert.equal(updated.json().amountCents, 20000, 'the update response carries the recalculated amount');
+    const calculation = await app.inject({ method: 'GET', url: `/api/entries/${id}/calculation`, headers });
+    assert.equal(updated.json().amountCents, calculation.json().amountCents, 'and it matches the live calculation');
+  } finally { await app.close(); }
+});
+
 test('rate schedules resolve by start date and hours are configurable', async () => {
   const { app, headers, contractId } = await setup();
   try {
