@@ -23,6 +23,48 @@
         }
       }
     },
+    "/api/app/latest-release": {
+      "get": {
+        "operationId": "getLatestAndroidRelease",
+        "summary": "Read the latest published Android release (non-blocking update channel)",
+        "description": "Public and read-only, like /api/health: the Android app checks it before and outside any session. It announces at most one release — the one published on the server filesystem at deployment time (APK + manifest with the release notes written in that same act). A release is announced only when it is complete: APK present, SHA-256 recorded and release notes written in pt-BR; without notes there is no announcement. When nothing is announced, every field is null. minSupportedVersionCode travels with the announcement and is null by default: the mechanism exists but is disabled, and nothing in the server ever rejects a request because of the client version.",
+        "responses": {
+          "200": {
+            "description": "The announced release, or the all-null shape when none is announced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppLatestRelease"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/app/download-apk": {
+      "get": {
+        "operationId": "downloadAndroidApk",
+        "summary": "Download the announced Android APK",
+        "description": "Serves the exact APK file of the announced release; its SHA-256 is the one latest-release publishes, so the app verifies the download before offering the install. Answers 404 no_release while nothing is announced.",
+        "responses": {
+          "200": {
+            "description": "The announced APK file",
+            "content": {
+              "application/vnd.android.package-archive": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no_release: no version is currently announced"
+          }
+        }
+      }
+    },
     "/api/clients/cnpj-check": {
       "post": {
         "operationId": "checkClientCnpj",
@@ -7895,6 +7937,79 @@
             "items": {
               "$ref": "#/components/schemas/Client"
             }
+          }
+        }
+      },
+      "AppLatestRelease": {
+        "description": "The Android release announcement of GET /api/app/latest-release (Fase 0.4, planificación §12). Every field is null while no release is announced. When a release is announced, notes always carries the pt-BR release notes written at deployment time — a version without notes is never announced — and minSupportedVersionCode stays null unless a deployment sets it on purpose: the minimum-version mechanism exists but is disabled by default, and no server behavior depends on it.",
+        "type": "object",
+        "required": [
+          "versionName",
+          "versionCode",
+          "downloadUrl",
+          "apkSizeBytes",
+          "sha256",
+          "publishedAt",
+          "notes",
+          "minSupportedVersionCode"
+        ],
+        "properties": {
+          "versionName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versionCode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "downloadUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Path of the APK download on this same server"
+          },
+          "apkSizeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 of the APK file, lowercase hex"
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Release notes in pt-BR, written for the operator"
+          },
+          "minSupportedVersionCode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Disabled by default (null). Only a deliberate future decision sets it; the server never blocks a client over it"
           }
         }
       }
