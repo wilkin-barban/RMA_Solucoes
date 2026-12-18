@@ -16,8 +16,8 @@
 ## Verificación del propio cambio
 
 - **Alcance del diff:** solo archivos Markdown nuevos bajo `odd/tasks/`, `openspec/specs/` y `openspec/changes/archive/2026-12-18-central-noturna-project-archive/`. Sin cambios en código, interfaz, guía ni configuración.
-- **Pull request:** se anota al crear el PR (número, head y URL) en la actualización de este informe dentro de la misma rama.
-- **CI:** se sigue hasta estado terminal y su resultado se anota aquí y en `archive-report.md`. Si la documentación no dispara CI, se dirá expresamente.
+- **Pull request:** PR #56 — https://github.com/wilkin-barban/RMA_Solucoes/pull/56 — rama `docs/odd-central-noturna-archive`, head inicial `7f248b6c2245601395d0e1560f52d9a5add761a7`. Estado: abierto, **sin merge y sin despliegue**, como se pidió.
+- **CI:** la documentación sí disparó la CI completa del repo y se siguió hasta estado terminal: `verify` SUCCESS, `e2e` SUCCESS y `api-upstream` SUCCESS sobre el head inicial. Esta actualización de informes se empuja como segundo commit documental y su CI se anota en `archive-report.md`.
 
 ## No verificado
 
