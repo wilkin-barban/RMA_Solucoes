@@ -12,6 +12,7 @@ import { registerParts } from './routes/parts.js';
 import { registerNotifications } from './routes/notifications.js';
 import { registerTrash } from './routes/trash.js';
 import { registerSupport } from './routes/support.js';
+import { attachRequestContext } from './services/request-context.js';
 
 export function buildApp({ config = loadConfig(), db, audit, supportFetch = globalThis.fetch } = {}) {
   const database = db ?? openDatabase(config.databasePath);
@@ -28,10 +29,13 @@ export function buildApp({ config = loadConfig(), db, audit, supportFetch = glob
   });
   if (audit) app.addHook('onResponse', async (request, reply) => {
     if (reply.statusCode >= 500) {
-      try { audit.record({ status: reply.statusCode, method: request.method }); }
+      try { audit.record({ status: reply.statusCode, method: request.method, correlationId: request.correlationId, client: request.clientOrigin }); }
       catch { process.stderr.write('API audit write failed\n'); }
     }
   });
+  // Fase 0.2: per-request origin (web | android) and correlation id, bound into the request
+  // log and echoed on every response. Registered before every route so no surface misses it.
+  attachRequestContext(app);
   app.decorate('db', database);
   app.decorate('config', config);
   app.register(fastifyJwt, { secret: config.jwtSecret });

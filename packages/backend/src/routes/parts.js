@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import { mkdir, open, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
+import { auditContext } from '../services/request-context.js';
 
 const now = () => new Date().toISOString();
 const idParam = z.object({ id: z.uuid() });
@@ -41,8 +42,9 @@ const sameClient = (db, entry, equipmentId) => db.prepare(
 // inside the same transaction, so a failure rolls the mutation back instead of committing a part
 // with no trace of who created, changed or deleted it.
 const audit = (db, request, action, partId) => {
-  db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(randomUUID(), 'part', partId, action, request.user.sub, now());
+  const { clientOrigin, correlationId } = auditContext(request);
+  db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(randomUUID(), 'part', partId, action, request.user.sub, now(), clientOrigin, correlationId);
 };
 const mapPart = row => ({
   id: row.id, entryId: row.entry_id, clientId: row.client_id, equipmentId: row.equipment_id,

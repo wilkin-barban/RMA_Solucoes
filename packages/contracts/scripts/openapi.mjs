@@ -8,7 +8,10 @@ const jsonSchema = schema => {
 };
 const document = {
   openapi: '3.1.0',
-  info: { title: 'RMA API', version: '1.0.0' },
+  info: {
+    title: 'RMA API', version: '1.0.0',
+    description: 'Every response carries an x-correlation-id header: the id the caller sent in the x-correlation-id request header when it is a bounded token (letters, digits, dot, underscore or hyphen, 8-128 chars), or a server-generated UUID otherwise. Quote it when reporting a problem: the server log, the 5xx audit log and the audit rows written by that request all carry the same id. A caller may also send x-client (web | android) and x-app-version as log context; the authoritative application of a session is the one declared at login and stamped into the session, never a header.'
+  },
   paths: {
     '/api/health': { get: { operationId: 'getHealth', responses: { 200: { description: 'Database is available', content: { 'application/json': { schema: { $ref: '#/components/schemas/HealthResponse' } } } } } } },
     '/api/clients/cnpj-check': {
@@ -103,8 +106,8 @@ const document = {
     '/api/auth/login': { post: {
       operationId: 'login',
       summary: 'Open a session with email and password',
-      description: 'Returns an access token, the first refresh token and the session cap. The access token carries a stable random session id (sid) that survives every refresh, so two sessions started in the same instant are still independent. Accounts with MFA enabled receive mfaRequired and a short-lived mfaToken instead of tokens.',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email', 'password'], additionalProperties: false, properties: { email: { type: 'string', format: 'email', maxLength: 200 }, password: { type: 'string', minLength: 8, maxLength: 200 } } } } } },
+      description: 'Returns an access token, the first refresh token and the session cap. The access token carries a stable random session id (sid) that survives every refresh, so two sessions started in the same instant are still independent. Accounts with MFA enabled receive mfaRequired and a short-lived mfaToken instead of tokens. The optional client field declares which application opens the session (web | android) and deviceName names the device; the server validates the value, stamps it into the session (refresh row and the origin claim of every access token) and inherits it on every refresh, so audit rows and session lists can tell the applications apart. Absent means web, which is what every client predating the field is.',
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email', 'password'], additionalProperties: false, properties: { email: { type: 'string', format: 'email', maxLength: 200 }, password: { type: 'string', minLength: 8, maxLength: 200 }, client: { type: 'string', enum: ['web', 'android'], description: 'Application opening the session; absent means web' }, deviceName: { type: 'string', minLength: 1, maxLength: 120, description: 'Free-text device name shown in the session list' } } } } } },
       responses: {
         200: { description: 'Session opened, or an MFA challenge when the account requires a second factor', content: { 'application/json': { schema: { $ref: '#/components/schemas/AuthTokens' } } } },
         400: { description: 'invalid_request' },
@@ -156,7 +159,7 @@ const document = {
     '/api/auth/sessions': { get: {
       operationId: 'listOwnSessions',
       summary: 'List the live sessions of the signed-in account',
-      description: 'One entry per session id, never grouped by timestamps. Only safe metadata is exposed: no address, user agent, token or hash. expiresAt is the eight-hour session cap computed from startedAt, and current marks the session of the presented access token. Sessions ended by rotation reuse, logout, a credential change or a targeted revocation are not listed, even when a targeted revocation answered 409 session_revocation_partial: that answer means the session is already cut and only a sessionless token of an older build may outlive it until its own expiry. Legacy refresh rows written before session ids existed are adopted into one id per rotation chain on the next database open and are therefore listed from then on.',
+      description: 'One entry per session id, never grouped by timestamps. Only safe metadata is exposed: no address, user agent, token or hash. expiresAt is the eight-hour session cap computed from startedAt, and current marks the session of the presented access token. clientOrigin and deviceName state which application opened the session and on which declared device, so the list can tell web and Android sessions apart; sessions opened before the origin was tracked report web and a null deviceName. Sessions ended by rotation reuse, logout, a credential change or a targeted revocation are not listed, even when a targeted revocation answered 409 session_revocation_partial: that answer means the session is already cut and only a sessionless token of an older build may outlive it until its own expiry. Legacy refresh rows written before session ids existed are adopted into one id per rotation chain on the next database open and are therefore listed from then on.',
       responses: {
         200: { description: 'Live sessions, most recently refreshed first', content: { 'application/json': { schema: { $ref: '#/components/schemas/SessionList' } } } },
         401: { description: 'unauthorized' }
@@ -203,7 +206,7 @@ const document = {
       operationId: 'completeMfaLogin',
       summary: 'Complete a pending sign-in with a TOTP code',
       description: 'Exchanges the mfaToken issued by login (valid five minutes) and a six-digit authenticator code for a session. A wrong code answers 401 invalid_mfa_code; an unknown or expired token answers 401 invalid_mfa_challenge. Five failed attempts answer 429 too_many_requests.',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['mfaToken', 'code'], additionalProperties: false, properties: { mfaToken: { type: 'string', minLength: 1, maxLength: 512 }, code: { type: 'string', pattern: '^[0-9]{6}$' } } } } } },
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['mfaToken', 'code'], additionalProperties: false, properties: { mfaToken: { type: 'string', minLength: 1, maxLength: 512 }, code: { type: 'string', pattern: '^[0-9]{6}$' }, client: { type: 'string', enum: ['web', 'android'], description: 'Application opening the session; absent means web' }, deviceName: { type: 'string', minLength: 1, maxLength: 120 } } } } } },
       responses: {
         200: { description: 'Opened session', content: { 'application/json': { schema: { $ref: '#/components/schemas/AuthTokens' } } } },
         400: { description: 'invalid_request with the Zod issues' },
@@ -217,7 +220,7 @@ const document = {
       operationId: 'completeRecoveryLogin',
       summary: 'Complete a pending sign-in with a recovery code',
       description: 'Exchanges the mfaToken issued by login and one unused recovery code for a session; the code is consumed. A wrong or already used code answers 401 invalid_recovery_code; an unknown or expired token answers 401 invalid_mfa_challenge. Five failed attempts answer 429 too_many_requests.',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['mfaToken', 'code'], additionalProperties: false, properties: { mfaToken: { type: 'string', minLength: 1, maxLength: 512 }, code: { type: 'string', minLength: 1, maxLength: 100 } } } } } },
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['mfaToken', 'code'], additionalProperties: false, properties: { mfaToken: { type: 'string', minLength: 1, maxLength: 512 }, code: { type: 'string', minLength: 1, maxLength: 100 }, client: { type: 'string', enum: ['web', 'android'], description: 'Application opening the session; absent means web' }, deviceName: { type: 'string', minLength: 1, maxLength: 120 } } } } } },
       responses: {
         200: { description: 'Opened session', content: { 'application/json': { schema: { $ref: '#/components/schemas/AuthTokens' } } } },
         400: { description: 'invalid_request with the Zod issues' },
@@ -1144,14 +1147,16 @@ const document = {
     },
     SessionSummary: {
       type: 'object',
-      required: ['id', 'startedAt', 'lastRefreshedAt', 'expiresAt', 'current'],
+      required: ['id', 'startedAt', 'lastRefreshedAt', 'expiresAt', 'current', 'clientOrigin', 'deviceName'],
       additionalProperties: false,
       properties: {
         id: { type: 'string', description: 'Random session id, stable across refreshes' },
         startedAt: { type: 'string', format: 'date-time' },
         lastRefreshedAt: { type: 'string', format: 'date-time' },
         expiresAt: { type: 'string', format: 'date-time', description: 'Session cap: startedAt + SESSION_HOURS' },
-        current: { type: 'boolean', description: 'True for the session of the presented access token' }
+        current: { type: 'boolean', description: 'True for the session of the presented access token' },
+        clientOrigin: { type: 'string', enum: ['web', 'android'], description: 'Application that opened the session, declared at login and inherited on every refresh. Sessions opened before this field existed are web sessions and report web.' },
+        deviceName: { type: ['string', 'null'], description: 'Device name declared at login, or null when the client declared none' }
       }
     },
     SessionList: {
@@ -1426,7 +1431,7 @@ const document = {
     },
     ClosingEvent: {
       type: 'object',
-      required: ['action', 'fromState', 'toState', 'reason', 'createdAt', 'actorId', 'actorName'],
+      required: ['action', 'fromState', 'toState', 'reason', 'createdAt', 'actorId', 'actorName', 'clientOrigin'],
       properties: {
         action: { type: 'string', enum: ['CREATE', 'TRANSITION', 'PAYMENT', 'REOPEN', 'INVOICE_REGISTERED', 'INVOICE_CORRECTED'] },
         fromState: { type: ['string', 'null'], enum: ['DRAFT', 'SENT', 'BILLED', 'PAID', null] },
@@ -1434,7 +1439,8 @@ const document = {
         reason: { type: ['string', 'null'] },
         createdAt: { type: 'string', format: 'date-time' },
         actorId: { type: ['string', 'null'], format: 'uuid' },
-        actorName: { type: ['string', 'null'] }
+        actorName: { type: ['string', 'null'] },
+        clientOrigin: { type: ['string', 'null'], enum: ['web', 'android', null], description: 'Application whose session wrote the event. Null on events recorded before the origin was tracked.' }
       }
     },
     ClosingDetail: {

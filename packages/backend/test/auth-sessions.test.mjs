@@ -78,9 +78,13 @@ test('the session list exposes safe metadata only', async () => {
     const response = await sessions(session.accessToken);
     assert.equal(response.statusCode, 200);
     const [entry] = response.json().sessions;
-    assert.deepEqual(Object.keys(entry).sort(), ['current', 'expiresAt', 'id', 'lastRefreshedAt', 'startedAt']);
+    assert.deepEqual(Object.keys(entry).sort(), ['clientOrigin', 'current', 'deviceName', 'expiresAt', 'id', 'lastRefreshedAt', 'startedAt']);
     assert.equal(entry.id, sid);
     assert.equal(entry.current, true);
+    // Fase 0.2: the origin and declared device joined the safe metadata. A session opened by
+    // the web panel (which declares neither) states web and a null device name.
+    assert.equal(entry.clientOrigin, 'web');
+    assert.equal(entry.deviceName, null);
     assert.ok(Date.parse(entry.startedAt) <= Date.parse(entry.lastRefreshedAt));
     assert.equal(Date.parse(entry.startedAt) + config.sessionHours * 3_600_000, Date.parse(entry.expiresAt));
     const serialized = JSON.stringify(response.json());

@@ -527,6 +527,13 @@ export function migrate(db) {
     // is never retaken.
     if (tokenColumns.length && !tokenColumns.includes('legacy_origin')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN legacy_origin TEXT');
     if (tokenColumns.length && !tokenColumns.includes('legacy_origin_at')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN legacy_origin_at TEXT');
+    // Fase 0.2: which application a session belongs to (web | android) and the device name the
+    // client declared at login. This is NOT legacy_origin: that column records the adoption
+    // provenance of pre-session-id token chains, a different fact that must not be reused.
+    // Additive and nullable: rows written before this build keep NULL and read as web, which
+    // is what every one of them is.
+    if (tokenColumns.length && !tokenColumns.includes('client_origin')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN client_origin TEXT');
+    if (tokenColumns.length && !tokenColumns.includes('device_name')) db.exec('ALTER TABLE refresh_tokens ADD COLUMN device_name TEXT');
     if (tokenColumns.length) {
       db.exec('CREATE INDEX IF NOT EXISTS tokens_session ON refresh_tokens(session_id)');
       adoptLegacySessions(db);
@@ -600,6 +607,11 @@ export function migrate(db) {
     }
     const eventColumns = db.pragma('table_info(closing_events)').map(column => column.name);
     if (eventColumns.length && !eventColumns.includes('actor_id')) db.exec('ALTER TABLE closing_events ADD COLUMN actor_id TEXT');
+    // Fase 0.2: closing events also state the application that caused them and the correlation
+    // id of the request that wrote them, so a closing's history can be audited per application.
+    // Additive and nullable: history written before this build keeps NULL and is never rewritten.
+    if (eventColumns.length && !eventColumns.includes('client_origin')) db.exec('ALTER TABLE closing_events ADD COLUMN client_origin TEXT');
+    if (eventColumns.length && !eventColumns.includes('correlation_id')) db.exec('ALTER TABLE closing_events ADD COLUMN correlation_id TEXT');
     const closingColumns = db.pragma('table_xinfo(monthly_closings)').map(column => column.name);
     // Partial legacy closing tables may lack timestamps; add them additively (nullable, so no
     // date is invented) instead of failing inserts, and never require them for history order.
@@ -659,6 +671,12 @@ export function migrate(db) {
       content_hash TEXT
     );
     CREATE INDEX IF NOT EXISTS part_photos_part ON part_photos(part_id)`);
+    // Fase 0.2: audit events state the application that caused them (web | android) and the
+    // correlation id of the request that wrote them. Additive and nullable: events recorded
+    // before this build keep NULL and are never rewritten.
+    const auditColumns = db.pragma('table_info(audit_events)').map(column => column.name);
+    if (auditColumns.length && !auditColumns.includes('client_origin')) db.exec('ALTER TABLE audit_events ADD COLUMN client_origin TEXT');
+    if (auditColumns.length && !auditColumns.includes('correlation_id')) db.exec('ALTER TABLE audit_events ADD COLUMN correlation_id TEXT');
     const photoColumns = db.pragma('table_info(part_photos)').map(column => column.name);
     // H18: the duplicate rule compares the image itself, so the digest travels with the photo. The
     // column is additive and nullable: photos stored before it exist with no digest, and the upload
