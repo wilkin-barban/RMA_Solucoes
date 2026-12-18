@@ -354,21 +354,26 @@ test('insert failure rolls back the previous rate update through the API', async
   } finally { await app.close(); }
 });
 
-test('explicit range overlapping an open previous rate is rejected without changes', async () => {
+test('explicit range chaining onto an open previous rate closes it the day before', async () => {
   const { app, headers, contractId } = await setup();
   try {
     const url = `/api/contracts/${contractId}/rates`;
     const before = await app.inject({ method: 'GET', url, headers });
     assert.equal(before.statusCode, 200);
     assert.equal(before.json()[0].effectiveTo, null);
+    // Auditoria 1712I: this used to be rejected as an overlap, and closing the
+    // previous by hand was rejected as a coverage gap — a dead end. An open
+    // previous now chains: it closes the day before the new vintage starts,
+    // whether or not the new vintage carries its own explicit end.
     const response = await app.inject({ method: 'POST', url, headers, payload: {
       effectiveFrom: '2026-09-01', effectiveTo: '2026-10-31', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 25000, extraRateCents: 30000, specialRateCents: 35000
     } });
-    assert.equal(response.statusCode, 409);
-    assert.equal(response.json().error, 'overlapping_rate_schedule');
+    assert.equal(response.statusCode, 201, response.body);
+    assert.equal(response.json().effectiveTo, '2026-10-31');
     const after = await app.inject({ method: 'GET', url, headers });
     assert.equal(after.statusCode, 200);
-    assert.deepEqual(after.json(), before.json());
+    assert.equal(after.json().length, 2);
+    assert.equal(after.json().find(rate => rate.id === before.json()[0].id).effectiveTo, '2026-08-31');
   } finally { await app.close(); }
 });
 
