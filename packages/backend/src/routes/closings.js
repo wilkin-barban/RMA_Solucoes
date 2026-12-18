@@ -5,8 +5,13 @@ import { buildClosingPdf } from '../services/pdf.js';
 import { nextPaymentSequence, paymentHistoryState, captureLegacyPaymentHistory, hasReservationConflict, normalizePixReference } from '../db.js';
 import { normalizeCnpj, validCnpj } from './resources.js';
 import { auditContext } from '../services/request-context.js';
+import { syncNotificationInbox } from '../services/notification-inbox.js';
 
 const now = () => new Date().toISOString();
+// Fase 0.3: a closing that changes state is a mailbox fact; sweep it in (idempotent) on
+// the success paths below. Guarded: the mailbox is a side record and must never break
+// a closing, an invoice or a payment.
+const sweepInbox = db => { try { syncNotificationInbox(db); } catch { /* side record only */ } };
 const idParam = z.object({ id: z.uuid() });
 const monthParam = z.object({ id: z.uuid(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
 const createInput = z.strictObject({ contractId: z.uuid(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
@@ -222,6 +227,7 @@ export function registerClosings(app, { db }) {
         return { body: { id: row.id, state: parsed.data.to } };
       });
       if (outcome.status) return reply.code(outcome.status).send(outcome.body);
+      sweepInbox(db);
       return outcome.body;
     });
 
@@ -294,6 +300,7 @@ export function registerClosings(app, { db }) {
         throw error;
       }
       if (outcome.status) return reply.code(outcome.status).send(outcome.body);
+      sweepInbox(db);
       return outcome.body;
     });
 
@@ -340,6 +347,7 @@ export function registerClosings(app, { db }) {
         return { body: { id: row.id, state: 'DRAFT' } };
       });
       if (outcome.status) return reply.code(outcome.status).send(outcome.body);
+      sweepInbox(db);
       return outcome.body;
     });
 

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { serviceEntrySchema } from '@rma/contracts';
 import { calculateEntry, resolveSchedule } from '../services/calculation.js';
+import { recordMissingScheduleNotice } from '../services/notification-inbox.js';
+import { auditContext } from '../services/request-context.js';
 
 const now = () => new Date().toISOString();
 const idParam = z.object({ id: z.uuid() });
@@ -149,7 +151,13 @@ export function registerEntries(app, { db }) {
         // The result rides the response as amountCents (auditoria 1712J, H1): the panel was
         // throwing this value away and asking for it again row by row after every save.
         savedAmountCents = calculateEntry(db, entry.data.contractId, db.prepare('SELECT * FROM service_entries WHERE id = ?').get(id)).amountCents;
-      })(); } catch (problem) { if (problem.code !== 'quota_shift_requires_rate') throw problem; }
+      })(); } catch (problem) {
+        // Fase 0.3: a chargeable save refused for lack of a covering vigência persists
+        // nothing, so the mailbox sweep can never see it; report the refusal (guarded,
+        // once per contract and date) and let the same 409 leave exactly as before.
+        if (problem.code === 'missing_rate_schedule') recordMissingScheduleNotice(db, { contractId: parsed.data.contractId, date: parsed.data.date, ...auditContext(request) });
+        if (problem.code !== 'quota_shift_requires_rate') throw problem;
+      }
       if (affectedDate) return quotaShiftError(affectedDate)(reply);
       return reply.code(201).send({ ...loadEntry(db, id), amountCents: savedAmountCents });
     });
@@ -191,7 +199,13 @@ export function registerEntries(app, { db }) {
         // date with no covering vigência aborts, and the stored visit keeps its data.
         // Its amount rides the response too, for the same 1712J-H1 reason as the create path.
         savedAmountCents = calculateEntry(db, entry.data.contractId, db.prepare('SELECT * FROM service_entries WHERE id = ?').get(params.data.id)).amountCents;
-      })(); } catch (problem) { if (problem.code !== 'quota_shift_requires_rate') throw problem; }
+      })(); } catch (problem) {
+        // Fase 0.3: a chargeable save refused for lack of a covering vigência persists
+        // nothing, so the mailbox sweep can never see it; report the refusal (guarded,
+        // once per contract and date) and let the same 409 leave exactly as before.
+        if (problem.code === 'missing_rate_schedule') recordMissingScheduleNotice(db, { contractId: parsed.data.contractId, date: parsed.data.date, ...auditContext(request) });
+        if (problem.code !== 'quota_shift_requires_rate') throw problem;
+      }
       if (affectedDate) return quotaShiftError(affectedDate)(reply);
       return { ...loadEntry(db, params.data.id), amountCents: savedAmountCents };
     });

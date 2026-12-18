@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { mapNotification, refreshNotifications } from '../services/notifications.js';
+import { syncNotificationInbox } from '../services/notification-inbox.js';
 
 const idParam = z.object({ id: z.uuid() });
 const listQuery = z.strictObject({ includeDismissed: z.enum(['true', 'false']).optional() });
@@ -23,6 +24,10 @@ export function registerNotifications(app, { db }) {
     // without waiting for the daily run.
     api.post('/notifications/refresh', async () => {
       const count = refreshNotifications(db);
+      // Fase 0.3: the same refresh also sweeps the per-user mailbox, so web usage keeps
+      // it as fresh as the radar. Guarded and invisible in the answer: the web contract
+      // of this route does not change.
+      try { syncNotificationInbox(db); } catch { /* the mailbox is a side record */ }
       return { refreshed: count };
     });
 

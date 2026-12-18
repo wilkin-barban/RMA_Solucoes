@@ -671,6 +671,21 @@ export function migrate(db) {
       content_hash TEXT
     );
     CREATE INDEX IF NOT EXISTS part_photos_part ON part_photos(part_id)`);
+    // Fase 0.3: the per-user notification mailbox (centro de avisos). A new table beside the
+    // web radar's `notifications`, which materializes global conditions that resolve when
+    // they stop holding and are dismissed from the panel: the mailbox is per user, keyed
+    // by a unique source_key (one delivery per user and fact) and carries its own read
+    // state. Purely additive: no existing table or row is altered or rewritten.
+    db.exec(`CREATE TABLE IF NOT EXISTS user_notifications (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      source_key TEXT NOT NULL, kind TEXT NOT NULL, level TEXT NOT NULL CHECK (level IN ('alert','reminder','info')),
+      title TEXT NOT NULL, message TEXT NOT NULL,
+      closing_id TEXT REFERENCES monthly_closings(id), contract_id TEXT REFERENCES contracts(id), client_id TEXT REFERENCES clients(id),
+      month TEXT, client_origin TEXT, correlation_id TEXT,
+      created_at TEXT NOT NULL, read_at TEXT,
+      UNIQUE (user_id, source_key)
+    );
+    CREATE INDEX IF NOT EXISTS user_notifications_user_unread ON user_notifications(user_id, read_at, created_at)`);
     // Fase 0.2: audit events state the application that caused them (web | android) and the
     // correlation id of the request that wrote them. Additive and nullable: events recorded
     // before this build keep NULL and are never rewritten.

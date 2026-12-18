@@ -10,6 +10,7 @@ import { registerClosings } from './routes/closings.js';
 import { registerAttachments } from './routes/attachments.js';
 import { registerParts } from './routes/parts.js';
 import { registerNotifications } from './routes/notifications.js';
+import { registerInbox } from './routes/inbox.js';
 import { registerTrash } from './routes/trash.js';
 import { registerSupport } from './routes/support.js';
 import { attachRequestContext } from './services/request-context.js';
@@ -105,6 +106,7 @@ export function buildApp({ config = loadConfig(), db, audit, supportFetch = glob
   registerAttachments(app, { db: database, config });
   registerParts(app, { db: database, config });
   registerNotifications(app, { db: database });
+  registerInbox(app, { db: database });
   registerSupport(app, { db: database, config, fetcher: supportFetch });
   return app;
 }

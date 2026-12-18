@@ -2,6 +2,7 @@ import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createAuditLog } from './services/audit-log.js';
 import { refreshNotifications } from './services/notifications.js';
+import { syncNotificationInbox } from './services/notification-inbox.js';
 
 const config = loadConfig();
 const audit = config.auditDir ? createAuditLog({ dir: config.auditDir }) : undefined;
@@ -19,6 +20,8 @@ const REFRESH_MS = 24 * 60 * 60 * 1000;
 const runRefresh = () => {
   try { refreshNotifications(app.db); }
   catch (error) { app.log.error({ err: error }, 'notification refresh failed'); }
+  try { syncNotificationInbox(app.db); }
+  catch (error) { app.log.error({ err: error }, 'notification inbox sync failed'); }
 };
 runRefresh();
 setInterval(runRefresh, REFRESH_MS).unref();
