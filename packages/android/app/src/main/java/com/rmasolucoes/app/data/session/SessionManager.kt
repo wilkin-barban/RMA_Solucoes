@@ -1,0 +1,197 @@
+package com.rmasolucoes.app.data.session
+
+import com.rmasolucoes.app.core.network.ApiException
+import com.rmasolucoes.app.core.network.AuthErrorMessages
+import com.rmasolucoes.app.core.network.AuthGateway
+import com.rmasolucoes.app.core.network.MeDto
+import com.rmasolucoes.app.core.network.NetworkException
+import com.rmasolucoes.app.core.network.isMfaChallenge
+import com.rmasolucoes.app.core.network.toStoredSession
+import com.rmasolucoes.app.di.DeviceName
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** What the root of the app needs to decide which gate to show. */
+sealed interface SessionState {
+    /** Still reading the encrypted store at startup. */
+    data object Loading : SessionState
+
+    /** No saved session: the operator signs in with email and password. */
+    data object SignedOut : SessionState
+
+    /** A session is saved on this device and waits for the biometric gate. */
+    data object Locked : SessionState
+
+    /** Session open and usable. */
+    data class Active(val session: StoredSession) : SessionState
+}
+
+sealed interface LoginOutcome {
+    data object SignedIn : LoginOutcome
+    data class MfaRequired(val mfaToken: String) : LoginOutcome
+    data class Failed(val message: String) : LoginOutcome
+}
+
+/**
+ * Owns the session: sign-in (with the MFA and recovery steps), the biometric
+ * unlock of the saved session, token rotation and sign-out.
+ *
+ * The refresh token is rotated by the server on every refresh, so the newest
+ * pair is re-encrypted and saved after each rotation; presenting an old one
+ * again would be read by the server as reuse and would revoke every session
+ * of the account. All refreshes funnel through [refreshLocked] for that
+ * reason.
+ */
+@Singleton
+class SessionManager @Inject constructor(
+    private val gateway: AuthGateway,
+    private val store: SessionStore,
+    @DeviceName private val deviceName: String,
+) {
+
+    /** Clock, replaceable in tests. Not injected: Hilt cannot provide it. */
+    internal var nowEpochSec: () -> Long = { System.currentTimeMillis() / 1000 }
+
+    private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
+    val state: StateFlow<SessionState> = _state.asStateFlow()
+
+    private val refreshMutex = Mutex()
+
+    /** Startup: a saved session means Locked (biometric gate), never open. */
+    suspend fun restore() {
+        _state.value = if (store.hasSession()) SessionState.Locked else SessionState.SignedOut
+    }
+
+    suspend fun login(email: String, password: String): LoginOutcome =
+        finishLogin { gateway.login(email, password, deviceName) }
+
+    suspend fun completeMfa(mfaToken: String, code: String): LoginOutcome =
+        finishLogin { gateway.loginMfa(mfaToken, code, deviceName) }
+
+    suspend fun completeRecovery(mfaToken: String, code: String): LoginOutcome =
+        finishLogin { gateway.loginRecovery(mfaToken, code, deviceName) }
+
+    private suspend fun finishLogin(call: suspend () -> com.rmasolucoes.app.core.network.AuthResponseDto): LoginOutcome {
+        val response = try {
+            call()
+        } catch (error: ApiException) {
+            return LoginOutcome.Failed(error.userMessage)
+        } catch (error: NetworkException) {
+            return LoginOutcome.Failed(error.userMessage)
+        }
+        if (response.isMfaChallenge) {
+            return LoginOutcome.MfaRequired(response.mfaToken!!)
+        }
+        val session = runCatching { response.toStoredSession() }.getOrNull()
+            ?: return LoginOutcome.Failed(AuthErrorMessages.UNKNOWN)
+        store.save(session)
+        _state.value = SessionState.Active(session)
+        return LoginOutcome.SignedIn
+    }
+
+    /**
+     * Biometric gate passed: load the saved session and rotate its refresh
+     * token once, proving it is still alive. A refusal from the server ends
+     * the local session; a network failure keeps it saved and locked, so the
+     * operator can simply try again.
+     *
+     * @return null on success, or the pt-BR message to show on the lock screen.
+     */
+    suspend fun unlock(): String? {
+        val stored = store.load() ?: run {
+            _state.value = SessionState.SignedOut
+            return AuthErrorMessages.SESSION_ENDED
+        }
+        return try {
+            val fresh = refreshLocked(stored)
+            _state.value = SessionState.Active(fresh)
+            null
+        } catch (error: ApiException) {
+            store.clear()
+            _state.value = SessionState.SignedOut
+            error.userMessage
+        } catch (error: NetworkException) {
+            error.userMessage
+        }
+    }
+
+    /**
+     * A valid access token for an API call, rotating first when the current
+     * one is expired or about to be. Throws [ApiException] when the session
+     * is over; the caller maps it to the sign-in gate.
+     */
+    suspend fun validAccessToken(): String {
+        val active = (_state.value as? SessionState.Active)?.session
+            ?: store.load()
+            ?: throw ApiException(401, "unauthorized")
+        if (active.accessExpiresAtEpochSec > nowEpochSec() + REFRESH_MARGIN_SEC) {
+            return active.accessToken
+        }
+        val fresh = refreshLocked(active)
+        _state.value = SessionState.Active(fresh)
+        return fresh.accessToken
+    }
+
+    /** Identity of the signed-in operator, read from the server (`/auth/me`). */
+    suspend fun currentUser(): MeDto {
+        try {
+            return gateway.me(validAccessToken())
+        } catch (error: ApiException) {
+            if (error.httpStatus != 401) throw error
+            // The access token may have been revoked ahead of its expiry:
+            // rotate once and retry before declaring the session over.
+            val active = (_state.value as? SessionState.Active)?.session ?: throw error
+            val fresh = refreshLocked(active)
+            _state.value = SessionState.Active(fresh)
+            return gateway.me(fresh.accessToken)
+        }
+    }
+
+    /** Ends the session on the server (best effort) and on this device. */
+    suspend fun logout() {
+        val stored = (_state.value as? SessionState.Active)?.session ?: store.load()
+        if (stored != null) {
+            gateway.logout(stored.refreshToken)
+        }
+        store.clear()
+        _state.value = SessionState.SignedOut
+    }
+
+    /**
+     * Lock-screen escape hatch when biometrics are unavailable: revokes the
+     * saved session on the server (best effort) and returns to the sign-in
+     * form, so the operator is never trapped behind the gate.
+     */
+    suspend fun discardSavedSession() {
+        val stored = store.load()
+        if (stored != null) {
+            gateway.logout(stored.refreshToken)
+        }
+        store.clear()
+        _state.value = SessionState.SignedOut
+    }
+
+    private suspend fun refreshLocked(current: StoredSession): StoredSession =
+        refreshMutex.withLock {
+            val response = gateway.refresh(current.refreshToken)
+            // A refresh answer is a session for the same operator; keep the
+            // identity fields if a build ever omits them.
+            val fresh = runCatching { response.toStoredSession() }.getOrElse {
+                current.copy(
+                    accessToken = response.accessToken ?: current.accessToken,
+                    refreshToken = response.refreshToken ?: current.refreshToken,
+                )
+            }
+            store.save(fresh)
+            fresh
+        }
+
+    private companion object {
+        const val REFRESH_MARGIN_SEC = 60L
+    }
+}

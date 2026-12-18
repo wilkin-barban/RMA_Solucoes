@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="clara_background">#FFF6F7FB</color>
+    <color name="clara_surface">#FFFFFFFF</color>
+    <color name="clara_indigo">#FF5B5BD6</color>
+    <color name="launcher_background">#FF132F46</color>
+</resources>
