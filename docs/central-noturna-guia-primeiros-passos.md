@@ -377,7 +377,7 @@ Nas sessões abertas, **Encerrar** desconecta aquela sessão na hora; na sessão
 
 ![Módulo Suporte atual, com a mascote no canto](assets/07-soporte.png)
 
-Em **Suporte** ficam: **Suporte técnico** (e-mail e página profissional de quem fez o sistema), **Guia da Central Noturna** (este guia em PDF — o arquivo é o da **versão instalada** no painel, não uma busca automática da "mais nova") e **Mascote** (mostrar, esconder e dar nome). Quem administra o painel vê ainda cartões de configuração do ajudante inteligente; quem só opera não precisa mexer neles.
+Em **Suporte** ficam: **Suporte técnico** (e-mail e página profissional de quem fez o sistema), **Guia da Central Noturna** (este guia em PDF — o arquivo é o da **versão instalada** no painel, não uma busca automática da "mais nova"), **Aplicativo Android** (o cartão mostra a versão mais nova do aplicativo para celular e o botão para baixar e instalar; enquanto a primeira versão não é publicada, ele avisa que ela está em preparação) e **Mascote** (mostrar, esconder e dar nome). Quem administra o painel vê ainda cartões de configuração do ajudante inteligente; quem só opera não precisa mexer neles.
 
 ## O que a mascote faz — e os limites
 
