@@ -1,0 +1,115 @@
+package com.rmasolucoes.app.di
+
+import android.content.Context
+import android.os.Build
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStore
+import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
+import com.rmasolucoes.app.BuildConfig
+import com.rmasolucoes.app.core.network.AuthGateway
+import com.rmasolucoes.app.core.network.RetrofitAuthGateway
+import com.rmasolucoes.app.core.network.RmaApi
+import com.rmasolucoes.app.data.session.EncryptedSessionStore
+import com.rmasolucoes.app.data.session.SessionStore
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import java.util.concurrent.TimeUnit
+import javax.inject.Qualifier
+import javax.inject.Singleton
+
+private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "central_noturna_session",
+)
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class DeviceName
+
+@Module
+@InstallIn(SingletonComponent::class)
+object AppModule {
+
+    @Provides
+    @Singleton
+    fun provideJson(): Json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+    }
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(): OkHttpClient {
+        val logging = HttpLoggingInterceptor().apply {
+            // Headers only, and only in debug: tokens must never reach logcat.
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.HEADERS
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
+            redactHeader("Authorization")
+        }
+        return OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor(logging)
+            .addInterceptor { chain ->
+                // Fase 0.2: every request carries its correlation id, so a
+                // problem can be followed end to end in the server log.
+                val request = chain.request().newBuilder()
+                    .header("x-correlation-id", java.util.UUID.randomUUID().toString())
+                    .build()
+                chain.proceed(request)
+            }
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideRetrofit(client: OkHttpClient, json: Json): Retrofit =
+        Retrofit.Builder()
+            .baseUrl(BuildConfig.API_BASE_URL)
+            .client(client)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideRmaApi(retrofit: Retrofit): RmaApi = retrofit.create(RmaApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideAuthGateway(api: RmaApi, json: Json): AuthGateway = RetrofitAuthGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideSessionStore(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): SessionStore = EncryptedSessionStore(context.sessionDataStore, json)
+
+    /**
+     * The name this device declares at login (Fase 0.2 `deviceName`), shown in
+     * the operator's session list: manufacturer + model, e.g. "Samsung SM-G991B".
+     */
+    @Provides
+    @DeviceName
+    fun provideDeviceName(): String {
+        val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
+        val model = Build.MODEL?.trim().orEmpty()
+        return listOf(manufacturer, model)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .replaceFirstChar { it.uppercase() }
+            .ifBlank { "Android" }
+            .take(120)
+    }
+}
