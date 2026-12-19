@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import com.rmasolucoes.app.BuildConfig
+import com.rmasolucoes.app.core.network.AccountGateway
 import com.rmasolucoes.app.core.network.AuthGateway
+import com.rmasolucoes.app.core.network.RetrofitAccountGateway
 import com.rmasolucoes.app.core.network.ClosingsGateway
 import com.rmasolucoes.app.core.network.DashboardGateway
 import com.rmasolucoes.app.core.network.EntriesGateway
@@ -26,6 +28,16 @@ import com.rmasolucoes.app.data.dashboard.DashboardCacheStore
 import com.rmasolucoes.app.data.dashboard.DataStoreDashboardCache
 import com.rmasolucoes.app.data.entries.DataStoreEntriesCache
 import com.rmasolucoes.app.data.entries.EntriesCacheStore
+import com.rmasolucoes.app.data.inbox.AndroidInboxNotifier
+import com.rmasolucoes.app.data.inbox.DataStoreInboxCache
+import com.rmasolucoes.app.data.inbox.DataStoreNotificationPermissionStore
+import com.rmasolucoes.app.data.inbox.DataStoreNotificationSeenStore
+import com.rmasolucoes.app.data.inbox.InboxCacheStore
+import com.rmasolucoes.app.data.inbox.InboxNotificationPoster
+import com.rmasolucoes.app.data.inbox.NotificationPermissionStore
+import com.rmasolucoes.app.data.inbox.NotificationSeenStore
+import com.rmasolucoes.app.data.session.BiometricGate
+import com.rmasolucoes.app.data.session.DataStoreBiometricGate
 import com.rmasolucoes.app.data.session.EncryptedSessionStore
 import com.rmasolucoes.app.data.parts.DataStorePartsCache
 import com.rmasolucoes.app.data.parts.DataStorePhotoQueueStore
@@ -71,6 +83,10 @@ private val Context.closingsDataStore: DataStore<Preferences> by preferencesData
 
 private val Context.partsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "central_noturna_parts",
+)
+
+private val Context.inboxDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "central_noturna_inbox",
 )
 
 private val Context.photoQueueDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -201,6 +217,42 @@ object AppModule {
     fun provideQueuedPhotoFiles(
         @ApplicationContext context: Context,
     ): QueuedPhotoFiles = LocalQueuedPhotoFiles(File(context.filesDir, "photo_queue"))
+
+    @Provides
+    @Singleton
+    fun provideAccountGateway(api: RmaApi, json: Json): AccountGateway =
+        RetrofitAccountGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideBiometricGate(
+        @ApplicationContext context: Context,
+    ): BiometricGate = DataStoreBiometricGate(context.sessionDataStore)
+
+    @Provides
+    @Singleton
+    fun provideInboxCache(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): InboxCacheStore = DataStoreInboxCache(context.inboxDataStore, json)
+
+    @Provides
+    @Singleton
+    fun provideNotificationSeenStore(
+        @ApplicationContext context: Context,
+    ): NotificationSeenStore = DataStoreNotificationSeenStore(context.inboxDataStore)
+
+    @Provides
+    @Singleton
+    fun provideNotificationPermissionStore(
+        @ApplicationContext context: Context,
+    ): NotificationPermissionStore = DataStoreNotificationPermissionStore(context.inboxDataStore)
+
+    @Provides
+    @Singleton
+    fun provideInboxNotificationPoster(
+        notifier: AndroidInboxNotifier,
+    ): InboxNotificationPoster = notifier
 
     @Provides
     @Singleton

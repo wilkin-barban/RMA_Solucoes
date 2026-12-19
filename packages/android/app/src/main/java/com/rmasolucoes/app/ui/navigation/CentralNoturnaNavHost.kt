@@ -1,5 +1,9 @@
 package com.rmasolucoes.app.ui.navigation
 
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -15,10 +19,16 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -28,21 +38,46 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.rmasolucoes.app.data.session.SessionState
+import com.rmasolucoes.app.feature.account.AccountScreen
 import com.rmasolucoes.app.feature.auth.LockScreen
 import com.rmasolucoes.app.feature.auth.LoginScreen
 import com.rmasolucoes.app.feature.closings.ClosingsScreen
 import com.rmasolucoes.app.feature.entries.EntriesScreen
 import com.rmasolucoes.app.feature.home.DashboardScreen
 import com.rmasolucoes.app.feature.inbox.InboxScreen
+import com.rmasolucoes.app.feature.mais.MaisScreen
 import com.rmasolucoes.app.feature.parts.PartsScreen
-import com.rmasolucoes.app.feature.placeholder.PlaceholderScreen
 
 /** The notice centre hangs off the Dashboard bell, outside the bottom bar. */
 const val ROUTE_INBOX: String = "avisos"
 
+/** Minha Conta, reached from «Mais» and from a session notice's deep link. */
+const val ROUTE_CONTA: String = "conta"
+
 /** Peças of one entry, reached from its Lançamentos row. */
 const val ROUTE_PARTS: String =
     "pecas/{entryId}/{clientId}/{entryDate}/{monthClosed}/{readOnly}"
+
+/** Lançamentos with an optional notice-centre deep link (contract + month). */
+const val ROUTE_LANCAMENTOS_ARGS: String =
+    "lancamentos?contractId={contractId}&month={month}"
+
+/** Fechamento with an optional notice-centre deep link (contract + month). */
+const val ROUTE_FECHAMENTO_ARGS: String =
+    "fechamento?contractId={contractId}&month={month}"
+
+private val DEEP_LINK_ARGS = listOf(
+    navArgument("contractId") {
+        type = NavType.StringType
+        nullable = true
+        defaultValue = null
+    },
+    navArgument("month") {
+        type = NavType.StringType
+        nullable = true
+        defaultValue = null
+    },
+)
 
 /** The four bottom destinations of the MVP map (plan §2), in pt-BR. */
 enum class TopDestination(
@@ -91,17 +126,65 @@ fun CentralNoturnaRoot(
 }
 
 @Composable
-private fun SignedInShell() {
+private fun SignedInShell(
+    shellViewModel: ShellViewModel = hiltViewModel(),
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val context = LocalContext.current
+    val focusItemId by shellViewModel.focusItemId.collectAsStateWithLifecycle()
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        // Granted: poll again right away, so the alerts that arrived before
+        // the answer (the first poll could not post without permission) are
+        // delivered now instead of at the next background poll.
+        if (granted) shellViewModel.onShown()
+    }
+
+    // One poll when the shell appears, and the notification permission
+    // asked once, in context, now that the operator is signed in (§4).
+    LaunchedEffect(Unit) {
+        shellViewModel.onShown()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED &&
+            !shellViewModel.notificationPermissionWasAsked()
+        ) {
+            shellViewModel.markNotificationPermissionAsked()
+            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // A system notification's tap: open the centre on its notice.
+    LaunchedEffect(focusItemId) {
+        if (focusItemId != null) {
+            navController.navigate(ROUTE_INBOX)
+        }
+    }
+
+    // A grouped notification's tap: open the centre, no single focus.
+    val centreRequested by shellViewModel.centreRequested.collectAsStateWithLifecycle()
+    LaunchedEffect(centreRequested) {
+        if (centreRequested) {
+            shellViewModel.consumeCentreRequest()
+            navController.navigate(ROUTE_INBOX)
+        }
+    }
 
     Scaffold(
         bottomBar = {
             NavigationBar {
                 TopDestination.entries.forEach { destination ->
                     val selected = currentDestination?.hierarchy
-                        ?.any { it.route == destination.route } == true
+                        ?.any {
+                            it.route == destination.route ||
+                                it.route?.startsWith(destination.route + "?") == true
+                        } == true
                     NavigationBarItem(
                         selected = selected,
                         onClick = {
@@ -149,10 +232,30 @@ private fun SignedInShell() {
                 )
             }
             composable(ROUTE_INBOX) {
-                InboxScreen(onBack = { navController.popBackStack() })
+                val focus = remember { shellViewModel.consumeFocus() }
+                InboxScreen(
+                    onBack = { navController.popBackStack() },
+                    focusItemId = focus,
+                    onOpenClosing = { contractId, month ->
+                        navController.navigate("fechamento?contractId=$contractId&month=$month") {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenEntries = { contractId, month ->
+                        navController.navigate("lancamentos?contractId=$contractId&month=$month") {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenAccount = { navController.navigate(ROUTE_CONTA) },
+                )
             }
-            composable(TopDestination.Lancamentos.route) {
+            composable(
+                route = ROUTE_LANCAMENTOS_ARGS,
+                arguments = DEEP_LINK_ARGS,
+            ) { entry ->
                 EntriesScreen(
+                    deepLinkContractId = entry.arguments?.getString("contractId"),
+                    deepLinkMonth = entry.arguments?.getString("month"),
                     onOpenParts = { item, clientId, monthClosed, readOnly ->
                         navController.navigate(
                             "pecas/${item.entry.id}/$clientId/${item.entry.date}/$monthClosed/$readOnly",
@@ -172,15 +275,22 @@ private fun SignedInShell() {
             ) {
                 PartsScreen(onBack = { navController.popBackStack() })
             }
-            composable(TopDestination.Fechamento.route) {
-                ClosingsScreen()
+            composable(
+                route = ROUTE_FECHAMENTO_ARGS,
+                arguments = DEEP_LINK_ARGS,
+            ) { entry ->
+                ClosingsScreen(
+                    deepLinkContractId = entry.arguments?.getString("contractId"),
+                    deepLinkMonth = entry.arguments?.getString("month"),
+                )
             }
             composable(TopDestination.Mais.route) {
-                PlaceholderScreen(
-                    title = "Mais",
-                    description = "Clientes, Histórico, Parâmetros, Lixeira, Minha Conta e o " +
-                        "centro de avisos entram nos próximos passos da Fase 1 e da Fase 2.",
+                MaisScreen(
+                    onOpenAccount = { navController.navigate(ROUTE_CONTA) },
                 )
+            }
+            composable(ROUTE_CONTA) {
+                AccountScreen(onBack = { navController.popBackStack() })
             }
         }
     }

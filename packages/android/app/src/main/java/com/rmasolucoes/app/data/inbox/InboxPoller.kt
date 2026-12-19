@@ -1,0 +1,61 @@
+package com.rmasolucoes.app.data.inbox
+
+import com.rmasolucoes.app.core.network.DashboardGateway
+import com.rmasolucoes.app.data.session.SessionManager
+import com.rmasolucoes.app.data.session.SessionState
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * One poll of the mailbox against the dedupe memory (plan §4: WorkManager
+ * every ~15 min, plus a poll when the app opens and after sign-in). The
+ * poll itself is pure orchestration over the gateway and the seen store,
+ * so the JVM tests drive it with fakes; the Android poster and the worker
+ * are thin shells around it.
+ */
+@Singleton
+class InboxPoller @Inject constructor(
+    private val gateway: DashboardGateway,
+    private val seenStore: NotificationSeenStore,
+    private val poster: InboxNotificationPoster,
+) {
+
+    /** @return how many system notifications were posted. */
+    suspend fun poll(accessToken: String): Int {
+        val page = gateway.inbox(accessToken, limit = InboxRepository.PAGE_SIZE)
+        val plan = InboxNotificationLogic.plan(page.items, seenStore.notifiedIds())
+        val delivered = mutableSetOf<String>()
+        var posted = 0
+        for (post in plan.posts) {
+            if (poster.post(post)) {
+                posted++
+                delivered += post.items.map { it.id }
+            }
+        }
+        // Ids of posts that could not be delivered stay OUT of the memory:
+        // the next poll plans them again instead of losing them silently.
+        val postedIds = plan.posts.flatMap { p -> p.items.map { it.id } }.toSet()
+        seenStore.saveNotifiedIds((plan.notifiedIds - postedIds) + delivered)
+        return posted
+    }
+}
+
+/**
+ * The call sites' entry point (app open, after sign-in, the WorkManager
+ * job): resolves a valid token from the live session and polls. Every
+ * failure is silence — a poll that cannot run simply posts nothing, and
+ * the centre still tells the truth when the operator opens it.
+ */
+@Singleton
+class InboxPollRunner @Inject constructor(
+    private val poller: InboxPoller,
+    private val sessionManager: SessionManager,
+) {
+
+    suspend fun pollIfPossible() {
+        if (sessionManager.state.value !is SessionState.Active) return
+        runCatching {
+            poller.poll(sessionManager.validAccessToken())
+        }
+    }
+}

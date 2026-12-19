@@ -10,10 +10,13 @@ import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rmasolucoes.app.data.inbox.AndroidInboxNotifier
+import com.rmasolucoes.app.data.inbox.InboxFocusBus
 import com.rmasolucoes.app.ui.navigation.AppRootViewModel
 import com.rmasolucoes.app.ui.navigation.CentralNoturnaRoot
 import com.rmasolucoes.app.ui.theme.CentralNoturnaTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
  * Single activity. It extends [FragmentActivity] because the biometric
@@ -24,8 +27,13 @@ class MainActivity : FragmentActivity() {
 
     private val rootViewModel: AppRootViewModel by viewModels()
 
+    /** A system notification's tap lands here: which notice to focus. */
+    @Inject
+    lateinit var inboxFocusBus: InboxFocusBus
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        forwardInboxFocus(intent)
         enableEdgeToEdge()
         setContent {
             CentralNoturnaTheme {
@@ -41,6 +49,20 @@ class MainActivity : FragmentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        forwardInboxFocus(intent)
+    }
+
+    private fun forwardInboxFocus(intent: android.content.Intent?) {
+        if (intent?.getBooleanExtra(AndroidInboxNotifier.EXTRA_OPEN_INBOX, false) == true) {
+            inboxFocusBus.requestCentre()
+        }
+        intent?.getStringExtra(AndroidInboxNotifier.EXTRA_INBOX_ITEM_ID)
+            ?.let { inboxFocusBus.focus(it) }
     }
 
     private fun showBiometricPrompt() {

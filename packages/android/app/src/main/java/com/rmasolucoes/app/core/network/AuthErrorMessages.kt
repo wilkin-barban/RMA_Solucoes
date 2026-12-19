@@ -27,6 +27,8 @@ object AuthErrorMessages {
 class ApiException(
     val httpStatus: Int,
     val code: String?,
+    /** The server's own explanation, when it sends one worth showing verbatim. */
+    val serverMessage: String? = null,
 ) : Exception("HTTP $httpStatus ${code ?: ""}".trim()) {
 
     val userMessage: String get() = AuthErrorMessages.forCode(code)

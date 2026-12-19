@@ -114,11 +114,48 @@ class ClosingsViewModel @Inject constructor(
                         selectedContractId = contract?.id,
                     )
                 }
-                if (contract != null && first != null) loadMonth()
+                if (pendingDeepLink != null) {
+                    consumeDeepLink()
+                } else if (contract != null && first != null) {
+                    loadMonth()
+                }
             } catch (error: Exception) {
                 showLoadError(error)
             }
         }
+    }
+
+
+    /**
+     * A deep link from the notice centre (Fase 1, increment 6): open this
+     * contract and month. Stored until the contexts arrive, then applied
+     * exactly like the operator had tapped the chips by hand.
+     */
+    private var pendingDeepLink: Pair<String, String?>? = null
+
+    fun applyDeepLink(contractId: String?, month: String?) {
+        if (contractId == null) return
+        pendingDeepLink = contractId to month
+        if (_uiState.value.contexts.isNotEmpty()) consumeDeepLink()
+    }
+
+    private fun consumeDeepLink() {
+        val (contractId, month) = pendingDeepLink ?: return
+        pendingDeepLink = null
+        val state = _uiState.value
+        val context = state.contexts.firstOrNull { ctx ->
+            ctx.contracts.any { it.id == contractId }
+        } ?: return
+        _uiState.update {
+            it.copy(
+                selectedClientId = context.client.id,
+                selectedContractId = contractId,
+                month = month ?: it.month,
+                monthData = null,
+                form = null,
+            )
+        }
+        loadMonth()
     }
 
     fun selectClient(clientId: String) {
