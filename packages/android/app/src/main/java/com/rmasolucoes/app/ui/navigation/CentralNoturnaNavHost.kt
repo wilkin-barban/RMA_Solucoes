@@ -29,7 +29,11 @@ import com.rmasolucoes.app.data.session.SessionState
 import com.rmasolucoes.app.feature.auth.LockScreen
 import com.rmasolucoes.app.feature.auth.LoginScreen
 import com.rmasolucoes.app.feature.home.DashboardScreen
+import com.rmasolucoes.app.feature.inbox.InboxScreen
 import com.rmasolucoes.app.feature.placeholder.PlaceholderScreen
+
+/** The notice centre hangs off the Dashboard bell, outside the bottom bar. */
+const val ROUTE_INBOX: String = "avisos"
 
 /** The four bottom destinations of the MVP map (plan §2), in pt-BR. */
 enum class TopDestination(
@@ -112,7 +116,32 @@ private fun SignedInShell() {
             startDestination = TopDestination.Inicio.route,
             modifier = Modifier.padding(innerPadding),
         ) {
-            composable(TopDestination.Inicio.route) { DashboardScreen() }
+            composable(TopDestination.Inicio.route) {
+                DashboardScreen(
+                    onOpenInbox = { navController.navigate(ROUTE_INBOX) },
+                    onOpenLancamentos = {
+                        navController.navigate(TopDestination.Lancamentos.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenFechamento = {
+                        navController.navigate(TopDestination.Fechamento.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            }
+            composable(ROUTE_INBOX) {
+                InboxScreen(onBack = { navController.popBackStack() })
+            }
             composable(TopDestination.Lancamentos.route) {
                 PlaceholderScreen(
                     title = "Lançamentos",

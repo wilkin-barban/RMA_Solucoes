@@ -8,8 +8,14 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import com.rmasolucoes.app.BuildConfig
 import com.rmasolucoes.app.core.network.AuthGateway
+import com.rmasolucoes.app.core.network.DashboardGateway
 import com.rmasolucoes.app.core.network.RetrofitAuthGateway
+import com.rmasolucoes.app.core.network.RetrofitDashboardGateway
 import com.rmasolucoes.app.core.network.RmaApi
+import com.rmasolucoes.app.core.update.DataStoreUpdateDismissal
+import com.rmasolucoes.app.core.update.UpdateDismissalStore
+import com.rmasolucoes.app.data.dashboard.DashboardCacheStore
+import com.rmasolucoes.app.data.dashboard.DataStoreDashboardCache
 import com.rmasolucoes.app.data.session.EncryptedSessionStore
 import com.rmasolucoes.app.data.session.SessionStore
 import dagger.Module
@@ -28,6 +34,14 @@ import javax.inject.Singleton
 
 private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "central_noturna_session",
+)
+
+private val Context.dashboardDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "central_noturna_dashboard",
+)
+
+private val Context.updateDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "central_noturna_updates",
 )
 
 @Qualifier
@@ -88,6 +102,24 @@ object AppModule {
     @Provides
     @Singleton
     fun provideAuthGateway(api: RmaApi, json: Json): AuthGateway = RetrofitAuthGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideDashboardGateway(api: RmaApi, json: Json): DashboardGateway =
+        RetrofitDashboardGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideDashboardCache(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): DashboardCacheStore = DataStoreDashboardCache(context.dashboardDataStore, json)
+
+    @Provides
+    @Singleton
+    fun provideUpdateDismissalStore(
+        @ApplicationContext context: Context,
+    ): UpdateDismissalStore = DataStoreUpdateDismissal(context.updateDataStore)
 
     @Provides
     @Singleton
