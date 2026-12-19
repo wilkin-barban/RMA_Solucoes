@@ -110,6 +110,17 @@ fun UpdateStatusCard(
             notes = status.offer.notes,
             modifier = modifier,
         ) {
+            if (status.installAttemptFailed) {
+                // The operator came back from the installer and the
+                // package did not change (audit H-03): say so plainly and
+                // keep the install action, never imply success.
+                Text(
+                    text = "A instalação não foi concluída: este aparelho continua " +
+                        "na versão anterior. Toque em Instalar para tentar novamente.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onInstall) { Text("Instalar") }
             }
@@ -164,7 +175,10 @@ private fun UpdateOfferCard(
  */
 fun launchUpdateInstall(context: Context, manager: AppUpdateManager) {
     if (manager.canRequestPackageInstalls()) {
-        manager.installIntent()?.let { intent -> context.startActivity(intent) }
+        manager.installIntent()?.let { intent ->
+            manager.noteInstallLaunched()
+            context.startActivity(intent)
+        }
     } else {
         context.startActivity(manager.unknownSourcesIntent())
     }

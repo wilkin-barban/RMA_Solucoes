@@ -149,7 +149,7 @@ class PartsViewModel @Inject constructor(
                 knownPartIds += load.data.items.map { it.part.id }
                 _uiState.update { it.copy(data = load.data, cachedAtLabel = null) }
             } catch (error: Exception) {
-                if (isAuthFailure(error)) sessionManager.logout()
+                // $NOTE
             }
         }
     }
@@ -212,7 +212,7 @@ class PartsViewModel @Inject constructor(
                 refreshParts()
             } catch (error: Exception) {
                 if (isAuthFailure(error)) {
-                    sessionManager.logout()
+                    // Session over (audit H-05): the gate reacts on its own.
                     return@launch
                 }
                 _uiState.update { current ->
@@ -343,7 +343,7 @@ class PartsViewModel @Inject constructor(
 
     private suspend fun showLoadError(error: Exception) {
         when {
-            isAuthFailure(error) -> sessionManager.logout()
+            isAuthFailure(error) -> _uiState.update { it.copy(isLoading = false, errorMessage = AuthErrorMessages.SESSION_ENDED) }
             error is NetworkException -> _uiState.update {
                 if (it.data == null) it.copy(isLoading = false, errorMessage = error.userMessage)
                 else it.copy(isLoading = false)
@@ -360,7 +360,7 @@ class PartsViewModel @Inject constructor(
 
     private suspend fun showActionError(error: Exception) {
         if (isAuthFailure(error)) {
-            sessionManager.logout()
+            _uiState.update { it.copy(actionError = AuthErrorMessages.SESSION_ENDED) }
             return
         }
         val message = when (error) {

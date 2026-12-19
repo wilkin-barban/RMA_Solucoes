@@ -5,12 +5,14 @@ import com.rmasolucoes.app.core.network.AuthErrorMessages
 import com.rmasolucoes.app.core.network.AuthGateway
 import com.rmasolucoes.app.core.network.MeDto
 import com.rmasolucoes.app.core.network.NetworkException
+import com.rmasolucoes.app.core.network.SessionTokenBridge
 import com.rmasolucoes.app.core.network.isMfaChallenge
 import com.rmasolucoes.app.core.network.toStoredSession
 import com.rmasolucoes.app.di.DeviceName
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
@@ -53,7 +55,24 @@ class SessionManager @Inject constructor(
     private val store: SessionStore,
     @DeviceName private val deviceName: String,
     private val biometricGate: BiometricGate = BiometricGate.AlwaysEnabled,
+    private val tokenBridge: SessionTokenBridge = SessionTokenBridge(),
 ) {
+
+    init {
+        // The OkHttp authenticator (audit H-01/H-02/H-05) reaches the
+        // session through this bridge: it reads the token the session
+        // currently holds and, on a 401, asks for the single-flight
+        // refresh below. Both handlers run on OkHttp threads, hence the
+        // blocking wrappers; the refresh itself stays serialized on
+        // [refreshMutex], whichever thread or coroutine asked for it.
+        tokenBridge.accessTokenProvider = {
+            (_state.value as? SessionState.Active)?.session?.accessToken
+                ?: runBlocking { store.load()?.accessToken }
+        }
+        tokenBridge.refresher = {
+            runBlocking { runCatching { forceRefresh() }.getOrNull()?.accessToken }
+        }
+    }
 
     /** Clock, replaceable in tests. Not injected: Hilt cannot provide it. */
     internal var nowEpochSec: () -> Long = { System.currentTimeMillis() / 1000 }
@@ -200,20 +219,56 @@ class SessionManager @Inject constructor(
         _state.value = SessionState.SignedOut
     }
 
-    private suspend fun refreshLocked(current: StoredSession): StoredSession =
+    /**
+     * Rotates the session, serialized. Inside the lock the stored session
+     * is re-read first: if another path (a concurrent screen, the photo
+     * worker, the authenticator) already rotated while this call waited,
+     * the stored session is newer than the captured one and is used as-is —
+     * presenting the captured refresh token a second time is exactly what
+     * the server reads as reuse and answers by revoking the whole family
+     * (audit H-02).
+     */
+    private suspend fun refreshLocked(captured: StoredSession): StoredSession =
         refreshMutex.withLock {
-            val response = gateway.refresh(current.refreshToken)
+            val latest = store.load()
+            if (latest != null && latest.refreshToken != captured.refreshToken) {
+                return@withLock latest
+            }
+            val base = latest ?: captured
+            val response = gateway.refresh(base.refreshToken)
             // A refresh answer is a session for the same operator; keep the
             // identity fields if a build ever omits them.
             val fresh = runCatching { response.toStoredSession() }.getOrElse {
-                current.copy(
-                    accessToken = response.accessToken ?: current.accessToken,
-                    refreshToken = response.refreshToken ?: current.refreshToken,
+                base.copy(
+                    accessToken = response.accessToken ?: base.accessToken,
+                    refreshToken = response.refreshToken ?: base.refreshToken,
                 )
             }
             store.save(fresh)
             fresh
         }
+
+    /**
+     * The refresh the OkHttp authenticator asks for on a 401: rotates the
+     * current session whatever its remaining lifetime, because the server
+     * just refused its access token. A refusal of the refresh itself ends
+     * the session here — store cleared, state signed out — so no caller
+     * needs its own «401 means logout» rule (audit H-05).
+     */
+    internal suspend fun forceRefresh(): StoredSession {
+        val captured = (_state.value as? SessionState.Active)?.session
+            ?: store.load()
+            ?: throw ApiException(401, "unauthorized")
+        return try {
+            val fresh = refreshLocked(captured)
+            _state.value = SessionState.Active(fresh)
+            fresh
+        } catch (error: ApiException) {
+            store.clear()
+            _state.value = SessionState.SignedOut
+            throw error
+        }
+    }
 
     private companion object {
         const val REFRESH_MARGIN_SEC = 60L

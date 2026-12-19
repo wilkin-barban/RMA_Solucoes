@@ -105,6 +105,52 @@ object EntryFormLogic {
         return if (parts.size == 3) "${parts[2]}/${parts[1]}/${parts[0]}" else iso
     }
 
+    /** A re-masked field value and the cursor position that belongs to it. */
+    data class MaskedText(val text: String, val cursor: Int)
+
+    /**
+     * Progressive dd/mm/aaaa masking that keeps the cursor honest
+     * (audit H-04).
+     *
+     * The plain string field re-derives the text on every keystroke and
+     * lets the framework guess the cursor; when a separator appears, the
+     * guess can land before the last digit and the next keystrokes are
+     * inserted out of order — digits permute («2130» became «21:03»). Here
+     * the cursor is computed from the only thing that cannot permute: how
+     * many digits stood before it in the text the operator produced.
+     */
+    fun maskDateWithCursor(rawText: String, rawCursor: Int): MaskedText =
+        maskWithCursor(rawText, rawCursor, maxDigits = 8, separatorsAfter = setOf(2, 4), separator = '/')
+
+    /** Progressive HH:MM masking, same rule as [maskDateWithCursor]. */
+    fun maskTimeWithCursor(rawText: String, rawCursor: Int): MaskedText =
+        maskWithCursor(rawText, rawCursor, maxDigits = 4, separatorsAfter = setOf(2), separator = ':')
+
+    private fun maskWithCursor(
+        rawText: String,
+        rawCursor: Int,
+        maxDigits: Int,
+        separatorsAfter: Set<Int>,
+        separator: Char,
+    ): MaskedText {
+        val clampedCursor = rawCursor.coerceIn(0, rawText.length)
+        val digitsBeforeCursor = rawText.take(clampedCursor).count { it.isDigit() }
+        val digits = rawText.filter { it.isDigit() }.take(maxDigits)
+        val formatted = buildString {
+            digits.forEachIndexed { index, char ->
+                if (index in separatorsAfter) append(separator)
+                append(char)
+            }
+        }
+        var remaining = digitsBeforeCursor.coerceAtMost(digits.length)
+        var position = 0
+        while (position < formatted.length && remaining > 0) {
+            if (formatted[position].isDigit()) remaining--
+            position++
+        }
+        return MaskedText(formatted, position)
+    }
+
     /** Gross window minutes, wrapping past midnight like the server (end <= start means next day). */
     fun grossMinutes(start: String, end: String): Int? {
         if (!isValidTime(start) || !isValidTime(end)) return null
@@ -130,7 +176,10 @@ object EntryFormLogic {
         ) return null
         val duration = grossMinutes(draft.start, draft.end) ?: return null
         if (duration <= LONG_VISIT_MINUTES) return null
-        val nextDay = draft.end.trim() < draft.start.trim()
+        // The server reads end <= start as «ends the next day» (an equal
+        // start and end is a 24 h window), so the message must say exactly
+        // that (audit H-08): never «do mesmo dia» for a window that wraps.
+        val nextDay = draft.end.trim() <= draft.start.trim()
         val endDate = LocalDate.parse(iso).plusDays(if (nextDay) 1 else 0)
         val hours = "%d:%02d".format(duration / 60, duration % 60)
         return "Este atendimento dura $hours brutas: começa em ${formatDateBr(iso)} às ${draft.start.trim()} " +

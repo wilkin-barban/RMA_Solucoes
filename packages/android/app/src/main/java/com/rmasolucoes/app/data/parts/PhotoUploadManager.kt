@@ -163,6 +163,15 @@ class PhotoUploadManager @Inject constructor(
                         files.delete(next.id)
                         alreadyThere++
                     }
+                    error.httpStatus == 401 -> {
+                        // The session could not be refreshed for this
+                        // upload (audit H-01): the photo is NOT refused by
+                        // the server, it is waiting for a session. Park it
+                        // as retryable and stop the pass; the worker's
+                        // backoff (or the next sign-in) drains it later.
+                        mutex.withLock { persist(PhotoQueueLogic.markRetryable(_queue.value, next.id)) }
+                        return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                    }
                     PhotoQueueLogic.isTerminalRefusal(error.code) || error.httpStatus in 400..499 -> {
                         mutex.withLock { persist(PhotoQueueLogic.markError(_queue.value, next.id, error.code)) }
                         parked++

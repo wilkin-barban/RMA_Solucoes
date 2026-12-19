@@ -132,4 +132,53 @@ class EntryFormLogicTest {
         assertEquals("faixa Normal", EntryFormLogic.bandLabel(calc.copy(extraMinutes = 0)))
         assertNull(EntryFormLogic.bandLabel(null))
     }
+
+    // -- Audit H-04: the masks own the cursor -----------------------------
+
+    private fun typeWith(mask: (String, Int) -> EntryFormLogic.MaskedText, digits: String): String {
+        var text = ""
+        var cursor = 0
+        for (digit in digits) {
+            val raw = text.substring(0, cursor) + digit + text.substring(cursor)
+            val masked = mask(raw, cursor + 1)
+            text = masked.text
+            cursor = masked.cursor
+        }
+        return text
+    }
+
+    @Test
+    fun typedDigitsNeverPermuteInTheMasks() {
+        // The audit's exact sequences, typed digit by digit the way a
+        // keyboard delivers them: «2130» once became «21:03».
+        assertEquals("21:30", typeWith(EntryFormLogic::maskTimeWithCursor, "2130"))
+        assertEquals("02/12/2026", typeWith(EntryFormLogic::maskDateWithCursor, "02122026"))
+        assertEquals("07/01/2027", typeWith(EntryFormLogic::maskDateWithCursor, "07012027"))
+    }
+
+    @Test
+    fun maskCursorFollowsTheDigitsAcrossEdits() {
+        // Deleting the last digit of a complete time keeps the rest put.
+        val afterDelete = EntryFormLogic.maskTimeWithCursor("21:3", 4)
+        assertEquals("21:3", afterDelete.text)
+        assertEquals(4, afterDelete.cursor)
+        // Inserting a digit in the middle shifts the tail, never swaps it.
+        val inserted = EntryFormLogic.maskDateWithCursor("02/912/2026", 4)
+        assertEquals("02/91/2202", inserted.text)
+        assertEquals(4, inserted.cursor)
+        // Extra digits past the mask's capacity are dropped, cursor last.
+        val overflow = EntryFormLogic.maskTimeWithCursor("21:309", 6)
+        assertEquals("21:30", overflow.text)
+        assertEquals(5, overflow.cursor)
+    }
+
+    @Test
+    fun equalStartAndEndIsAnnouncedAsNextDay() {
+        // Audit H-08: start == end is a 24 h window ending the NEXT day;
+        // the confirmation used to claim «do mesmo dia».
+        val draft = EntryDraft(dateBr = "02/12/2026", start = "08:00", end = "08:00")
+        val message = EntryFormLogic.longVisitMessage(draft, null)
+        assertTrue(message!!.contains("24:00 brutas"))
+        assertTrue(message.contains("do dia seguinte (03/12/2026)"))
+    }
 }

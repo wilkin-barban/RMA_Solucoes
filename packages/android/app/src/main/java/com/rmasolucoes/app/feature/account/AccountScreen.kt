@@ -236,9 +236,13 @@ fun AccountScreen(
                             fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.height(4.dp))
+                        // The label names the package that is really
+                        // installed (audit H-10), read from the package
+                        // manager — not a build-time constant, which can
+                        // disagree with the package right after an update.
+                        val installedLabel = installedVersionLabel()
                         Text(
-                            text = "Central Noturna · versão ${BuildConfig.APP_VERSION_NAME} " +
-                                "(${BuildConfig.APP_VERSION_CODE})",
+                            text = "Central Noturna · versão $installedLabel",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         if (state.updateStatus == com.rmasolucoes.app.core.update.UpdateStatus.None) {
@@ -429,6 +433,28 @@ private fun PasswordDialog(
             TextButton(enabled = !isSaving, onClick = onDismiss) { Text("Cancelar") }
         },
     )
+}
+
+/**
+ * «0.2.0 (2)» of the package that is really installed, from the package
+ * manager (audit H-10). The build-config constants are only a fallback:
+ * after an update they can describe the previous build, the package cannot.
+ */
+@Composable
+private fun installedVersionLabel(): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(context) {
+        runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            val code = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+            "${info.versionName} ($code)"
+        }.getOrElse { "${BuildConfig.APP_VERSION_NAME} (${BuildConfig.APP_VERSION_CODE})" }
+    }
 }
 
 @Composable

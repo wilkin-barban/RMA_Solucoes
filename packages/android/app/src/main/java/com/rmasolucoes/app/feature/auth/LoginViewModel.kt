@@ -39,6 +39,34 @@ class LoginViewModel @Inject constructor(
     /** The MFA challenge of the sign-in in progress; never persisted. */
     private var mfaToken: String? = null
 
+    init {
+        // Secrets never outlive the session they belong to (audit H-09):
+        // when the session ends — sign-out, a revoked family, a password
+        // change — the form forgets the password and any typed code, so a
+        // later return to this screen never finds stale credentials or a
+        // spent MFA code waiting. The e-mail stays: it is an identifier,
+        // not a secret, and retyping it helps nobody.
+        viewModelScope.launch {
+            sessionManager.state.collect { state ->
+                if (state is com.rmasolucoes.app.data.session.SessionState.SignedOut) {
+                    mfaToken = null
+                    _uiState.update {
+                        it.copy(
+                            step = LoginStep.Credentials,
+                            password = "",
+                            code = "",
+                            recoveryCode = "",
+                            passwordError = null,
+                            codeError = null,
+                            recoveryCodeError = null,
+                            isLoading = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     fun onEmailChange(value: String) =
         _uiState.update { it.copy(email = value, emailError = null, errorMessage = null) }
 
@@ -126,8 +154,12 @@ class LoginViewModel @Inject constructor(
             when (val outcome = call()) {
                 is LoginOutcome.SignedIn -> {
                     // The root observes SessionState.Active and leaves this
-                    // screen; just stop the spinner.
-                    _uiState.update { it.copy(isLoading = false) }
+                    // screen; the password and codes have done their job
+                    // and are forgotten at once (audit H-09).
+                    mfaToken = null
+                    _uiState.update {
+                        it.copy(isLoading = false, password = "", code = "", recoveryCode = "")
+                    }
                 }
                 is LoginOutcome.MfaRequired -> {
                     mfaToken = outcome.mfaToken

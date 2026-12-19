@@ -71,7 +71,8 @@ class DashboardViewModel @Inject constructor(
                 }
             } catch (error: ApiException) {
                 if (error.httpStatus == 401) {
-                    sessionManager.logout()
+                    // $NOTE
+                    _uiState.update { it.copy(isLoading = false, errorMessage = AuthErrorMessages.SESSION_ENDED) }
                 } else {
                     showError(error.userMessage)
                 }

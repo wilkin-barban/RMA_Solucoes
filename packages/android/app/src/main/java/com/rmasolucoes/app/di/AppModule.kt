@@ -110,7 +110,7 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient {
+    fun provideOkHttpClient(tokenBridge: com.rmasolucoes.app.core.network.SessionTokenBridge): OkHttpClient {
         val logging = HttpLoggingInterceptor().apply {
             // Headers only, and only in debug: tokens must never reach logcat.
             level = if (BuildConfig.DEBUG) {
@@ -123,6 +123,9 @@ object AppModule {
         return OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            // The one 401 policy for every route (audit H-01/H-02/H-05):
+            // refresh-and-retry once, through the session's single flight.
+            .authenticator(com.rmasolucoes.app.core.network.TokenRefreshAuthenticator(tokenBridge))
             .addInterceptor(logging)
             .addInterceptor { chain ->
                 // Fase 0.2: every request carries its correlation id, so a
@@ -187,6 +190,13 @@ object AppModule {
         @ApplicationContext context: Context,
         json: Json,
     ): DashboardCacheStore = DataStoreDashboardCache(context.dashboardDataStore, json)
+
+    @Provides
+    @Singleton
+    fun provideInstalledVersion(
+        @ApplicationContext context: Context,
+    ): com.rmasolucoes.app.core.update.InstalledVersionProvider =
+        com.rmasolucoes.app.data.update.AndroidInstalledVersion(context)
 
     @Provides
     @Singleton
