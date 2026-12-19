@@ -91,3 +91,4 @@ El APK se prueba primero en emulador. La aceptación real exige repetir el ciclo
 - **L1:** Wilkin pidió primero desarrollar la idea y ver diseños, sin tirar código. Se exploraron tres direcciones completas y eligió B «Clara».
 - **L2:** Wilkin aceptó las siete recomendaciones del cuestionario y añadió el requisito de actualización no bloqueante con notas visibles.
 - **L3:** El plan de Fases 0–1 ya existe como documento separado; esta ficha lo resume y lo enlaza, pero no autoriza por sí sola su ejecución.
+- **L4:** Fase 1 (MVP Android) cerrada el 19/12/2026: los siete incrementos quedaron mergeados en los PR #61–#67, cada uno verificado en emulador. Queda la puerta del MVP en teléfono real (primera release publicada con notas, login real y biometría con sensor); en producción no hay ninguna release publicada.
