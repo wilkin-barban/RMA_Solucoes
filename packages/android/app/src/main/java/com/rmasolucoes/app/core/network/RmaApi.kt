@@ -1,13 +1,18 @@
 package com.rmasolucoes.app.core.network
 
+import okhttp3.MultipartBody
+import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.Multipart
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Streaming
 
 /** The slice of the RMA API the app uses: auth, `me`, the Dashboard reads and Lançamentos. */
 interface RmaApi {
@@ -112,4 +117,62 @@ interface RmaApi {
         @Header("Authorization") authorization: String,
         @Query("clientId") clientId: String,
     ): List<EquipmentDto>
+
+    // Peças e fotos (Fase 1, increment 4). Parts belong to one entry; their
+    // photos live per part and per side (BEFORE | AFTER) behind the same
+    // session. The photo bytes themselves travel outside the JSON models.
+    @GET("api/parts")
+    suspend fun parts(
+        @Header("Authorization") authorization: String,
+        @Query("entryId") entryId: String,
+    ): List<PartDto>
+
+    @POST("api/parts")
+    suspend fun createPart(
+        @Header("Authorization") authorization: String,
+        @Body body: PartInputDto,
+    ): PartDto
+
+    @PUT("api/parts/{id}")
+    suspend fun updatePart(
+        @Header("Authorization") authorization: String,
+        @Path("id") partId: String,
+        @Body body: PartUpdateDto,
+    ): PartDto
+
+    @DELETE("api/parts/{id}")
+    suspend fun deletePart(
+        @Header("Authorization") authorization: String,
+        @Path("id") partId: String,
+    )
+
+    @GET("api/parts/{id}/photos")
+    suspend fun partPhotos(
+        @Header("Authorization") authorization: String,
+        @Path("id") partId: String,
+    ): List<PartPhotoDto>
+
+    @Multipart
+    @POST("api/parts/{id}/photos")
+    suspend fun uploadPartPhoto(
+        @Header("Authorization") authorization: String,
+        @Path("id") partId: String,
+        @Part file: MultipartBody.Part,
+        @Part("kind") kind: okhttp3.RequestBody,
+    ): PartPhotoDto
+
+    @Streaming
+    @GET("api/parts/{id}/photos/{photoId}")
+    suspend fun partPhotoBytes(
+        @Header("Authorization") authorization: String,
+        @Path("id") partId: String,
+        @Path("photoId") photoId: String,
+    ): ResponseBody
+
+    @DELETE("api/parts/{id}/photos/{photoId}")
+    suspend fun deletePartPhoto(
+        @Header("Authorization") authorization: String,
+        @Path("id") partId: String,
+        @Path("photoId") photoId: String,
+    )
 }
