@@ -11,8 +11,8 @@ import com.rmasolucoes.app.core.network.MeDto
 import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.core.network.RevokeOutcome
 import com.rmasolucoes.app.core.network.SessionDto
-import com.rmasolucoes.app.core.update.UpdateChecker
-import com.rmasolucoes.app.core.update.UpdateOffer
+import com.rmasolucoes.app.core.update.UpdateStatus
+import com.rmasolucoes.app.data.update.AppUpdateManager
 import com.rmasolucoes.app.data.session.SessionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +41,8 @@ data class AccountUiState(
     val passwordError: String? = null,
     /** Password changed: every session was revoked server-side; re-login comes next. */
     val passwordChanged: Boolean = false,
-    val updateOffer: UpdateOffer? = null,
+    /** The §12 update flow state (increment 7), shared with the Dashboard. */
+    val updateStatus: UpdateStatus = UpdateStatus.None,
 )
 
 /**
@@ -57,11 +58,19 @@ data class AccountUiState(
 class AccountViewModel @Inject constructor(
     private val gateway: AccountGateway,
     private val sessionManager: SessionManager,
-    private val updateChecker: UpdateChecker,
+    val updateManager: AppUpdateManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AccountUiState())
     val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            updateManager.status.collect { status ->
+                _uiState.update { it.copy(updateStatus = status) }
+            }
+        }
+    }
 
     fun load() {
         viewModelScope.launch {
@@ -83,11 +92,22 @@ class AccountViewModel @Inject constructor(
             } catch (error: Exception) {
                 showError(AuthErrorMessages.UNKNOWN)
             }
-            val offer = runCatching {
-                updateChecker.currentOffer(BuildConfig.APP_VERSION_CODE)
-            }.getOrNull()
-            _uiState.update { it.copy(updateOffer = offer) }
+            // The update state is the manager's shared one; opening this
+            // screen is also one of the §12 silent checks.
+            runCatching { updateManager.refresh() }
         }
+    }
+
+    fun dismissUpdate() {
+        viewModelScope.launch { updateManager.dismiss() }
+    }
+
+    fun startUpdateDownload() {
+        viewModelScope.launch { runCatching { updateManager.refresh() } }
+    }
+
+    fun retryUpdate() {
+        viewModelScope.launch { runCatching { updateManager.retry() } }
     }
 
     fun setBiometricEnabled(enabled: Boolean) {

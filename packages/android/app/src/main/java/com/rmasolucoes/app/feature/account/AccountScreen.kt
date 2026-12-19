@@ -241,15 +241,33 @@ fun AccountScreen(
                                 "(${BuildConfig.APP_VERSION_CODE})",
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Text(
-                            text = state.updateOffer?.let { offer ->
-                                "Nova versão disponível: ${offer.versionName}. " +
-                                    "O aviso está no centro de avisos e no Início."
-                            } ?: "Nenhuma atualização anunciada para este aparelho.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (state.updateStatus == com.rmasolucoes.app.core.update.UpdateStatus.None) {
+                            Text(
+                                text = "Nenhuma atualização anunciada para este aparelho.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
+                }
+
+                // The §12 update state lives here too (increment 7): the
+                // same shared card as the Dashboard, with the persistent
+                // Instalar action when the verified APK is waiting.
+                if (state.updateStatus != com.rmasolucoes.app.core.update.UpdateStatus.None) {
+                    Spacer(Modifier.height(12.dp))
+                    val accountContext = androidx.compose.ui.platform.LocalContext.current
+                    com.rmasolucoes.app.ui.components.UpdateStatusCard(
+                        status = state.updateStatus,
+                        onDismiss = viewModel::dismissUpdate,
+                        onStartDownload = viewModel::startUpdateDownload,
+                        onRetry = viewModel::retryUpdate,
+                        onInstall = {
+                            com.rmasolucoes.app.ui.components.launchUpdateInstall(
+                                accountContext, viewModel.updateManager,
+                            )
+                        },
+                    )
                 }
 
                 Button(

@@ -13,7 +13,7 @@ documentación del repositorio va en español, como el resto del proyecto.
 - **Paquete:** `com.rmasolucoes.app` · **versionCode 1 · versionName 0.1.0**
   (el `versionCode` es el número que compara `GET /api/app/latest-release`).
 
-## Estado: Fase 1, incremento 6 — centro de avisos completo y Minha Conta
+## Estado: Fase 1 completa — incremento 7, actualización con descarga
 
 Incluye el proyecto completo y navegable (Início, Lançamentos, Fechamento y
 Mais en el grafo final) y el **login real contra el backend**:
@@ -319,6 +319,63 @@ alertas en el componente único `AppAlertCard`, como el resto de la app.
 140 tests JVM (20 nuevos: lógica de notificaciones y su deduplicación,
 agrupación y enlaces del centro, sondeo con fakes, presentación de
 sesiones y reglas de contraseña, y la puerta biométrica en el arranque).
+
+### Incremento 7 — actualización con descarga (cierre de la Fase 1)
+
+El sistema de actualización no bloqueante del §12 de la planificación,
+completo: la app **nunca** se detiene por una actualización y **nunca**
+instala nada sola.
+
+- **Un solo estado compartido** (`AppUpdateManager` sobre
+  `UpdateStatus`): el Dashboard, Minha Conta y el aviso del centro leen la
+  misma máquina de estados, así las tres superficies cuentan lo mismo.
+  Estados: sin actualización (nada se muestra), disponible (tarjeta con
+  «Ver novidades» —el diálogo con las notas— y «Agora não»), descargando
+  («Baixando atualização… N%», con barra), lista para instalar («Instalar»
+  persistente en la tarjeta y en Minha Conta), error de descarga
+  («Tentar baixar de novo») y descartada por integridad
+  («Verificar novamente»).
+- **Descarga en segundo plano con WorkManager** (trabajo único
+  `app-update-download`): cuando `GET /api/app/latest-release` anuncia una
+  versión superior a la instalada, la descarga empieza sola —la decisión
+  del usuario es instalar, no descargar—; la app sigue usable en todo
+  momento, y el sondeo periódico del centro (cada ~15 min) repite la
+  comprobación. Si la descarga se corta, el parcial se descarta y el
+  reintento es limpio, sin reanudar a medias.
+- **Integridad antes que nada:** el APK descargado solo se ofrece a
+  instalar si su **SHA-256 coincide con el anunciado** por latest-release;
+  si no coincide, se borra, se registra en el log y la tarjeta lo dice con
+  un `AppAlertCard` («Atualização descartada… Nada foi instalado»), sin
+  botón de instalar.
+- **Instalación solo por toque expreso:** «Instalar» abre el instalador
+  del sistema con el APK verificado (FileProvider, `content://`); si falta
+  el permiso de instalar apps desconocidas, Android abre su pantalla de
+  ajuste en contexto y el toque se repite después. La sesión sobrevive a
+  la actualización (la reentrada pide la biometría, como siempre).
+- **Recordatorio semanal:** descartar la tarjeta («Agora não») la oculta
+  7 días para esa versión; pasado el plazo vuelve a aparecer. El aviso
+  silencioso del centro refleja el estado (disponible / descargando /
+  lista / necesita atención) **una vez por versión**.
+- **`minSupportedVersionCode` solo se lee y se guarda**: en este
+  incremento nada bloquea por versión; el campo del servidor va vacío.
+
+Verificado en el emulador contra el backend desechable con una release de
+ejemplo 0.2.0 publicada solo ahí con la herramienta de la Fase 0.4: la
+tarjeta apareció, la descarga progresó (66 % capturado) y terminó, el hash
+verificó, «Instalar» pidió el permiso en contexto y abrió el instalador
+del sistema, la instalación se completó (0.1.0 → 0.2.0) y la tarjeta
+desapareció; con el hash anunciado manipulado en el desechable, la
+descarga terminó en «Atualização descartada», sin ofrecer instalar y con
+el archivo borrado. **Ninguna release real se publicó en producción.**
+150 tests JVM (10 nuevos: máquina de estados y recordatorio semanal,
+verificación de hash real, decisión de descarga automática y mapeo del
+aviso del centro).
+
+Con este incremento la **Fase 1 queda completa**. Lo que sigue es la
+puerta del MVP en teléfono real, con su propia autorización: publicar la
+primera release real (1.0) con sus notas mediante `publish-app-release`,
+instalarla en el teléfono de Wilkin y verificar ahí el login real del
+operador y la biometría con sensor.
 
 ## Compilar y probar
 

@@ -5,6 +5,9 @@
     <!-- Notice centre (Fase 1, increment 6): asked in context after sign-in;
          the centre works fully without it, only the system banners stop. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Increment 7: the verified update APK is handed to the system
+         installer; the permission is requested in context, never silently. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Peças photos (Fase 1, increment 4): asked in context, only to take a
          photo inside the app; the gallery goes through the system photo

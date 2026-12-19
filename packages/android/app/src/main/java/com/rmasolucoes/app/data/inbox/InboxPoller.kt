@@ -50,9 +50,15 @@ class InboxPoller @Inject constructor(
 class InboxPollRunner @Inject constructor(
     private val poller: InboxPoller,
     private val sessionManager: SessionManager,
+    private val updateManager: com.rmasolucoes.app.data.update.AppUpdateManager,
 ) {
 
     suspend fun pollIfPossible() {
+        // The §12 background half of the update check rides this same
+        // WorkManager cycle: silent, public endpoint, and its outcome is
+        // only ever the shared update status (a download in the
+        // background, a ready APK) — never a block.
+        runCatching { updateManager.backgroundCheck() }
         if (sessionManager.state.value !is SessionState.Active) return
         runCatching {
             poller.poll(sessionManager.validAccessToken())

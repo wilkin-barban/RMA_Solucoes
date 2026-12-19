@@ -8,8 +8,8 @@ import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.AuthErrorMessages
 import com.rmasolucoes.app.core.network.InboxItemDto
 import com.rmasolucoes.app.core.network.NetworkException
-import com.rmasolucoes.app.core.update.UpdateChecker
-import com.rmasolucoes.app.core.update.UpdateOffer
+import com.rmasolucoes.app.core.update.UpdateStatus
+import com.rmasolucoes.app.data.update.AppUpdateManager
 import com.rmasolucoes.app.data.inbox.InboxPaging
 import com.rmasolucoes.app.data.inbox.InboxRepository
 import com.rmasolucoes.app.data.session.SessionManager
@@ -34,8 +34,8 @@ data class InboxUiState(
     val expandedId: String? = null,
     /** The notice a system notification asked the centre to highlight. */
     val focusedId: String? = null,
-    /** §12: a newer version on offer also lives here, as a silent notice. */
-    val updateOffer: UpdateOffer? = null,
+    /** §12: the update state also lives here, as a silent notice. */
+    val updateStatus: UpdateStatus = UpdateStatus.None,
     val showUpdateNotes: Boolean = false,
 ) {
     val isOffline: Boolean get() = cachedAtLabel != null
@@ -51,12 +51,20 @@ data class InboxUiState(
 @HiltViewModel
 class InboxViewModel @Inject constructor(
     private val repository: InboxRepository,
-    private val updateChecker: UpdateChecker,
+    val updateManager: AppUpdateManager,
     private val sessionManager: SessionManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(InboxUiState())
     val uiState: StateFlow<InboxUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            updateManager.status.collect { status ->
+                _uiState.update { it.copy(updateStatus = status) }
+            }
+        }
+    }
 
     fun load(focusItemId: String? = null) {
         viewModelScope.launch {
@@ -87,10 +95,7 @@ class InboxViewModel @Inject constructor(
                 showError(AuthErrorMessages.UNKNOWN)
             }
             // The update check is independent and silent, as on the Dashboard.
-            val offer = runCatching {
-                updateChecker.currentOffer(BuildConfig.APP_VERSION_CODE)
-            }.getOrNull()
-            _uiState.update { it.copy(updateOffer = offer) }
+            runCatching { updateManager.refresh() }
         }
     }
 
@@ -162,11 +167,18 @@ class InboxViewModel @Inject constructor(
     }
 
     fun dismissUpdate() {
-        val offer = _uiState.value.updateOffer ?: return
         viewModelScope.launch {
-            updateChecker.dismiss(offer.versionCode)
-            _uiState.update { it.copy(updateOffer = null, showUpdateNotes = false) }
+            updateManager.dismiss()
+            _uiState.update { it.copy(showUpdateNotes = false) }
         }
+    }
+
+    fun startUpdateDownload() {
+        viewModelScope.launch { runCatching { updateManager.refresh() } }
+    }
+
+    fun retryUpdate() {
+        viewModelScope.launch { runCatching { updateManager.retry() } }
     }
 
     private fun showError(message: String) {

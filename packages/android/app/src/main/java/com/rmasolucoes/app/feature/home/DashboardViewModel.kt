@@ -6,8 +6,8 @@ import com.rmasolucoes.app.BuildConfig
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.AuthErrorMessages
 import com.rmasolucoes.app.core.network.NetworkException
-import com.rmasolucoes.app.core.update.UpdateChecker
-import com.rmasolucoes.app.core.update.UpdateOffer
+import com.rmasolucoes.app.core.update.UpdateStatus
+import com.rmasolucoes.app.data.update.AppUpdateManager
 import com.rmasolucoes.app.data.dashboard.DashboardData
 import com.rmasolucoes.app.data.dashboard.DashboardRepository
 import com.rmasolucoes.app.data.session.SessionManager
@@ -25,7 +25,8 @@ data class DashboardUiState(
     /** When the visible data is the offline snapshot: its fetch time label. */
     val cachedAtLabel: String? = null,
     val errorMessage: String? = null,
-    val updateOffer: UpdateOffer? = null,
+    /** The §12 update flow state (increment 7): one shared status. */
+    val updateStatus: UpdateStatus = UpdateStatus.None,
     val isSigningOut: Boolean = false,
 )
 
@@ -38,12 +39,20 @@ data class DashboardUiState(
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
     private val repository: DashboardRepository,
-    private val updateChecker: UpdateChecker,
+    val updateManager: AppUpdateManager,
     private val sessionManager: SessionManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DashboardUiState())
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            updateManager.status.collect { status ->
+                _uiState.update { it.copy(updateStatus = status) }
+            }
+        }
+    }
 
     fun load() {
         viewModelScope.launch {
@@ -72,11 +81,10 @@ class DashboardViewModel @Inject constructor(
                 showError(AuthErrorMessages.UNKNOWN)
             }
             // The update check is independent and silent: its failure or its
-            // absence never touches the dashboard data above.
-            val offer = runCatching {
-                updateChecker.currentOffer(BuildConfig.APP_VERSION_CODE)
-            }.getOrNull()
-            _uiState.update { it.copy(updateOffer = offer) }
+            // absence never touches the dashboard data above. A newer
+            // announcement starts its background download inside the
+            // manager (§12); the card only mirrors the shared status.
+            runCatching { updateManager.refresh() }
         }
     }
 
@@ -93,11 +101,17 @@ class DashboardViewModel @Inject constructor(
     }
 
     fun dismissUpdate() {
-        val offer = _uiState.value.updateOffer ?: return
-        viewModelScope.launch {
-            updateChecker.dismiss(offer.versionCode)
-            _uiState.update { it.copy(updateOffer = null) }
-        }
+        viewModelScope.launch { updateManager.dismiss() }
+    }
+
+    /** The explicit download tap: the same refresh the auto-check runs. */
+    fun startUpdateDownload() {
+        viewModelScope.launch { runCatching { updateManager.refresh() } }
+    }
+
+    /** Clean retry after a failed or discarded download. */
+    fun retryUpdate() {
+        viewModelScope.launch { runCatching { updateManager.retry() } }
     }
 
     fun logout() {

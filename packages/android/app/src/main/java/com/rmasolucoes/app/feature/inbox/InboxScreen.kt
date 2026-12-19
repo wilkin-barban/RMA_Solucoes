@@ -46,6 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmasolucoes.app.core.format.BrFormat
+import com.rmasolucoes.app.core.update.UpdateStatus
+import com.rmasolucoes.app.core.update.offer
+import androidx.compose.ui.platform.LocalContext
+import com.rmasolucoes.app.ui.components.launchUpdateInstall
 import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.InboxItemDto
 import com.rmasolucoes.app.data.inbox.InboxDeepLink
@@ -101,7 +105,7 @@ fun InboxScreen(
         zone = BrFormat.OPERATOR_ZONE,
     )
     val rows: List<InboxRow> = buildList {
-        if (state.updateOffer != null) add(InboxRow.Notice(UPDATE_ITEM))
+        if (state.updateStatus != UpdateStatus.None) add(InboxRow.Notice(UPDATE_ITEM))
         sections.forEach { section ->
             add(InboxRow.Header(section.label))
             section.items.forEach { add(InboxRow.Notice(it)) }
@@ -172,7 +176,7 @@ fun InboxScreen(
                 OutlinedButton(onClick = { viewModel.load() }) { Text("Tentar novamente") }
             }
 
-            state.items.isEmpty() && state.updateOffer == null -> Text(
+            state.items.isEmpty() && state.updateStatus == UpdateStatus.None -> Text(
                 text = "Nenhum aviso por aqui.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -198,7 +202,7 @@ fun InboxScreen(
                         is InboxRow.Notice -> item(key = "notice-${row.item.id}") {
                             if (row.item.id == UPDATE_ITEM_ID) {
                                 UpdateNoticeCard(
-                                    versionName = state.updateOffer?.versionName,
+                                    status = state.updateStatus,
                                     onClick = viewModel::openUpdateNotes,
                                 )
                             } else {
@@ -238,27 +242,73 @@ fun InboxScreen(
         }
     }
 
-    if (state.showUpdateNotes && state.updateOffer != null) {
-        val offer = state.updateOffer!!
+    val updateOffer = state.updateStatus.offer
+    if (state.showUpdateNotes && updateOffer != null) {
+        val status = state.updateStatus
+        val context = LocalContext.current
         AlertDialog(
             onDismissRequest = viewModel::closeUpdateNotes,
-            title = { Text("Nova versão disponível — ${offer.versionName}") },
+            title = { Text("Nova versão disponível — ${updateOffer.versionName}") },
             text = {
-                Text(
-                    text = offer.notes?.takeIf { it.isNotBlank() }
-                        ?: "Melhorias e correções nesta versão.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Column {
+                    Text(
+                        text = updateOffer.notes?.takeIf { it.isNotBlank() }
+                            ?: "Melhorias e correções nesta versão.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    when (status) {
+                        is UpdateStatus.Downloading -> Text(
+                            text = "Baixando em segundo plano… " +
+                                (status.percent?.let { "$it%" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        is UpdateStatus.Ready -> Text(
+                            text = "A atualização já foi baixada e conferida. " +
+                                "Instalar abre o instalador do sistema.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        is UpdateStatus.Failed -> Text(
+                            text = "A transferência não terminou. Nada foi instalado.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        else -> Unit
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = viewModel::closeUpdateNotes) { Text("Fechar") }
+                when (status) {
+                    is UpdateStatus.Available -> TextButton(
+                        onClick = {
+                            viewModel.startUpdateDownload()
+                            viewModel.closeUpdateNotes()
+                        },
+                    ) { Text("Baixar atualização") }
+                    is UpdateStatus.Ready -> TextButton(
+                        onClick = {
+                            launchUpdateInstall(context, viewModel.updateManager)
+                            viewModel.closeUpdateNotes()
+                        },
+                    ) { Text("Instalar") }
+                    is UpdateStatus.Failed -> TextButton(
+                        onClick = {
+                            viewModel.retryUpdate()
+                            viewModel.closeUpdateNotes()
+                        },
+                    ) { Text("Tentar de novo") }
+                    else -> TextButton(onClick = viewModel::closeUpdateNotes) { Text("Fechar") }
+                }
             },
             dismissButton = {
-                TextButton(onClick = viewModel::dismissUpdate) { Text("Agora não") }
+                if (status is UpdateStatus.Available) {
+                    TextButton(onClick = viewModel::dismissUpdate) { Text("Agora não") }
+                } else {
+                    TextButton(onClick = viewModel::closeUpdateNotes) { Text("Fechar") }
+                }
             },
         )
     }
 }
+
 
 private const val UPDATE_ITEM_ID = "app-update-offer"
 
@@ -274,7 +324,23 @@ private val UPDATE_ITEM = InboxItemDto(
 )
 
 @Composable
-private fun UpdateNoticeCard(versionName: String?, onClick: () -> Unit) {
+private fun UpdateNoticeCard(status: UpdateStatus, onClick: () -> Unit) {
+    val (title, body) = when (status) {
+        is UpdateStatus.Available ->
+            "Nova versão disponível — ${status.offer.versionName}" to
+                "Toque para ver as novidades. O app continua funcionando normalmente."
+        is UpdateStatus.Downloading ->
+            "Baixando atualização…" to
+                "A versão ${status.offer.versionName} está sendo baixada em segundo plano."
+        is UpdateStatus.Ready ->
+            "Atualização pronta para instalar" to
+                "A versão ${status.offer.versionName} já foi baixada e conferida. " +
+                    "Toque para instalar quando quiser."
+        is UpdateStatus.Failed ->
+            "A atualização precisa de atenção" to
+                "Toque para ver o que aconteceu e tentar de novo."
+        UpdateStatus.None -> "" to ""
+    }
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -295,13 +361,13 @@ private fun UpdateNoticeCard(versionName: String?, onClick: () -> Unit) {
             )
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "Nova versão disponível${versionName?.let { " — $it" } ?: ""}",
+                    text = title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Toque para ver as novidades. O app continua funcionando normalmente.",
+                    text = body,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -309,6 +375,7 @@ private fun UpdateNoticeCard(versionName: String?, onClick: () -> Unit) {
         }
     }
 }
+
 
 @Composable
 private fun InboxItemCard(

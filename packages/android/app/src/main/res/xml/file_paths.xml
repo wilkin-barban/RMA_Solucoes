@@ -3,4 +3,7 @@
      in the app's cache and is shared through the system share sheet. -->
 <paths>
     <cache-path name="fechamentos" path="fechamentos/" />
+    <!-- Increment 7: a downloaded update APK lives in private files until
+         the operator taps Instalar and the system installer reads it. -->
+    <files-path name="updates" path="updates/" />
 </paths>
