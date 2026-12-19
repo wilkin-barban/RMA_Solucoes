@@ -48,6 +48,13 @@ data class UpdateOffer(
     val versionCode: Int,
     val notes: String?,
     val publishedAt: String?,
+    /** Where the APK is downloaded from (a path on the API base, Fase 0.4). */
+    val downloadUrl: String? = null,
+    /** The announced SHA-256 the download must match before installing. */
+    val sha256: String? = null,
+    val apkSizeBytes: Long? = null,
+    /** Informational only (§12): read and shown, never a block. */
+    val minSupportedVersionCode: Int? = null,
 )
 
 /**
@@ -63,6 +70,13 @@ class UpdateChecker @Inject constructor(
 ) {
 
     internal var now: () -> Instant = { Instant.now() }
+
+    /** The raw announcement, or null when the check itself failed. */
+    suspend fun fetchRelease(): LatestReleaseDto? = try {
+        gateway.latestRelease()
+    } catch (error: Exception) {
+        null
+    }
 
     suspend fun currentOffer(installedVersionCode: Int): UpdateOffer? {
         val release: LatestReleaseDto = try {
@@ -84,6 +98,10 @@ class UpdateChecker @Inject constructor(
             versionCode = announced.versionCode!!,
             notes = announced.notes,
             publishedAt = announced.publishedAt,
+            downloadUrl = announced.downloadUrl,
+            sha256 = announced.sha256,
+            apkSizeBytes = announced.apkSizeBytes,
+            minSupportedVersionCode = announced.minSupportedVersionCode,
         )
     }
 

@@ -52,6 +52,10 @@ import com.rmasolucoes.app.data.dashboard.RadarPendency
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.UpdateStatusCard
+import com.rmasolucoes.app.ui.components.launchUpdateInstall
+import com.rmasolucoes.app.core.update.UpdateStatus
+import androidx.compose.ui.platform.LocalContext
 import com.rmasolucoes.app.ui.theme.ClaraDangerAccent
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.theme.ClaraViolet
@@ -198,49 +202,24 @@ fun DashboardScreen(
                         }
                     }
 
-                    // Non-blocking update card (§12): notes visible, dismissible,
-                    // never a dialog and never in the way of the work.
-                    state.updateOffer?.let { offer ->
+                    // Non-blocking update (§12, increment 7): the shared
+                    // status card — offer, discreet download progress, the
+                    // verified ready-to-install state, or a calm failure
+                    // with its retry. Never a dialog, never blocking work.
+                    if (state.updateStatus != UpdateStatus.None) {
                         Spacer(Modifier.height(14.dp))
-                        var showNotes by remember(offer.versionCode) { mutableStateOf(false) }
-                        Card(
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.padding(18.dp)) {
-                                Text(
-                                    text = "Atualização disponível — versão ${offer.versionName}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = "Você pode continuar usando o app normalmente. " +
-                                        "A instalação acontece só quando você decidir.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                if (showNotes && !offer.notes.isNullOrBlank()) {
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = offer.notes,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (!offer.notes.isNullOrBlank()) {
-                                        TextButton(onClick = { showNotes = !showNotes }) {
-                                            Text(if (showNotes) "Ocultar novidades" else "Ver novidades")
-                                        }
-                                    }
-                                    TextButton(onClick = viewModel::dismissUpdate) {
-                                        Text("Agora não")
-                                    }
-                                }
-                            }
-                        }
+                        val context = LocalContext.current
+                        UpdateStatusCard(
+                            status = state.updateStatus,
+                            onDismiss = viewModel::dismissUpdate,
+                            onStartDownload = viewModel::startUpdateDownload,
+                            onRetry = viewModel::retryUpdate,
+                            onInstall = {
+                                launchUpdateInstall(context, viewModel.updateManager)
+                            },
+                        )
                     }
+
 
                     // Radar: the same pendencies as the web panel, with the total.
                     Spacer(Modifier.height(20.dp))

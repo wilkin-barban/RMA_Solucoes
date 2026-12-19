@@ -196,6 +196,13 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideUpdateDownloadStore(
+        @ApplicationContext context: Context,
+    ): com.rmasolucoes.app.core.update.UpdateDownloadStore =
+        com.rmasolucoes.app.core.update.DataStoreUpdateDownloadStore(context.updateDataStore)
+
+    @Provides
+    @Singleton
     fun providePartsGateway(api: RmaApi, json: Json): PartsGateway = RetrofitPartsGateway(api, json)
 
     @Provides
