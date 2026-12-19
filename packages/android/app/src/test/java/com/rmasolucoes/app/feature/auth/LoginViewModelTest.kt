@@ -162,4 +162,28 @@ class LoginViewModelTest {
         assertNull(viewModel.uiState.value.errorMessage)
         assertEquals(false, viewModel.uiState.value.isLoading)
     }
+
+    @Test
+    fun `session ending forgets the typed secrets but keeps the email`() = runTest {
+        // Audit H-09: the password and the MFA/recovery codes must not sit
+        // in the form's state after the session they belonged to is gone.
+        val gateway = FakeGateway()
+        val manager = SessionManager(gateway, FakeStore(), deviceName = "Pixel 8")
+        val viewModel = LoginViewModel(manager)
+        viewModel.onEmailChange("op@example.com")
+        viewModel.onPasswordChange("secret-password")
+        viewModel.onCodeChange("123456")
+        viewModel.onRecoveryCodeChange("ABCD-EFGH")
+        advanceUntilIdle()
+
+        manager.restore() // no stored session -> SignedOut
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("", state.password)
+        assertEquals("", state.code)
+        assertEquals("", state.recoveryCode)
+        assertEquals("op@example.com", state.email)
+        assertEquals(LoginStep.Credentials, state.step)
+    }
 }

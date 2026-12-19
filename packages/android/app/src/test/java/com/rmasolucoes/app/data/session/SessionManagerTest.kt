@@ -6,6 +6,7 @@ import com.rmasolucoes.app.core.network.AuthResponseDto
 import com.rmasolucoes.app.core.network.AuthUserDto
 import com.rmasolucoes.app.core.network.MeDto
 import com.rmasolucoes.app.core.network.NetworkException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -30,6 +31,7 @@ class SessionManagerTest {
         var lastLoginDeviceName: String? = null
         var lastLoginClientSeen: Boolean = false
         var refreshCalls = 0
+        var refreshHandler: (suspend (String) -> AuthResponseDto)? = null
         var logoutCalls = 0
         var meResponse: MeDto? = null
 
@@ -54,6 +56,7 @@ class SessionManagerTest {
         override suspend fun refresh(refreshToken: String): AuthResponseDto {
             refreshCalls++
             refreshError?.let { throw it }
+            refreshHandler?.let { return it(refreshToken) }
             return refreshResponse!!
         }
 
@@ -238,5 +241,58 @@ class SessionManagerTest {
         assertEquals(1, gateway.logoutCalls)
         assertNull(store.saved)
         assertEquals(SessionState.SignedOut, manager.state.value)
+    }
+
+    @Test
+    fun `concurrent token reads share one rotation and never re-present the old refresh token`() = runTest {
+        // Audit H-02: two paths asking for a token at the same time used to
+        // rotate twice, and the second rotation presented the refresh token
+        // the first one had just spent — the server reads that as reuse and
+        // revokes the family. Inside the lock the stored session is
+        // re-read, so the second caller reuses the first rotation.
+        val store = FakeStore().apply { saved = stored("a-old", "r-old", accessExp = 500) }
+        val gateway = FakeGateway()
+        gateway.refreshHandler = { token ->
+            assertEquals("r-old", token)
+            kotlinx.coroutines.delay(50)
+            sessionResponse("a-new", "r-new")
+        }
+        val manager = manager(gateway, store)
+
+        val first = async { manager.validAccessToken() }
+        val second = async { manager.validAccessToken() }
+        assertEquals("a-new", first.await())
+        assertEquals("a-new", second.await())
+        assertEquals(1, gateway.refreshCalls)
+        assertEquals("r-new", store.saved?.refreshToken)
+    }
+
+    @Test
+    fun `force refresh refused ends the session and clears the store`() = runTest {
+        // Audit H-05: the authenticator's refresh being refused is what
+        // ends a session — centrally, here, not in each screen.
+        val store = FakeStore().apply { saved = stored("a-old", "r-old", accessExp = 500) }
+        val gateway = FakeGateway().apply { refreshError = ApiException(401, "invalid_refresh") }
+        val manager = manager(gateway, store)
+
+        val error = runCatching { manager.forceRefresh() }.exceptionOrNull()
+        assertTrue(error is ApiException)
+        assertEquals(SessionState.SignedOut, manager.state.value)
+        assertNull(store.saved)
+    }
+
+    @Test
+    fun `force refresh rotates with the latest stored token`() = runTest {
+        val store = FakeStore().apply { saved = stored("a-old", "r-old", accessExp = 500) }
+        val gateway = FakeGateway()
+        gateway.refreshHandler = { token ->
+            assertEquals("r-old", token)
+            sessionResponse("a-new", "r-new")
+        }
+        val manager = manager(gateway, store)
+
+        val fresh = manager.forceRefresh()
+        assertEquals("a-new", fresh.accessToken)
+        assertTrue(manager.state.value is SessionState.Active)
     }
 }

@@ -591,6 +591,7 @@ private fun PartCard(
                     galleryOffset = PhotoGalleryLogic.sideOffset(item, queued, kind),
                     viewModel = viewModel,
                     onOpenGallery = onOpenGallery,
+                    writable = writable,
                 )
                 Spacer(Modifier.height(12.dp))
             }
@@ -614,6 +615,7 @@ private fun PhotoKindSection(
     galleryOffset: Int,
     viewModel: PartsViewModel,
     onOpenGallery: (Int) -> Unit,
+    writable: Boolean,
 ) {
     val total = photos.size
     Column(Modifier.fillMaxWidth()) {
@@ -629,6 +631,17 @@ private fun PhotoKindSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // The add action lives in the universal create button (the
+            // operator's chosen pattern): an empty section says where it
+            // is, so the first photo is never a guessing game (audit H-12).
+            // In a closed month there is no button: no hint either.
+            if (writable) {
+                Text(
+                    "Use o botão + desta tela para adicionar a primeira foto.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(6.dp))
         }
         // A uniform grid across the whole column: three equal cells per

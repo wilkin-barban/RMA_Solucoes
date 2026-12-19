@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.ClosingErrorMessages
 import com.rmasolucoes.app.data.closings.ClosingLogic
+import com.rmasolucoes.app.feature.entries.MaskedDateField
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
 
@@ -126,21 +127,25 @@ private fun InvoiceForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
             supportingText = "Se ficar abaixo do total apurado (${data?.let { BrFormat.brl(it.totalCents) } ?: ""}), " +
                 "o fechamento não pode ser faturado nem pago. Acima, a fatura é o documento oficial.",
         )
-        FormField(
+        MaskedDateField(
             label = "Emissão (dia/mês/ano)",
             value = draft.issuedBr,
             onValueChange = { viewModel.updateInvoiceDraft(draft.copy(issuedBr = it)) },
             enabled = !form.isSaving,
-            keyboardType = KeyboardType.Number,
         )
-        FormField(
+        Spacer(Modifier.height(10.dp))
+        MaskedDateField(
             label = "Vencimento (opcional)",
             value = draft.dueBr,
             onValueChange = { viewModel.updateInvoiceDraft(draft.copy(dueBr = it)) },
             enabled = !form.isSaving,
-            keyboardType = KeyboardType.Number,
-            supportingText = "Em branco, vale o prazo de pagamento do contrato.",
         )
+        Text(
+            text = "Em branco, vale o prazo de pagamento do contrato.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
         Spacer(Modifier.height(4.dp))
         Button(
             onClick = viewModel::saveInvoice,
@@ -296,13 +301,13 @@ private fun PaymentForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
             enabled = !form.isSaving,
             keyboardType = KeyboardType.Number,
         )
-        FormField(
+        MaskedDateField(
             label = "Data de recebimento (dia/mês/ano)",
             value = draft.paidBr,
             onValueChange = { viewModel.updatePaymentDraft(draft.copy(paidBr = it)) },
             enabled = !form.isSaving,
-            keyboardType = KeyboardType.Number,
         )
+        Spacer(Modifier.height(10.dp))
         FormField(
             label = "Referência PIX",
             value = draft.pixReference,

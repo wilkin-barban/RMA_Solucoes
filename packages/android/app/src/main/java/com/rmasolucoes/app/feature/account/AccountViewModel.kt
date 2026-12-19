@@ -86,7 +86,8 @@ class AccountViewModel @Inject constructor(
                 val sessions = gateway.sessions(sessionManager.validAccessToken())
                 _uiState.update { it.copy(isLoading = false, me = me, sessions = sessions) }
             } catch (error: ApiException) {
-                if (error.httpStatus == 401) sessionManager.logout() else showError(error.userMessage)
+                // A 401 reaching this point already went through the authenticator's refresh-and-retry; the session layer ends the session itself when the refresh is refused (audit H-05), so no screen calls logout over a 401 any more.
+                if (error.httpStatus == 401) showError(AuthErrorMessages.SESSION_ENDED) else showError(error.userMessage)
             } catch (error: NetworkException) {
                 showError(error.userMessage)
             } catch (error: Exception) {
@@ -137,7 +138,7 @@ class AccountViewModel @Inject constructor(
                 }
             } catch (error: ApiException) {
                 if (error.httpStatus == 401) {
-                    sessionManager.logout()
+                    showError(AuthErrorMessages.SESSION_ENDED)
                 } else {
                     _uiState.update {
                         it.copy(actionError = AccountErrorMessages.forCode(error.code))
@@ -199,7 +200,7 @@ class AccountViewModel @Inject constructor(
                         },
                     )
                 }
-                if (error.httpStatus == 401) sessionManager.logout()
+                if (error.httpStatus == 401) showError(AuthErrorMessages.SESSION_ENDED)
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(isChangingPassword = false, passwordError = AuthErrorMessages.UNKNOWN)

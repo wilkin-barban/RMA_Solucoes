@@ -2,6 +2,7 @@ package com.rmasolucoes.app.feature.entries
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,7 +39,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -556,8 +564,18 @@ private fun EntryFormContent(state: EntriesUiState, viewModel: EntriesViewModel)
 
             Spacer(Modifier.height(8.dp))
             Text("Pausas e feriado", style = MaterialTheme.typography.labelLarge)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = draft.lunch, onCheckedChange = { checked -> update { it.copy(lunch = checked) } })
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(
+                        value = draft.lunch,
+                        role = Role.Checkbox,
+                        onValueChange = { checked -> update { it.copy(lunch = checked) } },
+                    ),
+            ) {
+                Checkbox(checked = draft.lunch, onCheckedChange = null)
                 Text("Almoço (1h)")
             }
             if (draft.lunch) {
@@ -570,8 +588,18 @@ private fun EntryFormContent(state: EntriesUiState, viewModel: EntriesViewModel)
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = draft.dinner, onCheckedChange = { checked -> update { it.copy(dinner = checked) } })
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(
+                        value = draft.dinner,
+                        role = Role.Checkbox,
+                        onValueChange = { checked -> update { it.copy(dinner = checked) } },
+                    ),
+            ) {
+                Checkbox(checked = draft.dinner, onCheckedChange = null)
                 Text("Janta (1h)")
             }
             if (draft.dinner) {
@@ -585,8 +613,18 @@ private fun EntryFormContent(state: EntriesUiState, viewModel: EntriesViewModel)
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = draft.holiday, onCheckedChange = { checked -> update { it.copy(holiday = checked) } })
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(
+                    value = draft.holiday,
+                    role = Role.Checkbox,
+                    onValueChange = { checked -> update { it.copy(holiday = checked) } },
+                ),
+        ) {
+            Checkbox(checked = draft.holiday, onCheckedChange = null)
             Text("Feriado")
         }
 
@@ -721,50 +759,76 @@ private fun EntryFormContent(state: EntriesUiState, viewModel: EntriesViewModel)
     }
 }
 
+/**
+ * The app's one masked date field (dd/mm/aaaa, cursor-safe): shared by the
+ * entry form and the closing forms, so every date in the app is typed the
+ * same way (audit H-11).
+ */
 @Composable
-private fun MaskedDateField(label: String, value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
+internal fun MaskedDateField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean = true,
+) {
+    MaskedField(
+        label = label,
         value = value,
-        onValueChange = { raw -> onValueChange(formatDateInput(raw)) },
-        label = { Text(label) },
-        placeholder = { Text("dd/mm/aaaa") },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
+        placeholder = "dd/mm/aaaa",
+        mask = EntryFormLogic::maskDateWithCursor,
+        onValueChange = onValueChange,
+        enabled = enabled,
     )
 }
 
 @Composable
 private fun MaskedTimeField(label: String, value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
+    MaskedField(
+        label = label,
         value = value,
-        onValueChange = { raw -> onValueChange(formatTimeInput(raw)) },
-        label = { Text(label) },
-        placeholder = { Text("HH:MM") },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
+        placeholder = "HH:MM",
+        mask = EntryFormLogic::maskTimeWithCursor,
+        onValueChange = onValueChange,
     )
 }
 
-/** Progressive dd/mm/aaaa mask over raw digits. */
-private fun formatDateInput(raw: String): String {
-    val digits = raw.filter { it.isDigit() }.take(8)
-    return buildString {
-        digits.forEachIndexed { index, char ->
-            if (index == 2 || index == 4) append('/')
-            append(char)
+/**
+ * A masked field that owns its cursor (audit H-04). The field state is a
+ * [TextFieldValue]: on every change the mask re-derives the text AND the
+ * selection from the digits the operator actually typed, so a separator
+ * appearing can never push the cursor behind the last digit and permute
+ * the next ones. External changes (an entry loaded for editing, a reset)
+ * replace the text wholesale, with the cursor at the end.
+ */
+@Composable
+private fun MaskedField(
+    label: String,
+    value: String,
+    placeholder: String,
+    mask: (String, Int) -> EntryFormLogic.MaskedText,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean = true,
+) {
+    var fieldValue by remember {
+        mutableStateOf(TextFieldValue(value, TextRange(value.length)))
+    }
+    LaunchedEffect(value) {
+        if (fieldValue.text != value) {
+            fieldValue = TextFieldValue(value, TextRange(value.length))
         }
     }
-}
-
-/** Progressive HH:MM mask over raw digits. */
-private fun formatTimeInput(raw: String): String {
-    val digits = raw.filter { it.isDigit() }.take(4)
-    return buildString {
-        digits.forEachIndexed { index, char ->
-            if (index == 2) append(':')
-            append(char)
-        }
-    }
+    OutlinedTextField(
+        value = fieldValue,
+        onValueChange = { incoming ->
+            val masked = mask(incoming.text, incoming.selection.start)
+            fieldValue = TextFieldValue(masked.text, TextRange(masked.cursor))
+            if (masked.text != value) onValueChange(masked.text)
+        },
+        label = { Text(label) },
+        placeholder = { Text(placeholder) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

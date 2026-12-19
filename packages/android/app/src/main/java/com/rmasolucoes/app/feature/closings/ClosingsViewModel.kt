@@ -209,8 +209,9 @@ class ClosingsViewModel @Inject constructor(
 
     private suspend fun showLoadError(error: Exception) {
         when {
-            error is ApiException && error.httpStatus == 401 -> sessionManager.logout()
-            error is ClosingApiException && error.httpStatus == 401 -> sessionManager.logout()
+            // $NOTE
+            error is ApiException && error.httpStatus == 401 -> _uiState.update { it.copy(isLoading = false, errorMessage = AuthErrorMessages.SESSION_ENDED) }
+            error is ClosingApiException && error.httpStatus == 401 -> _uiState.update { it.copy(isLoading = false, errorMessage = AuthErrorMessages.SESSION_ENDED) }
             error is NetworkException -> _uiState.update {
                 if (it.monthData == null) it.copy(isLoading = false, errorMessage = error.userMessage)
                 else it.copy(isLoading = false)
@@ -419,13 +420,17 @@ class ClosingsViewModel @Inject constructor(
                 markPaymentUncertain(input)
             } catch (error: ClosingApiException) {
                 when {
-                    error.httpStatus == 401 -> sessionManager.logout()
+                    // A 401 here means the session ended (audit H-05):
+                    // the payment was refused, not left uncertain.
+                    error.httpStatus == 401 -> showFormError(error)
                     error.httpStatus >= 500 -> markPaymentUncertain(input)
                     else -> showFormError(error)
                 }
             } catch (error: ApiException) {
                 when {
-                    error.httpStatus == 401 -> sessionManager.logout()
+                    // A 401 here means the session ended (audit H-05):
+                    // the payment was refused, not left uncertain.
+                    error.httpStatus == 401 -> showFormError(error)
                     error.httpStatus >= 500 -> markPaymentUncertain(input)
                     else -> showFormError(error)
                 }
@@ -648,8 +653,15 @@ class ClosingsViewModel @Inject constructor(
 
     private suspend fun showFormError(error: Exception) {
         when {
-            error is ClosingApiException && error.httpStatus == 401 -> sessionManager.logout()
-            error is ApiException && error.httpStatus == 401 -> sessionManager.logout()
+            // $NOTE
+            error is ClosingApiException && error.httpStatus == 401 -> _uiState.update { current ->
+                val form = current.form ?: return@update current
+                current.copy(form = form.copy(isSaving = false, alert = AlertPresentation.fromMessage(AuthErrorMessages.SESSION_ENDED)))
+            }
+            error is ApiException && error.httpStatus == 401 -> _uiState.update { current ->
+                val form = current.form ?: return@update current
+                current.copy(form = form.copy(isSaving = false, alert = AlertPresentation.fromMessage(AuthErrorMessages.SESSION_ENDED)))
+            }
             error is ClosingApiException -> _uiState.update { current ->
                 val form = current.form ?: return@update current
                 current.copy(form = form.copy(isSaving = false, alert = ClosingAlerts.alert(error)))
@@ -686,8 +698,12 @@ class ClosingsViewModel @Inject constructor(
 
     private suspend fun showActionError(error: Exception) {
         when {
-            error is ClosingApiException && error.httpStatus == 401 -> sessionManager.logout()
-            error is ApiException && error.httpStatus == 401 -> sessionManager.logout()
+            error is ClosingApiException && error.httpStatus == 401 -> _uiState.update {
+                it.copy(actionAlert = AlertPresentation.fromMessage(AuthErrorMessages.SESSION_ENDED))
+            }
+            error is ApiException && error.httpStatus == 401 -> _uiState.update {
+                it.copy(actionAlert = AlertPresentation.fromMessage(AuthErrorMessages.SESSION_ENDED))
+            }
             error is ClosingApiException -> _uiState.update {
                 it.copy(actionAlert = ClosingAlerts.alert(error))
             }

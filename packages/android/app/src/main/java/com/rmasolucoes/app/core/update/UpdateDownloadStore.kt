@@ -18,6 +18,14 @@ interface UpdateDownloadStore {
     val record: Flow<UpdateDownloadRecord?>
     suspend fun save(record: UpdateDownloadRecord)
     suspend fun clear()
+
+    /**
+     * The version the operator last went to the system installer for
+     * (audit H-03), persisted: the excursion can kill the process, and the
+     * honest «the install did not complete» state must survive that.
+     */
+    val installAttemptedVersionCode: Flow<Int?>
+    suspend fun setInstallAttempted(versionCode: Int?)
 }
 
 class DataStoreUpdateDownloadStore(
@@ -54,8 +62,19 @@ class DataStoreUpdateDownloadStore(
         }
     }
 
+    override val installAttemptedVersionCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[KEY_INSTALL_ATTEMPTED] }
+
+    override suspend fun setInstallAttempted(versionCode: Int?) {
+        dataStore.edit { prefs ->
+            if (versionCode == null) prefs.remove(KEY_INSTALL_ATTEMPTED)
+            else prefs[KEY_INSTALL_ATTEMPTED] = versionCode
+        }
+    }
+
     override suspend fun clear() {
         dataStore.edit { prefs ->
+            prefs.remove(KEY_INSTALL_ATTEMPTED)
             prefs.remove(KEY_VERSION_CODE)
             prefs.remove(KEY_VERSION_NAME)
             prefs.remove(KEY_NOTES)
@@ -74,5 +93,6 @@ class DataStoreUpdateDownloadStore(
         val KEY_SIZE_BYTES = longPreferencesKey("update_download_size_bytes")
         val KEY_PHASE = stringPreferencesKey("update_download_phase")
         val KEY_FILE_NAME = stringPreferencesKey("update_download_file_name")
+        val KEY_INSTALL_ATTEMPTED = intPreferencesKey("update_install_attempted_version_code")
     }
 }

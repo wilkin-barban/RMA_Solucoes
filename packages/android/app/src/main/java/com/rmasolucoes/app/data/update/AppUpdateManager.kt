@@ -50,6 +50,7 @@ class AppUpdateManager @Inject constructor(
     private val downloadStore: com.rmasolucoes.app.core.update.UpdateDownloadStore,
     private val dismissalStore: UpdateDismissalStore,
     private val downloadTask: UpdateDownloadTask,
+    private val installedVersion: com.rmasolucoes.app.core.update.InstalledVersionProvider,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -72,10 +73,27 @@ class AppUpdateManager @Inject constructor(
     @Volatile
     private var autoDownloadStartedFor: Int? = null
 
+    /**
+     * The versionCode the operator last went to the system installer for
+     * (audit H-03), mirrored from the persisted store: the excursion to
+     * the installer can kill this process, and the honest state must be
+     * rebuilt on return regardless. When a recompute finds that version
+     * still not installed, the Ready card says the install did not
+     * complete instead of implying success.
+     */
+    @Volatile
+    private var installAttemptedFor: Int? = null
+
     init {
         scope.launch {
             downloadStore.record.collect { latest ->
                 record = latest
+                recompute()
+            }
+        }
+        scope.launch {
+            downloadStore.installAttemptedVersionCode.collect { attempted ->
+                installAttemptedFor = attempted
                 recompute()
             }
         }
@@ -139,7 +157,23 @@ class AppUpdateManager @Inject constructor(
     suspend fun retry() {
         downloadTask.discard(context)
         autoDownloadStartedFor = null
+        installAttemptedFor = null
+        downloadStore.setInstallAttempted(null)
         refresh()
+    }
+
+    /**
+     * The operator tapped «Instalar» and is being handed to the system
+     * installer for the ready version. Remembered so the next recompute
+     * can tell a completed install (the package really changed) from a
+     * return with the old version still in place (audit H-03).
+     */
+    fun noteInstallLaunched() {
+        val attempted = record
+            ?.takeIf { it.phase == com.rmasolucoes.app.core.update.UpdatePhase.READY }
+            ?.versionCode
+        installAttemptedFor = attempted
+        scope.launch { downloadStore.setInstallAttempted(attempted) }
     }
 
     private fun enqueueDownload(offer: com.rmasolucoes.app.core.update.UpdateOffer) {
@@ -161,8 +195,13 @@ class AppUpdateManager @Inject constructor(
     }
 
     private suspend fun recompute() {
-        _status.value = UpdateDownloadLogic.resolveStatus(
-            installedVersionCode = BuildConfig.APP_VERSION_CODE,
+        // The installed version is read from the package manager on every
+        // recompute (audit H-03/H-10): a build-time constant of the
+        // still-running process cannot know whether the system installer
+        // really replaced the package while the operator was away.
+        val installedCode = installedVersion.versionCode()
+        val resolved = UpdateDownloadLogic.resolveStatus(
+            installedVersionCode = installedCode,
             release = lastRelease,
             record = record,
             workRunning = workRunning,
@@ -171,6 +210,18 @@ class AppUpdateManager @Inject constructor(
             dismissedAtEpochMs = dismissalStore.dismissedAtEpochMs(),
             nowEpochMs = System.currentTimeMillis(),
         )
+        val attempted = installAttemptedFor
+        _status.value = when {
+            attempted != null && installedCode >= attempted -> {
+                // The install did land: the attempt is history.
+                installAttemptedFor = null
+                scope.launch { downloadStore.setInstallAttempted(null) }
+                resolved
+            }
+            resolved is UpdateStatus.Ready && attempted == resolved.offer.versionCode ->
+                resolved.copy(installAttemptFailed = true)
+            else -> resolved
+        }
     }
 
     // -- Installation: always an explicit tap, out to the system. --------

@@ -203,8 +203,9 @@ class EntriesViewModel @Inject constructor(
 
     private suspend fun showLoadError(error: Exception) {
         when {
-            error is ApiException && error.httpStatus == 401 -> sessionManager.logout()
-            error is EntryApiException && error.httpStatus == 401 -> sessionManager.logout()
+            // $NOTE
+            error is ApiException && error.httpStatus == 401 -> _uiState.update { it.copy(isLoading = false, errorMessage = AuthErrorMessages.SESSION_ENDED) }
+            error is EntryApiException && error.httpStatus == 401 -> _uiState.update { it.copy(isLoading = false, errorMessage = AuthErrorMessages.SESSION_ENDED) }
             error is NetworkException -> _uiState.update {
                 if (it.monthData == null) it.copy(isLoading = false, errorMessage = error.userMessage)
                 else it.copy(isLoading = false)
@@ -372,7 +373,7 @@ class EntriesViewModel @Inject constructor(
                 loadMonth()
             } catch (error: EntryApiException) {
                 if (error.httpStatus == 401) {
-                    sessionManager.logout()
+                    // Session over (audit H-05): the gate reacts on its own.
                     return@launch
                 }
                 val alert = EntryAlerts.saveAlert(error.code, error.serverMessage, error.detail)
@@ -417,7 +418,7 @@ class EntriesViewModel @Inject constructor(
                 loadMonth()
             } catch (error: EntryApiException) {
                 if (error.httpStatus == 401) {
-                    sessionManager.logout()
+                    // Session over (audit H-05): the gate reacts on its own.
                     return@launch
                 }
                 _uiState.update { it.copy(actionError = error.userMessage) }

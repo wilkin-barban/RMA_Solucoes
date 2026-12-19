@@ -174,4 +174,25 @@ class UpdateDownloadLogicTest {
         assertTrue(status is UpdateStatus.Available)
         assertEquals(3, (status as UpdateStatus.Available).offer.versionCode)
     }
+
+    // -- Audit H-06: announced notes arrive HTML-entity-encoded -----------
+
+    @Test
+    fun releaseNotesDecodeHtmlEntities() {
+        assertEquals(
+            "Melhorias:\n- Painel mais rápido & estável",
+            ReleaseNotesText.decode("Melhorias:&#10;- Painel mais rápido &amp; estável"),
+        )
+        assertEquals("Acentuação: çãõ", ReleaseNotesText.decode("Acentua&#231;&#227;o: &#231;&#227;&#245;"))
+        assertEquals("Hex ç vira ç", ReleaseNotesText.decode("Hex &#xE7; vira &#xE7;"))
+        // Plain text passes through untouched.
+        assertEquals("Sem entidades.", ReleaseNotesText.decode("Sem entidades."))
+    }
+
+    @Test
+    fun offersCarryDecodedNotes() {
+        val status = resolve(release = release(code = 2).copy(notes = "Linha 1&#10;Linha 2"))
+        val available = status as UpdateStatus.Available
+        assertEquals("Linha 1\nLinha 2", available.offer.notes)
+    }
 }

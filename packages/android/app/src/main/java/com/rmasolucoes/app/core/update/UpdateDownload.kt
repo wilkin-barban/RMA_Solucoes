@@ -26,8 +26,17 @@ sealed interface UpdateStatus {
     /** The announced APK is downloading in the background. */
     data class Downloading(val offer: UpdateOffer, val percent: Int?) : UpdateStatus
 
-    /** The APK is downloaded and its SHA-256 matched the announcement. */
-    data class Ready(val offer: UpdateOffer) : UpdateStatus
+    /**
+     * The APK is downloaded and its SHA-256 matched the announcement.
+     * [installAttemptFailed] is set when the operator already went to the
+     * system installer for this version and came back with the previous
+     * version still installed (audit H-03): the card then says so honestly
+     * instead of implying the update happened.
+     */
+    data class Ready(
+        val offer: UpdateOffer,
+        val installAttemptFailed: Boolean = false,
+    ) : UpdateStatus
 
     /** The download or its verification failed; nothing is offered to install. */
     data class Failed(val offer: UpdateOffer, val failure: UpdateFailure) : UpdateStatus
@@ -102,7 +111,7 @@ object UpdateDownloadLogic {
     fun offerFromRecord(record: UpdateDownloadRecord): UpdateOffer = UpdateOffer(
         versionName = record.versionName,
         versionCode = record.versionCode,
-        notes = record.notes,
+        notes = ReleaseNotesText.decode(record.notes),
         publishedAt = null,
         downloadUrl = null,
         sha256 = record.sha256,
@@ -113,7 +122,7 @@ object UpdateDownloadLogic {
     fun offerFromRelease(release: LatestReleaseDto): UpdateOffer = UpdateOffer(
         versionName = release.versionName!!,
         versionCode = release.versionCode!!,
-        notes = release.notes,
+        notes = ReleaseNotesText.decode(release.notes),
         publishedAt = release.publishedAt,
         downloadUrl = release.downloadUrl,
         sha256 = release.sha256,
