@@ -16,9 +16,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -65,7 +69,10 @@ import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.PartErrorMessages
 import com.rmasolucoes.app.core.network.PartPhotoDto
 import com.rmasolucoes.app.data.entries.EntryFormLogic
+import com.rmasolucoes.app.data.parts.GalleryPhoto
+import com.rmasolucoes.app.data.parts.GalleryPhotoSource
 import com.rmasolucoes.app.data.parts.PartDraft
+import com.rmasolucoes.app.data.parts.PhotoGalleryLogic
 import com.rmasolucoes.app.data.parts.PartWithPhotos
 import com.rmasolucoes.app.data.parts.QueuedPhoto
 import com.rmasolucoes.app.data.parts.QueuedPhotoState
@@ -78,18 +85,6 @@ import kotlinx.coroutines.withContext
 
 /** Where a new photo is headed: one part, one side. */
 private data class PhotoTarget(val partId: String, val kind: String)
-
-/** One cell of a photo side's grid: already on the server, or still in the upload queue. */
-private sealed interface PhotoCell {
-    data class Server(val photo: PartPhotoDto) : PhotoCell
-    data class Queued(val record: QueuedPhoto) : PhotoCell
-}
-
-/** What the full-screen viewer is showing: a server photo or a queued local one. */
-private sealed interface ViewerTarget {
-    data class Server(val partId: String, val photoId: String) : ViewerTarget
-    data class Queued(val id: String) : ViewerTarget
-}
 
 /**
  * Peças of one visit (Fase 1, increment 4): the server's parts with their
@@ -110,7 +105,8 @@ fun PartsScreen(
     var pendingCameraTarget by remember { mutableStateOf<PhotoTarget?>(null) }
     var galleryTarget by remember { mutableStateOf<PhotoTarget?>(null) }
     var cameraDenied by remember { mutableStateOf(false) }
-    var viewer by remember { mutableStateOf<ViewerTarget?>(null) }
+    var gallery by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var addChoice by remember { mutableStateOf<PhotoTarget?>(null) }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -139,6 +135,25 @@ fun PartsScreen(
             cameraDenied = true
         }
         pendingCameraTarget = null
+    }
+
+    fun startCamera(target: PhotoTarget) {
+        val granted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.CAMERA,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            captureTarget = target
+        } else {
+            pendingCameraTarget = target
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    fun startGallery(target: PhotoTarget) {
+        galleryTarget = target
+        galleryLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+        )
     }
 
     LaunchedEffect(Unit) { viewModel.load() }
@@ -258,26 +273,8 @@ fun PartsScreen(
                             queued = state.queuedPhotos.filter { it.partId == item.part.id },
                             writable = writable,
                             viewModel = viewModel,
-                            onAddFromCamera = { kind ->
-                                val target = PhotoTarget(item.part.id, kind)
-                                val granted = ContextCompat.checkSelfPermission(
-                                    context, Manifest.permission.CAMERA,
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (granted) {
-                                    captureTarget = target
-                                } else {
-                                    pendingCameraTarget = target
-                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                }
-                            },
-                            onAddFromGallery = { kind ->
-                                galleryTarget = PhotoTarget(item.part.id, kind)
-                                galleryLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
-                            onViewServer = { photoId -> viewer = ViewerTarget.Server(item.part.id, photoId) },
-                            onViewQueued = { id -> viewer = ViewerTarget.Queued(id) },
+                            onAddChoice = { kind -> addChoice = PhotoTarget(item.part.id, kind) },
+                            onOpenGallery = { index -> gallery = item.part.id to index },
                         )
                         Spacer(Modifier.height(12.dp))
                     }
@@ -336,12 +333,42 @@ fun PartsScreen(
         )
     }
 
-    viewer?.let { target ->
-        PhotoViewer(
-            target = target,
-            viewModel = viewModel,
-            onClose = { viewer = null },
+    addChoice?.let { target ->
+        AlertDialog(
+            onDismissRequest = { addChoice = null },
+            title = { Text("Adicionar foto do ${PhotoGalleryLogic.sideLabel(target.kind)}") },
+            text = { Text("Tire uma foto agora ou escolha uma que já está no aparelho.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    addChoice = null
+                    startCamera(target)
+                }) { Text("Câmera") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    addChoice = null
+                    startGallery(target)
+                }) { Text("Galeria") }
+            },
         )
+    }
+
+    gallery?.let { (partId, initialIndex) ->
+        val item = state.data?.items?.firstOrNull { it.part.id == partId }
+        if (item != null) {
+            PhotoGallery(
+                item = item,
+                queued = state.queuedPhotos.filter { it.partId == partId },
+                initialIndex = initialIndex,
+                writable = viewModel.writable(),
+                viewModel = viewModel,
+                onClose = { gallery = null },
+                onDeleteServer = { photo ->
+                    gallery = null
+                    viewModel.requestDeletePhoto(item, photo)
+                },
+            )
+        }
     }
 }
 
@@ -400,10 +427,8 @@ private fun PartCard(
     queued: List<QueuedPhoto>,
     writable: Boolean,
     viewModel: PartsViewModel,
-    onAddFromCamera: (String) -> Unit,
-    onAddFromGallery: (String) -> Unit,
-    onViewServer: (String) -> Unit,
-    onViewQueued: (String) -> Unit,
+    onAddChoice: (String) -> Unit,
+    onOpenGallery: (Int) -> Unit,
 ) {
     val part = item.part
     Card(
@@ -438,36 +463,23 @@ private fun PartCard(
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
-            PhotoKindSection(
-                partId = part.id,
-                title = "Antes",
-                kind = "BEFORE",
-                serverPhotos = item.photosOfKind("BEFORE"),
-                queued = queued.filter { it.kind == "BEFORE" },
-                writable = writable,
-                viewModel = viewModel,
-                onAddFromCamera = onAddFromCamera,
-                onAddFromGallery = onAddFromGallery,
-                onViewServer = onViewServer,
-                onViewQueued = onViewQueued,
-                onDeleteServer = { photo -> viewModel.requestDeletePhoto(item, photo) },
-            )
-            Spacer(Modifier.height(12.dp))
-            PhotoKindSection(
-                partId = part.id,
-                title = "Depois",
-                kind = "AFTER",
-                serverPhotos = item.photosOfKind("AFTER"),
-                queued = queued.filter { it.kind == "AFTER" },
-                writable = writable,
-                viewModel = viewModel,
-                onAddFromCamera = onAddFromCamera,
-                onAddFromGallery = onAddFromGallery,
-                onViewServer = onViewServer,
-                onViewQueued = onViewQueued,
-                onDeleteServer = { photo -> viewModel.requestDeletePhoto(item, photo) },
-            )
+            Spacer(Modifier.height(14.dp))
+            // Antes and Depois side by side, one column per side, so the
+            // comparison the operator makes is the layout itself.
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PhotoGalleryLogic.SIDES.forEach { kind ->
+                    PhotoKindSection(
+                        photos = PhotoGalleryLogic.forSide(item, queued, kind),
+                        kind = kind,
+                        galleryOffset = PhotoGalleryLogic.sideOffset(item, queued, kind),
+                        writable = writable,
+                        viewModel = viewModel,
+                        onAddChoice = onAddChoice,
+                        onOpenGallery = onOpenGallery,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
 
             if (writable) {
                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
@@ -483,165 +495,157 @@ private fun PartCard(
 
 @Composable
 private fun PhotoKindSection(
-    partId: String,
-    title: String,
+    photos: List<GalleryPhoto>,
     kind: String,
-    serverPhotos: List<PartPhotoDto>,
-    queued: List<QueuedPhoto>,
+    galleryOffset: Int,
     writable: Boolean,
     viewModel: PartsViewModel,
-    onAddFromCamera: (String) -> Unit,
-    onAddFromGallery: (String) -> Unit,
-    onViewServer: (String) -> Unit,
-    onViewQueued: (String) -> Unit,
-    onDeleteServer: (PartPhotoDto) -> Unit,
+    onAddChoice: (String) -> Unit,
+    onOpenGallery: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val total = serverPhotos.size + queued.size
-    Text(
-        "$title · $total de ${PartErrorMessages.MAX_PHOTOS_PER_KIND}",
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-    )
-    Spacer(Modifier.height(6.dp))
-    if (total == 0) {
+    val total = photos.size
+    val showAdd = writable && total < PartErrorMessages.MAX_PHOTOS_PER_KIND
+    Column(modifier) {
         Text(
-            "Nenhuma foto.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            "${PhotoGalleryLogic.sideLabel(kind)} · $total de ${PartErrorMessages.MAX_PHOTOS_PER_KIND}",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
         )
-    } else {
-        // At most 5 server photos per side plus a few queued ones: plain
-        // rows of three, no nested lazy grid inside the scrolling column.
-        val cells: List<PhotoCell> =
-            serverPhotos.map { PhotoCell.Server(it) } + queued.map { PhotoCell.Queued(it) }
-        cells.chunked(3).forEach { rowCells ->
+        Spacer(Modifier.height(6.dp))
+        if (total == 0) {
+            Text(
+                "Nenhuma foto ainda",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(6.dp))
+        }
+        // A uniform grid: two equal cells per row inside the side's column,
+        // server photos and queued ones in the gallery's own order, and the
+        // add tile as the last cell while the side has room.
+        val cellCount = total + if (showAdd) 1 else 0
+        (0 until cellCount).chunked(2).forEach { rowIndices ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rowCells.forEach { cell ->
-                    when (cell) {
-                        is PhotoCell.Server -> ServerPhotoThumb(
-                            partId = partId,
-                            photo = cell.photo,
+                rowIndices.forEach { cellIndex ->
+                    if (cellIndex < total) {
+                        val photo = photos[cellIndex]
+                        PhotoThumb(
+                            photo = photo,
                             viewModel = viewModel,
-                            onClick = { onViewServer(cell.photo.id) },
-                            onDelete = if (writable) ({ onDeleteServer(cell.photo) }) else null,
+                            onClick = { onOpenGallery(galleryOffset + cellIndex) },
+                            modifier = Modifier.weight(1f),
                         )
-                        is PhotoCell.Queued -> QueuedPhotoThumb(
-                            record = cell.record,
-                            viewModel = viewModel,
-                            onClick = { onViewQueued(cell.record.id) },
+                    } else {
+                        AddPhotoTile(
+                            onClick = { onAddChoice(kind) },
+                            modifier = Modifier.weight(1f),
                         )
                     }
+                }
+                if (rowIndices.size == 1) {
+                    Spacer(Modifier.weight(1f))
                 }
             }
             Spacer(Modifier.height(8.dp))
         }
     }
-    if (writable && total < PartErrorMessages.MAX_PHOTOS_PER_KIND) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { onAddFromCamera(kind) }) { Text("Câmera") }
-            OutlinedButton(onClick = { onAddFromGallery(kind) }) { Text("Galeria") }
-        }
-    }
 }
 
 @Composable
-private fun ServerPhotoThumb(
-    partId: String,
-    photo: PartPhotoDto,
+private fun PhotoThumb(
+    photo: GalleryPhoto,
     viewModel: PartsViewModel,
     onClick: () -> Unit,
-    onDelete: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
-    var bytes by remember(photo.id) { mutableStateOf<ByteArray?>(null) }
-    var attempted by remember(photo.id) { mutableStateOf(false) }
-    LaunchedEffect(photo.id) {
-        bytes = viewModel.serverPhotoBytes(partId, photo.id)
+    var bytes by remember(photo.key) { mutableStateOf<ByteArray?>(null) }
+    var attempted by remember(photo.key) { mutableStateOf(false) }
+    LaunchedEffect(photo.key) {
+        bytes = when (photo.source) {
+            GalleryPhotoSource.SERVER ->
+                viewModel.serverPhotoBytes(photo.partId, photo.serverPhoto!!.id)
+            GalleryPhotoSource.QUEUED -> withContext(Dispatchers.IO) {
+                runCatching { viewModel.queuedPhotoFile(photo.key).readBytes() }.getOrNull()
+            }
+        }
         attempted = true
     }
-    Box(
-        modifier = Modifier
-            .size(104.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick),
-    ) {
-        if (attempted && bytes == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    "Foto",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            PhotoImage(bytes = bytes, contentDescription = "Foto da peça")
-        }
-        if (onDelete != null) {
-            TextButton(
-                onClick = onDelete,
-                modifier = Modifier.align(Alignment.BottomEnd),
-            ) {
-                Text("Excluir", color = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
-}
-
-@Composable
-private fun QueuedPhotoThumb(
-    record: QueuedPhoto,
-    viewModel: PartsViewModel,
-    onClick: () -> Unit,
-) {
-    var bytes by remember(record.id) { mutableStateOf<ByteArray?>(null) }
-    LaunchedEffect(record.id) {
-        bytes = withContext(Dispatchers.IO) {
-            runCatching { viewModel.queuedPhotoFile(record.id).readBytes() }.getOrNull()
-        }
-    }
-    Column {
+    Column(modifier) {
         Box(
             modifier = Modifier
-                .size(104.dp)
+                .fillMaxWidth()
+                .aspectRatio(1f)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(onClick = onClick),
         ) {
-            PhotoImage(bytes = bytes, contentDescription = "Foto aguardando envio")
-        }
-        Spacer(Modifier.height(4.dp))
-        when (record.state) {
-            QueuedPhotoState.PENDING -> Text(
-                "Aguardando envio",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            QueuedPhotoState.UPLOADING -> Text(
-                "Enviando…",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            QueuedPhotoState.ERROR -> {
+            if (photo.isPending) {
+                PhotoImage(bytes = bytes, contentDescription = "Foto aguardando envio")
+            } else if (attempted && bytes == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "Foto",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                PhotoImage(bytes = bytes, contentDescription = "Foto da peça")
+            }
+            // A queued photo never looks like a saved one: its state rides
+            // on the thumbnail itself, in the queue's own words.
+            photo.pendingLabel?.let { label ->
                 Text(
-                    "Erro no envio",
+                    label,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.error,
+                    color = if (photo.queued?.state == QueuedPhotoState.ERROR) {
+                        MaterialTheme.colorScheme.onError
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            if (photo.queued?.state == QueuedPhotoState.ERROR) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                        )
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
                 )
-                Text(
-                    PartErrorMessages.forError(record.lastErrorCode),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row {
-                    TextButton(onClick = { viewModel.retryQueued(record.id) }) { Text("Tentar de novo") }
-                    TextButton(onClick = { viewModel.discardQueued(record.id) }) {
-                        Text("Descartar", color = MaterialTheme.colorScheme.error)
-                    }
-                }
             }
+        }
+    }
+}
+
+@Composable
+private fun AddPhotoTile(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Filled.Add,
+                contentDescription = "Adicionar foto",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                "Adicionar",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }
@@ -757,23 +761,35 @@ private fun PartFormContent(
     }
 }
 
-// --- Full-screen viewer ------------------------------------------------------------
+// --- Full-screen gallery -----------------------------------------------------------
 
+/**
+ * The part's gallery: every saved photo and every queued one, Antes before
+ * Depois, in the order [PhotoGalleryLogic.gallery] fixes. A queued photo
+ * carries its "not sent yet" label here too, and a parked one its retry and
+ * discard; deleting a server photo goes through the screen's existing
+ * confirmation (the gallery closes first, so the dialog is never stacked
+ * behind this one).
+ */
 @Composable
-private fun PhotoViewer(
-    target: ViewerTarget,
+private fun PhotoGallery(
+    item: PartWithPhotos,
+    queued: List<QueuedPhoto>,
+    initialIndex: Int,
+    writable: Boolean,
     viewModel: PartsViewModel,
     onClose: () -> Unit,
+    onDeleteServer: (PartPhotoDto) -> Unit,
 ) {
-    var bytes by remember(target) { mutableStateOf<ByteArray?>(null) }
-    LaunchedEffect(target) {
-        bytes = when (target) {
-            is ViewerTarget.Server -> viewModel.serverPhotoBytes(target.partId, target.photoId)
-            is ViewerTarget.Queued -> withContext(Dispatchers.IO) {
-                runCatching { viewModel.queuedPhotoFile(target.id).readBytes() }.getOrNull()
-            }
-        }
+    val photos = remember(item, queued) { PhotoGalleryLogic.gallery(item, queued) }
+    if (photos.isEmpty()) {
+        LaunchedEffect(Unit) { onClose() }
+        return
     }
+    val pagerState = rememberPagerState(
+        initialPage = initialIndex.coerceIn(0, photos.lastIndex),
+        pageCount = { photos.size },
+    )
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -783,13 +799,99 @@ private fun PhotoViewer(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            PhotoImage(bytes = bytes, contentDescription = "Foto ampliada")
-            TextButton(
-                onClick = onClose,
-                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                GalleryPage(photo = photos[page], viewModel = viewModel)
+            }
+            val current = photos[pagerState.currentPage.coerceIn(0, photos.lastIndex)]
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Fechar")
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        PhotoGalleryLogic.sideLabel(current.kind),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        PhotoGalleryLogic.positionLabel(pagerState.currentPage, photos.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onClose) { Text("Fechar") }
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                current.pendingLabel?.let { label ->
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (current.queued?.state == QueuedPhotoState.ERROR) {
+                            MaterialTheme.colorScheme.onError
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (current.queued?.state == QueuedPhotoState.ERROR) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                            )
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (writable) {
+                    when {
+                        current.serverPhoto != null -> TextButton(
+                            onClick = { onDeleteServer(current.serverPhoto) },
+                        ) {
+                            Text("Excluir foto", color = MaterialTheme.colorScheme.error)
+                        }
+                        current.queued?.state == QueuedPhotoState.ERROR -> Row {
+                            TextButton(onClick = { viewModel.retryQueued(current.key) }) {
+                                Text("Tentar de novo")
+                            }
+                            TextButton(onClick = { viewModel.discardQueued(current.key) }) {
+                                Text("Descartar", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun GalleryPage(photo: GalleryPhoto, viewModel: PartsViewModel) {
+    var bytes by remember(photo.key) { mutableStateOf<ByteArray?>(null) }
+    LaunchedEffect(photo.key) {
+        bytes = when (photo.source) {
+            GalleryPhotoSource.SERVER ->
+                viewModel.serverPhotoBytes(photo.partId, photo.serverPhoto!!.id)
+            GalleryPhotoSource.QUEUED -> withContext(Dispatchers.IO) {
+                runCatching { viewModel.queuedPhotoFile(photo.key).readBytes() }.getOrNull()
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().padding(vertical = 64.dp), contentAlignment = Alignment.Center) {
+        PhotoImage(bytes = bytes, contentDescription = "Foto ampliada")
     }
 }

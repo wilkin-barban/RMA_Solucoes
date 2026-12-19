@@ -126,6 +126,20 @@ que usa el panel web (`/api/entries`, `/entries/preview`,
   almacenamiento). Toda foto se comprime antes de subir (lado mayor
   2048 px, JPEG 85, rotación EXIF aplicada). Miniaturas, visor a pantalla
   completa y borrado con confirmación.
+- **Vista de fotos lado a lado y galería** (mejora de diseño pedida por
+  Wilkin el 19/12/2026): los dos lados de una pieza se muestran en
+  paralelo —columna «Antes · N de 5» y columna «Depois · N de 5»— con
+  rejilla uniforme de miniaturas cuadradas y la casilla «Adicionar»
+  integrada en la rejilla de cada lado (abre la elección Câmera/Galeria).
+  Al tocar una foto se abre la **galería a pantalla completa** con todas
+  las fotos de la pieza —las guardadas en el servidor y las que están por
+  enviar—, en el orden que fija `PhotoGalleryLogic` (Antes antes que
+  Depois; el servidor antes que la cola dentro de cada lado), con
+  indicador «N de total», etiqueta del lado y borrado con la confirmación
+  de siempre. Una foto en cola lleva su sello —«Aguardando envio»,
+  «Enviando…» o «Erro no envio»— sobre la miniatura y dentro de la
+  galería, para que nunca se confunda con una ya guardada; la aparcada
+  por error ofrece «Tentar de novo» y «Descartar» desde la galería.
 - **Cola de subida persistente**: la foto queda primero en local
   (fichero + registro en DataStore) con su sello visible —«Aguardando
   envio», «Enviando…», «Erro no envio» con «Tentar de novo» y
