@@ -12,6 +12,7 @@ import { aiIsAvailable, browserMascotStorage, claimNamingInvite, clearMascotName
 import { canOpenClosing, guidanceMessage, operationalModules, reminderScope } from './support-reminders.mjs';
 import { createTutorialGate, parseTutorialCommand, stepAfter, tutorialDismissKey, tutorialScripts } from './support-tutorial.mjs';
 import { parseAskCommand } from './support-commands.mjs';
+import { appReleaseCard } from './support-app-release.mjs';
 import { canPlayIdle, IDLE_ENTER_MS, IDLE_EXIT_MS, nextIdleDelayMs, pickIdleAct } from './support-mascot-idle.mjs';
 
 const pdfName = 'central-noturna-guia-primeiros-passos.pdf';
@@ -44,6 +45,38 @@ export function mascotPreference(userId) {
 export function rememberMascot(userId, on) {
   try { localStorage.setItem('rma.support.mascot.'+userId,on?'on':'off'); } catch {}
 }
+function AndroidAppCard(){
+  const [card,setCard]=useState(null), [failed,setFailed]=useState(false), [attempt,setAttempt]=useState(0);
+  useEffect(()=>{
+    let alive=true;
+    api.appLatestRelease()
+      .then(release=>{ if(alive){ setCard(appReleaseCard(release)); setFailed(false); } })
+      .catch(()=>{ if(alive) setFailed(true); });
+    return ()=>{ alive=false; };
+  },[attempt]);
+  return (
+    <section className="panel support-card" aria-labelledby="support-android-title">
+      <h2 id="support-android-title">Aplicativo Android</h2>
+      {card?.available ? <>
+        <p><strong>Central Noturna · {card.versionLabel}</strong>{card.publishedLabel && <> · Publicado em {card.publishedLabel}</>}{card.sizeLabel && <> · {card.sizeLabel}</>}</p>
+        <p>Instale no celular Android para registrar visitas, peças e fechamentos fora do computador. É o mesmo painel: o que você faz no aplicativo aparece aqui, e o que faz aqui aparece no aplicativo.</p>
+        {card.noteLines.length>0 && <>
+          <p><strong>Novidades desta versão</strong></p>
+          <ul className="support-app-notes">{card.noteLines.map((line,index)=><li key={index}>{line}</li>)}</ul>
+        </>}
+        <a data-support-target="support-android-download" className="btn btn-primary" href={card.downloadUrl} download>Baixar aplicativo Android</a>
+        <p>Ao abrir o arquivo baixado, o Android pode pedir sua permissão para instalar aplicativos vindos do navegador. Depois de instalado, entre com o mesmo e-mail e a mesma senha do painel.</p>
+      </> : failed ? <>
+        <p>Não foi possível verificar a versão do aplicativo agora. Confira a conexão e tente novamente.</p>
+        <button data-support-target="support-android-retry" type="button" className="btn" onClick={()=>{setCard(null);setFailed(false);setAttempt(value=>value+1);}}>Tentar novamente</button>
+      </> : card ? <>
+        <p><strong>Em breve:</strong> a primeira versão está em preparação.</p>
+        <p>Quando ela for publicada, este cartão vai mostrar a versão e o botão de download do aplicativo Android da Central Noturna — sempre a versão mais nova, servida por este painel.</p>
+        <button data-support-target="support-android-download" type="button" className="btn" disabled>Baixar aplicativo Android</button>
+      </> : <p>Verificando a versão do aplicativo…</p>}
+    </section>
+  );
+}
 export default function Support({ userId, preference, onToggle, settings, onConfigChanged, settingsError, reloadSettings }) {
   const [error,setError]=useState(''), [downloading,download]=useState(false), [guideVersion,setGuideVersion]=useState('');
   const [helpOpen,setHelpOpen]=useState(false);
@@ -73,7 +106,7 @@ export default function Support({ userId, preference, onToggle, settings, onConf
       <p>Guia, suporte técnico e ajuda para operar a Central Noturna.</p>
       {helpOpen && <section className="panel support-card support-help" aria-label="Ajuda do módulo Suporte">
         <h2>Como usar esta tela</h2>
-        <p>Baixe o guia em PDF, fale com o suporte técnico, ative ou oculte a mascote e dê um nome a ela. A mascote, o guia local e o tutorial funcionam sem IA; o DeepSeek só é necessário para o modo livre do chat. Quem administra o painel configura o provedor no cartão Configurar DeepSeek.</p>
+        <p>Baixe o guia em PDF, baixe o aplicativo Android quando ele estiver publicado, fale com o suporte técnico, ative ou oculte a mascote e dê um nome a ela. A mascote, o guia local e o tutorial funcionam sem IA; o DeepSeek só é necessário para o modo livre do chat. Quem administra o painel configura o provedor no cartão Configurar DeepSeek.</p>
         <button data-support-explain="mascot-tutorial-open" type="button" className="btn" onClick={()=>{setHelpOpen(false);window.dispatchEvent(new CustomEvent('rma-support-tutorial'));}}>Ver tutorial guiado</button>
       </section>}
       <div className="support-grid">
@@ -86,6 +119,7 @@ export default function Support({ userId, preference, onToggle, settings, onConf
           <h2>Guia da Central Noturna</h2><p>Primeiros passos · PDF da versão instalada.{guideVersion && ' Revisão: '+guideVersion}</p>
           <button data-support-target="support-guide-pdf" className="btn btn-primary" onClick={downloadGuide} disabled={downloading}>{downloading?'Preparando…':'Baixar guia em PDF'}</button>
         </section>
+        <AndroidAppCard />
         <MascotPreferences key={userId} userId={userId} aiAvailable={aiIsAvailable(settings)} visible={preference}
           onToggle={onToggle} configured={settings?.configured} loading={!settings&&!settingsError} unavailable={Boolean(settingsError)} />
       </div>

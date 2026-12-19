@@ -230,6 +230,8 @@ local('support',[
  ['support-email','Enviar e-mail ao suporte','Abre seu cliente de e-mail com o contato da equipe de suporte. Revise a mensagem antes de enviar.','enviar correo a soporte'],
  ['support-portfolio','Abrir portfólio profissional','Abre o portfólio profissional do suporte para consulta.','abrir portafolio'],
  ['support-retry','Tentar verificar configuração do DeepSeek novamente','Repete a leitura do estado do provedor. Não altera chave, modelo ou permissões.','reintentar configuración deepseek'],
+ ['support-android-download','Baixar aplicativo Android','Baixa o arquivo de instalação (APK) da versão mais nova do aplicativo Android da Central Noturna, servido por este painel. Instale no celular Android e entre com o mesmo e-mail e a mesma senha do painel. Enquanto a primeira versão não é publicada, o botão fica desativado e o cartão avisa que ela está em preparação.','descargar aplicación android|baixar aplicativo android|baixar app|instalar aplicativo'],
+ ['support-android-retry','Tentar novamente','Repete a leitura da versão do aplicativo Android no servidor. Não baixa nem instala nada.','reintentar versión de la aplicación',{labels:['Tentar novamente']}],
  ['support-next-model','Avançar após escolher o modelo','Leva o modelo selecionado à etapa de testes. Escolha o modelo antes de avançar.','avanzar al test del modelo'],
  ['support-back-model','Voltar à escolha do modelo','Retorna à seleção do modelo sem aplicar a configuração.','volver a elegir modelo'],
  ['support-next-tests','Avançar após testar o modelo','Vai à revisão final depois que os testes exigidos estão aprovados. Completar esta etapa ainda não aplica as alterações.','avanzar después de los tests del modelo'],

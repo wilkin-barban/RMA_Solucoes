@@ -699,6 +699,7 @@ export function reconcileScope(clients, contracts, clientId, contractId) {
 }
 
 export const api = {
+  appLatestRelease: () => request('/app/latest-release'),
   supportStatus: () => request('/support/status'),
   supportGuide: () => request('/support/guide', { raw: true }),
   supportHelp: module => request('/support/help/' + encodeURIComponent(module)),
