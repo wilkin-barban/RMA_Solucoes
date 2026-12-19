@@ -13,7 +13,7 @@ documentación del repositorio va en español, como el resto del proyecto.
 - **Paquete:** `com.rmasolucoes.app` · **versionCode 1 · versionName 0.1.0**
   (el `versionCode` es el número que compara `GET /api/app/latest-release`).
 
-## Estado: Fase 1, incremento 1 — esqueleto y login
+## Estado: Fase 1, incremento 2 — Dashboard
 
 Incluye el proyecto completo y navegable (Início, Lançamentos, Fechamento y
 Mais en el grafo final) y el **login real contra el backend**:
@@ -31,10 +31,39 @@ Mais en el grafo final) y el **login real contra el backend**:
   se muestran crudos.
 
 Tras el login, Início confirma la sesión viva leyendo `GET /api/auth/me`.
-Los módulos del MVP (Dashboard con radar, Lançamentos, Peças con fotos,
-Fechamento, centro de avisos y actualización no bloqueante) llegan en los
-siguientes incrementos de la Fase 1; sus rutas ya existen con pantallas
-honestas de «em breve». Suporte y la mascota quedan solo en la web.
+
+### Incremento 2 — el Dashboard (Início)
+
+El Início ya es el Dashboard del diseño B «Clara», con cada dato leído del
+servidor (la app nunca calcula dinero):
+
+- **Total del mes**: suma de los `totals.amountCents` de
+  `GET /api/contracts/:id/months/:month/summary` de los contratos activos,
+  con el número de visitas y, por cliente, su total y su modalidad
+  (Por hora / Abono —con la cuota usada— / Mensal fixo).
+- **Radar de pendencias**: `GET /api/support/radar` (las mismas del panel
+  web, máximo 3) con su `total` («+N mais pendências»); los títulos usan la
+  misma redacción pt-BR de la web. Tocar una pendencia lleva a Fechamento.
+- **Campana con contador**: `unreadCount` de `GET /api/inbox` (Fase 0.3), que
+  abre el **centro de avisos**: lista del buzón con marcar leído al tocar y
+  «Marcar todos como lidos» (`POST /api/inbox/:id/read`, `/read-all`).
+- **Tarjeta de actualización no bloqueante** (§12): al abrir el Dashboard se
+  consulta `GET /api/app/latest-release`; si hay una versión mayor, una
+  tarjeta —nunca un diálogo— muestra la versión y sus notas («Ver
+  novidades») y se descarta con «Agora não», sin reofrecerse en una semana.
+  `minSupportedVersionCode` se lee pero no bloquea nada. La descarga e
+  instalación llegan en el incremento del sistema de actualización.
+- **Caché de lectura** (decisión 2A): el último Dashboard bueno se guarda en
+  DataStore y, sin conexión, se muestra con el aviso «Sem conexão — mostrando
+  os dados de [hora]»; un 401 nunca se enmascara con la caché.
+- En builds de depuración, `app/src/debug/` permite HTTP solo hacia
+  `10.0.2.2`/`localhost` para probar contra un backend local desechable en el
+  emulador; la build de release sigue siendo HTTPS-only.
+
+Los módulos restantes del MVP (Lançamentos, Peças con fotos, Fechamento y el
+sistema de descarga/instalación de actualizaciones) llegan en los siguientes
+incrementos de la Fase 1; sus rutas ya existen con pantallas honestas de
+«em breve». Suporte y la mascota quedan solo en la web.
 
 ## Compilar y probar
 
