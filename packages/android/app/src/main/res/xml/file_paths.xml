@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fechamento PDFs (Fase 1, increment 5): the downloaded server PDF lives
+     in the app's cache and is shared through the system share sheet. -->
+<paths>
+    <cache-path name="fechamentos" path="fechamentos/" />
+</paths>

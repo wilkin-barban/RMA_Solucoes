@@ -13,7 +13,7 @@ documentación del repositorio va en español, como el resto del proyecto.
 - **Paquete:** `com.rmasolucoes.app` · **versionCode 1 · versionName 0.1.0**
   (el `versionCode` es el número que compara `GET /api/app/latest-release`).
 
-## Estado: Fase 1, incremento 4 — Peças con fotos y cola de subida
+## Estado: Fase 1, incremento 5 — Fechamento completo hasta el pago
 
 Incluye el proyecto completo y navegable (Início, Lançamentos, Fechamento y
 Mais en el grafo final) y el **login real contra el backend**:
@@ -158,6 +158,74 @@ que usa el panel web (`/api/entries`, `/entries/preview`,
   resto de la app, y catálogo de errores pt-BR del módulo sobre
   `AppAlertCard`.
 
+
+### Incremento 5 — Fechamento completo hasta el pago
+
+- **Pantalla completa del mes** por cliente/contrato y mes, con el
+  contexto y la navegación de meses de Lançamentos. Todo el dinero sale
+  del servidor: el total apurado y el resumen del mes de
+  `GET /api/contracts/:id/months/:month/summary` (la previa viva en
+  DRAFT; el snapshot congelado después), y el estado, la factura y el
+  pago de `GET /api/closings?contractId&month` y `GET /api/closings/:id`.
+  La app nunca suma dinero.
+- **Flujo completo, el mismo de la web**: generar el rascunho
+  (`POST /api/closings`, desde el botón universal de crear), enviar para
+  conferência, registrar o corregir la factura externa
+  (`PUT /api/closings/:id/invoice`), marcar como faturado, registrar el
+  pago (`POST /api/closings/:id/payment`) y reabrir con motivo
+  (`POST /api/closings/:id/reopen`), cada paso con su confirmación y los
+  mensajes del servidor. El pago nunca va por la transición genérica: el
+  servidor exige su endpoint propio (`payment_validation_required`).
+- **La regla de la factura, explicada como en la web**: el panel único
+  de diferencia lee `differenceCents` del servidor —0: «confere»;
+  menor: «Faltam R$ X … enquanto faltar valor, o fechamento não pode
+  ser marcado como faturado nem pago»; mayor: la factura externa es el
+  documento oficial—. Intentar facturar con factura menor devuelve el
+  409 `invoice_below_calculated_total` del servidor y se presenta con
+  el `AppAlertCard` único (título corto, «Ver detalhes» con el mensaje
+  completo del servidor); nada cambia en el servidor.
+- **Pago defensivo, como la web**: el formulario guía con la factura
+  registrada y el CNPJ del cliente; el servidor valida importe exacto
+  de la factura, CNPJ del pagador igual al del cliente y referencia PIX
+  no reutilizada, y cada 409 se explica en pt-BR. Si el envío del pago
+  termina en resultado incierto (red o 5xx), la app **no reintenta ni
+  permite un segundo pago**: guarda el payload exacto, bloquea el
+  formulario y exige «Verificar no servidor» —una lectura nueva del
+  detalle— que confirma el pago si la referencia/importe/pagador
+  coinciden, declara conflicto si la referencia aparece con otros
+  datos, o permite reenviar solo el mismo payload si no aparece.
+  Historial de pagos con su origen (Manual/legado) y los estados
+  `paymentHistoryStatus` del detalle; con historial previo se exige la
+  confirmación de revisión, como en la web.
+- **Historial de eventos** del fechamento (`closing_events` del
+  detalle) legible en pt-BR: acción, cambio de estado, actor, motivo de
+  reapertura y origen («pelo app Android» / «pela web», del
+  `clientOrigin` de la Fase 0.2).
+- **PDF compartible**: `GET /api/closings/:id/pdf` con la magia `%PDF-`
+  verificada antes de guardar; el fichero va a la caché de la app
+  (`fechamento-<mes>.pdf`) y se comparte con el share sheet de Android
+  vía FileProvider. Sin fotos de piezas, como el PDF de la web.
+- **Caché de lectura 2A** del mes (resumen + fechamento + detalle) en
+  DataStore: sin conexión se ve lo último bueno marcado y las
+  transiciones se deshabilitan con explicación; las escrituras siempre
+  son online y un 401 nunca se enmascara con la caché.
+- **Corrección del origen de sesión (defecto del incremento 1)**:
+  `client: "android"` era el valor por defecto de los modelos de login
+  y kotlinx.serialization no serializa los valores iguales al defecto
+  (`encodeDefaults=false`), así que el servidor sellaba las sesiones
+  de la app como «web». Ahora `client` es un campo obligatorio que el
+  gateway pasa explícitamente en login, MFA y recuperación, con test
+  de regresión de la serialización (`AuthSerializationTest`). El
+  historial de eventos de este incremento lo hizo visible y lo
+  verifica: los eventos creados desde la app quedan sellados
+  `client_origin='android'`.
+- Verificado en el emulador contra el backend desechable con la
+  semilla: ciclo completo de un cliente por hora (total R$ 400,00) —
+  gerar → enviar → factura menor registrada → facturar bloqueado con
+  su alerta → factura corregida → faturado → pago registrado → Pago,
+  con el PDF descargado y la hoja de compartir abierta— y 120 tests
+  JVM en verde (23 nuevos del módulo y de la regresión de origen).
+
 ### Patrón universal de crear: el botón redondo desplegable
 
 Decisión de Wilkin (19/12/2026): **todo** lo que cree o agregue algo en
@@ -184,13 +252,17 @@ fuera o la «×» cierra. Con una sola acción también se despliega
   «Nova peça» del final de la lista y la casilla «Adicionar» de las
   rejillas de fotos, cubiertos por el desplegable. En mes cerrado no se
   muestra.
-- **Sin botón** (nada que crear): centro de avisos, login, desbloqueo,
-  Fechamento y Mais (rutas «em breve»).
+- **Fechamento**: «Gerar fechamento» (crea el rascunho del mes con
+  `POST /api/closings`), solo cuando el mes aún no tiene fechamento; con
+  fechamento ya creado no se muestra (nada más que crear ahí: el resto
+  son transiciones de la propia pantalla).
+- **Sin botón** (nada que crear): centro de avisos, login, desbloqueo
+  y Mais (rutas «em breve»).
 
-Los módulos restantes del MVP (Fechamento completo y el sistema de
-descarga/instalación de actualizaciones) llegan en los siguientes
-incrementos de la Fase 1; sus rutas ya existen con pantallas honestas de
-«em breve». Suporte y la mascota quedan solo en la web.
+Los módulos restantes del MVP (el centro de avisos completo, Minha
+Conta mínima y el sistema de descarga/instalación de actualizaciones)
+llegan en los siguientes incrementos de la Fase 1. Suporte y la mascota
+quedan solo en la web.
 
 ## Compilar y probar
 

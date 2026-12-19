@@ -1,0 +1,735 @@
+package com.rmasolucoes.app.feature.closings
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rmasolucoes.app.core.format.BrFormat
+import com.rmasolucoes.app.core.network.AlertContent
+import com.rmasolucoes.app.core.network.AlertPresentation
+import com.rmasolucoes.app.core.network.ClosingErrorMessages
+import com.rmasolucoes.app.data.closings.ClosingLogic
+import com.rmasolucoes.app.data.closings.ClosingMonthData
+import com.rmasolucoes.app.data.entries.EntryFormLogic
+import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertKind
+import com.rmasolucoes.app.ui.components.CreateAction
+import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.theme.ClaraIndigo
+import com.rmasolucoes.app.ui.theme.ClaraViolet
+import kotlinx.coroutines.delay
+import java.io.File
+
+/**
+ * Fechamento of design B «Clara» (Fase 1, increment 5): the month's full
+ * cycle on the phone — the live draft, the frozen total, the external
+ * invoice under the server's rule, the validated payment and the reopen —
+ * with every total read from the server and the server's own PDF shared
+ * through the Android share sheet.
+ */
+@Composable
+fun ClosingsScreen(
+    viewModel: ClosingsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) { viewModel.load() }
+
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(6000)
+            viewModel.consumeNotice()
+        }
+    }
+
+    // The downloaded PDF is written to the app's cache and handed to the
+    // system share sheet: the file shared is the server's own PDF.
+    LaunchedEffect(state.pdfToShare) {
+        val bytes = state.pdfToShare ?: return@LaunchedEffect
+        val month = state.monthData?.month ?: state.month
+        val dir = File(context.cacheDir, "fechamentos").apply { mkdirs() }
+        val file = File(dir, "fechamento-$month.pdf")
+        file.writeBytes(bytes)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "Fechamento $month — ${state.monthData?.clientName ?: ""}")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Compartilhar PDF do fechamento"))
+        viewModel.consumePdf()
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        when {
+            state.form != null -> ClosingFormContent(state, viewModel)
+
+            state.isLoading && state.monthData == null -> CenteredLoading("Carregando o fechamento…")
+
+            state.errorMessage != null && state.monthData == null -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(20.dp),
+            ) {
+                Text("Fechamento", style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(16.dp))
+                AppAlertCard(
+                    alert = AlertPresentation.fromMessage(state.errorMessage!!, title = "Não foi possível carregar"),
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = viewModel::load) { Text("Tentar novamente") }
+            }
+
+            else -> ClosingsContent(state, viewModel)
+        }
+
+        val data = state.monthData
+        if (state.form == null && data != null && data.closing == null && !state.readOnlyOffline) {
+            // The universal create button: this screen's one create action —
+            // generating the month's closing (a live draft).
+            CreateFab(
+                actions = listOf(
+                    CreateAction("Gerar fechamento", Icons.Filled.Add) { viewModel.requestCreate() },
+                ),
+            )
+        }
+    }
+
+    if (state.pendingCreate) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissCreate,
+            title = { Text("Gerar fechamento") },
+            text = {
+                Text(
+                    "Gerar o fechamento de ${BrFormat.monthLabel(state.month)}? Ele nasce em rascunho: " +
+                        "o total continua acompanhando os lançamentos até ser enviado para conferência.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmCreate) { Text("Gerar fechamento") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissCreate) { Text("Cancelar") }
+            },
+        )
+    }
+
+    state.pendingTransitionTo?.let { to ->
+        val label = ClosingLogic.transitionLabel(state.monthData?.closing?.state) ?: "Continuar"
+        AlertDialog(
+            onDismissRequest = viewModel::dismissTransition,
+            title = { Text(label) },
+            text = {
+                Text(
+                    when (to) {
+                        "SENT" -> "Enviar o fechamento para conferência? O total de " +
+                            "${state.monthData?.let { BrFormat.brl(it.totalCents) } ?: ""} fica congelado " +
+                            "a partir daqui e os lançamentos do mês não podem mais mudar."
+                        "BILLED" -> "Marcar o fechamento como faturado? A fatura externa registrada " +
+                            "passa a ser o documento oficial deste fechamento."
+                        else -> "Continuar com esta ação?"
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmTransition) { Text(label) }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissTransition) { Text("Cancelar") }
+            },
+        )
+    }
+
+    if (state.pendingReleaseNewPayment) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissReleaseNewPayment,
+            title = { Text("Liberar novo registro") },
+            text = {
+                Text(
+                    "A leitura nova do servidor não encontrou o pagamento anterior. Liberar um novo " +
+                        "registro mesmo assim? Se a tentativa anterior ainda estiver em curso, confira o " +
+                        "histórico antes de registrar para não duplicar o pagamento.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmReleaseNewPayment) { Text("Liberar novo registro") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissReleaseNewPayment) { Text("Voltar") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CenteredLoading(label: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CircularProgressIndicator(strokeWidth = 2.5.dp)
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClosingsContent(state: ClosingsUiState, viewModel: ClosingsViewModel) {
+    val data = state.monthData
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        onRefresh = viewModel::refreshMonth,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+        ) {
+            Text("Fechamento", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                text = data?.let { "${it.clientName} · ${BrFormat.monthLabel(state.month)}" }
+                    ?: BrFormat.monthLabel(state.month),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                state.contexts.forEach { context ->
+                    FilterChip(
+                        selected = context.client.id == state.selectedClientId,
+                        onClick = { viewModel.selectClient(context.client.id) },
+                        label = { Text(context.client.name) },
+                    )
+                }
+            }
+            state.selectedContext?.let { context ->
+                if (context.contracts.size > 1) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        context.contracts.forEach { contract ->
+                            val label = when {
+                                contract.contractType == "FIXED_MONTHLY" -> "Mensal fixo"
+                                contract.billingMode == "RETAINER_WITH_INCLUDED_VISITS" -> "Abono"
+                                else -> "Por hora"
+                            } + if (contract.active) "" else " (inativo)"
+                            FilterChip(
+                                selected = contract.id == state.selectedContractId,
+                                onClick = { viewModel.selectContract(contract.id) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                TextButton(onClick = { viewModel.shiftMonth(-1) }) { Text("‹ Anterior") }
+                Text(
+                    text = BrFormat.monthLabel(state.month),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                TextButton(onClick = { viewModel.shiftMonth(1) }) { Text("Próximo ›") }
+            }
+
+            if (state.cachedAtLabel != null) {
+                InfoBanner("Sem conexão — mostrando os dados de ${state.cachedAtLabel}. As ações do fechamento ficam disponíveis quando a conexão voltar.")
+                Spacer(Modifier.height(10.dp))
+            }
+
+            state.notice?.let { notice ->
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(notice, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = viewModel::consumeNotice) { Text("OK") }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
+            state.actionAlert?.let { alert ->
+                AppAlertCard(alert = alert, onDismiss = viewModel::dismissActionAlert)
+                Spacer(Modifier.height(10.dp))
+            }
+
+            if (data == null) {
+                if (state.contexts.isEmpty()) {
+                    Text(
+                        "Nenhum cliente com contrato foi encontrado.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    CenteredLoading("Carregando o mês…")
+                }
+                return@Column
+            }
+
+            // The month total: the server's summary (frozen once sent), in the hero.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        brush = Brush.linearGradient(listOf(ClaraIndigo, ClaraViolet)),
+                        shape = RoundedCornerShape(24.dp),
+                    )
+                    .padding(20.dp),
+            ) {
+                Column {
+                    Text(
+                        if (data.closing == null || data.closing.state == "DRAFT") "Total apurado (prévia)" else "Total apurado",
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        BrFormat.brl(data.totalCents),
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    val detail = buildString {
+                        append("${data.visitsCount} ${if (data.visitsCount == 1) "visita" else "visitas"}")
+                        append(" · ${data.contractLabel}")
+                        append(" · Situação: ${ClosingLogic.stateLabel(data.closing?.state)}")
+                    }
+                    Text(detail, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            MonthBreakdown(data)
+
+            Spacer(Modifier.height(14.dp))
+
+            if (data.closing == null) {
+                Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "Sem fechamento neste mês",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Use o botão + para gerar o fechamento: ele nasce em rascunho e o total " +
+                                "continua acompanhando os lançamentos até o envio para conferência.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                return@Column
+            }
+
+            val closing = data.closing
+
+            closing.reopenedReason?.takeIf { closing.state == "DRAFT" && it.isNotBlank() }?.let { reason ->
+                InfoBanner("Este fechamento foi reaberto. Motivo registrado: $reason")
+                Spacer(Modifier.height(10.dp))
+            }
+
+            InvoiceSection(state, viewModel, data)
+
+            Spacer(Modifier.height(14.dp))
+
+            PaymentSection(state, viewModel, data)
+
+            Spacer(Modifier.height(14.dp))
+
+            // Actions of the cycle, exactly the ones the server allows now.
+            val offline = state.readOnlyOffline
+            ClosingLogic.transitionLabel(closing.state)?.let { label ->
+                Button(
+                    onClick = viewModel::requestTransition,
+                    enabled = !offline,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(label) }
+                Spacer(Modifier.height(8.dp))
+            }
+            if (ClosingLogic.canReopen(closing.state)) {
+                OutlinedButton(
+                    onClick = viewModel::openReopenForm,
+                    enabled = !offline,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Reabrir fechamento") }
+                Spacer(Modifier.height(8.dp))
+            }
+            OutlinedButton(
+                onClick = viewModel::downloadPdf,
+                enabled = !offline && !state.isPdfBusy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (state.isPdfBusy) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.height(16.dp))
+                    Spacer(Modifier.height(0.dp))
+                    Text("  Gerando o PDF…")
+                } else {
+                    Text("Baixar / compartilhar PDF")
+                }
+            }
+
+            if (closing.events.isNotEmpty()) {
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    "Histórico do fechamento",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(8.dp))
+                closing.events.forEach { event ->
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                    ) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(
+                                ClosingLogic.eventLabel(event),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            val subtitle = ClosingLogic.eventSubtitle(event)
+                            if (subtitle.isNotBlank()) {
+                                Text(
+                                    subtitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            event.reason?.takeIf { it.isNotBlank() }?.let { reason ->
+                                Text(
+                                    "Motivo: $reason",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                ClosingLogic.dateTimeLabel(event.createdAt),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthBreakdown(data: ClosingMonthData) {
+    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Resumo do mês", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            if (data.totalMinutes > 0) {
+                DetailLine("Horas trabalhadas", EntryFormLogic.durationLabel(data.totalMinutes))
+                if (data.specialMinutes > 0 || data.extraMinutes > 0) {
+                    DetailLine(
+                        "Faixas",
+                        "Normal ${EntryFormLogic.durationLabel(data.normalMinutes)} · " +
+                            "Extra ${EntryFormLogic.durationLabel(data.extraMinutes)} · " +
+                            "Especial ${EntryFormLogic.durationLabel(data.specialMinutes)}",
+                    )
+                }
+            }
+            if (data.fixedMonthly) {
+                data.fixedFeeCents?.let { DetailLine("Mensalidade", BrFormat.brl(it)) }
+            } else if (data.contractLabel == "Abono") {
+                data.retainerFeeCents?.let { DetailLine("Abono do mês", BrFormat.brl(it)) }
+                DetailLine("Visitas incluídas usadas", "${data.includedUsed} de ${data.includedVisits}")
+                if (data.excessVisits > 0) {
+                    DetailLine("Visitas excedentes", data.excessVisits.toString())
+                }
+            }
+            if (data.parts.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("Peças do mês", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                data.parts.forEach { part ->
+                    DetailLine(part.name, BrFormat.brl(part.costCents))
+                }
+                DetailLine("Total de peças", BrFormat.brl(data.partsTotalCents))
+            }
+            Text(
+                "Os valores são os do servidor: a prévia acompanha os lançamentos e, depois do envio, fica congelada.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InvoiceSection(state: ClosingsUiState, viewModel: ClosingsViewModel, data: ClosingMonthData) {
+    val closing = data.closing ?: return
+    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Fatura externa", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            when {
+                closing.state == "DRAFT" -> Text(
+                    "O fechamento está em rascunho. Envie para conferência para registrar a fatura externa.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                closing.invoiceNumber == null -> {
+                    Text(
+                        if (closing.state == "PAID") {
+                            "Este fechamento está pago e não tem fatura externa registrada."
+                        } else {
+                            "Registre o número, o total e a emissão da fatura externa para liberar o pagamento."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                else -> {
+                    DetailLine("Número", closing.invoiceNumber ?: "")
+                    DetailLine("Total da fatura", closing.invoiceTotalCents?.let { BrFormat.brl(it) } ?: "")
+                    DetailLine(
+                        "Emissão",
+                        closing.invoiceIssuedAt?.let { EntryFormLogic.formatDateBr(it) } ?: "",
+                    )
+                    DetailLine(
+                        "Vencimento",
+                        closing.dueDate?.let { EntryFormLogic.formatDateBr(it) } ?: "",
+                    )
+                }
+            }
+
+            ClosingLogic.differenceText(closing)?.let { text ->
+                Spacer(Modifier.height(10.dp))
+                val kind = when (ClosingLogic.differenceKind(closing)) {
+                    ClosingLogic.DifferenceKind.MATCHES -> AppAlertKind.SUCCESS
+                    ClosingLogic.DifferenceKind.ABOVE -> AppAlertKind.WARNING
+                    else -> AppAlertKind.ERROR
+                }
+                val title = when (ClosingLogic.differenceKind(closing)) {
+                    ClosingLogic.DifferenceKind.MATCHES -> "Fatura confere"
+                    ClosingLogic.DifferenceKind.ABOVE -> "Fatura maior que o apurado"
+                    else -> "Falta valor na fatura"
+                }
+                AppAlertCard(alert = AlertContent(title = title, body = text), kind = kind)
+            }
+
+            if (ClosingLogic.invoiceEditable(closing.state) && !state.readOnlyOffline) {
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = viewModel::openInvoiceForm, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (closing.invoiceNumber == null) "Registrar fatura" else "Corrigir fatura")
+                }
+            }
+            if (closing.state == "PAID" && closing.invoiceNumber != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "A fatura de um fechamento pago não pode ser alterada. Reabra o fechamento para corrigir a fatura.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaymentSection(state: ClosingsUiState, viewModel: ClosingsViewModel, data: ClosingMonthData) {
+    val closing = data.closing ?: return
+    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Pagamento", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            when {
+                closing.state == "PAID" -> {
+                    DetailLine("Recebido em", ClosingLogic.dateTimeLabel(closing.paidAt))
+                    DetailLine("Valor", closing.paidAmountCents?.let { BrFormat.brl(it) } ?: "")
+                    DetailLine("Referência PIX", closing.pixReference ?: "")
+                    DetailLine(
+                        "Pagador",
+                        closing.payerCnpj?.let { ClosingErrorMessages.formatCnpj(it) } ?: "",
+                    )
+                }
+                closing.state == "BILLED" -> {
+                    if (closing.invoiceNumber != null) {
+                        Text(
+                            "Fatura registrada: ${closing.invoiceTotalCents?.let { BrFormat.brl(it) } ?: ""} · " +
+                                "CNPJ do cliente: ${data.clientCnpj?.let { ClosingErrorMessages.formatCnpj(it) } ?: "—"}. " +
+                                "Informe o valor e o CNPJ exatamente como no comprovante.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Text(
+                            "Registre a fatura externa antes de marcar o fechamento como pago.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!ClosingLogic.historyUsable(closing.paymentHistoryStatus)) {
+                        Spacer(Modifier.height(10.dp))
+                        AppAlertCard(
+                            alert = AlertContent(
+                                title = "Histórico inconsistente",
+                                body = "O histórico de pagamentos deste fechamento está inconsistente " +
+                                    "e o pagamento fica bloqueado até ser resolvido.",
+                            ),
+                            kind = AppAlertKind.WARNING,
+                        )
+                    } else if (!state.readOnlyOffline && closing.invoiceNumber != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = viewModel::openPaymentForm, modifier = Modifier.fillMaxWidth()) {
+                            Text("Registrar pagamento")
+                        }
+                    }
+                }
+                else -> Text(
+                    "O pagamento é registrado depois que o fechamento é faturado, com a fatura externa conferida.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            val recorded = ClosingLogic.recordedPayments(closing)
+            if (recorded.isNotEmpty() || closing.pendingPayment != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Histórico de pagamentos",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                recorded.forEach { payment ->
+                    PaymentHistoryLine(
+                        title = ClosingLogic.paymentSourceLabel(payment.source),
+                        payment = payment,
+                        pending = false,
+                    )
+                }
+                closing.pendingPayment?.let { pending ->
+                    PaymentHistoryLine(
+                        title = "${ClosingLogic.paymentSourceLabel(pending.source)} · pendente de confirmação",
+                        payment = pending,
+                        pending = true,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaymentHistoryLine(
+    title: String,
+    payment: com.rmasolucoes.app.core.network.ClosingPaymentDto,
+    pending: Boolean,
+) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            "${payment.amountCents?.let { BrFormat.brl(it) } ?: "—"} · ${ClosingLogic.dateTimeLabel(payment.paidAt)}" +
+                (payment.pixReference?.let { " · PIX $it" } ?: "") +
+                (payment.payerCnpj?.let { " · ${ClosingErrorMessages.formatCnpj(it)}" } ?: "") +
+                if (pending) " · ainda não confirmado no histórico" else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun DetailLine(label: String, value: String) {
+    if (value.isBlank()) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun InfoBanner(text: String) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+    }
+}

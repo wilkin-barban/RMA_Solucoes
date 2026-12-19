@@ -14,7 +14,7 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Streaming
 
-/** The slice of the RMA API the app uses: auth, `me`, the Dashboard reads and Lançamentos. */
+/** The slice of the RMA API the app uses: auth, `me`, the Dashboard reads, Lançamentos, Peças and Fechamento. */
 interface RmaApi {
 
     @POST("api/auth/login")
@@ -175,4 +175,63 @@ interface RmaApi {
         @Path("id") partId: String,
         @Path("photoId") photoId: String,
     )
+
+    // Fechamento (Fase 1, increment 5). The full month cycle against the
+    // same endpoints the web panel uses: the closing of one contract+month,
+    // its transitions, the external invoice, the validated payment, the
+    // reopen and the server-generated PDF. PAID is never a transition: it
+    // only happens through the payment endpoint.
+    @GET("api/closings")
+    suspend fun closings(
+        @Header("Authorization") authorization: String,
+        @Query("contractId") contractId: String,
+        @Query("month") month: String,
+    ): List<ClosingDto>
+
+    @GET("api/closings/{id}")
+    suspend fun closingDetail(
+        @Header("Authorization") authorization: String,
+        @Path("id") closingId: String,
+    ): ClosingDetailDto
+
+    @POST("api/closings")
+    suspend fun createClosing(
+        @Header("Authorization") authorization: String,
+        @Body body: CreateClosingInputDto,
+    ): CreateClosingResultDto
+
+    @POST("api/closings/{id}/transition")
+    suspend fun transitionClosing(
+        @Header("Authorization") authorization: String,
+        @Path("id") closingId: String,
+        @Body body: TransitionInputDto,
+    ): TransitionResultDto
+
+    @PUT("api/closings/{id}/invoice")
+    suspend fun registerInvoice(
+        @Header("Authorization") authorization: String,
+        @Path("id") closingId: String,
+        @Body body: InvoiceInputDto,
+    ): InvoiceResultDto
+
+    @POST("api/closings/{id}/payment")
+    suspend fun registerPayment(
+        @Header("Authorization") authorization: String,
+        @Path("id") closingId: String,
+        @Body body: PaymentInputDto,
+    ): PaymentResultDto
+
+    @POST("api/closings/{id}/reopen")
+    suspend fun reopenClosing(
+        @Header("Authorization") authorization: String,
+        @Path("id") closingId: String,
+        @Body body: ReopenInputDto,
+    ): TransitionResultDto
+
+    @Streaming
+    @GET("api/closings/{id}/pdf")
+    suspend fun closingPdf(
+        @Header("Authorization") authorization: String,
+        @Path("id") closingId: String,
+    ): ResponseBody
 }
