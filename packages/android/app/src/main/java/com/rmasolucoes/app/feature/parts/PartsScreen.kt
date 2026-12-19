@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.border
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +29,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -74,10 +76,13 @@ import com.rmasolucoes.app.data.parts.GalleryPhotoSource
 import com.rmasolucoes.app.data.parts.PartDraft
 import com.rmasolucoes.app.data.parts.PhotoGalleryLogic
 import com.rmasolucoes.app.data.parts.PartWithPhotos
+import com.rmasolucoes.app.data.parts.PartsFabLogic
 import com.rmasolucoes.app.data.parts.QueuedPhoto
 import com.rmasolucoes.app.data.parts.QueuedPhotoState
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
+import com.rmasolucoes.app.ui.components.CreateAction
+import com.rmasolucoes.app.ui.components.CreateFab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -85,6 +90,15 @@ import kotlinx.coroutines.withContext
 
 /** Where a new photo is headed: one part, one side. */
 private data class PhotoTarget(val partId: String, val kind: String)
+
+/** A photo action chosen on the create button, before its part is known. */
+private sealed interface FabPhotoRequest {
+    /** Open the camera for one side (Antes or Depois). */
+    data class Camera(val kind: String) : FabPhotoRequest
+
+    /** Open the system picker; the side is chosen after the part. */
+    data object Gallery : FabPhotoRequest
+}
 
 /**
  * Peças of one visit (Fase 1, increment 4): the server's parts with their
@@ -106,7 +120,8 @@ fun PartsScreen(
     var galleryTarget by remember { mutableStateOf<PhotoTarget?>(null) }
     var cameraDenied by remember { mutableStateOf(false) }
     var gallery by remember { mutableStateOf<Pair<String, Int>?>(null) }
-    var addChoice by remember { mutableStateOf<PhotoTarget?>(null) }
+    var fabPartChoice by remember { mutableStateOf<FabPhotoRequest?>(null) }
+    var fabGallerySideFor by remember { mutableStateOf<String?>(null) }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -156,6 +171,25 @@ fun PartsScreen(
         )
     }
 
+    // The create button's photo actions act on ONE part: the only part on
+    // screen, or the one the operator picks when there are several
+    // (PartsFabLogic). The camera opens for the chosen side at once; the
+    // gallery asks the side after the part, in its own small dialog.
+    fun runFabPhoto(partId: String, request: FabPhotoRequest) {
+        when (request) {
+            is FabPhotoRequest.Camera -> startCamera(PhotoTarget(partId, request.kind))
+            FabPhotoRequest.Gallery -> fabGallerySideFor = partId
+        }
+    }
+
+    fun resolveFabPhoto(request: FabPhotoRequest) {
+        when (val resolution = PartsFabLogic.resolvePhotoTarget(state.data?.items.orEmpty())) {
+            PartsFabLogic.PhotoTargetResolution.NoParts -> Unit
+            is PartsFabLogic.PhotoTargetResolution.Direct -> runFabPhoto(resolution.partId, request)
+            is PartsFabLogic.PhotoTargetResolution.ChoosePart -> fabPartChoice = request
+        }
+    }
+
     LaunchedEffect(Unit) { viewModel.load() }
 
     LaunchedEffect(state.notice) {
@@ -177,6 +211,9 @@ fun PartsScreen(
         return
     }
 
+    val writable = viewModel.writable()
+
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -198,8 +235,6 @@ fun PartsScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-
-        val writable = viewModel.writable()
 
         if (state.cachedAtLabel != null) {
             InfoBanner("Sem conexão — mostrando os dados de ${state.cachedAtLabel}. As alterações ficam disponíveis quando a conexão voltar.")
@@ -273,25 +308,48 @@ fun PartsScreen(
                             queued = state.queuedPhotos.filter { it.partId == item.part.id },
                             writable = writable,
                             viewModel = viewModel,
-                            onAddChoice = { kind -> addChoice = PhotoTarget(item.part.id, kind) },
                             onOpenGallery = { index -> gallery = item.part.id to index },
                         )
                         Spacer(Modifier.height(12.dp))
                     }
                 }
-                if (writable) {
-                    Spacer(Modifier.height(4.dp))
-                    Button(
-                        onClick = viewModel::startNewPart,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
-                        Text("Nova peça")
-                    }
-                }
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(88.dp))
+    }
+
+    // The universal create button (see CreateFab), with this screen's own
+    // actions: a new part, a camera photo for either side, or a photo from
+    // the gallery. It replaces the old full-width «Nova peça» button and
+    // the «Adicionar» tiles of the photo grids — same actions, one place.
+    val partsItems = state.data?.items.orEmpty()
+    val showCreateFab = writable && state.form == null &&
+        !(state.isLoading && state.data == null) &&
+        !(state.errorMessage != null && state.data == null)
+    if (showCreateFab) {
+        CreateFab(
+            actions = buildList {
+                add(CreateAction("Nova peça", Icons.Filled.Add) { viewModel.startNewPart() })
+                if (PartsFabLogic.anySideHasRoom(partsItems, state.queuedPhotos, "BEFORE")) {
+                    add(CreateAction("Foto de antes", Icons.Filled.PhotoCamera) {
+                        resolveFabPhoto(FabPhotoRequest.Camera("BEFORE"))
+                    })
+                }
+                if (PartsFabLogic.anySideHasRoom(partsItems, state.queuedPhotos, "AFTER")) {
+                    add(CreateAction("Foto de depois", Icons.Filled.AddAPhoto) {
+                        resolveFabPhoto(FabPhotoRequest.Camera("AFTER"))
+                    })
+                }
+                if (PartsFabLogic.anySideHasRoom(partsItems, state.queuedPhotos, "BEFORE") ||
+                    PartsFabLogic.anySideHasRoom(partsItems, state.queuedPhotos, "AFTER")
+                ) {
+                    add(CreateAction("Foto da galeria", Icons.Filled.PhotoLibrary) {
+                        resolveFabPhoto(FabPhotoRequest.Gallery)
+                    })
+                }
+            },
+        )
+    }
     }
 
     state.pendingDeletePart?.let { item ->
@@ -333,24 +391,83 @@ fun PartsScreen(
         )
     }
 
-    addChoice?.let { target ->
+    // Several parts on screen: the create button's photo action asks
+    // which part receives the photo before anything opens.
+    fabPartChoice?.let { request ->
+        val items = state.data?.items.orEmpty()
         AlertDialog(
-            onDismissRequest = { addChoice = null },
-            title = { Text("Adicionar foto do ${PhotoGalleryLogic.sideLabel(target.kind)}") },
-            text = { Text("Tire uma foto agora ou escolha uma que já está no aparelho.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    addChoice = null
-                    startCamera(target)
-                }) { Text("Câmera") }
+            onDismissRequest = { fabPartChoice = null },
+            title = { Text("Qual peça?") },
+            text = {
+                Column {
+                    Text("Escolha a peça que recebe a foto.")
+                    Spacer(Modifier.height(8.dp))
+                    items.forEach { item ->
+                        val queuedForPart = state.queuedPhotos.filter { it.partId == item.part.id }
+                        val enabled = when (request) {
+                            is FabPhotoRequest.Camera ->
+                                PartsFabLogic.sideHasRoom(item, queuedForPart, request.kind)
+                            FabPhotoRequest.Gallery ->
+                                PartsFabLogic.sideHasRoom(item, queuedForPart, "BEFORE") ||
+                                    PartsFabLogic.sideHasRoom(item, queuedForPart, "AFTER")
+                        }
+                        val counts = PhotoGalleryLogic.SIDES.joinToString(" · ") { kind ->
+                            "${PhotoGalleryLogic.sideLabel(kind)} " +
+                                "${PartsFabLogic.sideCount(item, queuedForPart, kind)} de ${PartErrorMessages.MAX_PHOTOS_PER_KIND}"
+                        }
+                        TextButton(
+                            onClick = {
+                                fabPartChoice = null
+                                runFabPhoto(item.part.id, request)
+                            },
+                            enabled = enabled,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("${item.part.name} — $counts")
+                        }
+                    }
+                }
             },
-            dismissButton = {
-                TextButton(onClick = {
-                    addChoice = null
-                    startGallery(target)
-                }) { Text("Galeria") }
+            confirmButton = {
+                TextButton(onClick = { fabPartChoice = null }) { Text("Cancelar") }
             },
         )
+    }
+
+    // A gallery photo still needs its side: Antes or Depois of the part.
+    fabGallerySideFor?.let { partId ->
+        val item = state.data?.items?.firstOrNull { it.part.id == partId }
+        if (item != null) {
+            val queuedForPart = state.queuedPhotos.filter { it.partId == partId }
+            AlertDialog(
+                onDismissRequest = { fabGallerySideFor = null },
+                title = { Text("Foto da galeria") },
+                text = {
+                    Column {
+                        Text("A foto é do Antes ou do Depois da peça «${item.part.name}»?")
+                        Spacer(Modifier.height(8.dp))
+                        PhotoGalleryLogic.SIDES.forEach { kind ->
+                            TextButton(
+                                onClick = {
+                                    fabGallerySideFor = null
+                                    startGallery(PhotoTarget(partId, kind))
+                                },
+                                enabled = PartsFabLogic.sideHasRoom(item, queuedForPart, kind),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    "${PhotoGalleryLogic.sideLabel(kind)} · " +
+                                        "${PartsFabLogic.sideCount(item, queuedForPart, kind)} de ${PartErrorMessages.MAX_PHOTOS_PER_KIND}",
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { fabGallerySideFor = null }) { Text("Cancelar") }
+                },
+            )
+        }
     }
 
     gallery?.let { (partId, initialIndex) ->
@@ -427,7 +544,6 @@ private fun PartCard(
     queued: List<QueuedPhoto>,
     writable: Boolean,
     viewModel: PartsViewModel,
-    onAddChoice: (String) -> Unit,
     onOpenGallery: (Int) -> Unit,
 ) {
     val part = item.part
@@ -464,21 +580,19 @@ private fun PartCard(
             }
 
             Spacer(Modifier.height(14.dp))
-            // Antes and Depois side by side, one column per side, so the
-            // comparison the operator makes is the layout itself.
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PhotoGalleryLogic.SIDES.forEach { kind ->
-                    PhotoKindSection(
-                        photos = PhotoGalleryLogic.forSide(item, queued, kind),
-                        kind = kind,
-                        galleryOffset = PhotoGalleryLogic.sideOffset(item, queued, kind),
-                        writable = writable,
-                        viewModel = viewModel,
-                        onAddChoice = onAddChoice,
-                        onOpenGallery = onOpenGallery,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+            // The photos together in ONE column (Wilkin, 19/12/2026):
+            // the Antes section first and the Depois section below it,
+            // each with its full-width grid. Adding photos lives on the
+            // screen's create button now, not in the grids.
+            PhotoGalleryLogic.SIDES.forEach { kind ->
+                PhotoKindSection(
+                    photos = PhotoGalleryLogic.forSide(item, queued, kind),
+                    kind = kind,
+                    galleryOffset = PhotoGalleryLogic.sideOffset(item, queued, kind),
+                    viewModel = viewModel,
+                    onOpenGallery = onOpenGallery,
+                )
+                Spacer(Modifier.height(12.dp))
             }
 
             if (writable) {
@@ -498,15 +612,11 @@ private fun PhotoKindSection(
     photos: List<GalleryPhoto>,
     kind: String,
     galleryOffset: Int,
-    writable: Boolean,
     viewModel: PartsViewModel,
-    onAddChoice: (String) -> Unit,
     onOpenGallery: (Int) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val total = photos.size
-    val showAdd = writable && total < PartErrorMessages.MAX_PHOTOS_PER_KIND
-    Column(modifier) {
+    Column(Modifier.fillMaxWidth()) {
         Text(
             "${PhotoGalleryLogic.sideLabel(kind)} · $total de ${PartErrorMessages.MAX_PHOTOS_PER_KIND}",
             style = MaterialTheme.typography.labelLarge,
@@ -521,29 +631,19 @@ private fun PhotoKindSection(
             )
             Spacer(Modifier.height(6.dp))
         }
-        // A uniform grid: two equal cells per row inside the side's column,
-        // server photos and queued ones in the gallery's own order, and the
-        // add tile as the last cell while the side has room.
-        val cellCount = total + if (showAdd) 1 else 0
-        (0 until cellCount).chunked(2).forEach { rowIndices ->
+        // A uniform grid across the whole column: three equal cells per
+        // row, server photos and queued ones in the gallery's own order.
+        photos.indices.chunked(3).forEach { rowIndices ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 rowIndices.forEach { cellIndex ->
-                    if (cellIndex < total) {
-                        val photo = photos[cellIndex]
-                        PhotoThumb(
-                            photo = photo,
-                            viewModel = viewModel,
-                            onClick = { onOpenGallery(galleryOffset + cellIndex) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        AddPhotoTile(
-                            onClick = { onAddChoice(kind) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    PhotoThumb(
+                        photo = photos[cellIndex],
+                        viewModel = viewModel,
+                        onClick = { onOpenGallery(galleryOffset + cellIndex) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                if (rowIndices.size == 1) {
+                repeat(3 - rowIndices.size) {
                     Spacer(Modifier.weight(1f))
                 }
             }
@@ -618,34 +718,6 @@ private fun PhotoThumb(
                         .padding(horizontal = 6.dp, vertical = 3.dp),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun AddPhotoTile(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                Icons.Filled.Add,
-                contentDescription = "Adicionar foto",
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                "Adicionar",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
         }
     }
 }

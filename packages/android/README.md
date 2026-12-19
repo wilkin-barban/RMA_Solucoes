@@ -126,17 +126,20 @@ que usa el panel web (`/api/entries`, `/entries/preview`,
   almacenamiento). Toda foto se comprime antes de subir (lado mayor
   2048 px, JPEG 85, rotación EXIF aplicada). Miniaturas, visor a pantalla
   completa y borrado con confirmación.
-- **Vista de fotos lado a lado y galería** (mejora de diseño pedida por
-  Wilkin el 19/12/2026): los dos lados de una pieza se muestran en
-  paralelo —columna «Antes · N de 5» y columna «Depois · N de 5»— con
-  rejilla uniforme de miniaturas cuadradas y la casilla «Adicionar»
-  integrada en la rejilla de cada lado (abre la elección Câmera/Galeria).
-  Al tocar una foto se abre la **galería a pantalla completa** con todas
-  las fotos de la pieza —las guardadas en el servidor y las que están por
-  enviar—, en el orden que fija `PhotoGalleryLogic` (Antes antes que
-  Depois; el servidor antes que la cola dentro de cada lado), con
-  indicador «N de total», etiqueta del lado y borrado con la confirmación
-  de siempre. Una foto en cola lleva su sello —«Aguardando envio»,
+- **Vista de fotos en una columna y galería** (diseño de Wilkin,
+  19/12/2026): las fotos de una pieza van juntas en una sola columna
+  —primero la sección «Antes · N de 5» y debajo «Depois · N de 5»— con
+  rejilla uniforme de miniaturas cuadradas a lo ancho de la tarjeta. (El
+  19/12/2026 se probó una vista de los dos lados en paralelo y Wilkin la
+  revirtió a esta columna única; la casilla «Adicionar» que vivía en cada
+  rejilla se retiró ese mismo día: añadir fotos es ahora una acción del
+  botón universal de crear, ver la sección siguiente.) Al tocar una foto
+  se abre la **galería a pantalla completa** con todas las fotos de la
+  pieza —las guardadas en el servidor y las que están por enviar—, en el
+  orden que fija `PhotoGalleryLogic` (Antes antes que Depois; el
+  servidor antes que la cola dentro de cada lado), con indicador
+  «N de total», etiqueta del lado y borrado con la confirmación de
+  siempre. Una foto en cola lleva su sello —«Aguardando envio»,
   «Enviando…» o «Erro no envio»— sobre la miniatura y dentro de la
   galería, para que nunca se confunda con una ya guardada; la aparcada
   por error ofrece «Tentar de novo» y «Descartar» desde la galería.
@@ -154,6 +157,35 @@ que usa el panel web (`/api/entries`, `/entries/preview`,
 - **Caché de lectura 2A** de las piezas por lanzamiento, coherente con el
   resto de la app, y catálogo de errores pt-BR del módulo sobre
   `AppAlertCard`.
+
+### Patrón universal de crear: el botón redondo desplegable
+
+Decisión de Wilkin (19/12/2026): **todo** lo que cree o agregue algo en
+la app se hace desde el mismo botón flotante redondo desplegable
+(`ui/components/CreateFab.kt`), adaptado a cada pantalla. El botón
+—índigo del diseño B, «+» que rota a «×»— atenúa el fondo al abrirse y
+despliega hacia arriba las acciones de la pantalla, cada una con su
+botón redondo pequeño con icono y su etiqueta en píldora blanca; tocar
+fuera o la «×» cierra. Con una sola acción también se despliega
+(patrón único). Inventario vigente:
+
+- **Dashboard**: «Novo lançamento» (lleva a Lançamentos). Sustituye al
+  FAB «+» plano de los incrementos 1–2.
+- **Lançamentos**: «Novo lançamento» (abre el formulario). Sustituye al
+  FAB plano y retira el botón de texto «+ Nova visita» del final de la
+  lista (duplicado). En mes cerrado no se muestra (solo lectura).
+- **Peças**: «Nova peça», «Foto de antes» y «Foto de depois» (abren la
+  cámara directamente para ese lado) y «Foto da galeria» (pide el lado
+  con un diálogo y abre el Photo Picker). Las acciones de foto solo
+  aparecen si algún lado tiene hueco (5 por lado); actúan sobre la
+  pieza en contexto —con una sola pieza, esa; con varias, un diálogo
+  «Qual peça?» con el contador de cada lado elige la pieza— (la
+  resolución vive en `PartsFabLogic`, testeada). Retira el botón ancho
+  «Nova peça» del final de la lista y la casilla «Adicionar» de las
+  rejillas de fotos, cubiertos por el desplegable. En mes cerrado no se
+  muestra.
+- **Sin botón** (nada que crear): centro de avisos, login, desbloqueo,
+  Fechamento y Mais (rutas «em breve»).
 
 Los módulos restantes del MVP (Fechamento completo y el sistema de
 descarga/instalación de actualizaciones) llegan en los siguientes

@@ -27,7 +27,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -54,6 +53,8 @@ import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.data.entries.EntryListItem
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
+import com.rmasolucoes.app.ui.components.CreateAction
+import com.rmasolucoes.app.ui.components.CreateFab
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.theme.ClaraViolet
 import kotlinx.coroutines.delay
@@ -106,16 +107,14 @@ fun EntriesScreen(
         }
 
         if (state.form == null && state.monthData != null && !state.readOnlyOffline && !state.monthClosed) {
-            FloatingActionButton(
-                onClick = viewModel::startNew,
-                containerColor = ClaraIndigo,
-                contentColor = Color.White,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(20.dp),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "Nova visita")
-            }
+            // The universal create button (see CreateFab): this screen's
+            // one create action, a new entry. It replaces both the old
+            // plain «+» and the «+ Nova visita» button at the list's end.
+            CreateFab(
+                actions = listOf(
+                    CreateAction("Novo lançamento", Icons.Filled.Add) { viewModel.startNew() },
+                ),
+            )
         }
     }
 
@@ -350,15 +349,6 @@ private fun EntriesListContent(
                 }
             }
 
-            if (!state.readOnlyOffline && !state.monthClosed) {
-                Spacer(Modifier.height(6.dp))
-                Button(
-                    onClick = viewModel::startNew,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("+ Nova visita")
-                }
-            }
             Spacer(Modifier.height(72.dp))
         }
     }
