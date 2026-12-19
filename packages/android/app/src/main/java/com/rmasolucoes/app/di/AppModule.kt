@@ -13,6 +13,8 @@ import com.rmasolucoes.app.core.network.EntriesGateway
 import com.rmasolucoes.app.core.network.RetrofitAuthGateway
 import com.rmasolucoes.app.core.network.RetrofitDashboardGateway
 import com.rmasolucoes.app.core.network.RetrofitEntriesGateway
+import com.rmasolucoes.app.core.network.PartsGateway
+import com.rmasolucoes.app.core.network.RetrofitPartsGateway
 import com.rmasolucoes.app.core.network.RmaApi
 import com.rmasolucoes.app.core.update.DataStoreUpdateDismissal
 import com.rmasolucoes.app.core.update.UpdateDismissalStore
@@ -21,7 +23,14 @@ import com.rmasolucoes.app.data.dashboard.DataStoreDashboardCache
 import com.rmasolucoes.app.data.entries.DataStoreEntriesCache
 import com.rmasolucoes.app.data.entries.EntriesCacheStore
 import com.rmasolucoes.app.data.session.EncryptedSessionStore
+import com.rmasolucoes.app.data.parts.DataStorePartsCache
+import com.rmasolucoes.app.data.parts.DataStorePhotoQueueStore
+import com.rmasolucoes.app.data.parts.LocalQueuedPhotoFiles
+import com.rmasolucoes.app.data.parts.PartsCacheStore
+import com.rmasolucoes.app.data.parts.PhotoQueueStore
+import com.rmasolucoes.app.data.parts.QueuedPhotoFiles
 import com.rmasolucoes.app.data.session.SessionStore
+import java.io.File
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -50,6 +59,14 @@ private val Context.updateDataStore: DataStore<Preferences> by preferencesDataSt
 
 private val Context.entriesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "central_noturna_entries",
+)
+
+private val Context.partsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "central_noturna_parts",
+)
+
+private val Context.photoQueueDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "central_noturna_photo_queue",
 )
 
 @Qualifier
@@ -140,6 +157,30 @@ object AppModule {
     fun provideUpdateDismissalStore(
         @ApplicationContext context: Context,
     ): UpdateDismissalStore = DataStoreUpdateDismissal(context.updateDataStore)
+
+    @Provides
+    @Singleton
+    fun providePartsGateway(api: RmaApi, json: Json): PartsGateway = RetrofitPartsGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun providePartsCache(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): PartsCacheStore = DataStorePartsCache(context.partsDataStore, json)
+
+    @Provides
+    @Singleton
+    fun providePhotoQueueStore(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): PhotoQueueStore = DataStorePhotoQueueStore(context.photoQueueDataStore, json)
+
+    @Provides
+    @Singleton
+    fun provideQueuedPhotoFiles(
+        @ApplicationContext context: Context,
+    ): QueuedPhotoFiles = LocalQueuedPhotoFiles(File(context.filesDir, "photo_queue"))
 
     @Provides
     @Singleton

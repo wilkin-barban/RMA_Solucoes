@@ -25,16 +25,23 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import com.rmasolucoes.app.data.session.SessionState
 import com.rmasolucoes.app.feature.auth.LockScreen
 import com.rmasolucoes.app.feature.auth.LoginScreen
 import com.rmasolucoes.app.feature.entries.EntriesScreen
 import com.rmasolucoes.app.feature.home.DashboardScreen
 import com.rmasolucoes.app.feature.inbox.InboxScreen
+import com.rmasolucoes.app.feature.parts.PartsScreen
 import com.rmasolucoes.app.feature.placeholder.PlaceholderScreen
 
 /** The notice centre hangs off the Dashboard bell, outside the bottom bar. */
 const val ROUTE_INBOX: String = "avisos"
+
+/** Peças of one entry, reached from its Lançamentos row. */
+const val ROUTE_PARTS: String =
+    "pecas/{entryId}/{clientId}/{entryDate}/{monthClosed}/{readOnly}"
 
 /** The four bottom destinations of the MVP map (plan §2), in pt-BR. */
 enum class TopDestination(
@@ -144,7 +151,25 @@ private fun SignedInShell() {
                 InboxScreen(onBack = { navController.popBackStack() })
             }
             composable(TopDestination.Lancamentos.route) {
-                EntriesScreen()
+                EntriesScreen(
+                    onOpenParts = { item, clientId, monthClosed, readOnly ->
+                        navController.navigate(
+                            "pecas/${item.entry.id}/$clientId/${item.entry.date}/$monthClosed/$readOnly",
+                        )
+                    },
+                )
+            }
+            composable(
+                route = ROUTE_PARTS,
+                arguments = listOf(
+                    navArgument("entryId") { type = NavType.StringType },
+                    navArgument("clientId") { type = NavType.StringType },
+                    navArgument("entryDate") { type = NavType.StringType },
+                    navArgument("monthClosed") { type = NavType.BoolType },
+                    navArgument("readOnly") { type = NavType.BoolType },
+                ),
+            ) {
+                PartsScreen(onBack = { navController.popBackStack() })
             }
             composable(TopDestination.Fechamento.route) {
                 PlaceholderScreen(

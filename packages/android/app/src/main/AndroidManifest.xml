@@ -3,6 +3,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Peças photos (Fase 1, increment 4): asked in context, only to take a
+         photo inside the app; the gallery goes through the system photo
+         picker and needs no permission. Not required: the app works fully
+         on devices without a camera. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <application
         android:name=".CentralNoturnaApp"

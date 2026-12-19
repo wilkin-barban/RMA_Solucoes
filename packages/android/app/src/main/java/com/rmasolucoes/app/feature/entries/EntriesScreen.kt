@@ -27,7 +27,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -54,6 +53,8 @@ import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.data.entries.EntryListItem
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
+import com.rmasolucoes.app.ui.components.CreateAction
+import com.rmasolucoes.app.ui.components.CreateFab
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.theme.ClaraViolet
 import kotlinx.coroutines.delay
@@ -67,6 +68,8 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun EntriesScreen(
+    onOpenParts: (item: EntryListItem, clientId: String, monthClosed: Boolean, readOnly: Boolean) -> Unit =
+        { _, _, _, _ -> },
     viewModel: EntriesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -100,20 +103,18 @@ fun EntriesScreen(
                 OutlinedButton(onClick = viewModel::load) { Text("Tentar novamente") }
             }
 
-            else -> EntriesListContent(state, viewModel)
+            else -> EntriesListContent(state, viewModel, onOpenParts)
         }
 
         if (state.form == null && state.monthData != null && !state.readOnlyOffline && !state.monthClosed) {
-            FloatingActionButton(
-                onClick = viewModel::startNew,
-                containerColor = ClaraIndigo,
-                contentColor = Color.White,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(20.dp),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "Nova visita")
-            }
+            // The universal create button (see CreateFab): this screen's
+            // one create action, a new entry. It replaces both the old
+            // plain «+» and the «+ Nova visita» button at the list's end.
+            CreateFab(
+                actions = listOf(
+                    CreateAction("Novo lançamento", Icons.Filled.Add) { viewModel.startNew() },
+                ),
+            )
         }
     }
 
@@ -163,7 +164,11 @@ private fun CenteredLoading(label: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EntriesListContent(state: EntriesUiState, viewModel: EntriesViewModel) {
+private fun EntriesListContent(
+    state: EntriesUiState,
+    viewModel: EntriesViewModel,
+    onOpenParts: (item: EntryListItem, clientId: String, monthClosed: Boolean, readOnly: Boolean) -> Unit,
+) {
     val data = state.monthData
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -336,20 +341,14 @@ private fun EntriesListContent(state: EntriesUiState, viewModel: EntriesViewMode
                         onEdit = { viewModel.startEdit(item) },
                         onDelete = { viewModel.requestDelete(item) },
                         onRetryCalculation = { viewModel.retryCalculation(item) },
+                        onOpenParts = {
+                            onOpenParts(item, data.clientId, state.monthClosed, state.readOnlyOffline)
+                        },
                     )
                     Spacer(Modifier.height(10.dp))
                 }
             }
 
-            if (!state.readOnlyOffline && !state.monthClosed) {
-                Spacer(Modifier.height(6.dp))
-                Button(
-                    onClick = viewModel::startNew,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("+ Nova visita")
-                }
-            }
             Spacer(Modifier.height(72.dp))
         }
     }
@@ -363,6 +362,7 @@ private fun EntryRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onRetryCalculation: () -> Unit,
+    onOpenParts: () -> Unit,
 ) {
     val entry = item.entry
     Card(
@@ -419,8 +419,11 @@ private fun EntryRow(
                 )
             }
 
-            if (writable) {
-                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            // Peças is reachable in every state (a closed month still
+            // shows its parts and photos, read-only); writing stays gated.
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onOpenParts) { Text("Peças") }
+                if (writable) {
                     TextButton(onClick = onEdit) { Text("Editar") }
                     TextButton(onClick = onDelete) {
                         Text("Excluir", color = MaterialTheme.colorScheme.error)

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,7 +25,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +50,8 @@ import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.RadarLabels
 import com.rmasolucoes.app.data.dashboard.RadarPendency
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.CreateAction
+import com.rmasolucoes.app.ui.components.CreateFab
 import com.rmasolucoes.app.ui.theme.ClaraDangerAccent
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.theme.ClaraViolet
@@ -339,17 +339,14 @@ fun DashboardScreen(
             }
         }
 
-        FloatingActionButton(
-            onClick = onOpenLancamentos,
-            containerColor = ClaraIndigo,
-            contentColor = Color.White,
-            shape = CircleShape,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(20.dp),
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = "Novo lançamento")
-        }
+        // The universal create button (see CreateFab): from the
+        // Dashboard, creating means a new entry — it leads to
+        // Lançamentos, where the entry is actually created.
+        CreateFab(
+            actions = listOf(
+                CreateAction("Novo lançamento", Icons.Filled.Add, onOpenLancamentos),
+            ),
+        )
     }
 }
 

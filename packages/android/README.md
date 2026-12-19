@@ -13,7 +13,7 @@ documentación del repositorio va en español, como el resto del proyecto.
 - **Paquete:** `com.rmasolucoes.app` · **versionCode 1 · versionName 0.1.0**
   (el `versionCode` es el número que compara `GET /api/app/latest-release`).
 
-## Estado: Fase 1, incremento 3 — Lançamentos
+## Estado: Fase 1, incremento 4 — Peças con fotos y cola de subida
 
 Incluye el proyecto completo y navegable (Início, Lançamentos, Fechamento y
 Mais en el grafo final) y el **login real contra el backend**:
@@ -106,7 +106,88 @@ que usa el panel web (`/api/entries`, `/entries/preview`,
   muestra el último mes bueno con su hora y las escrituras quedan
   deshabilitadas; un 401 nunca se enmascara con la caché.
 
-Los módulos restantes del MVP (Peças con fotos, Fechamento y el sistema de
+### Incremento 4 — Peças con fotos nativas y cola de subida
+
+- **Peças de un lanzamiento** (botón «Peças» en cada visita de
+  Lançamentos): alta, edición y borrado con los campos reales del contrato
+  —máquina, nombre, coste y observación— contra `GET/POST /api/parts`,
+  `PUT /api/parts/:id` (con la `version` optimista: un 409 de conflicto se
+  explica y se recarga) y `DELETE /api/parts/:id`. El contrato no tiene
+  cantidad: la web tampoco la pide. Sin cálculo local: la app muestra el
+  coste guardado y los totales siguen viniendo del cálculo del servidor.
+  Mes cerrado = solo lectura, con el mensaje del servidor.
+- **Fotos Antes/Depois por pieza**, como en la web: `GET/POST
+  /api/parts/:id/photos` (multipart con `kind` BEFORE|AFTER; máximo 5 por
+  lado, JPEG/PNG de hasta 10 MB) y `GET/DELETE
+  /api/parts/:id/photos/:photoId` (los bytes se leen en el hilo de IO: el
+  endpoint es `@Streaming`). Captura con **CameraX** dentro de la app
+  (permiso CAMERA pedido en contexto, con revisión «Usar foto / Tirar
+  outra») y galería con el **Photo Picker** del sistema (sin permiso de
+  almacenamiento). Toda foto se comprime antes de subir (lado mayor
+  2048 px, JPEG 85, rotación EXIF aplicada). Miniaturas, visor a pantalla
+  completa y borrado con confirmación.
+- **Vista de fotos en una columna y galería** (diseño de Wilkin,
+  19/12/2026): las fotos de una pieza van juntas en una sola columna
+  —primero la sección «Antes · N de 5» y debajo «Depois · N de 5»— con
+  rejilla uniforme de miniaturas cuadradas a lo ancho de la tarjeta. (El
+  19/12/2026 se probó una vista de los dos lados en paralelo y Wilkin la
+  revirtió a esta columna única; la casilla «Adicionar» que vivía en cada
+  rejilla se retiró ese mismo día: añadir fotos es ahora una acción del
+  botón universal de crear, ver la sección siguiente.) Al tocar una foto
+  se abre la **galería a pantalla completa** con todas las fotos de la
+  pieza —las guardadas en el servidor y las que están por enviar—, en el
+  orden que fija `PhotoGalleryLogic` (Antes antes que Depois; el
+  servidor antes que la cola dentro de cada lado), con indicador
+  «N de total», etiqueta del lado y borrado con la confirmación de
+  siempre. Una foto en cola lleva su sello —«Aguardando envio»,
+  «Enviando…» o «Erro no envio»— sobre la miniatura y dentro de la
+  galería, para que nunca se confunda con una ya guardada; la aparcada
+  por error ofrece «Tentar de novo» y «Descartar» desde la galería.
+- **Cola de subida persistente**: la foto queda primero en local
+  (fichero + registro en DataStore) con su sello visible —«Aguardando
+  envio», «Enviando…», «Erro no envio» con «Tentar de novo» y
+  «Descartar»— y un **WorkManager** con restricción de red la sube al
+  volver la conexión; también se drena al abrir la app y al encolar.
+  Idempotencia: deduplicación local por SHA-256 del fichero comprimido y,
+  ante una subida incierta, el servidor deduplica por contenido dentro de
+  cada lado (`409 photo_duplicate`), que la cola acepta como «ya estaba»
+  —nunca duplica—. Límite: la deduplicación del servidor es por pieza y
+  lado, igual que en la web; dos fotos idénticas deliberadas en el mismo
+  lado cuentan como una, también en la web.
+- **Caché de lectura 2A** de las piezas por lanzamiento, coherente con el
+  resto de la app, y catálogo de errores pt-BR del módulo sobre
+  `AppAlertCard`.
+
+### Patrón universal de crear: el botón redondo desplegable
+
+Decisión de Wilkin (19/12/2026): **todo** lo que cree o agregue algo en
+la app se hace desde el mismo botón flotante redondo desplegable
+(`ui/components/CreateFab.kt`), adaptado a cada pantalla. El botón
+—índigo del diseño B, «+» que rota a «×»— atenúa el fondo al abrirse y
+despliega hacia arriba las acciones de la pantalla, cada una con su
+botón redondo pequeño con icono y su etiqueta en píldora blanca; tocar
+fuera o la «×» cierra. Con una sola acción también se despliega
+(patrón único). Inventario vigente:
+
+- **Dashboard**: «Novo lançamento» (lleva a Lançamentos). Sustituye al
+  FAB «+» plano de los incrementos 1–2.
+- **Lançamentos**: «Novo lançamento» (abre el formulario). Sustituye al
+  FAB plano y retira el botón de texto «+ Nova visita» del final de la
+  lista (duplicado). En mes cerrado no se muestra (solo lectura).
+- **Peças**: «Nova peça», «Foto de antes» y «Foto de depois» (abren la
+  cámara directamente para ese lado) y «Foto da galeria» (pide el lado
+  con un diálogo y abre el Photo Picker). Las acciones de foto solo
+  aparecen si algún lado tiene hueco (5 por lado); actúan sobre la
+  pieza en contexto —con una sola pieza, esa; con varias, un diálogo
+  «Qual peça?» con el contador de cada lado elige la pieza— (la
+  resolución vive en `PartsFabLogic`, testeada). Retira el botón ancho
+  «Nova peça» del final de la lista y la casilla «Adicionar» de las
+  rejillas de fotos, cubiertos por el desplegable. En mes cerrado no se
+  muestra.
+- **Sin botón** (nada que crear): centro de avisos, login, desbloqueo,
+  Fechamento y Mais (rutas «em breve»).
+
+Los módulos restantes del MVP (Fechamento completo y el sistema de
 descarga/instalación de actualizaciones) llegan en los siguientes
 incrementos de la Fase 1; sus rutas ya existen con pantallas honestas de
 «em breve». Suporte y la mascota quedan solo en la web.
