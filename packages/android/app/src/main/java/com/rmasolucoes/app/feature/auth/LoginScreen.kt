@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmasolucoes.app.R
+import com.rmasolucoes.app.core.network.AlertPresentation
+import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.theme.ClaraViolet
 
@@ -65,7 +67,9 @@ fun LoginScreen(viewModel: LoginViewModel = hiltViewModel()) {
         LoginHeader()
         Spacer(Modifier.height(22.dp))
         if (state.errorMessage != null) {
-            ErrorCard(message = state.errorMessage!!)
+            AppAlertCard(
+                alert = AlertPresentation.fromMessage(state.errorMessage!!, title = "Não foi possível entrar"),
+            )
             Spacer(Modifier.height(14.dp))
         }
         Card(
@@ -119,24 +123,6 @@ private fun LoginHeader() {
             "Painel operacional RMA Soluções",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun ErrorCard(message: String) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onErrorContainer,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         )
     }
 }

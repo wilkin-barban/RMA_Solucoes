@@ -1,0 +1,253 @@
+package com.rmasolucoes.app.data.entries
+
+import com.rmasolucoes.app.core.network.AuthGateway
+import com.rmasolucoes.app.core.network.AuthResponseDto
+import com.rmasolucoes.app.core.network.ClientDto
+import com.rmasolucoes.app.core.network.ContractDto
+import com.rmasolucoes.app.core.network.DashboardGateway
+import com.rmasolucoes.app.core.network.EntriesGateway
+import com.rmasolucoes.app.core.network.EntryApiException
+import com.rmasolucoes.app.core.network.EntryCalculationDto
+import com.rmasolucoes.app.core.network.EntryDto
+import com.rmasolucoes.app.core.network.EntryInputDto
+import com.rmasolucoes.app.core.network.EntrySaveResultDto
+import com.rmasolucoes.app.core.network.EquipmentDto
+import com.rmasolucoes.app.core.network.InboxItemDto
+import com.rmasolucoes.app.core.network.InboxPageDto
+import com.rmasolucoes.app.core.network.LatestReleaseDto
+import com.rmasolucoes.app.core.network.MeDto
+import com.rmasolucoes.app.core.network.MonthSummaryDto
+import com.rmasolucoes.app.core.network.NetworkException
+import com.rmasolucoes.app.core.network.RadarDto
+import com.rmasolucoes.app.core.network.SummaryTotalsDto
+import com.rmasolucoes.app.data.session.SessionManager
+import com.rmasolucoes.app.data.session.SessionStore
+import com.rmasolucoes.app.data.session.StoredSession
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+import java.time.Instant
+
+class EntriesRepositoryTest {
+
+    private class FakeStore : SessionStore {
+        var saved: StoredSession? = null
+        override suspend fun load(): StoredSession? = saved
+        override suspend fun save(session: StoredSession) { saved = session }
+        override suspend fun clear() { saved = null }
+        override suspend fun hasSession(): Boolean = saved != null
+    }
+
+    private class FakeAuthGateway : AuthGateway {
+        override suspend fun login(email: String, password: String, deviceName: String): AuthResponseDto =
+            throw UnsupportedOperationException()
+        override suspend fun loginMfa(mfaToken: String, code: String, deviceName: String): AuthResponseDto =
+            throw UnsupportedOperationException()
+        override suspend fun loginRecovery(mfaToken: String, code: String, deviceName: String): AuthResponseDto =
+            throw UnsupportedOperationException()
+        override suspend fun refresh(refreshToken: String): AuthResponseDto =
+            throw UnsupportedOperationException()
+        override suspend fun logout(refreshToken: String) {}
+        override suspend fun me(accessToken: String): MeDto =
+            MeDto(id = "u1", name = "Ronaldo Mendes", email = "op@example.com", mfaEnabled = false)
+    }
+
+    private class FakeDashboardGateway : DashboardGateway {
+        var failure: Exception? = null
+        var summaryTotal: Long = 219_000
+
+        private fun gate() { failure?.let { throw it } }
+
+        override suspend fun contracts(accessToken: String): List<ContractDto> {
+            gate()
+            return listOf(ContractDto("ct-1", "cl-1", "HOURLY_FROM_FIRST_VISIT", "VARIABLE"))
+        }
+
+        override suspend fun clients(accessToken: String): List<ClientDto> {
+            gate()
+            return listOf(ClientDto("cl-1", "Mercado Bom Dia"))
+        }
+
+        override suspend fun monthSummary(accessToken: String, contractId: String, month: String): MonthSummaryDto {
+            gate()
+            return MonthSummaryDto(contractId = contractId, month = month, totals = SummaryTotalsDto(summaryTotal))
+        }
+
+        override suspend fun radar(accessToken: String): RadarDto = RadarDto()
+        override suspend fun inbox(accessToken: String, limit: Int): InboxPageDto = InboxPageDto()
+        override suspend fun markInboxRead(accessToken: String, id: String): InboxItemDto =
+            throw UnsupportedOperationException()
+        override suspend fun markAllInboxRead(accessToken: String) {}
+        override suspend fun latestRelease(): LatestReleaseDto = LatestReleaseDto()
+    }
+
+    private class FakeEntriesGateway : EntriesGateway {
+        var failure: Exception? = null
+        var calcFailures: Set<String> = emptySet()
+        var entries: List<EntryDto> = emptyList()
+        var amounts: Map<String, Long> = emptyMap()
+
+        private fun gate() { failure?.let { throw it } }
+
+        override suspend fun entries(accessToken: String, contractId: String, month: String): List<EntryDto> {
+            gate()
+            return entries
+        }
+
+        override suspend fun calculation(accessToken: String, entryId: String): EntryCalculationDto {
+            gate()
+            if (entryId in calcFailures) {
+                throw EntryApiException(409, "missing_rate_schedule", null, "Não há vigência de tarifas para 2025-12-10.")
+            }
+            return EntryCalculationDto(amountCents = amounts[entryId] ?: 0)
+        }
+
+        override suspend fun preview(accessToken: String, input: EntryInputDto): EntryCalculationDto {
+            gate()
+            return EntryCalculationDto(amountCents = 88_000)
+        }
+
+        override suspend fun create(accessToken: String, input: EntryInputDto): EntrySaveResultDto {
+            gate()
+            return EntrySaveResultDto(
+                id = "e-new", clientUuid = input.clientUuid, contractId = input.contractId,
+                date = input.date, attendance = input.attendance, amountCents = 88_000,
+            )
+        }
+
+        override suspend fun update(accessToken: String, entryId: String, input: EntryInputDto): EntrySaveResultDto =
+            create(accessToken, input).copy(id = entryId)
+
+        override suspend fun delete(accessToken: String, entryId: String) { gate() }
+
+        override suspend fun equipments(accessToken: String, clientId: String): List<EquipmentDto> {
+            gate()
+            return listOf(EquipmentDto("eq-1", clientId, "Forno Turbo"))
+        }
+    }
+
+    private class FakeCache : EntriesCacheStore {
+        val snapshots = mutableMapOf<String, Pair<EntriesMonthData, Long>>()
+        override suspend fun save(key: String, data: EntriesMonthData, savedAtEpochMs: Long) {
+            snapshots[key] = data to savedAtEpochMs
+        }
+        override suspend fun load(key: String): Pair<EntriesMonthData, Long>? = snapshots[key]
+        override suspend fun clear() { snapshots.clear() }
+    }
+
+    private fun sessionManager(): SessionManager {
+        val store = FakeStore().apply {
+            saved = StoredSession(
+                accessToken = "access", refreshToken = "refresh",
+                accessExpiresAtEpochSec = Long.MAX_VALUE / 2,
+                userId = "u1", userName = "Ronaldo Mendes", userEmail = "op@example.com",
+                mfaEnabled = false, sessionExpiresAt = null,
+            )
+        }
+        return SessionManager(FakeAuthGateway(), store, "Emulator")
+    }
+
+    private fun repository(
+        entries: FakeEntriesGateway,
+        dashboard: FakeDashboardGateway,
+        cache: FakeCache,
+    ): EntriesRepository {
+        val repo = EntriesRepository(entries, dashboard, sessionManager(), cache)
+        repo.now = { Instant.parse("2026-12-19T12:00:00Z") }
+        return repo
+    }
+
+    private val contract = ContractDto("ct-1", "cl-1", "HOURLY_FROM_FIRST_VISIT", "VARIABLE")
+
+    private fun entry(id: String, date: String = "2026-12-02") = EntryDto(
+        id = id, clientUuid = "u-$id", contractId = "ct-1", date = date,
+        attendance = "BILLED", start = "22:00", end = "02:00", equipmentIds = listOf("eq-1"),
+    )
+
+    @Test
+    fun rowsCarryTheServerCalculationAndTheSummaryTotal() = runTest {
+        val entries = FakeEntriesGateway().apply {
+            this.entries = listOf(entry("e1"), entry("e2", "2026-12-03"))
+            amounts = mapOf("e1" to 88_000, "e2" to 61_000)
+        }
+        val load = repository(entries, FakeDashboardGateway(), FakeCache())
+            .loadMonth(contract, "Mercado Bom Dia", "2026-12")
+
+        assertNull(load.cachedAtEpochMs)
+        assertEquals(219_000L, load.data.totalCents) // the summary's total, not a local sum
+        assertEquals(88_000L, load.data.items[0].amountCents)
+        assertEquals(61_000L, load.data.items[1].amountCents)
+        assertEquals("Forno Turbo", load.data.equipmentNames["eq-1"])
+        assertEquals("Contrato por hora", load.data.contractLabel)
+    }
+
+    @Test
+    fun aRowWhoseCalculationIsRefusedKeepsItsReasonForTheRetry() = runTest {
+        val entries = FakeEntriesGateway().apply {
+            this.entries = listOf(entry("e1"))
+            calcFailures = setOf("e1")
+        }
+        val load = repository(entries, FakeDashboardGateway(), FakeCache())
+            .loadMonth(contract, "Mercado Bom Dia", "2026-12")
+
+        val item = load.data.items.single()
+        assertNull(item.amountCents)
+        assertTrue(item.calcError!!.contains("Não há vigência de tarifas para 2025-12-10"))
+    }
+
+    @Test
+    fun theSavedAmountSeedsTheRowWhenItsRecalculationFails() = runTest {
+        val entries = FakeEntriesGateway()
+        val repo = repository(entries, FakeDashboardGateway(), FakeCache())
+        val input = EntryInputDto(
+            clientUuid = "u-new", contractId = "ct-1", date = "2026-12-05", attendance = "BILLED",
+            start = "22:00", end = "02:00",
+        )
+        val saved = repo.create(input)
+        assertEquals(88_000L, saved.amountCents)
+
+        entries.entries = listOf(entry("e-new", "2026-12-05"))
+        entries.calcFailures = setOf("e-new")
+        val load = repo.loadMonth(contract, "Mercado Bom Dia", "2026-12")
+        val item = load.data.items.single()
+        assertEquals(88_000L, item.amountCents) // the write's own amount, no error state
+        assertNull(item.calcError)
+    }
+
+    @Test
+    fun networkFailureServesTheCachedMonthMarkedWithItsTime() = runTest {
+        val entries = FakeEntriesGateway().apply { this.entries = listOf(entry("e1")) }
+        val dashboard = FakeDashboardGateway()
+        val cache = FakeCache()
+        val repo = repository(entries, dashboard, cache)
+        repo.loadMonth(contract, "Mercado Bom Dia", "2026-12")
+
+        entries.failure = NetworkException(IOException("offline"))
+        val stale = repo.loadMonth(contract, "Mercado Bom Dia", "2026-12")
+        assertTrue(stale.fromCache)
+        assertEquals(Instant.parse("2026-12-19T12:00:00Z").toEpochMilli(), stale.cachedAtEpochMs)
+        assertEquals(1, stale.data.items.size)
+    }
+
+    @Test
+    fun anAuthFailureIsNeverMaskedByTheCache() = runTest {
+        val entries = FakeEntriesGateway().apply { this.entries = listOf(entry("e1")) }
+        val dashboard = FakeDashboardGateway()
+        val cache = FakeCache()
+        val repo = repository(entries, dashboard, cache)
+        repo.loadMonth(contract, "Mercado Bom Dia", "2026-12")
+
+        entries.failure = EntryApiException(401, "unauthorized", null, null)
+        var thrown: Exception? = null
+        try {
+            repo.loadMonth(contract, "Mercado Bom Dia", "2026-12")
+        } catch (error: Exception) {
+            thrown = error
+        }
+        assertTrue(thrown is EntryApiException)
+        assertEquals(401, (thrown as EntryApiException).httpStatus)
+    }
+}

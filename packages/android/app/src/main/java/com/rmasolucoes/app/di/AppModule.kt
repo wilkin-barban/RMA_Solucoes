@@ -9,13 +9,17 @@ import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFact
 import com.rmasolucoes.app.BuildConfig
 import com.rmasolucoes.app.core.network.AuthGateway
 import com.rmasolucoes.app.core.network.DashboardGateway
+import com.rmasolucoes.app.core.network.EntriesGateway
 import com.rmasolucoes.app.core.network.RetrofitAuthGateway
 import com.rmasolucoes.app.core.network.RetrofitDashboardGateway
+import com.rmasolucoes.app.core.network.RetrofitEntriesGateway
 import com.rmasolucoes.app.core.network.RmaApi
 import com.rmasolucoes.app.core.update.DataStoreUpdateDismissal
 import com.rmasolucoes.app.core.update.UpdateDismissalStore
 import com.rmasolucoes.app.data.dashboard.DashboardCacheStore
 import com.rmasolucoes.app.data.dashboard.DataStoreDashboardCache
+import com.rmasolucoes.app.data.entries.DataStoreEntriesCache
+import com.rmasolucoes.app.data.entries.EntriesCacheStore
 import com.rmasolucoes.app.data.session.EncryptedSessionStore
 import com.rmasolucoes.app.data.session.SessionStore
 import dagger.Module
@@ -42,6 +46,10 @@ private val Context.dashboardDataStore: DataStore<Preferences> by preferencesDat
 
 private val Context.updateDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "central_noturna_updates",
+)
+
+private val Context.entriesDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "central_noturna_entries",
 )
 
 @Qualifier
@@ -107,6 +115,18 @@ object AppModule {
     @Singleton
     fun provideDashboardGateway(api: RmaApi, json: Json): DashboardGateway =
         RetrofitDashboardGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideEntriesGateway(api: RmaApi, json: Json): EntriesGateway =
+        RetrofitEntriesGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideEntriesCache(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): EntriesCacheStore = DataStoreEntriesCache(context.entriesDataStore, json)
 
     @Provides
     @Singleton

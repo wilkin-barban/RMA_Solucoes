@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.rmasolucoes.app.core.network.AlertPresentation
+import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 
 /**
@@ -66,20 +68,9 @@ fun LockScreen(
         )
         if (errorMessage != null) {
             Spacer(Modifier.height(18.dp))
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = errorMessage,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-            }
+            AppAlertCard(
+                alert = AlertPresentation.fromMessage(errorMessage, title = "Não foi possível desbloquear"),
+            )
         }
         Spacer(Modifier.height(26.dp))
         Button(

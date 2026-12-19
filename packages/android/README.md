@@ -13,7 +13,7 @@ documentación del repositorio va en español, como el resto del proyecto.
 - **Paquete:** `com.rmasolucoes.app` · **versionCode 1 · versionName 0.1.0**
   (el `versionCode` es el número que compara `GET /api/app/latest-release`).
 
-## Estado: Fase 1, incremento 2 — Dashboard
+## Estado: Fase 1, incremento 3 — Lançamentos
 
 Incluye el proyecto completo y navegable (Início, Lançamentos, Fechamento y
 Mais en el grafo final) y el **login real contra el backend**:
@@ -60,8 +60,54 @@ servidor (la app nunca calcula dinero):
   `10.0.2.2`/`localhost` para probar contra un backend local desechable en el
   emulador; la build de release sigue siendo HTTPS-only.
 
-Los módulos restantes del MVP (Lançamentos, Peças con fotos, Fechamento y el
-sistema de descarga/instalación de actualizaciones) llegan en los siguientes
+### Incremento 3 — Lançamentos (el módulo central, completo)
+
+La pestaña Lançamentos ya es el módulo real, contra los mismos endpoints
+que usa el panel web (`/api/entries`, `/entries/preview`,
+`/entries/:id/calculation`, `/equipments`):
+
+- **Contexto y mes**: selector de cliente y contrato y navegación por mes;
+  el total del mes es el del resumen del servidor
+  (`/contracts/:id/months/:month/summary`), nunca una suma local.
+- **Lista**: cada fila muestra fecha y ventana, máquinas vinculadas, la
+  faixa del cálculo del servidor (Normal/Extra/Especial, «incluída») y su
+  importe — que la lista no trae: se lee del cálculo por fila del servidor,
+  como hace la web. Si el servidor rechaza el cálculo de una fila, la fila
+  muestra «Erro · recalcular» con el motivo y el reintento, sin ocultar las
+  demás.
+- **Alta y edición** con el formulario equivalente al de la web (fecha,
+  tipo Cobrado/Sem cobrança/Ausência, tratamiento en contratos de
+  mensalidade fixa, inicio/fin, pausas con minutos explícitos opcionales,
+  feriado, equipos y observación; los materiales guardados se devuelven
+  intactos al editar, como en la web — Peças es su propio módulo), con
+  **previa en vivo del servidor** («Como este total foi calculado») y la
+  **puerta de vigencia anticipada**: la previa de un Cobrado sin vigencia
+  muestra el aviso del servidor y que no se guardará, y el guardado recibe
+  el mismo 409 sin persistir nada (E4). El guardado lleva la clave de
+  idempotencia del borrador y siembra la fila con el `amountCents` que el
+  servidor calculó dentro de la escritura (PR #55).
+- **Alertas cortas y con un solo panel** (pedido de Wilkin tras el
+  incremento 3): todo mensaje de error o atención de la app pasa por una
+  única tarjeta (`AppAlertCard`) con icono, título corto en negrita y un
+  cuerpo de unas dos líneas con lo esencial y la acción que corresponde;
+  el texto completo del servidor queda detrás de «Ver detalhes», sin
+  perderse. Cuando la previa y el guardado rechazado comparten causa, se
+  muestra una sola alerta —la del guardado sustituye a la de la previa— y
+  la tarjeta de la previa queda en neutro. El componente también cubre la
+  fila «Erro · recalcular», los errores del formulario y de carga de
+  Lançamentos, el login, el desbloqueo, Início y el centro de avisos.
+- **Confirmación de visita larga**: una ventana bruta de más de 12 h pide
+  la confirmación con el texto de la web antes de enviar nada; al editar,
+  no se vuelve a pedir si la ventana no cambió.
+- **Borrado** con confirmación y las reglas del servidor (mes cerrado,
+  piezas vinculadas) explicadas con su propio mensaje; un mes con
+  fechamento fuera de DRAFT se muestra cerrado y sin acciones de escritura.
+- **Caché de lectura** (decisión 2A) por contrato y mes: sin conexión se
+  muestra el último mes bueno con su hora y las escrituras quedan
+  deshabilitadas; un 401 nunca se enmascara con la caché.
+
+Los módulos restantes del MVP (Peças con fotos, Fechamento y el sistema de
+descarga/instalación de actualizaciones) llegan en los siguientes
 incrementos de la Fase 1; sus rutas ya existen con pantallas honestas de
 «em breve». Suporte y la mascota quedan solo en la web.
 

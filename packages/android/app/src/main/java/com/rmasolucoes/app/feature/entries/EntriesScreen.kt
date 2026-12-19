@@ -1,0 +1,762 @@
+package com.rmasolucoes.app.feature.entries
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rmasolucoes.app.core.format.BrFormat
+import com.rmasolucoes.app.core.network.AlertPresentation
+import com.rmasolucoes.app.data.entries.EntryDraft
+import com.rmasolucoes.app.data.entries.EntryFormLogic
+import com.rmasolucoes.app.data.entries.EntryListItem
+import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertKind
+import com.rmasolucoes.app.ui.theme.ClaraIndigo
+import com.rmasolucoes.app.ui.theme.ClaraViolet
+import kotlinx.coroutines.delay
+
+/**
+ * Lançamentos of design B «Clara» (Fase 1, increment 3): the month's visits
+ * of one contract with the server's amount on every row, the month total in
+ * the gradient hero, and the full form with the server's live preview, the
+ * vigência gate and the >12 h confirmation — the web panel's module, on the
+ * phone, against the same endpoints.
+ */
+@Composable
+fun EntriesScreen(
+    viewModel: EntriesViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) { viewModel.load() }
+
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(5000)
+            viewModel.consumeNotice()
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        when {
+            state.form != null -> EntryFormContent(state, viewModel)
+
+            state.isLoading && state.monthData == null -> CenteredLoading("Carregando os lançamentos…")
+
+            state.errorMessage != null && state.monthData == null -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(20.dp),
+            ) {
+                Text("Lançamentos", style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(16.dp))
+                AppAlertCard(
+                    alert = AlertPresentation.fromMessage(state.errorMessage!!, title = "Não foi possível carregar"),
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = viewModel::load) { Text("Tentar novamente") }
+            }
+
+            else -> EntriesListContent(state, viewModel)
+        }
+
+        if (state.form == null && state.monthData != null && !state.readOnlyOffline && !state.monthClosed) {
+            FloatingActionButton(
+                onClick = viewModel::startNew,
+                containerColor = ClaraIndigo,
+                contentColor = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(20.dp),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "Nova visita")
+            }
+        }
+    }
+
+    state.pendingLongVisit?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissLongVisit,
+            title = { Text("Atendimento longo") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmLongVisitSave) { Text("Salvar mesmo assim") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissLongVisit) { Text("Cancelar") }
+            },
+        )
+    }
+
+    state.pendingDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissDelete,
+            title = { Text("Excluir lançamento") },
+            text = { Text("Excluir o lançamento de ${EntryFormLogic.formatDateBr(item.entry.date)}?") },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmDelete) {
+                    Text("Excluir", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissDelete) { Text("Cancelar") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CenteredLoading(label: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CircularProgressIndicator(strokeWidth = 2.5.dp)
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EntriesListContent(state: EntriesUiState, viewModel: EntriesViewModel) {
+    val data = state.monthData
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        onRefresh = viewModel::refreshMonth,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+        ) {
+            Text("Lançamentos", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                text = data?.let { "${it.clientName} · ${BrFormat.monthLabel(state.month)}" }
+                    ?: BrFormat.monthLabel(state.month),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            // Context: client chips, then the client's contracts.
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                state.contexts.forEach { context ->
+                    FilterChip(
+                        selected = context.client.id == state.selectedClientId,
+                        onClick = { viewModel.selectClient(context.client.id) },
+                        label = { Text(context.client.name) },
+                    )
+                }
+            }
+            state.selectedContext?.let { context ->
+                if (context.contracts.size > 1) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        context.contracts.forEach { contract ->
+                            val label = when {
+                                contract.contractType == "FIXED_MONTHLY" -> "Mensal fixo"
+                                contract.billingMode == "RETAINER_WITH_INCLUDED_VISITS" -> "Abono"
+                                else -> "Por hora"
+                            } + if (contract.active) "" else " (inativo)"
+                            FilterChip(
+                                selected = contract.id == state.selectedContractId,
+                                onClick = { viewModel.selectContract(contract.id) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Month navigation.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                TextButton(onClick = { viewModel.shiftMonth(-1) }) { Text("‹ Anterior") }
+                Text(
+                    text = BrFormat.monthLabel(state.month),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                TextButton(onClick = { viewModel.shiftMonth(1) }) { Text("Próximo ›") }
+            }
+
+            if (state.cachedAtLabel != null) {
+                InfoBanner("Sem conexão — mostrando os dados de ${state.cachedAtLabel}. As alterações ficam disponíveis quando a conexão voltar.")
+                Spacer(Modifier.height(10.dp))
+            }
+
+            if (state.monthClosed) {
+                InfoBanner("Este mês está fechado (${EntryFormLogic.closingStateLabel(data?.closingState) ?: "fechado"}) e não permite alterar lançamentos.")
+                Spacer(Modifier.height(10.dp))
+            }
+
+            state.notice?.let { notice ->
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(notice, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = viewModel::consumeNotice) { Text("OK") }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
+            state.actionError?.let { message ->
+                AppAlertCard(
+                    alert = AlertPresentation.fromMessage(message),
+                    onDismiss = viewModel::dismissActionError,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+
+            if (data == null) {
+                if (state.contexts.isEmpty()) {
+                    Text(
+                        "Nenhum cliente com contrato foi encontrado.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    CenteredLoading("Carregando o mês…")
+                }
+                return@Column
+            }
+
+            // The month total: the server's summary, in the gradient hero.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        brush = Brush.linearGradient(listOf(ClaraIndigo, ClaraViolet)),
+                        shape = RoundedCornerShape(24.dp),
+                    )
+                    .padding(20.dp),
+            ) {
+                Column {
+                    Text("Total do mês", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        BrFormat.brl(data.totalCents),
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    val detail = buildString {
+                        append("${data.items.size} ${if (data.items.size == 1) "visita" else "visitas"}")
+                        append(" · ${data.contractLabel}")
+                        EntryFormLogic.closingStateLabel(data.closingState)?.let { append(" · Fechamento: $it") }
+                    }
+                    Text(detail, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            if (data.items.isEmpty()) {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "Nenhum lançamento neste mês.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(18.dp),
+                    )
+                }
+            } else {
+                data.items.forEach { item ->
+                    EntryRow(
+                        item = item,
+                        equipmentNames = data.equipmentNames,
+                        writable = !state.readOnlyOffline && !state.monthClosed,
+                        onEdit = { viewModel.startEdit(item) },
+                        onDelete = { viewModel.requestDelete(item) },
+                        onRetryCalculation = { viewModel.retryCalculation(item) },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
+
+            if (!state.readOnlyOffline && !state.monthClosed) {
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = viewModel::startNew,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("+ Nova visita")
+                }
+            }
+            Spacer(Modifier.height(72.dp))
+        }
+    }
+}
+
+@Composable
+private fun EntryRow(
+    item: EntryListItem,
+    equipmentNames: Map<String, String>,
+    writable: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onRetryCalculation: () -> Unit,
+) {
+    val entry = item.entry
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        EntryFormLogic.rowHeading(entry),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    val machines = entry.equipmentIds.mapNotNull { equipmentNames[it] }
+                    val band = EntryFormLogic.bandLabel(item.calculation)
+                    val sub = buildString {
+                        append(if (machines.isEmpty()) "Sem máquina vinculada" else machines.joinToString(", "))
+                        if (entry.attendance != "ABSENCE" && band != null) append(" · $band")
+                        if (item.calculation?.included == true) append(" · incluída")
+                        if (entry.holiday) append(" · feriado")
+                    }
+                    Text(
+                        sub,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!entry.note.isNullOrBlank()) {
+                        Text(
+                            entry.note,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    if (item.amountCents != null) {
+                        Text(
+                            BrFormat.brl(item.amountCents),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                    AttendancePill(entry.attendance)
+                }
+            }
+
+            if (item.calcError != null) {
+                Spacer(Modifier.height(10.dp))
+                AppAlertCard(
+                    alert = AlertPresentation.fromMessage(item.calcError, title = "Erro no cálculo"),
+                    actionLabel = "Recalcular",
+                    onAction = onRetryCalculation,
+                )
+            }
+
+            if (writable) {
+                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = onEdit) { Text("Editar") }
+                    TextButton(onClick = onDelete) {
+                        Text("Excluir", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttendancePill(attendance: String) {
+    val (label, background) = when (attendance) {
+        "BILLED" -> "Cobrado" to MaterialTheme.colorScheme.primaryContainer
+        "ABSENCE" -> "Ausência" to MaterialTheme.colorScheme.surfaceVariant
+        else -> "Sem cobrança" to MaterialTheme.colorScheme.secondaryContainer
+    }
+    Box(
+        modifier = Modifier
+            .background(background, RoundedCornerShape(20.dp))
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun InfoBanner(text: String) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+    }
+}
+
+// --- Form ---------------------------------------------------------------------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EntryFormContent(state: EntriesUiState, viewModel: EntriesViewModel) {
+    val form = state.form ?: return
+    val draft = form.draft
+    val monthData = state.monthData
+    val fixedMonthly = monthData?.fixedMonthly == true
+
+    fun update(transform: (EntryDraft) -> EntryDraft) = viewModel.updateDraft(transform(draft))
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+    ) {
+        Text(
+            if (form.editing != null) "Editar atendimento" else "Novo atendimento",
+            style = MaterialTheme.typography.headlineMedium,
+        )
+        Text(
+            text = monthData?.let { "${it.clientName} · ${it.contractLabel}" } ?: "",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(16.dp))
+
+        MaskedDateField(
+            label = "Data",
+            value = draft.dateBr,
+            onValueChange = { formatted -> update { it.copy(dateBr = formatted) } },
+        )
+        Spacer(Modifier.height(12.dp))
+
+        Text("Tipo", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("BILLED" to "Cobrado", "UNBILLED_SERVICE" to "Sem cobrança", "ABSENCE" to "Ausência").forEach { (value, label) ->
+                FilterChip(
+                    selected = draft.attendance == value,
+                    onClick = { update { it.copy(attendance = value) } },
+                    label = { Text(label) },
+                )
+            }
+        }
+
+        if (fixedMonthly) {
+            Spacer(Modifier.height(12.dp))
+            Text("Tratamento da cobrança", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = draft.chargeTreatment == "INCLUDED",
+                    onClick = { update { it.copy(chargeTreatment = "INCLUDED") } },
+                    label = { Text("Incluído na mensalidade") },
+                )
+                FilterChip(
+                    selected = draft.chargeTreatment == "EXTRA",
+                    onClick = { update { it.copy(chargeTreatment = "EXTRA") } },
+                    label = { Text("Extra") },
+                )
+            }
+        }
+
+        if (draft.attendance != "ABSENCE") {
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.weight(1f)) {
+                    MaskedTimeField(
+                        label = "Início",
+                        value = draft.start,
+                        onValueChange = { formatted -> update { it.copy(start = formatted) } },
+                    )
+                }
+                Box(Modifier.weight(1f)) {
+                    MaskedTimeField(
+                        label = "Fim",
+                        value = draft.end,
+                        onValueChange = { formatted -> update { it.copy(end = formatted) } },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text("Pausas e feriado", style = MaterialTheme.typography.labelLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = draft.lunch, onCheckedChange = { checked -> update { it.copy(lunch = checked) } })
+                Text("Almoço (1h)")
+            }
+            if (draft.lunch) {
+                OutlinedTextField(
+                    value = draft.lunchMinutesText,
+                    onValueChange = { value -> update { it.copy(lunchMinutesText = value.filter { c -> c.isDigit() }.take(4)) } },
+                    label = { Text("Duração do almoço (min) — vazio usa o padrão da vigência") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = draft.dinner, onCheckedChange = { checked -> update { it.copy(dinner = checked) } })
+                Text("Janta (1h)")
+            }
+            if (draft.dinner) {
+                OutlinedTextField(
+                    value = draft.dinnerMinutesText,
+                    onValueChange = { value -> update { it.copy(dinnerMinutesText = value.filter { c -> c.isDigit() }.take(4)) } },
+                    label = { Text("Duração da janta (min) — vazio usa o padrão da vigência") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = draft.holiday, onCheckedChange = { checked -> update { it.copy(holiday = checked) } })
+            Text("Feriado")
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text("Equipamentos", style = MaterialTheme.typography.labelLarge)
+        when {
+            form.equipmentsError != null -> AppAlertCard(
+                alert = form.equipmentsError,
+                kind = AppAlertKind.WARNING,
+            )
+            form.equipments.isEmpty() -> Text(
+                "Nenhum equipamento cadastrado.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                form.equipments.forEach { equipment ->
+                    FilterChip(
+                        selected = draft.equipmentIds.contains(equipment.id),
+                        onClick = {
+                            update {
+                                it.copy(
+                                    equipmentIds = if (it.equipmentIds.contains(equipment.id)) {
+                                        it.equipmentIds - equipment.id
+                                    } else {
+                                        it.equipmentIds + equipment.id
+                                    },
+                                )
+                            }
+                        },
+                        label = { Text(equipment.name) },
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = draft.note,
+            onValueChange = { value -> if (value.length <= 2000) update { it.copy(note = value) } },
+            label = { Text("Observação") },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+        )
+
+        // The server's live preview: the same panel reading as the web's.
+        Spacer(Modifier.height(16.dp))
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text(
+                    "Como este total foi calculado — prévia da visita",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(6.dp))
+                when (val preview = form.preview) {
+                    is PreviewUi.Idle -> Text(
+                        "A prévia do servidor aparece aqui enquanto você preenche.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    is PreviewUi.Loading -> Text(
+                        "Calculando a prévia…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    is PreviewUi.Failed -> Text(
+                        "A prévia não foi concluída — o aviso abaixo explica o motivo.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    is PreviewUi.Ready -> {
+                        val calc = preview.calculation
+                        if (draft.attendance == "ABSENCE") {
+                            Text(
+                                "Ausência: sem horários de início e fim, fora das visitas do mês e sem cobrança.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        } else {
+                            Text(
+                                "Normal ${EntryFormLogic.durationLabel(calc.normalMinutes)} · " +
+                                    "Extra ${EntryFormLogic.durationLabel(calc.extraMinutes)} · " +
+                                    "Especial ${EntryFormLogic.durationLabel(calc.specialMinutes)} · " +
+                                    "Total ${EntryFormLogic.durationLabel(calc.totalMinutes)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            if (calc.included) {
+                                Text(
+                                    "Visita incluída — o valor entra como R$ 0,00.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            BrFormat.brl(calc.amountCents),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+            }
+        }
+
+        // One alert only: a failed save replaces the preview's alert for
+        // the same cause instead of stacking a second red paragraph.
+        AlertPresentation.formAlert(form.alert, (form.preview as? PreviewUi.Failed)?.alert)?.let { alert ->
+            Spacer(Modifier.height(12.dp))
+            AppAlertCard(alert = alert)
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = viewModel::requestSave,
+            enabled = !form.isSaving,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (form.isSaving) "Salvando…" else if (form.editing != null) "Salvar alterações" else "Salvar lançamento")
+        }
+        OutlinedButton(
+            onClick = viewModel::cancelForm,
+            enabled = !form.isSaving,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (form.editing != null) "Cancelar edição" else "Voltar")
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun MaskedDateField(label: String, value: String, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { raw -> onValueChange(formatDateInput(raw)) },
+        label = { Text(label) },
+        placeholder = { Text("dd/mm/aaaa") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun MaskedTimeField(label: String, value: String, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { raw -> onValueChange(formatTimeInput(raw)) },
+        label = { Text(label) },
+        placeholder = { Text("HH:MM") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** Progressive dd/mm/aaaa mask over raw digits. */
+private fun formatDateInput(raw: String): String {
+    val digits = raw.filter { it.isDigit() }.take(8)
+    return buildString {
+        digits.forEachIndexed { index, char ->
+            if (index == 2 || index == 4) append('/')
+            append(char)
+        }
+    }
+}
+
+/** Progressive HH:MM mask over raw digits. */
+private fun formatTimeInput(raw: String): String {
+    val digits = raw.filter { it.isDigit() }.take(4)
+    return buildString {
+        digits.forEachIndexed { index, char ->
+            if (index == 2) append(':')
+            append(char)
+        }
+    }
+}
