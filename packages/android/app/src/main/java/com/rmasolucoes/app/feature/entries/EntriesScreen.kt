@@ -70,11 +70,16 @@ import kotlinx.coroutines.delay
 fun EntriesScreen(
     onOpenParts: (item: EntryListItem, clientId: String, monthClosed: Boolean, readOnly: Boolean) -> Unit =
         { _, _, _, _ -> },
+    deepLinkContractId: String? = null,
+    deepLinkMonth: String? = null,
     viewModel: EntriesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { viewModel.load() }
+    LaunchedEffect(deepLinkContractId, deepLinkMonth) {
+        viewModel.applyDeepLink(deepLinkContractId, deepLinkMonth)
+    }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {

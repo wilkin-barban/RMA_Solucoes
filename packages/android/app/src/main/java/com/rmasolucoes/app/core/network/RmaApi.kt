@@ -57,6 +57,7 @@ interface RmaApi {
     suspend fun inbox(
         @Header("Authorization") authorization: String,
         @Query("limit") limit: Int,
+        @Query("beforeId") beforeId: String? = null,
     ): InboxPageDto
 
     @POST("api/inbox/{id}/read")
@@ -67,6 +68,24 @@ interface RmaApi {
 
     @POST("api/inbox/read-all")
     suspend fun markAllInboxRead(@Header("Authorization") authorization: String)
+
+    // Minha Conta (Fase 1, increment 6): the account's live sessions by
+    // application (Fase 0.2), the remote revoke — whose 409 answer is the
+    // honest partial cut — and the real password change flow.
+    @GET("api/auth/sessions")
+    suspend fun sessions(@Header("Authorization") authorization: String): SessionsResponseDto
+
+    @DELETE("api/auth/sessions/{id}")
+    suspend fun revokeSession(
+        @Header("Authorization") authorization: String,
+        @Path("id") sessionId: String,
+    ): AccountSuccessDto
+
+    @PUT("api/auth/me/password")
+    suspend fun changePassword(
+        @Header("Authorization") authorization: String,
+        @Body body: PasswordChangeRequest,
+    ): AccountSuccessDto
 
     /** Public (Fase 0.4): the non-blocking update check needs no session. */
     @GET("api/app/latest-release")

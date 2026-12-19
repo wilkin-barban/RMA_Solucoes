@@ -71,12 +71,17 @@ import java.io.File
  */
 @Composable
 fun ClosingsScreen(
+    deepLinkContractId: String? = null,
+    deepLinkMonth: String? = null,
     viewModel: ClosingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) { viewModel.load() }
+    LaunchedEffect(deepLinkContractId, deepLinkMonth) {
+        viewModel.applyDeepLink(deepLinkContractId, deepLinkMonth)
+    }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {

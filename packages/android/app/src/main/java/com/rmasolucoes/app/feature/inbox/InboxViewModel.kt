@@ -2,11 +2,16 @@ package com.rmasolucoes.app.feature.inbox
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rmasolucoes.app.BuildConfig
+import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.AuthErrorMessages
-import com.rmasolucoes.app.core.network.DashboardGateway
 import com.rmasolucoes.app.core.network.InboxItemDto
 import com.rmasolucoes.app.core.network.NetworkException
+import com.rmasolucoes.app.core.update.UpdateChecker
+import com.rmasolucoes.app.core.update.UpdateOffer
+import com.rmasolucoes.app.data.inbox.InboxPaging
+import com.rmasolucoes.app.data.inbox.InboxRepository
 import com.rmasolucoes.app.data.session.SessionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,30 +26,58 @@ data class InboxUiState(
     val items: List<InboxItemDto> = emptyList(),
     val unreadCount: Int = 0,
     val errorMessage: String? = null,
-)
+    /** When the visible page is the offline snapshot: its fetch time label. */
+    val cachedAtLabel: String? = null,
+    val isLoadingMore: Boolean = false,
+    val endReached: Boolean = false,
+    /** The notice expanded in place (its destination is [InboxDestination.None]). */
+    val expandedId: String? = null,
+    /** The notice a system notification asked the centre to highlight. */
+    val focusedId: String? = null,
+    /** §12: a newer version on offer also lives here, as a silent notice. */
+    val updateOffer: UpdateOffer? = null,
+    val showUpdateNotes: Boolean = false,
+) {
+    val isOffline: Boolean get() = cachedAtLabel != null
+}
 
 /**
- * The notice centre's minimal functional list (Fase 1, increment 2): the
- * per-user mailbox of Fase 0.3 with read state — tap to mark read, and
- * "marcar todos". Deep links into each record arrive with their modules;
- * here a tap only marks the notice as read, honestly.
+ * The complete notice centre (Fase 1, increment 6): the whole Fase 0.3
+ * mailbox with cursor pagination, day grouping in the screen, deep links
+ * resolved from the notice's own fields, read state written on the server,
+ * the read cache of decision 2A for offline viewing, and the §12 update
+ * notice living here as one more silent item.
  */
 @HiltViewModel
 class InboxViewModel @Inject constructor(
-    private val gateway: DashboardGateway,
+    private val repository: InboxRepository,
+    private val updateChecker: UpdateChecker,
     private val sessionManager: SessionManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(InboxUiState())
     val uiState: StateFlow<InboxUiState> = _uiState.asStateFlow()
 
-    fun load() {
+    fun load(focusItemId: String? = null) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = it.items.isEmpty(), errorMessage = null) }
+            _uiState.update {
+                it.copy(
+                    isLoading = it.items.isEmpty(),
+                    errorMessage = null,
+                    focusedId = focusItemId ?: it.focusedId,
+                    expandedId = focusItemId ?: it.expandedId,
+                )
+            }
             try {
-                val page = gateway.inbox(sessionManager.validAccessToken(), limit = 50)
+                val load = repository.firstPage()
                 _uiState.update {
-                    it.copy(isLoading = false, items = page.items, unreadCount = page.unreadCount)
+                    it.copy(
+                        isLoading = false,
+                        items = load.items,
+                        unreadCount = load.unreadCount,
+                        cachedAtLabel = load.cachedAtEpochMs?.let { epoch -> BrFormat.timeLabel(epoch) },
+                        endReached = load.items.size < InboxRepository.PAGE_SIZE,
+                    )
                 }
             } catch (error: ApiException) {
                 if (error.httpStatus == 401) sessionManager.logout() else showError(error.userMessage)
@@ -53,6 +86,35 @@ class InboxViewModel @Inject constructor(
             } catch (error: Exception) {
                 showError(AuthErrorMessages.UNKNOWN)
             }
+            // The update check is independent and silent, as on the Dashboard.
+            val offer = runCatching {
+                updateChecker.currentOffer(BuildConfig.APP_VERSION_CODE)
+            }.getOrNull()
+            _uiState.update { it.copy(updateOffer = offer) }
+        }
+    }
+
+    fun loadMore() {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore || state.endReached || state.isOffline) return
+        val last = state.items.lastOrNull() ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMore = true) }
+            try {
+                val page = repository.nextPage(beforeId = last.id)
+                _uiState.update {
+                    it.copy(
+                        isLoadingMore = false,
+                        items = InboxPaging.merge(it.items, page.items),
+                        unreadCount = page.unreadCount,
+                        endReached = page.items.size < InboxRepository.PAGE_SIZE,
+                    )
+                }
+            } catch (error: Exception) {
+                // A failed older page keeps what is on screen; scrolling
+                // again retries. The centre never loses the loaded notices.
+                _uiState.update { it.copy(isLoadingMore = false) }
+            }
         }
     }
 
@@ -60,7 +122,7 @@ class InboxViewModel @Inject constructor(
         if (item.readAt != null) return
         viewModelScope.launch {
             try {
-                val updated = gateway.markInboxRead(sessionManager.validAccessToken(), item.id)
+                val updated = repository.markRead(item)
                 _uiState.update { state ->
                     state.copy(
                         items = state.items.map { if (it.id == updated.id) updated else it },
@@ -68,8 +130,8 @@ class InboxViewModel @Inject constructor(
                     )
                 }
             } catch (error: Exception) {
-                // Marking read is best-effort in the list: a failed call keeps
-                // the item unread and the next load tells the truth.
+                // Marking read is server-first: a failed call keeps the item
+                // unread and the next load tells the truth.
             }
         }
     }
@@ -77,11 +139,33 @@ class InboxViewModel @Inject constructor(
     fun markAllRead() {
         viewModelScope.launch {
             try {
-                gateway.markAllInboxRead(sessionManager.validAccessToken())
+                repository.markAllRead()
                 load()
             } catch (error: Exception) {
                 // Same best-effort rule as markRead.
             }
+        }
+    }
+
+    fun toggleExpanded(item: InboxItemDto) {
+        _uiState.update {
+            it.copy(expandedId = if (it.expandedId == item.id) null else item.id)
+        }
+    }
+
+    fun openUpdateNotes() {
+        _uiState.update { it.copy(showUpdateNotes = true) }
+    }
+
+    fun closeUpdateNotes() {
+        _uiState.update { it.copy(showUpdateNotes = false) }
+    }
+
+    fun dismissUpdate() {
+        val offer = _uiState.value.updateOffer ?: return
+        viewModelScope.launch {
+            updateChecker.dismiss(offer.versionCode)
+            _uiState.update { it.copy(updateOffer = null, showUpdateNotes = false) }
         }
     }
 

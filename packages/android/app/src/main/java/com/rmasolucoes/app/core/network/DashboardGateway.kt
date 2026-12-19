@@ -22,7 +22,7 @@ interface DashboardGateway {
 
     suspend fun radar(accessToken: String): RadarDto
 
-    suspend fun inbox(accessToken: String, limit: Int): InboxPageDto
+    suspend fun inbox(accessToken: String, limit: Int, beforeId: String? = null): InboxPageDto
 
     suspend fun markInboxRead(accessToken: String, id: String): InboxItemDto
 
@@ -49,8 +49,8 @@ class RetrofitDashboardGateway(
     override suspend fun radar(accessToken: String): RadarDto =
         call { api.radar(bearer(accessToken)) }
 
-    override suspend fun inbox(accessToken: String, limit: Int): InboxPageDto =
-        call { api.inbox(bearer(accessToken), limit) }
+    override suspend fun inbox(accessToken: String, limit: Int, beforeId: String?): InboxPageDto =
+        call { api.inbox(bearer(accessToken), limit, beforeId) }
 
     override suspend fun markInboxRead(accessToken: String, id: String): InboxItemDto =
         call { api.markInboxRead(bearer(accessToken), id) }

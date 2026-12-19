@@ -77,7 +77,7 @@ class EntriesRepositoryTest {
         }
 
         override suspend fun radar(accessToken: String): RadarDto = RadarDto()
-        override suspend fun inbox(accessToken: String, limit: Int): InboxPageDto = InboxPageDto()
+        override suspend fun inbox(accessToken: String, limit: Int, beforeId: String?): InboxPageDto = InboxPageDto()
         override suspend fun markInboxRead(accessToken: String, id: String): InboxItemDto =
             throw UnsupportedOperationException()
         override suspend fun markAllInboxRead(accessToken: String) {}

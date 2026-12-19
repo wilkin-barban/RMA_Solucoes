@@ -52,6 +52,7 @@ class SessionManager @Inject constructor(
     private val gateway: AuthGateway,
     private val store: SessionStore,
     @DeviceName private val deviceName: String,
+    private val biometricGate: BiometricGate = BiometricGate.AlwaysEnabled,
 ) {
 
     /** Clock, replaceable in tests. Not injected: Hilt cannot provide it. */
@@ -62,9 +63,32 @@ class SessionManager @Inject constructor(
 
     private val refreshMutex = Mutex()
 
-    /** Startup: a saved session means Locked (biometric gate), never open. */
+    /**
+     * Startup: a saved session means Locked behind the biometric gate —
+     * unless the operator switched that gate off in Minha Conta, in which
+     * case the saved session opens directly (a refused refresh still ends
+     * it; a network failure leaves it locked so it can be retried).
+     */
     suspend fun restore() {
-        _state.value = if (store.hasSession()) SessionState.Locked else SessionState.SignedOut
+        if (!store.hasSession()) {
+            _state.value = SessionState.SignedOut
+            return
+        }
+        if (biometricGate.isEnabled()) {
+            _state.value = SessionState.Locked
+            return
+        }
+        unlock()
+        if (_state.value is SessionState.Loading) {
+            _state.value = SessionState.Locked
+        }
+    }
+
+    /** The biometric gate switch of Minha Conta (applies at the next cold start). */
+    suspend fun biometricEnabled(): Boolean = biometricGate.isEnabled()
+
+    suspend fun setBiometricEnabled(enabled: Boolean) {
+        biometricGate.setEnabled(enabled)
     }
 
     suspend fun login(email: String, password: String): LoginOutcome =

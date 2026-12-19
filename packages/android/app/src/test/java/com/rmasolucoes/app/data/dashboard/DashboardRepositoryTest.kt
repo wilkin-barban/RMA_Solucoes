@@ -84,7 +84,7 @@ class DashboardRepositoryTest {
             )
         }
 
-        override suspend fun inbox(accessToken: String, limit: Int): InboxPageDto {
+        override suspend fun inbox(accessToken: String, limit: Int, beforeId: String?): InboxPageDto {
             gate()
             return InboxPageDto(items = emptyList(), unreadCount = 3)
         }

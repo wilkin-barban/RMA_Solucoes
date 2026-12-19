@@ -13,7 +13,7 @@ documentación del repositorio va en español, como el resto del proyecto.
 - **Paquete:** `com.rmasolucoes.app` · **versionCode 1 · versionName 0.1.0**
   (el `versionCode` es el número que compara `GET /api/app/latest-release`).
 
-## Estado: Fase 1, incremento 5 — Fechamento completo hasta el pago
+## Estado: Fase 1, incremento 6 — centro de avisos completo y Minha Conta
 
 Incluye el proyecto completo y navegable (Início, Lançamentos, Fechamento y
 Mais en el grafo final) y el **login real contra el backend**:
@@ -259,10 +259,66 @@ fuera o la «×» cierra. Con una sola acción también se despliega
 - **Sin botón** (nada que crear): centro de avisos, login, desbloqueo
   y Mais (rutas «em breve»).
 
-Los módulos restantes del MVP (el centro de avisos completo, Minha
-Conta mínima y el sistema de descarga/instalación de actualizaciones)
-llegan en los siguientes incrementos de la Fase 1. Suporte y la mascota
-quedan solo en la web.
+Del MVP solo queda el sistema de descarga/instalación de
+actualizaciones (punto 10 del plan), en el siguiente incremento de la
+Fase 1. Suporte y la mascota quedan solo en la web.
+
+### Incremento 6 — centro de avisos completo y Minha Conta
+
+**Centro de avisos** (sustituye al básico del incremento 2), todo contra
+el buzón de la Fase 0.3 (`GET /api/inbox` con `afterId`/`beforeId`/`limit`,
+`POST /api/inbox/:id/read`, `POST /api/inbox/read-all`):
+
+- lista completa con **paginación por cursor** al hacer scroll, agrupada
+  por día («Hoje», «Ontem», fecha), con distinción visual por nivel
+  (alert/reminder/info), punto de no leído y «Marcar todos como lidos»;
+  el contador de la campana del Dashboard sale del mismo `unreadCount`
+  del servidor, así que centro y campana nunca discrepan;
+- **enlaces profundos**: tocar un aviso lo marca leído y navega a su
+  destino real — el fechamento (`closingId` + contrato + mes), los
+  lanzamientos del contrato/mes, o Minha Conta en el aviso de sesión
+  nueva — aplicando cliente y mes como si el operador tocara los chips;
+- caché de lectura 2A: sin conexión el centro muestra la última página
+  buena marcada como tal; marcar leído es siempre online;
+- **notificaciones del sistema**: sondeo con WorkManager (~15 min, con
+  red) y al abrir la app / tras el login, contra el mismo buzón. Canales
+  según la decisión 4A, **sin ventana de silencio**: «Avisos
+  importantes» (suena y vibra; solo nivel alert) y «Lembretes»
+  (silencioso); el nivel info nunca sale del centro. Como máximo una
+  notificación por alerta nueva (si llegan varias, una agrupada), con
+  **deduplicación persistente por id** de aviso: un aviso se notifica
+  una vez en su vida, y solo cuenta como notificado si la notificación
+  se publicó de verdad (si el permiso aún no estaba concedido, el
+  siguiente sondeo lo entrega). El permiso `POST_NOTIFICATIONS` se pide
+  una sola vez, en contexto, tras el login; al concederlo se repite el
+  sondeo. Tocar una notificación abre el centro (enfocando el aviso si
+  es individual). El aviso de «nueva actualización disponible» del §12
+  vive también en el centro como tarjeta silenciosa, una por versión.
+
+**Minha Conta** (pestaña «Mais» → «Minha Conta»), solo con lo que el
+contrato real expone:
+
+- datos del operador de `GET /api/auth/me`;
+- **sesiones activas** de `GET /api/auth/sessions`, cada una con su
+  origen sellado en la Fase 0.2 (web/Android) y su nombre de
+  dispositivo, con la sesión de este aparelho marcada; **cerrar una
+  sesión** con `DELETE /api/auth/sessions/:id` (confirmación previa;
+  cerrar la propia equivale a salir de la cuenta; el 409
+  `session_revocation_partial` se muestra con el mensaje del servidor,
+  sin fingir un corte limpio);
+- **cambio de contraseña** con `PUT /api/auth/me/password`: el servidor
+  revoca TODAS las sesiones al cambiarla, así que la app avisa antes,
+  y al terminar cierra la sesión local y vuelve al login con el aviso;
+- **desbloqueo por biometría** activable/desactivable (preferencia
+  local; con la puerta desactivada la sesión guardada abre directa,
+  con el mismo refresco y la misma red de seguridad ante fallos);
+- versión instalada y estado de actualización (§12), y «Sair da conta».
+
+Sin botón de crear en estas pantallas (nada que crear) y con las
+alertas en el componente único `AppAlertCard`, como el resto de la app.
+140 tests JVM (20 nuevos: lógica de notificaciones y su deduplicación,
+agrupación y enlaces del centro, sondeo con fakes, presentación de
+sesiones y reglas de contraseña, y la puerta biométrica en el arranque).
 
 ## Compilar y probar
 
