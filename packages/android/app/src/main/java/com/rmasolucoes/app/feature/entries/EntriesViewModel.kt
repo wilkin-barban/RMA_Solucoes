@@ -5,10 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.AuthErrorMessages
+import com.rmasolucoes.app.core.network.AlertContent
+import com.rmasolucoes.app.core.network.AlertPresentation
+import com.rmasolucoes.app.core.network.EntryAlerts
 import com.rmasolucoes.app.core.network.EntryApiException
 import com.rmasolucoes.app.core.network.EntryCalculationDto
 import com.rmasolucoes.app.core.network.EntryDto
-import com.rmasolucoes.app.core.network.EntryErrorMessages
 import com.rmasolucoes.app.core.network.EquipmentDto
 import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.data.entries.ClientContext
@@ -33,7 +35,7 @@ sealed interface PreviewUi {
     data object Idle : PreviewUi
     data object Loading : PreviewUi
     data class Ready(val calculation: EntryCalculationDto) : PreviewUi
-    data class Failed(val message: String) : PreviewUi
+    data class Failed(val alert: AlertContent) : PreviewUi
 }
 
 data class EntryFormState(
@@ -41,9 +43,10 @@ data class EntryFormState(
     val editing: EntryDto? = null,
     val draft: EntryDraft,
     val equipments: List<EquipmentDto> = emptyList(),
-    val equipmentsError: String? = null,
+    val equipmentsError: AlertContent? = null,
     val preview: PreviewUi = PreviewUi.Idle,
-    val errorMessage: String? = null,
+    /** The save/validation alert of the form; replaces the preview's when both exist. */
+    val alert: AlertContent? = null,
     val isSaving: Boolean = false,
 )
 
@@ -205,8 +208,11 @@ class EntriesViewModel @Inject constructor(
                     val form = current.form ?: return@update current
                     current.copy(
                         form = form.copy(
-                            equipmentsError = "Não foi possível carregar os equipamentos deste cliente. " +
-                                "Você pode salvar a visita sem equipamento e vincular depois na web.",
+                            equipmentsError = AlertContent(
+                                title = "Equipamentos não carregados",
+                                body = "Não foi possível carregar os equipamentos deste cliente.",
+                                detail = "Você pode salvar a visita sem equipamento e vincular depois na web.",
+                            ),
                         ),
                     )
                 }
@@ -223,7 +229,7 @@ class EntriesViewModel @Inject constructor(
     fun updateDraft(draft: EntryDraft) {
         _uiState.update { current ->
             val form = current.form ?: return@update current
-            current.copy(form = form.copy(draft = draft, errorMessage = null))
+            current.copy(form = form.copy(draft = draft, alert = null))
         }
         schedulePreview()
     }
@@ -262,20 +268,20 @@ class EntriesViewModel @Inject constructor(
                     current.copy(form = currentForm.copy(preview = PreviewUi.Ready(calculation)))
                 }
             } catch (error: EntryApiException) {
-                val message = EntryErrorMessages.forPreview(error.code, error.serverMessage, error.detail, draft.attendance)
+                val alert = EntryAlerts.previewAlert(error.code, error.serverMessage, error.detail, draft.attendance)
                 _uiState.update { current ->
                     val currentForm = current.form ?: return@update current
-                    current.copy(form = currentForm.copy(preview = PreviewUi.Failed(message)))
+                    current.copy(form = currentForm.copy(preview = PreviewUi.Failed(alert)))
                 }
             } catch (error: NetworkException) {
                 _uiState.update { current ->
                     val currentForm = current.form ?: return@update current
-                    current.copy(form = currentForm.copy(preview = PreviewUi.Failed(error.userMessage)))
+                    current.copy(form = currentForm.copy(preview = PreviewUi.Failed(AlertPresentation.fromMessage(error.userMessage))))
                 }
             } catch (error: Exception) {
                 _uiState.update { current ->
                     val currentForm = current.form ?: return@update current
-                    current.copy(form = currentForm.copy(preview = PreviewUi.Failed(AuthErrorMessages.UNKNOWN)))
+                    current.copy(form = currentForm.copy(preview = PreviewUi.Failed(AlertPresentation.fromMessage(AuthErrorMessages.UNKNOWN))))
                 }
             }
         }
@@ -289,7 +295,7 @@ class EntriesViewModel @Inject constructor(
         if (state.readOnlyOffline || state.monthClosed) return
         val validation = EntryFormLogic.validationError(form.draft, state.monthData?.fixedMonthly == true)
         if (validation != null) {
-            _uiState.update { it.copy(form = form.copy(errorMessage = validation)) }
+            _uiState.update { it.copy(form = form.copy(alert = AlertPresentation.fromMessage(validation, title = "Confira o formulário"))) }
             return
         }
         val longVisit = EntryFormLogic.longVisitMessage(form.draft, form.editing)
@@ -315,7 +321,7 @@ class EntriesViewModel @Inject constructor(
         val monthData = state.monthData ?: return
         val input = EntryFormLogic.toInput(form.draft, monthData.contractId, monthData.fixedMonthly) ?: return
         val wasEditing = form.editing != null
-        _uiState.update { it.copy(form = form.copy(isSaving = true, errorMessage = null)) }
+        _uiState.update { it.copy(form = form.copy(isSaving = true, alert = null)) }
         viewModelScope.launch {
             try {
                 if (form.editing != null) repository.update(form.editing.id, input) else repository.create(input)
@@ -332,20 +338,20 @@ class EntriesViewModel @Inject constructor(
                     sessionManager.logout()
                     return@launch
                 }
-                val message = EntryErrorMessages.forSave(error.code, error.serverMessage, error.detail)
+                val alert = EntryAlerts.saveAlert(error.code, error.serverMessage, error.detail)
                 _uiState.update { current ->
                     val currentForm = current.form ?: return@update current
-                    current.copy(form = currentForm.copy(isSaving = false, errorMessage = message))
+                    current.copy(form = currentForm.copy(isSaving = false, alert = alert))
                 }
             } catch (error: NetworkException) {
                 _uiState.update { current ->
                     val currentForm = current.form ?: return@update current
-                    current.copy(form = currentForm.copy(isSaving = false, errorMessage = error.userMessage))
+                    current.copy(form = currentForm.copy(isSaving = false, alert = AlertPresentation.fromMessage(error.userMessage)))
                 }
             } catch (error: Exception) {
                 _uiState.update { current ->
                     val currentForm = current.form ?: return@update current
-                    current.copy(form = currentForm.copy(isSaving = false, errorMessage = AuthErrorMessages.UNKNOWN))
+                    current.copy(form = currentForm.copy(isSaving = false, alert = AlertPresentation.fromMessage(AuthErrorMessages.UNKNOWN)))
                 }
             }
         }

@@ -35,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rmasolucoes.app.core.network.AlertPresentation
+import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.theme.ClaraDangerAccent
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 
@@ -83,10 +85,8 @@ fun InboxScreen(
             }
 
             state.errorMessage != null && state.items.isEmpty() -> Column {
-                Text(
-                    text = state.errorMessage!!,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+                AppAlertCard(
+                    alert = AlertPresentation.fromMessage(state.errorMessage!!, title = "Não foi possível carregar"),
                 )
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(onClick = viewModel::load) { Text("Tentar novamente") }

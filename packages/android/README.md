@@ -86,6 +86,16 @@ que usa el panel web (`/api/entries`, `/entries/preview`,
   el mismo 409 sin persistir nada (E4). El guardado lleva la clave de
   idempotencia del borrador y siembra la fila con el `amountCents` que el
   servidor calculó dentro de la escritura (PR #55).
+- **Alertas cortas y con un solo panel** (pedido de Wilkin tras el
+  incremento 3): todo mensaje de error o atención de la app pasa por una
+  única tarjeta (`AppAlertCard`) con icono, título corto en negrita y un
+  cuerpo de unas dos líneas con lo esencial y la acción que corresponde;
+  el texto completo del servidor queda detrás de «Ver detalhes», sin
+  perderse. Cuando la previa y el guardado rechazado comparten causa, se
+  muestra una sola alerta —la del guardado sustituye a la de la previa— y
+  la tarjeta de la previa queda en neutro. El componente también cubre la
+  fila «Erro · recalcular», los errores del formulario y de carga de
+  Lançamentos, el login, el desbloqueo, Início y el centro de avisos.
 - **Confirmación de visita larga**: una ventana bruta de más de 12 h pide
   la confirmación con el texto de la web antes de enviar nada; al editar,
   no se vuelve a pedir si la ventana no cambió.

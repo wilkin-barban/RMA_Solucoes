@@ -48,9 +48,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmasolucoes.app.core.format.BrFormat
+import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.data.entries.EntryDraft
 import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.data.entries.EntryListItem
+import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.theme.ClaraViolet
 import kotlinx.coroutines.delay
@@ -90,10 +93,8 @@ fun EntriesScreen(
             ) {
                 Text("Lançamentos", style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(16.dp))
-                Text(
-                    text = state.errorMessage!!,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+                AppAlertCard(
+                    alert = AlertPresentation.fromMessage(state.errorMessage!!, title = "Não foi possível carregar"),
                 )
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(onClick = viewModel::load) { Text("Tentar novamente") }
@@ -265,24 +266,10 @@ private fun EntriesListContent(state: EntriesUiState, viewModel: EntriesViewMode
             }
 
             state.actionError?.let { message ->
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = viewModel::dismissActionError) { Text("Fechar") }
-                    }
-                }
+                AppAlertCard(
+                    alert = AlertPresentation.fromMessage(message),
+                    onDismiss = viewModel::dismissActionError,
+                )
                 Spacer(Modifier.height(10.dp))
             }
 
@@ -424,14 +411,11 @@ private fun EntryRow(
             }
 
             if (item.calcError != null) {
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = onRetryCalculation) {
-                    Text("Erro · recalcular", color = MaterialTheme.colorScheme.error)
-                }
-                Text(
-                    item.calcError,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+                Spacer(Modifier.height(10.dp))
+                AppAlertCard(
+                    alert = AlertPresentation.fromMessage(item.calcError, title = "Erro no cálculo"),
+                    actionLabel = "Recalcular",
+                    onAction = onRetryCalculation,
                 )
             }
 
@@ -601,10 +585,9 @@ private fun EntryFormContent(state: EntriesUiState, viewModel: EntriesViewModel)
         Spacer(Modifier.height(8.dp))
         Text("Equipamentos", style = MaterialTheme.typography.labelLarge)
         when {
-            form.equipmentsError != null -> Text(
-                form.equipmentsError,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
+            form.equipmentsError != null -> AppAlertCard(
+                alert = form.equipmentsError,
+                kind = AppAlertKind.WARNING,
             )
             form.equipments.isEmpty() -> Text(
                 "Nenhum equipamento cadastrado.",
@@ -667,9 +650,9 @@ private fun EntryFormContent(state: EntriesUiState, viewModel: EntriesViewModel)
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     is PreviewUi.Failed -> Text(
-                        preview.message,
+                        "A prévia não foi concluída — o aviso abaixo explica o motivo.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     is PreviewUi.Ready -> {
                         val calc = preview.calculation
@@ -704,9 +687,11 @@ private fun EntryFormContent(state: EntriesUiState, viewModel: EntriesViewModel)
             }
         }
 
-        form.errorMessage?.let { message ->
+        // One alert only: a failed save replaces the preview's alert for
+        // the same cause instead of stacking a second red paragraph.
+        AlertPresentation.formAlert(form.alert, (form.preview as? PreviewUi.Failed)?.alert)?.let { alert ->
             Spacer(Modifier.height(12.dp))
-            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            AppAlertCard(alert = alert)
         }
 
         Spacer(Modifier.height(16.dp))
