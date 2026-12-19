@@ -34,6 +34,11 @@ data class ClientDto(
 @Serializable
 data class SummaryTotalsDto(
     val amountCents: Long = 0,
+    /** Band minutes of the month (Fechamento reads them; the Dashboard does not). */
+    val normalMinutes: Int = 0,
+    val extraMinutes: Int = 0,
+    val specialMinutes: Int = 0,
+    val totalMinutes: Int = 0,
 )
 
 @Serializable
@@ -41,11 +46,26 @@ data class SummaryEntryRefDto(
     val id: String,
 )
 
+/** One part of the month in the summary: its name and the server's cost. */
+@Serializable
+data class SummaryPartDto(
+    val id: String,
+    val entryId: String? = null,
+    val equipmentId: String? = null,
+    val name: String,
+    val costCents: Long = 0,
+)
+
 @Serializable
 data class SummaryBreakdownDto(
     val modality: String? = null,
     val includedVisits: Int = 0,
     val includedUsed: Int = 0,
+    /** Retainer contracts: visits past the included quota (Fechamento detail). */
+    val excessVisits: Int = 0,
+    val workedMinutes: Int = 0,
+    val retainerFeeCents: Long? = null,
+    val fixedFeeCents: Long? = null,
 )
 
 @Serializable
@@ -56,6 +76,9 @@ data class MonthSummaryDto(
     val hasClosing: Boolean = false,
     val totals: SummaryTotalsDto = SummaryTotalsDto(),
     val entries: List<SummaryEntryRefDto> = emptyList(),
+    /** The month's parts and their total (already inside totals.amountCents). */
+    val partsTotalCents: Long = 0,
+    val parts: List<SummaryPartDto> = emptyList(),
     val breakdown: SummaryBreakdownDto? = null,
 )
 

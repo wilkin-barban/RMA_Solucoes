@@ -8,6 +8,12 @@ import kotlinx.serialization.Serializable
  * Android client at login (Fase 0.2): the server stamps `client`/`deviceName`
  * into the session, so the audit trail and the session list can tell the apps
  * apart.
+ *
+ * `client` is a REQUIRED property on purpose: kotlinx.serialization does not
+ * encode a property whose value equals its default, so as a defaulted
+ * property it silently never reached the server and sessions were stamped
+ * as web (found by the Fechamento cycle of increment 5, whose event history
+ * is the first screen that shows the origin).
  */
 
 const val CLIENT_ORIGIN_ANDROID = "android"
@@ -16,7 +22,7 @@ const val CLIENT_ORIGIN_ANDROID = "android"
 data class LoginRequest(
     val email: String,
     val password: String,
-    val client: String = CLIENT_ORIGIN_ANDROID,
+    val client: String,
     val deviceName: String,
 )
 
@@ -24,7 +30,7 @@ data class LoginRequest(
 data class MfaLoginRequest(
     val mfaToken: String,
     val code: String,
-    val client: String = CLIENT_ORIGIN_ANDROID,
+    val client: String,
     val deviceName: String,
 )
 
@@ -32,7 +38,7 @@ data class MfaLoginRequest(
 data class RecoveryLoginRequest(
     val mfaToken: String,
     val code: String,
-    val client: String = CLIENT_ORIGIN_ANDROID,
+    val client: String,
     val deviceName: String,
 )
 

@@ -1,0 +1,260 @@
+package com.rmasolucoes.app.data.closings
+
+import com.rmasolucoes.app.core.network.ClosingDetailDto
+import com.rmasolucoes.app.core.network.ClosingEventDto
+import com.rmasolucoes.app.core.network.ClosingPaymentDto
+import com.rmasolucoes.app.core.network.PaymentInputDto
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ClosingLogicTest {
+
+    private fun detail(
+        state: String = "BILLED",
+        invoiceTotalCents: Long? = 219_000,
+        differenceCents: Long? = 0,
+        payments: List<ClosingPaymentDto> = emptyList(),
+        previousPaymentId: String? = null,
+        paymentHistoryStatus: String = "ok",
+        pendingPayment: ClosingPaymentDto? = null,
+        pendingPaymentId: String? = null,
+    ) = ClosingDetailDto(
+        id = "fech-1",
+        contractId = "ct-1",
+        month = "2026-12",
+        state = state,
+        invoiceNumber = if (invoiceTotalCents != null) "NF-100" else null,
+        invoiceTotalCents = invoiceTotalCents,
+        differenceCents = differenceCents,
+        payments = payments,
+        previousPaymentId = previousPaymentId,
+        paymentHistoryStatus = paymentHistoryStatus,
+        pendingPaymentId = pendingPaymentId,
+        pendingPayment = pendingPayment,
+    )
+
+    private fun payment(
+        id: String = "pay-1",
+        amount: Long = 219_000,
+        pix: String = "PIX-ABC-123",
+        cnpj: String = "11222333000181",
+    ) = ClosingPaymentDto(
+        id = id, closingId = "fech-1", source = "MANUAL",
+        amountCents = amount, payerCnpj = cnpj, pixReference = pix,
+        paidAt = "2026-12-19T12:00:00.000Z",
+    )
+
+    // --- The state machine mirrors the server's --------------------------------
+
+    @Test
+    fun transitionsFollowTheServerMachine() {
+        assertEquals("SENT", ClosingLogic.nextTransitionTo("DRAFT"))
+        assertEquals("BILLED", ClosingLogic.nextTransitionTo("SENT"))
+        // PAID is never a transition: only the payment endpoint reaches it.
+        assertNull(ClosingLogic.nextTransitionTo("BILLED"))
+        assertNull(ClosingLogic.nextTransitionTo("PAID"))
+        assertNull(ClosingLogic.nextTransitionTo(null))
+        assertEquals("Enviar para conferência", ClosingLogic.transitionLabel("DRAFT"))
+        assertEquals("Marcar como faturado", ClosingLogic.transitionLabel("SENT"))
+        assertEquals("Rascunho", ClosingLogic.stateLabel("DRAFT"))
+        assertEquals("Pago", ClosingLogic.stateLabel("PAID"))
+        assertEquals("Sem fechamento", ClosingLogic.stateLabel(null))
+    }
+
+    @Test
+    fun invoiceAndReopenFollowTheStates() {
+        assertFalse(ClosingLogic.invoiceEditable("DRAFT"))
+        assertTrue(ClosingLogic.invoiceEditable("SENT"))
+        assertTrue(ClosingLogic.invoiceEditable("BILLED"))
+        assertFalse(ClosingLogic.invoiceEditable("PAID"))
+        assertFalse(ClosingLogic.canReopen("DRAFT"))
+        assertTrue(ClosingLogic.canReopen("SENT"))
+        assertTrue(ClosingLogic.canReopen("PAID"))
+        assertFalse(ClosingLogic.canReopen(null))
+    }
+
+    @Test
+    fun paymentNeedsBilledAndAUsableHistory() {
+        assertTrue(ClosingLogic.canRegisterPayment(detail()))
+        assertFalse(ClosingLogic.canRegisterPayment(detail(state = "SENT")))
+        assertFalse(ClosingLogic.canRegisterPayment(detail(paymentHistoryStatus = "reservation_conflict")))
+        assertTrue(ClosingLogic.canRegisterPayment(detail(paymentHistoryStatus = "pending_capture")))
+        assertFalse(ClosingLogic.canRegisterPayment(null))
+    }
+
+    // --- The invoice difference ---------------------------------------------------
+
+    @Test
+    fun differenceReadsLikeTheWebPanel() {
+        val matches = detail(invoiceTotalCents = 219_000, differenceCents = 0)
+        assertEquals(ClosingLogic.DifferenceKind.MATCHES, ClosingLogic.differenceKind(matches))
+        assertEquals(
+            "Total da fatura confere com o total apurado do mês.",
+            ClosingLogic.differenceText(matches),
+        )
+
+        val below = detail(invoiceTotalCents = 200_000, differenceCents = -19_000)
+        assertEquals(ClosingLogic.DifferenceKind.BELOW, ClosingLogic.differenceKind(below))
+        assertEquals(219_000L, ClosingLogic.assessedTotalCents(below))
+        val belowText = ClosingLogic.differenceText(below)!!
+        assertTrue(belowText.startsWith("Faltam R$ 190,00: fatura externa R$ 2.000,00 · total apurado R$ 2.190,00."))
+        assertTrue(belowText.contains("não pode ser marcado como faturado nem pago"))
+
+        val above = detail(invoiceTotalCents = 250_000, differenceCents = 31_000)
+        assertEquals(ClosingLogic.DifferenceKind.ABOVE, ClosingLogic.differenceKind(above))
+        assertTrue(ClosingLogic.differenceText(above)!!.contains("documento oficial"))
+
+        assertNull(ClosingLogic.differenceKind(detail(invoiceTotalCents = null, differenceCents = null)))
+        assertNull(ClosingLogic.differenceText(detail(invoiceTotalCents = null, differenceCents = null)))
+    }
+
+    // --- Operator formats ------------------------------------------------------------
+
+    @Test
+    fun moneyParsesTheOperatorFormats() {
+        assertEquals(178_990L, ClosingLogic.parseMoneyBr("1.789,90"))
+        assertEquals(178_990L, ClosingLogic.parseMoneyBr("1789,90"))
+        assertEquals(178_990L, ClosingLogic.parseMoneyBr("1789,9"))
+        assertEquals(178_900L, ClosingLogic.parseMoneyBr("1789"))
+        assertEquals(178_900L, ClosingLogic.parseMoneyBr("1.789"))
+        assertEquals(178_990L, ClosingLogic.parseMoneyBr("1789.90"))
+        assertEquals(0L, ClosingLogic.parseMoneyBr("0,00"))
+        assertEquals(5L, ClosingLogic.parseMoneyBr("0,05"))
+        assertNull(ClosingLogic.parseMoneyBr(""))
+        assertNull(ClosingLogic.parseMoneyBr("abc"))
+        assertNull(ClosingLogic.parseMoneyBr("1,234"))
+        assertNull(ClosingLogic.parseMoneyBr("12.34.56"))
+        assertEquals("1.789,90", ClosingLogic.formatMoneyBr(178_990))
+        assertEquals("2.190,00", ClosingLogic.formatMoneyBr(219_000))
+        assertEquals("0,05", ClosingLogic.formatMoneyBr(5))
+    }
+
+    @Test
+    fun cnpjValidationMatchesTheServerRule() {
+        assertTrue(ClosingLogic.validCnpj("11.222.333/0001-81"))
+        assertTrue(ClosingLogic.validCnpj("11222333000181"))
+        assertFalse(ClosingLogic.validCnpj("11.222.333/0001-82"))
+        assertFalse(ClosingLogic.validCnpj("11.111.111/1111-11"))
+        assertFalse(ClosingLogic.validCnpj("123"))
+        assertEquals("11222333000181", ClosingLogic.normalizeCnpj("11.222.333/0001-81"))
+    }
+
+    // --- Forms -------------------------------------------------------------------------
+
+    @Test
+    fun invoiceFormValidatesAndBuildsTheServerInput() {
+        val draft = InvoiceDraft(number = " NF-100 ", totalText = "2.190,00", issuedBr = "19/12/2026", dueBr = "")
+        assertNull(ClosingLogic.invoiceValidationError(draft))
+        val input = ClosingLogic.invoiceInput(draft)!!
+        assertEquals("NF-100", input.number)
+        assertEquals(219_000L, input.totalCents)
+        assertEquals("2026-12-19", input.issuedAt)
+        assertNull(input.dueDate)
+
+        assertTrue(ClosingLogic.invoiceValidationError(draft.copy(number = " "))!!.contains("número"))
+        assertTrue(ClosingLogic.invoiceValidationError(draft.copy(totalText = "x"))!!.contains("total"))
+        assertTrue(ClosingLogic.invoiceValidationError(draft.copy(issuedBr = "31/02/2026"))!!.contains("emissão"))
+    }
+
+    @Test
+    fun paymentFormEnforcesTheExactInvoiceTotalAndTheConfirmations() {
+        val closing = detail()
+        val draft = PaymentDraft(
+            amountText = "2.190,00",
+            payerCnpj = "11.222.333/0001-81",
+            paidBr = "19/12/2026",
+            pixReference = " PIX-ABC-123 ",
+        )
+        assertNull(ClosingLogic.paymentValidationError(draft, closing))
+        val input = ClosingLogic.paymentInput(draft, closing)!!
+        assertEquals(219_000L, input.amountCents)
+        assertEquals("11222333000181", input.payerCnpj)
+        assertEquals("PIX-ABC-123", input.pixReference)
+        assertEquals("2026-12-19", input.paidAt)
+        assertNull(input.previousPaymentId)
+
+        // The amount must be exactly the invoice total.
+        assertTrue(
+            ClosingLogic.paymentValidationError(draft.copy(amountText = "2.000,00"), closing)!!
+                .contains("exatamente o total da fatura"),
+        )
+        // A wrong payer CNPJ never leaves the form.
+        assertTrue(
+            ClosingLogic.paymentValidationError(draft.copy(payerCnpj = "11.222.333/0001-82"), closing)!!
+                .contains("CNPJ"),
+        )
+
+        // With a payment history, the review confirmation is required and the
+        // predecessor id travels with the new payment.
+        val withHistory = detail(
+            payments = listOf(payment(id = "pay-0", amount = 100_000)),
+            previousPaymentId = "pay-0",
+        )
+        assertTrue(
+            ClosingLogic.paymentValidationError(draft, withHistory)!!.contains("histórico"),
+        )
+        val confirmed = ClosingLogic.paymentInput(draft.copy(historyConfirmed = true), withHistory)!!
+        assertEquals("pay-0", confirmed.previousPaymentId)
+
+        // A safe legacy pending payment asks for its own confirmation.
+        val pending = payment(id = "pay-pending")
+        val withPending = detail(pendingPayment = pending, pendingPaymentId = "pay-pending")
+        assertTrue(
+            ClosingLogic.paymentValidationError(draft, withPending)!!.contains("legado pendente"),
+        )
+        assertNull(ClosingLogic.paymentValidationError(draft.copy(pendingConfirmed = true), withPending))
+    }
+
+    // --- The uncertain payment -----------------------------------------------------------
+
+    @Test
+    fun verificationConfirmsOnlyTheExactPayment() {
+        val input = PaymentInputDto(
+            amountCents = 219_000, payerCnpj = "11222333000181", pixReference = "PIX-ABC-123",
+        )
+        val confirmed = ClosingLogic.verifyPayment(detail(payments = listOf(payment())), input)
+        assertTrue(confirmed is PaymentVerification.Confirmed)
+
+        // Same reference, another amount: a conflict, never a confirmation.
+        val conflict = ClosingLogic.verifyPayment(
+            detail(payments = listOf(payment(amount = 200_000))),
+            input,
+        )
+        assertTrue(conflict is PaymentVerification.Conflict)
+
+        // Nothing with that reference: the read proves nothing.
+        val absent = ClosingLogic.verifyPayment(detail(payments = emptyList()), input)
+        assertEquals(PaymentVerification.Absent, absent)
+    }
+
+    // --- Event history ---------------------------------------------------------------------
+
+    @Test
+    fun eventsReadInPtBrWithOrigin() {
+        val transition = ClosingEventDto(
+            action = "TRANSITION", fromState = "DRAFT", toState = "SENT",
+            createdAt = "2026-12-19T15:04:05.000Z", actorName = "Ronaldo", clientOrigin = "android",
+        )
+        assertEquals("Mudança de situação", ClosingLogic.eventLabel(transition))
+        assertEquals(
+            "Rascunho → Enviado · por Ronaldo · pelo app Android",
+            ClosingLogic.eventSubtitle(transition),
+        )
+        assertEquals("19/12/2026 às 12:04", ClosingLogic.dateTimeLabel(transition.createdAt))
+
+        val reopen = ClosingEventDto(
+            action = "REOPEN", fromState = "PAID", toState = "DRAFT",
+            reason = "Fatura emitida com o valor errado", createdAt = "2026-12-19",
+        )
+        assertEquals("Fechamento reaberto", ClosingLogic.eventLabel(reopen))
+        assertEquals("19/12/2026", ClosingLogic.dateTimeLabel(reopen.createdAt))
+        assertEquals("Fatura registrada", ClosingLogic.eventLabel(
+            ClosingEventDto(action = "INVOICE_REGISTERED", createdAt = "2026-12-19"),
+        ))
+        assertEquals("Manual", ClosingLogic.paymentSourceLabel("MANUAL"))
+        assertEquals("Legado com baixa registrada", ClosingLogic.paymentSourceLabel("LEGACY_PAID"))
+    }
+}

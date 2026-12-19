@@ -32,13 +32,13 @@ class RetrofitAuthGateway(
 ) : AuthGateway {
 
     override suspend fun login(email: String, password: String, deviceName: String): AuthResponseDto =
-        call { api.login(LoginRequest(email = email, password = password, deviceName = deviceName)) }
+        call { api.login(LoginRequest(email = email, password = password, client = CLIENT_ORIGIN_ANDROID, deviceName = deviceName)) }
 
     override suspend fun loginMfa(mfaToken: String, code: String, deviceName: String): AuthResponseDto =
-        call { api.loginMfa(MfaLoginRequest(mfaToken = mfaToken, code = code, deviceName = deviceName)) }
+        call { api.loginMfa(MfaLoginRequest(mfaToken = mfaToken, code = code, client = CLIENT_ORIGIN_ANDROID, deviceName = deviceName)) }
 
     override suspend fun loginRecovery(mfaToken: String, code: String, deviceName: String): AuthResponseDto =
-        call { api.loginRecovery(RecoveryLoginRequest(mfaToken = mfaToken, code = code, deviceName = deviceName)) }
+        call { api.loginRecovery(RecoveryLoginRequest(mfaToken = mfaToken, code = code, client = CLIENT_ORIGIN_ANDROID, deviceName = deviceName)) }
 
     override suspend fun refresh(refreshToken: String): AuthResponseDto =
         call { api.refresh(RefreshRequest(refreshToken = refreshToken)) }

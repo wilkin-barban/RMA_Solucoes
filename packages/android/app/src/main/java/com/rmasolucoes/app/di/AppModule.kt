@@ -8,9 +8,11 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import com.rmasolucoes.app.BuildConfig
 import com.rmasolucoes.app.core.network.AuthGateway
+import com.rmasolucoes.app.core.network.ClosingsGateway
 import com.rmasolucoes.app.core.network.DashboardGateway
 import com.rmasolucoes.app.core.network.EntriesGateway
 import com.rmasolucoes.app.core.network.RetrofitAuthGateway
+import com.rmasolucoes.app.core.network.RetrofitClosingsGateway
 import com.rmasolucoes.app.core.network.RetrofitDashboardGateway
 import com.rmasolucoes.app.core.network.RetrofitEntriesGateway
 import com.rmasolucoes.app.core.network.PartsGateway
@@ -18,6 +20,8 @@ import com.rmasolucoes.app.core.network.RetrofitPartsGateway
 import com.rmasolucoes.app.core.network.RmaApi
 import com.rmasolucoes.app.core.update.DataStoreUpdateDismissal
 import com.rmasolucoes.app.core.update.UpdateDismissalStore
+import com.rmasolucoes.app.data.closings.ClosingsCacheStore
+import com.rmasolucoes.app.data.closings.DataStoreClosingsCache
 import com.rmasolucoes.app.data.dashboard.DashboardCacheStore
 import com.rmasolucoes.app.data.dashboard.DataStoreDashboardCache
 import com.rmasolucoes.app.data.entries.DataStoreEntriesCache
@@ -59,6 +63,10 @@ private val Context.updateDataStore: DataStore<Preferences> by preferencesDataSt
 
 private val Context.entriesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "central_noturna_entries",
+)
+
+private val Context.closingsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "central_noturna_closings",
 )
 
 private val Context.partsDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -144,6 +152,18 @@ object AppModule {
         @ApplicationContext context: Context,
         json: Json,
     ): EntriesCacheStore = DataStoreEntriesCache(context.entriesDataStore, json)
+
+    @Provides
+    @Singleton
+    fun provideClosingsGateway(api: RmaApi, json: Json): ClosingsGateway =
+        RetrofitClosingsGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideClosingsCache(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): ClosingsCacheStore = DataStoreClosingsCache(context.closingsDataStore, json)
 
     @Provides
     @Singleton

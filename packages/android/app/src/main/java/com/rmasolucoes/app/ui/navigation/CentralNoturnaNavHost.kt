@@ -30,6 +30,7 @@ import androidx.navigation.navArgument
 import com.rmasolucoes.app.data.session.SessionState
 import com.rmasolucoes.app.feature.auth.LockScreen
 import com.rmasolucoes.app.feature.auth.LoginScreen
+import com.rmasolucoes.app.feature.closings.ClosingsScreen
 import com.rmasolucoes.app.feature.entries.EntriesScreen
 import com.rmasolucoes.app.feature.home.DashboardScreen
 import com.rmasolucoes.app.feature.inbox.InboxScreen
@@ -172,11 +173,7 @@ private fun SignedInShell() {
                 PartsScreen(onBack = { navController.popBackStack() })
             }
             composable(TopDestination.Fechamento.route) {
-                PlaceholderScreen(
-                    title = "Fechamento",
-                    description = "O ciclo completo do mês, do rascunho ao pagamento com o " +
-                        "PDF do servidor, chega em um passo seguinte da Fase 1.",
-                )
+                ClosingsScreen()
             }
             composable(TopDestination.Mais.route) {
                 PlaceholderScreen(
