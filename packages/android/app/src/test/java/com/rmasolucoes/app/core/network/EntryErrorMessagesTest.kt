@@ -1,0 +1,57 @@
+package com.rmasolucoes.app.core.network
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EntryErrorMessagesTest {
+
+    @Test
+    fun missingScheduleQuotesTheServerDetail() {
+        val message = EntryErrorMessages.forError(
+            "missing_rate_schedule", null,
+            "Não há vigência de tarifas para 2025-12-10; cadastre uma vigência que cubra a data da visita e tente novamente.",
+        )
+        assertEquals(
+            "O cálculo não foi concluído. Não há vigência de tarifas para 2025-12-10; cadastre uma vigência que cubra a data da visita e tente novamente.",
+            message,
+        )
+    }
+
+    @Test
+    fun previewNamesTheBlockOnlyForChargedVisits() {
+        val charged = EntryErrorMessages.forPreview("missing_rate_schedule", null, null, "BILLED")
+        assertTrue(charged.endsWith("O lançamento não será salvo enquanto a data não tiver vigência."))
+        val unbilled = EntryErrorMessages.forPreview("missing_rate_schedule", null, null, "UNBILLED_SERVICE")
+        assertTrue(!unbilled.contains("não será salvo"))
+    }
+
+    @Test
+    fun saveStatesThatNothingWasSaved() {
+        val message = EntryErrorMessages.forSave("missing_rate_schedule", null, null)
+        assertTrue(message.startsWith("O lançamento não foi salvo. O cálculo não foi concluído"))
+        val other = EntryErrorMessages.forSave("closed_month_immutable", null, null)
+        assertTrue(!other.startsWith("O lançamento não foi salvo."))
+        assertTrue(other.contains("mês está fechado"))
+    }
+
+    @Test
+    fun deleteBlockerAndQuotaShiftReadActionably() {
+        assertTrue(EntryErrorMessages.forError("entry_has_parts").contains("peças vinculadas"))
+        val quota = EntryErrorMessages.forError(
+            "quota_shift_requires_rate",
+            "A visita de 10/12/2026 passaria a ser excedente e não há vigência que cubra essa data.",
+            null,
+        )
+        assertTrue(quota.contains("10/12/2026"))
+    }
+
+    @Test
+    fun unknownCodesFallBackToTheSharedCatalogue() {
+        assertEquals(AuthErrorMessages.UNKNOWN, EntryErrorMessages.forError("something_new"))
+        assertEquals(
+            "Confira os campos informados e tente novamente.",
+            EntryErrorMessages.forError("invalid_request"),
+        )
+    }
+}

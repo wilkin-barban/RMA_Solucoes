@@ -28,6 +28,7 @@ import androidx.navigation.compose.rememberNavController
 import com.rmasolucoes.app.data.session.SessionState
 import com.rmasolucoes.app.feature.auth.LockScreen
 import com.rmasolucoes.app.feature.auth.LoginScreen
+import com.rmasolucoes.app.feature.entries.EntriesScreen
 import com.rmasolucoes.app.feature.home.DashboardScreen
 import com.rmasolucoes.app.feature.inbox.InboxScreen
 import com.rmasolucoes.app.feature.placeholder.PlaceholderScreen
@@ -143,11 +144,7 @@ private fun SignedInShell() {
                 InboxScreen(onBack = { navController.popBackStack() })
             }
             composable(TopDestination.Lancamentos.route) {
-                PlaceholderScreen(
-                    title = "Lançamentos",
-                    description = "O módulo central do ciclo do cliente — visitas com a " +
-                        "prévia de cálculo do servidor — chega no próximo passo da Fase 1.",
-                )
+                EntriesScreen()
             }
             composable(TopDestination.Fechamento.route) {
                 PlaceholderScreen(
