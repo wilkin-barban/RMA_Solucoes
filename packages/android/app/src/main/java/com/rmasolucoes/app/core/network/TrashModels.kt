@@ -54,7 +54,8 @@ data class AuditEventDto(
     val id: String,
     /** client | contract | part */
     val entity: String,
-    val entityId: String,
+    /** Null on events that name no record (e.g. auth.* in the real payload). */
+    val entityId: String? = null,
     /** client.trashed | client.restored | client.purged | contract.* | part.* */
     val action: String,
     /** The operator's name, when the account still exists. */
