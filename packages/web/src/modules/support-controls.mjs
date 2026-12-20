@@ -16,10 +16,10 @@ for(const [module,label] of Object.entries(panelLabels)){
 }
 local('*',[
  ['global-notifications','Notificações','Abre avisos do painel. Revise cada aviso e abra o contrato ou fechamento relacionado quando precisar.','campana de notificaciones|notificaciones',{global:true}],
- ['global-logout','Sair','Encerra a sessão atual. Use ao terminar o trabalho, depois de conferir que não há alterações pendentes.','cerrar sesión|salir de la cuenta',{global:true}],
- ['scope-client','Seletor de cliente','Troca o cliente em foco. Confirme o cliente antes de consultar ou registrar algo.','selecionar cliente|seleccionar cliente|selector de cliente',{ids:['scope-client']}],
- ['scope-contract','Seletor de contrato','Troca o contrato do cliente em foco, sem editar o cadastro. Se não houver contrato, cadastre um em Parâmetros.','selecionar contrato|seleccionar contrato|selector de contrato',{ids:['scope-contract']}],
- ['scope-month','Seletor de mês','Mostra os dados da competência selecionada. Confira o mês antes de lançar visitas, peças ou consultar um fechamento.','selecionar mes|seleccionar mes|selector de mes|cambiar el mes',{ids:['scope-month']}],
+ ['global-logout','Sair','Encerra a sessão atual. Use ao terminar o trabalho, depois de conferir que não há alterações pendentes.','cerrar sesión|salir de la cuenta|sair da conta|sair do painel',{global:true}],
+ ['scope-client','Seletor de cliente','Troca o cliente em foco. Confirme o cliente antes de consultar ou registrar algo.','selecionar cliente|seleccionar cliente|selector de cliente|trocar o cliente|trocar de cliente|troco o cliente|mudar o cliente',{ids:['scope-client']}],
+ ['scope-contract','Seletor de contrato','Troca o contrato do cliente em foco, sem editar o cadastro. Se não houver contrato, cadastre um em Parâmetros.','selecionar contrato|seleccionar contrato|selector de contrato|trocar o contrato|trocar de contrato|mudar o contrato',{ids:['scope-contract']}],
+ ['scope-month','Seletor de mês','Mostra os dados da competência selecionada. Confira o mês antes de lançar visitas, peças ou consultar um fechamento.','selecionar mes|seleccionar mes|selector de mes|cambiar el mes|mudar o mes|trocar o mes|mudo o mes|trocar de mes',{ids:['scope-month']}],
  ['global-help','Ajuda do módulo','Mostra o guia da tela atual. Use quando precisar rever um procedimento ou o significado de um campo.','ajuda da tela|ayuda del modulo',{labels:['Ajuda'], titles:['Ajuda']}],
  ['global-retry','Tentar novamente','Repete a leitura que falhou. Use após conferir a conexão; se o aviso for sobre pagamento, leia a instrução de verificação antes de repetir qualquer registro.','reintentar|tentar de novo',{labels:['Tentar novamente','Tentar atualizar clientes e contratos novamente']}],
  ['global-notification-closing','Abrir fechamento da notificação','Abre o fechamento relacionado ao aviso escolhido. Use quando quiser ver o contexto daquele aviso.','abrir cierre de la notificación',{global:true,requiresRecord:true}],
@@ -36,21 +36,21 @@ local('overview',[
  ['overview-client-wizard','Novo cliente e contrato','Abre o assistente para cadastrar um cliente, seu contrato e a vigência inicial. Use para iniciar um novo atendimento comercial.','nuevo cliente y contrato|cadastro assistido de cliente',{labels:['Novo cliente e contrato Cadastre cliente, contrato e vigência inicial.']}],
  ['overview-entry-wizard','Novo lançamento','Abre o assistente de visita e apresenta a prévia para conferência antes do registro.','nuevo registro|nueva visita|lancamento assistido',{labels:['Novo lançamento Registre um atendimento e confira a prévia.']}],
  ['overview-closing-wizard','Fechamento assistido','Abre a revisão guiada da competência. Use quando o mês estiver pronto para conferência.','cierre asistido|asistente de cierre',{labels:['Fechamento assistido Revise o mês e avance o fechamento.']}],
- ['overview-history','Abrir histórico','Abre o Histórico para consultar competências anteriores. Use para comparar um mês ou localizar um PDF anterior.','abrir historial|ver historial'],
+ ['overview-history','Abrir histórico','Abre o Histórico para consultar competências anteriores. Use para comparar um mês ou localizar um PDF anterior.','abrir historial|ver historial|fechamentos antigos|ver fechamentos antigos'],
  ['overview-status','Entenda as situações do fechamento','Explica as etapas do fechamento. Consulte se não souber a diferença entre rascunho, conferência, faturado e pago.','estados del cierre|situações do fechamento'],
- ['overview-calculation','Como este total foi calculado','Mostra a memória de cálculo do contrato e da competência. Use para conferir os componentes sem modificar valores.','memoria de cálculo|desglose del cálculo|como se calcula este total|Como o valor é calculado'],
+ ['overview-calculation','Como este total foi calculado','Mostra a memória de cálculo do contrato e da competência. Use para conferir os componentes sem modificar valores.','memoria de cálculo|desglose del cálculo|como se calcula este total|Como o valor é calculado|como o total foi calculado|como foi calculado o total'],
  ['overview-parts','Lançamentos › Peças','Leva ao módulo onde as peças são vinculadas aos atendimentos. Use para conferir a origem do custo apresentado.','detalle del costo de piezas']
 ]);
 local('entries',[
  ['entries-new','Novo atendimento','Localiza o formulário de lançamento. Selecione cliente, contrato e mês antes de registrar a visita.','formulario de visita|nuevo atendimiento'],
- ['entries-save','Registrar lançamento','Grava a visita ou a edição preparada. Confira data, horário, pausas e máquinas; um mês fechado pode bloquear o envio.','guardar visita|guardar lanzamiento|registrar visita|registrar atendimento|salvar lançamento|salvar alterações da visita',{labels:['Registrar lançamento','Salvar lançamento','Registrar atendimento','Adicionar lançamento']}],
+ ['entries-save','Registrar lançamento','Grava a visita ou a edição preparada. Confira data, horário, pausas e máquinas; um mês fechado pode bloquear o envio.','guardar visita|guardar lanzamiento|registrar visita|registrar atendimento|salvar lançamento|salvar alterações da visita|salvar a visita|salvar visita',{labels:['Registrar lançamento','Salvar lançamento','Registrar atendimento','Adicionar lançamento']}],
  ['entries-cancel','Cancelar edição','Sai da edição da visita sem salvar as alterações ainda em tela. Use se abriu a visita errada.','cancelar edición de visita'],
  ['entries-parts','Peças do lançamento','Expande as peças e fotos daquela visita. Use a linha da visita correta antes de adicionar ou editar peças.','piezas de la visita|ver peças|abrir peças|peças',repeated(['Peças','Fechar peças'])],
  ['entries-edit','Editar lançamento','Abre a visita escolhida para corrigir os dados. Confira a linha e se a competência está liberada.','editar visita|corregir visita',repeated(['Editar'])],
  ['entries-remove','Excluir lançamento','Solicita a exclusão da visita escolhida. Confira o registro e o fechamento antes de qualquer ação.','eliminar visita|excluir visita',{titles:['Excluir lançamento'],requiresRecord:true,sensitive:true}],
  ['entries-recalculate','Recalcular valor','Tenta reler o valor da visita quando o cálculo não carregou; não substitui a conferência das tarifas.','recalcular importe de visita',{labels:['Erro · recalcular'],requiresRecord:true}],
  ['entries-link-machine','Editar lançamento e associar máquina','Abre o lançamento para vincular uma máquina do cliente. Use antes de adicionar peça quando nenhuma máquina está vinculada.','asociar máquina a visita|vincular máquina ao atendimento'],
- ['entries-add-part','Adicionar peça','Grava uma nova peça na visita selecionada. Informe nome, custo e máquina; a competência precisa permitir alterações.','agregar pieza|añadir pieza|cadastrar peça'],
+ ['entries-add-part','Adicionar peça','Grava uma nova peça na visita selecionada. Informe nome, custo e máquina; a competência precisa permitir alterações.','agregar pieza|añadir pieza|cadastrar peça|adicionar peça|adicionar uma peça'],
  ['entries-save-part','Salvar peça','Grava as alterações da peça em edição. Revise custo e máquina antes de salvar.','guardar cambios de pieza'],
  ['entries-edit-part','Editar peça','Carrega uma peça específica para edição. Escolha a peça na visita correta.','editar pieza',repeated(['Editar peça'])],
  ['entries-remove-part','Excluir peça','Solicita a exclusão da peça escolhida. Confira a peça e o impacto no fechamento; não confirme em dúvida.','eliminar pieza',{labels:['Excluir peça'],requiresRecord:true,sensitive:true}],
@@ -62,8 +62,8 @@ local('entries',[
 local('equipment',[
  ['equipment-search','Buscar máquina','Filtra os equipamentos do cliente pelo nome. Use quando a lista estiver grande.','buscar máquina|buscar equipo',{selectors:['input.equipment-search','label.equipment-search input']}],
  ['equipment-filters','Filtros da frota','Altera quais máquinas aparecem ou restringe o histórico pelo contrato; não modifica cadastros.','filtrar flota|filtrar equipamentos|ordenar equipamentos',note],
- ['equipment-add','Adicionar à frota','Cadastra uma máquina para o cliente selecionado. Confira se ela já existe e escolha a categoria.','agregar equipo|añadir equipo|cadastrar máquina'],
- ['equipment-history','Ver histórico da máquina','Mostra os atendimentos e peças da máquina escolhida. Use a linha do equipamento correto.','historial de la máquina|histórico do equipamento',{titles:['Ver histórico'],requiresRecord:true}],
+ ['equipment-add','Adicionar à frota','Cadastra uma máquina para o cliente selecionado. Confira se ela já existe e escolha a categoria.','agregar equipo|añadir equipo|cadastrar máquina|adicionar máquina|adiciono máquina|adicionar equipamento'],
+ ['equipment-history','Ver histórico da máquina','Mostra os atendimentos e peças da máquina escolhida. Use a linha do equipamento correto.','historial de la máquina|histórico do equipamento|histórico da máquina|histórico de uma máquina',{titles:['Ver histórico'],requiresRecord:true}],
  ['equipment-edit','Editar equipamento','Abre os detalhes da máquina escolhida para editar nome e categoria. Confira o equipamento antes de mudar.','editar máquina|editar equipo',{titles:['Editar'],requiresRecord:true}],
  ['equipment-save','Salvar equipamento','Grava nome e categoria da máquina em edição. Se apenas consultou o histórico, não precisa salvar.','guardar equipo'],
  ['equipment-undo','Desfazer alterações','Restaura os valores já salvos no formulário de equipamento, descartando a edição em tela.','deshacer cambios de equipo'],
@@ -73,15 +73,15 @@ local('equipment',[
 ]);
 local('parameters',[
  ['parameters-contract','Criar contrato','Cria um contrato para o cliente selecionado. Confira cliente, tipo e prazo de pagamento antes de enviar.','crear contrato|cadastrar contrato|nouveau contrat'],
- ['parameters-holidays','Registrar feriado','É o botão Registrar em Feriados (globais). Confira data, nome e abrangência; uma data já cadastrada pode ser atualizada.','registrar feriado|cadastrar feriado|agregar feriado|registrar'],
+ ['parameters-holidays','Registrar feriado','É o botão Registrar em Feriados (globais). Confira data, nome e abrangência; uma data já cadastrada pode ser atualizada.','registrar feriado|cadastrar feriado|agregar feriado|registrar|cadastro de feriado|cadastrar um feriado|cadastro um feriado'],
  ['parameters-rates','Tarifas por vigência','Mostra as tarifas do contrato e seus períodos de validade. Use para entender qual tarifa vale em cada data.','tarifas por vigencia|tarifas vigentes'],
- ['parameters-add-client','Cadastrar cliente','Cadastra o cliente. Confira nome e CNPJ quando informado; depois é possível criar o contrato.','crear cliente|agregar cliente|cadastrar cliente|adicionar',{labels:['Criar cliente','Cadastrar cliente','Adicionar cliente']}],
+ ['parameters-add-client','Cadastrar cliente','Cadastra o cliente. Confira nome e CNPJ quando informado; depois é possível criar o contrato.','crear cliente|agregar cliente|cadastrar cliente|adicionar|cadastro de cliente|cadastro de cliente novo|cadastrar cliente novo|cadastro um cliente novo|cliente novo',{labels:['Criar cliente','Cadastrar cliente','Adicionar cliente']}],
  ['parameters-edit-client','Editar cliente','Abre a edição do cliente na linha escolhida. Confira quem é o cliente antes de alterar seus dados.','editar cliente',repeated()],
  ['parameters-save-client','Salvar cliente','Grava as alterações no cadastro do cliente em edição. Confira nome e CNPJ antes de salvar.','guardar cliente',{labels:['Salvar']}],
  ['parameters-delete-client','Excluir cliente','Solicita mover o cliente e seus vínculos afetados para a lixeira. Leia o aviso e confira os contratos antes de confirmar.','eliminar cliente|borrar cliente',destructive],
  ['parameters-edit-contract','Editar contrato','Abre o contrato da linha escolhida para revisão. Confira o tipo e as condições do contrato antes de editar.','editar contrato',repeated(['Editar contrato'])],
  ['parameters-trash-contract','Mover contrato para a lixeira','Retira o contrato do uso corrente, mantendo a possibilidade de restauração conforme as regras. Revise o contrato antes de confirmar.','mover contrato a la papelera',{labels:['Mover para a lixeira'],requiresRecord:true,sensitive:true}],
- ['parameters-new-rate','Nova vigência','Cria um período de tarifas para o contrato. Use quando os valores mudarem a partir de uma data; confira a data inicial e eventuais conflitos.','nueva vigencia|cadastrar nova vigência|nueva tarifa'],
+ ['parameters-new-rate','Nova vigência','Cria um período de tarifas para o contrato. Use quando os valores mudarem a partir de uma data; confira a data inicial e eventuais conflitos.','nueva vigencia|cadastrar nova vigência|nueva tarifa|mudar a tarifa|mudo a tarifa|trocar a tarifa'],
  ['parameters-edit-rate','Editar vigência','Abre as condições da vigência escolhida. Confira o período correto antes de corrigir tarifas ou horários.','editar vigencia',repeated()],
  ['parameters-save-rate','Salvar vigência','Grava a vigência em edição. Confira o intervalo e os valores antes de salvar.','guardar vigencia'],
  ['parameters-delete-rate','Excluir vigência','Solicita remover o período escolhido de tarifas; confira se o registro é realmente o incorreto.','eliminar vigencia',destructive],
@@ -90,14 +90,14 @@ local('parameters',[
  ['parameters-delete-holiday','Excluir feriado','Solicita a remoção do feriado da data escolhida. Confira os lançamentos envolvidos antes de confirmar.','eliminar feriado',destructive]
 ]);
 local('closing',[
- ['closing-pdf','Abrir PDF A4','Abre o PDF do fechamento selecionado. É preciso ter um fechamento para este mês; confira cliente, contrato e competência.','abrir pdf|descargar pdf del cierre|pdf del cierre|pdf a4'],
+ ['closing-pdf','Abrir PDF A4','Abre o PDF do fechamento selecionado. É preciso ter um fechamento para este mês; confira cliente, contrato e competência.','abrir pdf|descargar pdf del cierre|pdf del cierre|pdf a4|pdf do fechamento|baixar o pdf'],
  ['closing-create','Criar rascunho','Prepara um rascunho quando ainda não existe fechamento para o mês. Use depois de conferir a competência.','crear borrador|crear un borrador'],
- ['closing-review','Enviar para conferência','Avança o rascunho para conferência. Revise as visitas, peças e o total antes de usar. O destaque não envia nada.','enviar a revisión|enviar para revision'],
- ['closing-bill','Marcar como faturado','Registra a etapa de faturamento após a conferência e os dados externos da fatura. Não use se a fatura ainda não foi emitida.','marcar como facturado|facturar cierre'],
+ ['closing-review','Enviar para conferência','Avança o rascunho para conferência. Revise as visitas, peças e o total antes de usar. O destaque não envia nada.','enviar a revisión|enviar para revision|conferência'],
+ ['closing-bill','Marcar como faturado','Registra a etapa de faturamento após a conferência e os dados externos da fatura. Não use se a fatura ainda não foi emitida.','marcar como facturado|facturar cierre|marcar faturado|faturado'],
  ['closing-whatsapp','Resumo para WhatsApp','Abre o WhatsApp com o resumo pronto para revisão. Use depois de conferir o destinatário e os valores. Não envia sozinho.','resumen whatsapp|enviar resumen por whatsapp'],
  ['closing-reopen','Reabrir','Solicita reabrir quando o estado permite. Use só para uma correção necessária e informe o motivo; não tente contornar um fechamento pago.','reabrir cierre',{labels:['Reabrir'],sensitive:true}],
  ['closing-save-invoice','Salvar fatura','Grava número, total e data da fatura externa. Confira a fatura emitida e a competência antes de salvar.','guardar factura|registrar factura'],
- ['closing-register-payment','Registrar pagamento','Registra no painel um pagamento já confirmado. Confira o crédito no extrato bancário, valor, referência e histórico para não duplicar. Um comprovante não confirma o crédito.','registrar pago|guardar pago',{labels:['Registrar pagamento'],sensitive:true}],
+ ['closing-register-payment','Registrar pagamento','Registra no painel um pagamento já confirmado. Confira o crédito no extrato bancário, valor, referência e histórico para não duplicar. Um comprovante não confirma o crédito.','registrar pago|guardar pago|registrar pagamento|registro de pagamento|registro o pagamento',{labels:['Registrar pagamento'],sensitive:true}],
  ['closing-verify-payment','Verificar situação do pagamento','Relê o estado no servidor quando há resultado pendente ou incerto. Prefira verificar o histórico antes de reenviar ou registrar de novo.','verificar pago|actualizar historial de pago',{labels:['Verificar situação','Verificar situação do pagamento','Tentar verificar novamente','Tentar atualizar o histórico','Tentar carregar o pagamento novamente']}],
  ['closing-resend-payment','Reenviar o mesmo pagamento','Repete a mesma tentativa quando o painel oferece essa recuperação. Não crie outro pagamento enquanto o estado anterior não estiver confirmado.','reenviar el mismo pago',{labels:['Reenviar o mesmo pagamento'],sensitive:true}],
  ['closing-release-payment','Liberar novo registro','Só libera outro registro se a rotina de verificação confirmar que é apropriado. Confira o extrato e o histórico antes de usar.','liberar nuevo registro de pago',{labels:['Liberar novo registro'],sensitive:true}],
@@ -108,28 +108,28 @@ local('history',[
  ['history-clear','Limpar filtros','Restaura os filtros do histórico para voltar à lista geral. Não exclui dados.','limpiar filtros|quitar filtros'],
  ['history-client-filter','Remover filtro do cliente','Volta a mostrar os outros clientes, mantendo os demais filtros. Use quando terminar de consultar um cliente.','quitar filtro del cliente',{labels:['Remover filtro','Limpar filtro']}],
  ['history-open-month','Abrir mês','Abre o fechamento da linha escolhida. Confira o cliente e o mês na tabela para não abrir outro registro.','abrir mes del historial|abrir mês',repeated(['Abrir mês'])],
- ['history-pdf','PDF do histórico','Abre o PDF disponível na competência da linha escolhida. Use para consultar um fechamento anterior.','pdf del historial|descargar pdf anterior|baixar pdf interno',repeated(['PDF A4','Abrir PDF','Abrir PDF A4'])],
+ ['history-pdf','PDF do histórico','Abre o PDF disponível na competência da linha escolhida. Use para consultar um fechamento anterior.','pdf del historial|descargar pdf anterior|baixar pdf interno|pdf de fechamento antigo|baixar pdf antigo',repeated(['PDF A4','Abrir PDF','Abrir PDF A4'])],
  ['history-photos','Fotos no histórico','Permite consultar as fotos associadas quando disponíveis. Use a competência e o atendimento corretos.','fotos del historial',note]
 ]);
 local('trash',[
  ['trash-restore','Restaurar','Devolve o item escolhido se não houver impedimento. Para contrato de cliente na lixeira, restaure primeiro o cliente.','recuperar de la papelera',repeated(['Restaurar'])],
- ['trash-purge-all','Esvaziar toda a lixeira','Apaga definitivamente os itens elegíveis. Só use com autorização e após conferir o que será perdido; esta orientação não recomenda esvaziá-la.','vaciar toda la papelera',destructive],
+ ['trash-purge-all','Esvaziar toda a lixeira','Apaga definitivamente os itens elegíveis. Só use com autorização e após conferir o que será perdido; esta orientação não recomenda esvaziá-la.','vaciar toda la papelera|esvaziar a lixeira|esvaziar lixeira|limpar a lixeira',destructive],
  ['trash-purge-clients','Esvaziar clientes','Remove em definitivo os clientes elegíveis na lixeira. Confira os itens e seus vínculos; não há restauração pela tela depois.','vaciar clientes de la papelera',destructive],
  ['trash-purge-contracts','Esvaziar contratos','Remove em definitivo os contratos elegíveis na lixeira. Revise a lista antes de qualquer confirmação.','vaciar contratos de la papelera',destructive],
  ['trash-audit','Carregar mais','Mostra mais eventos de auditoria da lixeira quando disponíveis. É apenas uma consulta.','cargar más auditoría|ver mais auditoria']
 ]);
 local('account',[
  ['account-profile','Salvar dados','Grava o perfil da conta. Se houver troca de e-mail, siga a confirmação de senha indicada no formulário.','guardar perfil|salvar perfil|alterar e-mail'],
- ['account-password','Alterar senha','Troca a senha após validar a senha atual e os campos. Digite as senhas apenas no formulário, nunca no chat.','cambiar contraseña|trocar senha'],
+ ['account-password','Alterar senha','Troca a senha após validar a senha atual e os campos. Digite as senhas apenas no formulário, nunca no chat.','cambiar contraseña|trocar senha|trocar minha senha|mudar minha senha|alterar minha senha|trocar a senha|mudar a senha'],
  ['account-session','Encerrar sessão','Revoga a sessão escolhida. Identifique o dispositivo antes de agir; encerrar a atual também sai do painel. Sessões vencidas não aparecem numa carga nova da página; se ela já estava aberta ao vencer, a sessão aparece marcada como expirada e sem botão de encerrar.','cerrar otra sesión|revogar sessão|encerrar',{requiresRecord:true,sensitive:true}],
- ['account-mfa','Ativar verificação em duas etapas','Começa a configuração de autenticação adicional. Tenha o aplicativo autenticador e guarde os códigos de recuperação fora do chat.','activar dos factores|ativar mfa|activar 2fa'],
+ ['account-mfa','Ativar verificação em duas etapas','Começa a configuração de autenticação adicional. Tenha o aplicativo autenticador e guarde os códigos de recuperação fora do chat.','activar dos factores|ativar mfa|activar 2fa|verificação em duas etapas|ativar duas etapas|autenticação em duas etapas'],
  ['account-mfa-confirm','Confirmar ativação','Valida o código do autenticador e conclui a configuração. Só confirme quando o aplicativo estiver pronto; não compartilhe o código.','confirmar activación de mfa',note],
- ['account-recovery','Gerar novos códigos de recuperação','Inicia a troca dos códigos de recuperação. Guarde os novos em local seguro e não cole nenhum código aqui.','generar códigos de recuperación'],
+ ['account-recovery','Gerar novos códigos de recuperação','Inicia a troca dos códigos de recuperação. Guarde os novos em local seguro e não cole nenhum código aqui.','generar códigos de recuperación|novos códigos de recuperação|gerar novos códigos'],
  ['account-copy-recovery','Copiar códigos','Copia os códigos para armazenamento privado. Não compartilhe os códigos na conversa.','copiar códigos de recuperación',note],
  ['account-mfa-disable','Desativar verificação','Remove a proteção adicional depois de verificar a senha. Use apenas se for necessário e confirme o impacto na segurança.','desactivar dos factores',{labels:['Desativar verificação'],sensitive:true}]
 ]);
 local('support',[
- ['support-guide-pdf','Baixar guia em PDF','Baixa o guia oficial da Central Noturna. Use para revisar os fluxos fora da tela.','descargar manual|descargar guía pdf|manual en pdf|baixar o guia|baixar guia|guia em pdf|descargar guía'],
+ ['support-guide-pdf','Baixar guia em PDF','Baixa o guia oficial da Central Noturna. Use para revisar os fluxos fora da tela.','descargar manual|descargar guía pdf|manual en pdf|baixar o guia|baixar guia|guia em pdf|descargar guía|guia'],
  ['support-prompt-save','Salvar instruções','Ativa uma nova versão do Prompt Mestre com a senha atual. Use depois de testar o texto.','salvar instruções|guardar instruções|prompt mestre'],
  ['support-prompt-test','Testar sem salvar','Envia uma versão candidata ao provedor sem ativá-la e sem tocar na versão em uso.','testar instruções|provar prompt|prompt sem salvar'],
  ['support-prompt-draft','Carregar como rascunho','Traz uma versão anterior para o campo sem ativá-la. Use para revisar e testar antes de restaurar.','carregar rascunho|revisar versão|versão como rascunho'],
@@ -137,21 +137,21 @@ local('support',[
  ['support-command-tutorial','Tutorial do módulo','Abre o tutorial da mascote no módulo atual. Use quando quiser aprender o fluxo passo a passo.','tutorial do módulo|abrir tutorial|como usar o módulo'],
  ['support-command-entries','Comando Mostrar Lançamentos','Abre o módulo Lançamentos sem usar IA. Use para lançar ou conferir visitas e peças do cliente selecionado.','comando mostrar lançamentos|abrir lançamentos pelo comando|comando lançamentos'],
  ['support-command-free','Modo livre (IA)','Liga o modo livre do chat para uma pergunta aberta. A pergunta não sai do servidor; só intenção, idioma e fatos.','modo livre|pergunta aberta|chat com ia'],
- ['support-config','Iniciar configuração','Inicia a configuração de DeepSeek para quem tem permissão. Prepare a chave e faça os testes no formulário, não no chat.','configurar deepseek|conectar deepseek'],
+ ['support-config','Iniciar configuração','Inicia a configuração de DeepSeek para quem tem permissão. Prepare a chave e faça os testes no formulário, não no chat.','configurar deepseek|conectar deepseek|configurar a chave|chave do deepseek|configurar chave do deepseek'],
  ['support-key','Trocar chave','Substitui a chave do provedor pelo fluxo autorizado. Use em caso de rotação ou credencial inválida; nunca cole uma chave no chat.','cambiar clave deepseek|rotar chave'],
  ['support-ai-on','Ativar IA','Habilita a assistência depois que o provedor estiver configurado. Use quando a configuração estiver pronta.','activar ia|habilitar deepseek'],
- ['support-ai-off','Desativar IA','Desabilita a assistência. Não é necessário remover a credencial se a intenção for só pausar.','desactivar ia|pausar deepseek'],
+ ['support-ai-off','Desativar IA','Desabilita a assistência. Não é necessário remover a credencial se a intenção for só pausar.','desactivar ia|pausar deepseek|desativar a ia|desativo a ia|desligar a ia'],
  ['support-probe-text','Testar texto','Verifica a resposta de texto do modelo selecionado neste assistente. Faça o teste antes de salvar.','probar texto', {labels:['Testar texto','Testar texto novamente']}],
  ['support-probe-vision','Testar visão','Verifica se o modelo interpreta a imagem de teste do assistente. Não use fotos de clientes.','probar visión|testar imagem',{labels:['Testar visão','Testar visão novamente']}],
  ['support-config-save','Salvar configuração','Aplica a configuração depois de validar a chave, escolher o modelo e aprovar os testes do assistente.','guardar configuración deepseek'],
- ['support-mascot-toggle','Exibir mascote','Mostra ou oculta a mascote na sua sessão, se o suporte estiver disponível.','mostrar mascota|ocultar mascota|activar mascota',{selectors:['input[role="switch"]']}],
- ['support-name','Salvar nome','Salva o apelido escolhido para a mascote. Use depois de preencher o campo de nome.','guardar nombre de mascota|nombrar mascota']
+ ['support-mascot-toggle','Exibir mascote','Mostra ou oculta a mascote na sua sessão, se o suporte estiver disponível.','mostrar mascota|ocultar mascota|activar mascota|esconder a mascote|escondo a mascote|ocultar a mascote|ocultar mascote',{selectors:['input[role="switch"]']}],
+ ['support-name','Salvar nome','Salva o apelido escolhido para a mascote. Use depois de preencher o campo de nome.','guardar nombre de mascota|nombrar mascota|mudar o nome da mascote|mudo o nome da mascote|trocar o nome da mascote']
 ]);
 local('support',[
  ['support-validate-key','Validar e avançar','Valida a chave com o provedor mediante confirmação de senha da sua conta. Nunca envie a chave ou a senha no chat.','validar clave'],
  ['support-select-model','Modelo DeepSeek','Escolhe o modelo para testar. Trocar o modelo exige novos testes antes de salvar.','seleccionar modelo|elegir modelo',note],
  ['support-remove-key','Remover configuração','Remove a configuração do provedor após a confirmação autorizada; prefira desativar se quiser apenas pausar.','remover clave deepseek|eliminar configuración deepseek|remover chave',destructive],
- ['support-contact','Contato do suporte','Abre o canal informado pelo suporte. Use se os avisos e verificações do painel não resolverem a dúvida.','contactar con soporte|falar com suporte',note]
+ ['support-contact','Contato do suporte','Abre o canal informado pelo suporte. Use se os avisos e verificações do painel não resolverem a dúvida.','contactar con soporte|falar com suporte|falar com o suporte|falo com o suporte|suporte técnico',note]
 ]);
 local('parameters',[
  ['parameters-save-contract','Salvar contrato','Grava o contrato em edição para o cliente selecionado. Confira as alterações e o prazo de pagamento.','guardar cambios del contrato',{labels:['Salvar contrato','Salvar alterações']}],
@@ -240,7 +240,7 @@ local('support',[
  ['support-cancel','Cancelar configuração do suporte','Cancela a etapa atual e descarta a configuração ainda não aplicada.','cancelar configuración de deepseek']
 ]);
 local('trash',[
- ['trash-restore-client','Restaurar cliente','Restaura o cliente escolhido quando a operação é permitida. Confira a linha correta antes de usar.','restaurar cliente|recuperar cliente',repeated()],
+ ['trash-restore-client','Restaurar cliente','Restaura o cliente escolhido quando a operação é permitida. Confira a linha correta antes de usar.','restaurar cliente|recuperar cliente|recupero cliente|recuperar cliente da lixeira',repeated()],
  ['trash-restore-contract','Restaurar contrato','Restaura o contrato escolhido. Quando o cliente estiver na lixeira, restaure primeiro o cliente.','restaurar contrato|recuperar contrato',repeated()]
 ]);
 local('*',[
@@ -287,7 +287,7 @@ export function attemptGuideNavigation(id,source,navigate){
 
 const normalized=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
  .toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
- .replace(/\b(guardo|salvo)\b/g,'guardar').replace(/\b(creo|crio)\b/g,'crear')
+ .replace(/\b(guardo|salvo)\b/g,'guardar').replace(/\bcreo\b/g,'crear').replace(/\bcrio\b/g,'criar')
  .replace(/\b(edito|altero)\b/g,'editar').replace(/\b(descargo|baixo)\b/g,'descargar');
 const articles=/\b(a|o|os|as|um|uma|el|la|los|las|un|una)\b/g;
 const withoutArticles=value=>value.replace(articles,' ').replace(/\s+/g,' ').trim();
@@ -322,6 +322,9 @@ export function interpretControlQuestion(raw,module,lastId){
    &&!controlCatalog.some(entry=>has(q,normalized(entry.label))))return null;
  if(/\b(por que|porque|hace falta|faz falta|que significa|o que significa|qual a diferenca|cual es la diferencia)\b/.test(q)&&!/\b(botao|boton|onde|donde)\b/.test(q))return null;
  const wantsPlace=helpful.test(q)||/^(cual|qual) (?:es|e) (?:el |o )?bot(?:on|ao)\b/.test(q);
+ // «Quero/preciso + infinitivo» es la forma natural de pedir una opción en
+ // portugués («quero baixar o guia»); sin esto la pregunta ni siquiera puntuaba.
+ const wantsAction=/\b(quero|preciso|gostaria|queria|necessito)\b/.test(q);
  if(/^(o que faz este botao|que hace este boton|para que serve esse botao|para que sirve este boton)$/.test(q)){
    const entry=lastId&&guideEntry(module,lastId);
    return entry?{kind:'explain',entry}:{kind:'list'};
@@ -338,7 +341,7 @@ export function interpretControlQuestion(raw,module,lastId){
    const entries=short.map(id=>guideEntry(module,id)).filter(Boolean);
    if(entries.length)return {kind:'choose',entries,locate:wantsPlace};
  }
- if(!wantsPlace&&!explain.test(q)&&!exactHere)return null;
+ if(!wantsPlace&&!explain.test(q)&&!exactHere&&!wantsAction)return null;
  if(/^(puedes|pode|faz|haz|executa|execute|clica|pulsa)\b/.test(q)&&!wantsPlace)return null;
  const byExact=guideOptions(module).filter(entry=>{
    const name=normalized(entry.label);
@@ -353,6 +356,16 @@ export function interpretControlQuestion(raw,module,lastId){
    return scores.length?[{entry,score:Math.max(...scores)}]:[];
  });
  if(!candidates.length)return null;
+ // La navegación es el recurso, no el premio: si el operador ya está en el
+ // módulo que una entrada nav-* abre, o un control de esta pantalla puntúa a
+ // menos de una palabra de ella, la entrada de menú se aparta. «Como marco o
+ // fechamento como faturado?» desde Fechamento localizaba el propio menú de
+ // Fechamento en vez de Marcar como faturado.
+ const isNav=entry=>entry.id.startsWith('nav-');
+ for(const candidate of candidates)if(isNav(candidate.entry)){
+   if(candidate.entry.id==='nav-'+module)candidate.score-=10;
+   else if(candidates.some(other=>!isNav(other.entry)&&here(other.entry,module)&&other.score>=candidate.score-5.15))candidate.score-=5.15;
+ }
  candidates.sort((a,b)=>b.score-a.score);
  const best=candidates[0].score;
  const tied=candidates.filter(c=>c.score>=best-.14);
