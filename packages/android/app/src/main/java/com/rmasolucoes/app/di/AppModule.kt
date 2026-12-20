@@ -97,6 +97,10 @@ private val Context.clientsDataStore: DataStore<Preferences> by preferencesDataS
     name = "central_noturna_clients",
 )
 
+private val Context.historyDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "central_noturna_history",
+)
+
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class DeviceName
@@ -193,6 +197,19 @@ object AppModule {
         @ApplicationContext context: Context,
         json: Json,
     ): EntriesCacheStore = DataStoreEntriesCache(context.entriesDataStore, json)
+
+    @Provides
+    @Singleton
+    fun provideHistoryGateway(api: RmaApi, json: Json): com.rmasolucoes.app.core.network.HistoryGateway =
+        com.rmasolucoes.app.core.network.RetrofitHistoryGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideHistoryCache(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): com.rmasolucoes.app.data.history.HistoryCacheStore =
+        com.rmasolucoes.app.data.history.DataStoreHistoryCache(context.historyDataStore, json)
 
     @Provides
     @Singleton
