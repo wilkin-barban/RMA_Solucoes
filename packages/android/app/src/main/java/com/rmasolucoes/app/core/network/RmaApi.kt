@@ -373,4 +373,38 @@ interface RmaApi {
         @Header("Authorization") authorization: String,
         @QueryMap query: Map<String, String>,
     ): List<HistoryRowDto>
+
+    // Lixeira (Fase 2, increment 4): the trash lists, the audit trail,
+    // the two restores and the definitive purge. The purge's server side
+    // backs the database up before deleting anything; `kind` is one of
+    // clients | contracts | all.
+    @GET("api/trash")
+    suspend fun trash(
+        @Header("Authorization") authorization: String,
+    ): TrashDto
+
+    @GET("api/audit")
+    suspend fun audit(
+        @Header("Authorization") authorization: String,
+        @Query("limit") limit: Int,
+        @Query("offset") offset: Int,
+    ): List<AuditEventDto>
+
+    @POST("api/clients/{id}/restore")
+    suspend fun restoreClient(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    ): ClientDto
+
+    @POST("api/contracts/{id}/restore")
+    suspend fun restoreContract(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    ): ContractDto
+
+    @POST("api/trash/purge")
+    suspend fun purgeTrash(
+        @Header("Authorization") authorization: String,
+        @Body body: PurgeInputDto,
+    ): PurgeResultDto
 }

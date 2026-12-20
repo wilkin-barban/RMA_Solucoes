@@ -101,6 +101,10 @@ private val Context.historyDataStore: DataStore<Preferences> by preferencesDataS
     name = "central_noturna_history",
 )
 
+private val Context.trashDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "central_noturna_trash",
+)
+
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class DeviceName
@@ -210,6 +214,19 @@ object AppModule {
         json: Json,
     ): com.rmasolucoes.app.data.history.HistoryCacheStore =
         com.rmasolucoes.app.data.history.DataStoreHistoryCache(context.historyDataStore, json)
+
+    @Provides
+    @Singleton
+    fun provideTrashGateway(api: RmaApi, json: Json): com.rmasolucoes.app.core.network.TrashGateway =
+        com.rmasolucoes.app.core.network.RetrofitTrashGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideTrashCache(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): com.rmasolucoes.app.data.trash.TrashCacheStore =
+        com.rmasolucoes.app.data.trash.DataStoreTrashCache(context.trashDataStore, json)
 
     @Provides
     @Singleton
