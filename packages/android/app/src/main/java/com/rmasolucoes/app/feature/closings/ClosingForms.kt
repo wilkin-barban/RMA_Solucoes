@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -23,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -40,6 +43,37 @@ import com.rmasolucoes.app.ui.components.AppAlertKind
  * a lost answer the form cannot register anything until a fresh server
  * read says where the attempt landed.
  */
+/**
+ * A checkbox confirmation whose WHOLE row toggles — box and label alike
+ * (the H-07 pattern from Lançamentos). A bare [Checkbox] beside a [Text]
+ * leaves the label blind: tapping the words does nothing (finding N-01
+ * of the re-audit, on the repayment confirmation). The checkbox itself
+ * carries no click handler; the row owns it with the checkbox role.
+ */
+@Composable
+private fun ConfirmationRow(
+    checked: Boolean,
+    text: String,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(vertical = 6.dp)
+            .toggleable(
+                value = checked,
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange,
+            ),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
 @Composable
 fun ClosingFormContent(state: ClosingsUiState, viewModel: ClosingsViewModel) {
     val form = state.form ?: return
@@ -243,23 +277,14 @@ private fun PaymentForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(vertical = 6.dp),
-            ) {
-                Checkbox(
-                    checked = draft.historyConfirmed,
-                    onCheckedChange = { checked ->
-                        viewModel.updatePaymentDraft(draft.copy(historyConfirmed = checked))
-                    },
-                )
-                Text(
-                    "Confirmo que revisei o histórico de pagamentos anteriores (${recorded.size}) " +
-                        "e que este é um novo pagamento.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            ConfirmationRow(
+                checked = draft.historyConfirmed,
+                text = "Confirmo que revisei o histórico de pagamentos anteriores (${recorded.size}) " +
+                    "e que este é um novo pagamento.",
+                onCheckedChange = { checked ->
+                    viewModel.updatePaymentDraft(draft.copy(historyConfirmed = checked))
+                },
+            )
         }
         closing.pendingPayment?.let { pending ->
             Text(
@@ -269,22 +294,13 @@ private fun PaymentForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(vertical = 6.dp),
-            ) {
-                Checkbox(
-                    checked = draft.pendingConfirmed,
-                    onCheckedChange = { checked ->
-                        viewModel.updatePaymentDraft(draft.copy(pendingConfirmed = checked))
-                    },
-                )
-                Text(
-                    "Confirmo o pagamento legado pendente exibido acima.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            ConfirmationRow(
+                checked = draft.pendingConfirmed,
+                text = "Confirmo o pagamento legado pendente exibido acima.",
+                onCheckedChange = { checked ->
+                    viewModel.updatePaymentDraft(draft.copy(pendingConfirmed = checked))
+                },
+            )
         }
 
         FormField(
