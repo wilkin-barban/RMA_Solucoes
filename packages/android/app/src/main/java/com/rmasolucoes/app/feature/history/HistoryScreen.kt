@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.HistoryRowDto
+import com.rmasolucoes.app.data.clients.ClientFormLogic
 import com.rmasolucoes.app.data.history.HistoryLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import java.io.File
@@ -65,6 +66,11 @@ fun HistoryScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    // Reload on entry (the house pattern in Parts and Minha Conta):
+    // returning from «Abrir mês» after registering a payment there must
+    // not keep showing the pre-payment archive.
+    LaunchedEffect(Unit) { viewModel.load() }
 
     // The downloaded PDF goes to the app's cache and out through the
     // system share sheet — the same route Fechamento uses.
@@ -402,7 +408,7 @@ private fun HistoryRowCard(
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "CNPJ: ${row.clientCnpj?.takeIf { it.isNotBlank() } ?: "—"} · ${HistoryLogic.typeLabel(row)}",
+                text = "CNPJ: ${row.clientCnpj?.takeIf { it.isNotBlank() }?.let { ClientFormLogic.formatCnpj(it) } ?: "—"} · ${HistoryLogic.typeLabel(row)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

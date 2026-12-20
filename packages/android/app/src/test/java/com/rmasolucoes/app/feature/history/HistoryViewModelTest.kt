@@ -215,6 +215,36 @@ class HistoryViewModelTest {
     }
 
     @Test
+    fun `a failed reload clears the previous rows like the web`() = runTest(dispatcher) {
+        val gateway = FakeHistoryGateway().apply { rows = listOf(row("a", paidAt = "2026-12-15T10:00:00Z")) }
+        val vm = viewModel(gateway)
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.rows.size)
+        gateway.failure = NetworkException()
+        vm.onPaymentStatusChange("pending")
+        advanceUntilIdle()
+        val state = vm.uiState.value
+        assertEquals(emptyList<HistoryRowDto>(), state.rows)
+        assertNotNull(state.errorMessage)
+    }
+
+    @Test
+    fun `load after a server side change shows the fresh rows`() = runTest(dispatcher) {
+        val gateway = FakeHistoryGateway().apply { rows = listOf(row("a")) }
+        val vm = viewModel(gateway)
+        advanceUntilIdle()
+        assertEquals(listOf("a"), vm.uiState.value.rows.map { it.closingId })
+        // The closing is paid in Fechamento; coming back, the screen
+        // reloads on entry and must not keep the stale pending row.
+        gateway.rows = listOf(row("a", paidAt = "2026-12-20T13:23:44Z"))
+        vm.load()
+        advanceUntilIdle()
+        val state = vm.uiState.value
+        assertEquals("paid", state.rows.single().paymentStatus)
+        assertEquals("2026-12-20T13:23:44Z", state.rows.single().paidAt)
+    }
+
+    @Test
     fun `the first load shows the archive rows`() = runTest(dispatcher) {
         val gateway = FakeHistoryGateway().apply { rows = listOf(row("a", paidAt = "2026-12-15T10:00:00Z")) }
         val vm = viewModel(gateway)

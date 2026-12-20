@@ -233,8 +233,16 @@ class HistoryViewModel @Inject constructor(
                     )
                 }
             } catch (error: Exception) {
+                // The web clears the list on a failed load: keeping the
+                // previous filter set's rows under the new selection
+                // would dress one answer up as another.
                 _uiState.update {
-                    it.copy(isLoading = false, errorMessage = messageOf(error))
+                    it.copy(
+                        isLoading = false,
+                        rows = emptyList(),
+                        cachedAtLabel = null,
+                        errorMessage = messageOf(error),
+                    )
                 }
             }
         }
