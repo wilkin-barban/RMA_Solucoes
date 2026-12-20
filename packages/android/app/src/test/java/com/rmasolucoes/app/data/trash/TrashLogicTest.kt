@@ -143,6 +143,10 @@ class TrashLogicTest {
             TrashLogic.purgeResultNotice(PurgeResultDto(PurgeRemovedDto(clients = 2, contracts = 3))),
         )
         assertEquals(
+            "Exclusão definitiva concluída: 1 cliente removido.",
+            TrashLogic.purgeResultNotice(PurgeResultDto(PurgeRemovedDto(clients = 1))),
+        )
+        assertEquals(
             "Nada foi removido: a lixeira já estava vazia.",
             TrashLogic.purgeResultNotice(PurgeResultDto(PurgeRemovedDto())),
         )

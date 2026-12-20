@@ -151,10 +151,12 @@ object TrashLogic {
         if (result.removed.contracts > 0) {
             parts += if (result.removed.contracts == 1) "1 contrato" else "${result.removed.contracts} contratos"
         }
+        val total = result.removed.clients + result.removed.contracts
         return if (parts.isEmpty()) {
             "Nada foi removido: a lixeira já estava vazia."
         } else {
-            "Exclusão definitiva concluída: ${parts.joinToString(" e ")} removidos."
+            "Exclusão definitiva concluída: ${parts.joinToString(" e ")} " +
+                if (total == 1) "removido." else "removidos."
         }
     }
 }
