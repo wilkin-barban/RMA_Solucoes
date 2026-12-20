@@ -385,7 +385,20 @@ Requiere JDK 17 y el Android SDK (plataforma 34, build-tools 34).
 cd packages/android
 ./gradlew testDebugUnitTest   # lógica de sesión y login en JVM
 ./gradlew assembleDebug       # APK de depuración en app/build/outputs/apk/debug/
+./gradlew assembleRelease     # APK de release (firmado si la clave local existe)
 ```
+
+### Firma de release
+
+La clave de release de Central Noturna vive **fuera del repo**, en la máquina
+de compilación: keystore `~/.android-keystores/central-noturna-release.jks`,
+frase en `~/.android-keystores/central-noturna-release.passphrase.txt`
+(0600) y propiedades sin secretos en
+`~/.android-keystores/central-noturna-signing.properties` (rutas y alias).
+`app/build.gradle.kts` lee ese fichero si existe y firma el build type
+`release` con él; sin ese fichero, el release queda sin firmar, como antes.
+Sin esa clave no se pueden firmar actualizaciones compatibles de la app:
+hay que conservarla y respaldarla como la de Trindade.
 
 ## URL de la API
 
@@ -406,8 +419,9 @@ favicon de 192 px del panel).
 
 ## Publicación
 
-**Este incremento no publica nada.** La publicación del APK es un acto
-posterior con su propia puerta: cuando Wilkin lo autorice, el APK firmado se
-probará primero en el emulador y después se publicará en el servidor con la
+La publicación del APK es un acto con su propia puerta: el APK firmado se
+prueba primero en el emulador y después se publica en el servidor con la
 herramienta de la Fase 0.4 (`publish-app-release`), con sus notas de versión
-en pt-BR — sin notas, la versión no se anuncia.
+en pt-BR — sin notas, la versión no se anuncia. La primera release publicada
+es la **1.0.0 (versionCode 3)**, del 19/12/2026, con la autorización expresa
+de Wilkin tras la re-auditoría APTA.

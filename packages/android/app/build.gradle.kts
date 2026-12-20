@@ -1,4 +1,6 @@
+import java.io.File
 import java.net.URI
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -29,6 +31,32 @@ require(runCatching { URI(declaredApiBaseUrl) }.getOrNull()?.let {
     "apiBaseUrl must be an absolute http(s) URL with a host, but got '$declaredApiBaseUrl'."
 }
 
+// Release signing lives OUTSIDE the repo. The keystore and its passphrase
+// stay on the build machine in ~/.android-keystores/ (see the project log in
+// odd/tasks/central-noturna-android-app-plan.md); the properties file there
+// only carries the keystore path, the alias and the path of the 0600
+// passphrase file - never a secret value in this repo. When that properties
+// file is absent (CI, other machines), the release build type simply stays
+// unsigned, exactly as it behaved before the 1.0.0 release.
+val releaseSigningPropsFile =
+    File(System.getProperty("user.home"), ".android-keystores/central-noturna-signing.properties")
+val releaseSigningProps = Properties().apply {
+    if (releaseSigningPropsFile.isFile) {
+        releaseSigningPropsFile.inputStream().use { load(it) }
+    }
+}
+val releasePassphrase: String? =
+    releaseSigningProps.getProperty("passphraseFile")
+        ?.let { File(it) }
+        ?.takeIf { it.isFile }
+        ?.readText()
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+val releaseSigningReady: Boolean =
+    releasePassphrase != null &&
+        releaseSigningProps.getProperty("storeFile")?.let { File(it).isFile } == true &&
+        !releaseSigningProps.getProperty("keyAlias").isNullOrBlank()
+
 android {
     namespace = "com.rmasolucoes.app"
     compileSdk = 34
@@ -37,19 +65,36 @@ android {
         applicationId = "com.rmasolucoes.app"
         minSdk = 26
         targetSdk = 34
-        // First Android build of Central Noturna. versionCode only ever grows
-        // and is the number GET /api/app/latest-release compares against
-        // (Fase 0.4); versionName is what the operator reads.
-        versionCode = 1
-        versionName = "0.1.0"
+        // versionCode only ever grows and is the number
+        // GET /api/app/latest-release compares against (Fase 0.4);
+        // versionName is what the operator reads. Sequence so far:
+        // 1 = 0.1.0 (first builds), 2 = 0.2.0 (test release exercised in the
+        // disposable backend during Fase 1), 3 = 1.0.0 (first published
+        // release, signed with the Central Noturna release key).
+        versionCode = 3
+        versionName = "1.0.0"
 
         buildConfigField("String", "API_BASE_URL", "\"$declaredApiBaseUrl\"")
-        buildConfigField("String", "APP_VERSION_NAME", "\"0.1.0\"")
-        buildConfigField("int", "APP_VERSION_CODE", "1")
+        buildConfigField("String", "APP_VERSION_NAME", "\"1.0.0\"")
+        buildConfigField("int", "APP_VERSION_CODE", "3")
+    }
+
+    signingConfigs {
+        if (releaseSigningReady) {
+            create("release") {
+                storeFile = File(releaseSigningProps.getProperty("storeFile"))
+                storePassword = releasePassphrase
+                keyAlias = releaseSigningProps.getProperty("keyAlias")
+                keyPassword = releasePassphrase
+            }
+        }
     }
 
     buildTypes {
         release {
+            if (releaseSigningReady) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
