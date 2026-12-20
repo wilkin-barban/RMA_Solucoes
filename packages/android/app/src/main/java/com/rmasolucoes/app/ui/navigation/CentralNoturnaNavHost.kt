@@ -42,6 +42,7 @@ import com.rmasolucoes.app.feature.account.AccountScreen
 import com.rmasolucoes.app.feature.auth.LockScreen
 import com.rmasolucoes.app.feature.auth.LoginScreen
 import com.rmasolucoes.app.feature.closings.ClosingsScreen
+import com.rmasolucoes.app.feature.clients.ClientsScreen
 import com.rmasolucoes.app.feature.entries.EntriesScreen
 import com.rmasolucoes.app.feature.home.DashboardScreen
 import com.rmasolucoes.app.feature.inbox.InboxScreen
@@ -53,6 +54,9 @@ const val ROUTE_INBOX: String = "avisos"
 
 /** Minha Conta, reached from «Mais» and from a session notice's deep link. */
 const val ROUTE_CONTA: String = "conta"
+
+/** Clientes management (Fase 2, increment 1), reached from «Mais». */
+const val ROUTE_CLIENTES: String = "clientes"
 
 /** Peças of one entry, reached from its Lançamentos row. */
 const val ROUTE_PARTS: String =
@@ -287,7 +291,11 @@ private fun SignedInShell(
             composable(TopDestination.Mais.route) {
                 MaisScreen(
                     onOpenAccount = { navController.navigate(ROUTE_CONTA) },
+                    onOpenClients = { navController.navigate(ROUTE_CLIENTES) },
                 )
+            }
+            composable(ROUTE_CLIENTES) {
+                ClientsScreen(onBack = { navController.popBackStack() })
             }
             composable(ROUTE_CONTA) {
                 AccountScreen(onBack = { navController.popBackStack() })

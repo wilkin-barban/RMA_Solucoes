@@ -175,3 +175,28 @@ object EntryAlerts {
         else -> "Algo não deu certo"
     }
 }
+
+/**
+ * The Clientes alerts (Fase 2, increment 1): short titles over the
+ * catalogue's sentences ([ClientErrorMessages]), which mirror the web
+ * panel's wording for the same server codes. In the form, a CNPJ conflict
+ * is a field error instead (like the web wizard); this card covers the
+ * surfaces without a field to blame — above all the Lixeira refusals.
+ */
+object ClientAlerts {
+
+    fun alert(code: String?, serverMessage: String? = null): AlertContent {
+        val full = ClientErrorMessages.forError(code, serverMessage)
+        fun content(title: String, body: String) = AlertContent(title, body, full.takeIf { it != body })
+        return when (code) {
+            "cnpj_already_used" -> content(
+                "CNPJ já cadastrado",
+                serverMessage?.takeIf { it.isNotBlank() } ?: full,
+            )
+            "client_has_contracts" -> content("Cliente com contratos", full)
+            "client_has_equipments" -> content("Cliente com equipamentos", full)
+            "not_found" -> content("Registro não encontrado", full)
+            else -> AlertPresentation.fromMessage(full)
+        }
+    }
+}
