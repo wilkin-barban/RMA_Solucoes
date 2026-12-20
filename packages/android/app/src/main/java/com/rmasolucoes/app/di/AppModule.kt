@@ -176,6 +176,11 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideContractsGateway(api: RmaApi, json: Json): com.rmasolucoes.app.core.network.ContractsGateway =
+        com.rmasolucoes.app.core.network.RetrofitContractsGateway(api, json)
+
+    @Provides
+    @Singleton
     fun provideClientsCache(
         @ApplicationContext context: Context,
         json: Json,

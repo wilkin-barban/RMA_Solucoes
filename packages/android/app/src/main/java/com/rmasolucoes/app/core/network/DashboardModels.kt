@@ -22,6 +22,10 @@ data class ContractDto(
     val retainerFeeCents: Long = 0,
     val monthlyFeeCents: Long = 0,
     val active: Boolean = true,
+    /** The server's payment term in days (Fase 2, increment 2 shows and edits it). */
+    val paymentTermDays: Int = 30,
+    /** Creation instant from the list answer; the create answer omits it. */
+    val createdAt: String? = null,
 )
 
 @Serializable

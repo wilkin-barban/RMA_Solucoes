@@ -160,6 +160,86 @@ interface RmaApi {
         @Path("id") entryId: String,
     )
 
+    // -- Contratos, vigencias e equipamentos: gestao (Fase 2, incremento 2) --
+
+    @GET("api/contracts")
+    suspend fun contractsForClient(
+        @Header("Authorization") authorization: String,
+        @Query("clientId") clientId: String,
+    ): List<ContractDto>
+
+    @POST("api/contracts")
+    suspend fun createContract(
+        @Header("Authorization") authorization: String,
+        @Body input: ContractInputDto,
+    ): ContractDto
+
+    @PUT("api/contracts/{id}")
+    suspend fun updateContract(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+        @Body input: ContractUpdateDto,
+    ): ContractDto
+
+    @DELETE("api/contracts/{id}")
+    suspend fun deleteContract(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    )
+
+    @GET("api/contracts/{id}/rates")
+    suspend fun rates(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    ): List<RateDto>
+
+    @POST("api/contracts/{id}/rates")
+    suspend fun createRate(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+        @Body input: RateInputDto,
+    ): ResponseBody
+
+    @PUT("api/contracts/{id}/rates/{rateId}")
+    suspend fun updateRate(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+        @Path("rateId") rateId: String,
+        @Body input: RateUpdateDto,
+    ): RateDto
+
+    @DELETE("api/contracts/{id}/rates/{rateId}")
+    suspend fun deleteRate(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+        @Path("rateId") rateId: String,
+    )
+
+    @GET("api/equipments")
+    suspend fun equipmentsWithUsage(
+        @Header("Authorization") authorization: String,
+        @Query("clientId") clientId: String,
+    ): List<EquipmentListItemDto>
+
+    @POST("api/equipments")
+    suspend fun createEquipment(
+        @Header("Authorization") authorization: String,
+        @Body input: EquipmentInputDto,
+    ): EquipmentListItemDto
+
+    @PUT("api/equipments/{id}")
+    suspend fun updateEquipment(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+        @Body input: EquipmentInputDto,
+    ): EquipmentListItemDto
+
+    @DELETE("api/equipments/{id}")
+    suspend fun deleteEquipment(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    )
+
     @GET("api/equipments")
     suspend fun equipments(
         @Header("Authorization") authorization: String,
