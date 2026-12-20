@@ -208,6 +208,41 @@ class ClosingLogicTest {
         assertNull(ClosingLogic.paymentValidationError(draft.copy(pendingConfirmed = true), withPending))
     }
 
+    // --- N-01: the confirmation rows toggle from their label -----------------------------
+
+    @Test
+    fun confirmationTogglesGateThePaymentBothWays() {
+        // The confirmation rows (box AND label, one toggleable row) drive the
+        // draft by copying it with the flipped flag — the exact write the row's
+        // onValueChange performs. Toggling on must open the gate and toggling
+        // back off must close it again, for both payment confirmations.
+        val draft = PaymentDraft(
+            amountText = "2.190,00",
+            payerCnpj = "11.222.333/0001-81",
+            paidBr = "19/12/2026",
+            pixReference = "PIX-ABC-123",
+        )
+        val withHistory = detail(
+            payments = listOf(payment(id = "pay-0", amount = 100_000)),
+            previousPaymentId = "pay-0",
+        )
+        val historyOn = draft.copy(historyConfirmed = !draft.historyConfirmed)
+        assertNull(ClosingLogic.paymentValidationError(historyOn, withHistory))
+        val historyOff = historyOn.copy(historyConfirmed = !historyOn.historyConfirmed)
+        assertTrue(
+            ClosingLogic.paymentValidationError(historyOff, withHistory)!!.contains("histórico"),
+        )
+
+        val pending = payment(id = "pay-pending")
+        val withPending = detail(pendingPayment = pending, pendingPaymentId = "pay-pending")
+        val pendingOn = draft.copy(pendingConfirmed = !draft.pendingConfirmed)
+        assertNull(ClosingLogic.paymentValidationError(pendingOn, withPending))
+        val pendingOff = pendingOn.copy(pendingConfirmed = !pendingOn.pendingConfirmed)
+        assertTrue(
+            ClosingLogic.paymentValidationError(pendingOff, withPending)!!.contains("legado pendente"),
+        )
+    }
+
     // --- The uncertain payment -----------------------------------------------------------
 
     @Test
