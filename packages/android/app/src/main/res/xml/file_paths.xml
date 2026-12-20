@@ -6,4 +6,7 @@
     <!-- Increment 7: a downloaded update APK lives in private files until
          the operator taps Instalar and the system installer reads it. -->
     <files-path name="updates" path="updates/" />
+    <!-- Guia de Suporte (Fase 2, increment 6): the downloaded guide PDF
+         lives in the app's cache and is shared through the share sheet. -->
+    <cache-path name="guia" path="guia/" />
 </paths>

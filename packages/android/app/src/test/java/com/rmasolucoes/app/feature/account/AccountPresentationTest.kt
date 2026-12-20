@@ -65,4 +65,37 @@ class AccountPresentationTest {
         )
         assertNull(AccountPresentation.passwordProblem("atual-123", "nova-senha-1", "nova-senha-1"))
     }
+@Test
+    fun `profile rules demand the password only for an e-mail change`() {
+        assertEquals(
+            "Informe seu nome.",
+            AccountPresentation.profileProblem(" ", "op@example.com", "op@example.com", ""),
+        )
+        assertEquals(
+            "Informe um e-mail válido.",
+            AccountPresentation.profileProblem("Ronaldo", "sem-arroba", "op@example.com", ""),
+        )
+        assertEquals(
+            "Informe a senha atual para alterar o e-mail de acesso.",
+            AccountPresentation.profileProblem("Ronaldo", "novo@example.com", "op@example.com", ""),
+        )
+        assertNull(AccountPresentation.profileProblem("Ronaldo", "novo@example.com", "op@example.com", "atual-123"))
+        assertNull(AccountPresentation.profileProblem("Ronaldo", "op@example.com", "op@example.com", ""))
+    }
+
+    @Test
+    fun `mfa code and proof rules`() {
+        assertEquals(
+            "Informe o código de 6 dígitos do aplicativo autenticador.",
+            AccountPresentation.mfaCodeProblem(""),
+        )
+        assertTrue(AccountPresentation.mfaCodeProblem("12345")!!.contains("6 dígitos"))
+        assertNull(AccountPresentation.mfaCodeProblem("123456"))
+        assertEquals(
+            "Informe a senha atual.",
+            AccountPresentation.mfaProofProblem("", "123456"),
+        )
+        assertTrue(AccountPresentation.mfaProofProblem("atual-123", "")!!.contains("código atual"))
+        assertNull(AccountPresentation.mfaProofProblem("atual-123", "ABCD-EFGH"))
+    }
 }
