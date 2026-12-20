@@ -45,6 +45,7 @@ import com.rmasolucoes.app.feature.closings.ClosingsScreen
 import com.rmasolucoes.app.feature.clients.ClientsScreen
 import com.rmasolucoes.app.feature.contracts.ContractsScreen
 import com.rmasolucoes.app.feature.entries.EntriesScreen
+import com.rmasolucoes.app.feature.history.HistoryScreen
 import com.rmasolucoes.app.feature.home.DashboardScreen
 import com.rmasolucoes.app.feature.inbox.InboxScreen
 import com.rmasolucoes.app.feature.mais.MaisScreen
@@ -61,6 +62,9 @@ const val ROUTE_CLIENTES: String = "clientes"
 
 /** Contratos, vigências e equipamentos (Fase 2, increment 2), reached from «Mais». */
 const val ROUTE_CONTRATOS: String = "contratos"
+
+/** Historico (Fase 2, increment 3), reached from «Mais». */
+const val ROUTE_HISTORICO: String = "historico"
 
 /** Peças of one entry, reached from its Lançamentos row. */
 const val ROUTE_PARTS: String =
@@ -297,6 +301,7 @@ private fun SignedInShell(
                     onOpenAccount = { navController.navigate(ROUTE_CONTA) },
                     onOpenClients = { navController.navigate(ROUTE_CLIENTES) },
                     onOpenContracts = { navController.navigate(ROUTE_CONTRATOS) },
+                    onOpenHistory = { navController.navigate(ROUTE_HISTORICO) },
                 )
             }
             composable(ROUTE_CLIENTES) {
@@ -304,6 +309,16 @@ private fun SignedInShell(
             }
             composable(ROUTE_CONTRATOS) {
                 ContractsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(ROUTE_HISTORICO) {
+                HistoryScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenClosing = { contractId, month ->
+                        navController.navigate("fechamento?contractId=$contractId&month=$month") {
+                            launchSingleTop = true
+                        }
+                    },
+                )
             }
             composable(ROUTE_CONTA) {
                 AccountScreen(onBack = { navController.popBackStack() })

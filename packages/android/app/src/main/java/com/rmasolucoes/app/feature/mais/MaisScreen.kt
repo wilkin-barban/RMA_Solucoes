@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -29,13 +30,14 @@ import androidx.compose.ui.unit.dp
 
 /**
  * The «Mais» tab: Minha Conta (Fase 1, increment 6), Clientes
- * management (Fase 2, increment 1) and Contratos/Vigências/Equipamentos
- * (Fase 2, increment 2) live here. The rest of the web's menu —
- * Histórico, Parâmetros, Lixeira — is arriving in Fase 2 by the
- * approved plan and says so honestly instead of opening empty screens.
+ * management (Fase 2, increment 1), Contratos/Vigências/Equipamentos
+ * (Fase 2, increment 2) and Histórico (Fase 2, increment 3) live here.
+ * The rest of the web's menu — Parâmetros, Lixeira — is arriving in
+ * Fase 2 by the approved plan and says so honestly instead of opening
+ * empty screens.
  */
 @Composable
-fun MaisScreen(onOpenAccount: () -> Unit, onOpenClients: () -> Unit, onOpenContracts: () -> Unit) {
+fun MaisScreen(onOpenAccount: () -> Unit, onOpenClients: () -> Unit, onOpenContracts: () -> Unit, onOpenHistory: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -148,9 +150,44 @@ fun MaisScreen(onOpenAccount: () -> Unit, onOpenClients: () -> Unit, onOpenContr
                 )
             }
         }
+
+        Spacer(Modifier.height(14.dp))
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpenHistory() },
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Filled.History, contentDescription = null)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Histórico",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Meses enviados, faturados e pagos, com os filtros do painel web.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Spacer(Modifier.height(14.dp))
         Text(
-            text = "Histórico completo, Parâmetros e Lixeira " +
+            text = "Parâmetros e Lixeira " +
                 "estão chegando na Fase 2; por enquanto, seguem no painel web.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

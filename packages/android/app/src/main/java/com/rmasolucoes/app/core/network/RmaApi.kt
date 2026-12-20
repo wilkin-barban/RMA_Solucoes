@@ -12,6 +12,7 @@ import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.QueryMap
 import retrofit2.http.Streaming
 
 /** The slice of the RMA API the app uses: auth, `me`, the Dashboard reads, Lançamentos, Peças and Fechamento. */
@@ -362,4 +363,14 @@ interface RmaApi {
         @Header("Authorization") authorization: String,
         @Path("id") closingId: String,
     ): ResponseBody
+
+    // Historico (Fase 2, increment 3): the archive of non-DRAFT closings
+    // behind the web panel's own server-side filters. The endpoint is
+    // unpaginated and answers only the filters that are set, so the query
+    // travels as a map built by HistoryLogic.
+    @GET("api/history")
+    suspend fun history(
+        @Header("Authorization") authorization: String,
+        @QueryMap query: Map<String, String>,
+    ): List<HistoryRowDto>
 }
