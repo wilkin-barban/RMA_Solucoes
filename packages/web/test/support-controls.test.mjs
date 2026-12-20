@@ -98,3 +98,27 @@ test('common labels use actual screen availability and shared photo controls fol
  assert.match(controlReply(blocked,'parameters',()=>({status:'missing'})).answer,/Não encontrei/);
  assert.equal(interpretControlQuestion('¿Por qué no puedo editar esta visita?','entries'),null);
 });
+
+test('the guide download control resolves by its natural Portuguese name from any module',()=>{
+ // Regression (mascot tutorial video, segment B.6): from Lançamentos the operator asked
+ // «onde fica o botão de baixar o guia?» and the mascot answered «Não identifiquei o que você
+ // quer fazer». The entry only matched its full label («Baixar guia em PDF») or Spanish aliases,
+ // so the natural phrasing without «em PDF» matched nothing and fell through to the backend clarify.
+ for(const [query,module,kind] of [
+  ['onde fica o botão de baixar o guia?','entries','locate'],
+  ['onde fica o botão para baixar o guia?','entries','locate'],
+  ['como baixo o guia?','entries','explain'],
+  ['onde está o guia em PDF?','entries','locate'],
+  ['mostre onde fica o botão de baixar o guia','overview','locate']
+ ]){
+   const answer=interpretControlQuestion(query,module);
+   assert.equal(answer?.entry?.id,'support-guide-pdf',query);
+   assert.equal(answer.kind,kind,query);
+ }
+ const cross=interpretControlQuestion('onde fica o botão de baixar o guia?','entries');
+ const reply=controlReply(cross,'entries',id=>({status:id==='nav-support'?'ready':'missing'}));
+ assert.equal(reply.control,'nav-support');
+ assert.match(reply.answer,/Suporte/);
+ const here=interpretControlQuestion('onde fica o botão de baixar o guia?','support');
+ assert.equal(controlReply(here,'support',()=>({status:'ready'})).guide,'support-guide-pdf');
+});

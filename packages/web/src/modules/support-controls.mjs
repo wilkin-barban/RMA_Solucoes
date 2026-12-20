@@ -129,7 +129,7 @@ local('account',[
  ['account-mfa-disable','Desativar verificação','Remove a proteção adicional depois de verificar a senha. Use apenas se for necessário e confirme o impacto na segurança.','desactivar dos factores',{labels:['Desativar verificação'],sensitive:true}]
 ]);
 local('support',[
- ['support-guide-pdf','Baixar guia em PDF','Baixa o guia oficial da Central Noturna. Use para revisar os fluxos fora da tela.','descargar manual|descargar guía pdf|manual en pdf'],
+ ['support-guide-pdf','Baixar guia em PDF','Baixa o guia oficial da Central Noturna. Use para revisar os fluxos fora da tela.','descargar manual|descargar guía pdf|manual en pdf|baixar o guia|baixar guia|guia em pdf|descargar guía'],
  ['support-prompt-save','Salvar instruções','Ativa uma nova versão do Prompt Mestre com a senha atual. Use depois de testar o texto.','salvar instruções|guardar instruções|prompt mestre'],
  ['support-prompt-test','Testar sem salvar','Envia uma versão candidata ao provedor sem ativá-la e sem tocar na versão em uso.','testar instruções|provar prompt|prompt sem salvar'],
  ['support-prompt-draft','Carregar como rascunho','Traz uma versão anterior para o campo sem ativá-la. Use para revisar e testar antes de restaurar.','carregar rascunho|revisar versão|versão como rascunho'],
