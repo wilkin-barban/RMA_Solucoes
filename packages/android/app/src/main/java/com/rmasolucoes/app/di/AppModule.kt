@@ -93,6 +93,10 @@ private val Context.photoQueueDataStore: DataStore<Preferences> by preferencesDa
     name = "central_noturna_photo_queue",
 )
 
+private val Context.clientsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "central_noturna_clients",
+)
+
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class DeviceName
@@ -164,6 +168,19 @@ object AppModule {
     @Singleton
     fun provideEntriesGateway(api: RmaApi, json: Json): EntriesGateway =
         RetrofitEntriesGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideClientsGateway(api: RmaApi, json: Json): com.rmasolucoes.app.core.network.ClientsGateway =
+        com.rmasolucoes.app.core.network.RetrofitClientsGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideClientsCache(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): com.rmasolucoes.app.data.clients.ClientsCacheStore =
+        com.rmasolucoes.app.data.clients.DataStoreClientsCache(context.clientsDataStore, json)
 
     @Provides
     @Singleton

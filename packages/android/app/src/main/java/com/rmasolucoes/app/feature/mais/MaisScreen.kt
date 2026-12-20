@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -26,13 +27,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
- * The «Mais» tab (Fase 1, increment 6): Minha Conta lives here now. The
- * rest of the web's menu — Clientes editing, Histórico, Parâmetros,
- * Lixeira — is Fase 2 by the approved plan and says so honestly instead
+ * The «Mais» tab: Minha Conta (Fase 1, increment 6) and Clientes
+ * management (Fase 2, increment 1) live here. The rest of the web's menu
+ * — contract and rate editing, Histórico, Parâmetros, Lixeira — is
+ * arriving in Fase 2 by the approved plan and says so honestly instead
  * of opening empty screens.
  */
 @Composable
-fun MaisScreen(onOpenAccount: () -> Unit) {
+fun MaisScreen(onOpenAccount: () -> Unit, onOpenClients: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -78,9 +80,43 @@ fun MaisScreen(onOpenAccount: () -> Unit) {
             }
         }
         Spacer(Modifier.height(14.dp))
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpenClients() },
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Filled.People, contentDescription = null)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Clientes",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Cadastrar, editar e enviar clientes para a Lixeira.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         Text(
-            text = "Clientes (edição), Histórico completo, Parâmetros e Lixeira chegam " +
-                "na Fase 2. No MVP eles seguem no painel web.",
+            text = "Contratos e vigências (edição), Histórico completo, Parâmetros e Lixeira " +
+                "estão chegando na Fase 2; por enquanto, seguem no painel web.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

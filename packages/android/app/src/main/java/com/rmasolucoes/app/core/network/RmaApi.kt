@@ -43,6 +43,35 @@ interface RmaApi {
     @GET("api/clients")
     suspend fun clients(@Header("Authorization") authorization: String): List<ClientDto>
 
+    // Clientes management (Fase 2, increment 1): the same writes the web
+    // panel makes — create (CNPJ required and validated by the server),
+    // update (an omitted CNPJ keeps the stored one), the wizard's early
+    // CNPJ check and the soft delete that sends the client to the Lixeira.
+    @POST("api/clients")
+    suspend fun createClient(
+        @Header("Authorization") authorization: String,
+        @Body body: ClientInputDto,
+    ): ClientDto
+
+    @PUT("api/clients/{id}")
+    suspend fun updateClient(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+        @Body body: ClientUpdateDto,
+    ): ClientDto
+
+    @DELETE("api/clients/{id}")
+    suspend fun deleteClient(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    )
+
+    @POST("api/clients/cnpj-check")
+    suspend fun checkClientCnpj(
+        @Header("Authorization") authorization: String,
+        @Body body: CnpjCheckDto,
+    )
+
     @GET("api/contracts/{id}/months/{month}/summary")
     suspend fun monthSummary(
         @Header("Authorization") authorization: String,
