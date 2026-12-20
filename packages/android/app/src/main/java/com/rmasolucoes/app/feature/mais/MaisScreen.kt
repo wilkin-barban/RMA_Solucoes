@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,14 +28,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
- * The «Mais» tab: Minha Conta (Fase 1, increment 6) and Clientes
- * management (Fase 2, increment 1) live here. The rest of the web's menu
- * — contract and rate editing, Histórico, Parâmetros, Lixeira — is
- * arriving in Fase 2 by the approved plan and says so honestly instead
- * of opening empty screens.
+ * The «Mais» tab: Minha Conta (Fase 1, increment 6), Clientes
+ * management (Fase 2, increment 1) and Contratos/Vigências/Equipamentos
+ * (Fase 2, increment 2) live here. The rest of the web's menu —
+ * Histórico, Parâmetros, Lixeira — is arriving in Fase 2 by the
+ * approved plan and says so honestly instead of opening empty screens.
  */
 @Composable
-fun MaisScreen(onOpenAccount: () -> Unit, onOpenClients: () -> Unit) {
+fun MaisScreen(onOpenAccount: () -> Unit, onOpenClients: () -> Unit, onOpenContracts: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -114,8 +115,42 @@ fun MaisScreen(onOpenAccount: () -> Unit, onOpenClients: () -> Unit) {
             }
         }
         Spacer(Modifier.height(14.dp))
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpenContracts() },
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Filled.Description, contentDescription = null)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Contratos e equipamentos",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Contratos, vigências e equipamentos de cada cliente.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         Text(
-            text = "Contratos e vigências (edição), Histórico completo, Parâmetros e Lixeira " +
+            text = "Histórico completo, Parâmetros e Lixeira " +
                 "estão chegando na Fase 2; por enquanto, seguem no painel web.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

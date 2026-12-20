@@ -1,0 +1,413 @@
+package com.rmasolucoes.app.data.contracts
+
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import com.rmasolucoes.app.core.network.ContractDto
+import com.rmasolucoes.app.core.network.ContractInputDto
+import com.rmasolucoes.app.core.network.ContractUpdateDto
+import com.rmasolucoes.app.core.network.RateDto
+import com.rmasolucoes.app.core.network.RateInputDto
+import com.rmasolucoes.app.core.network.RateUpdateDto
+import com.rmasolucoes.app.data.entries.EntryFormLogic
+import com.rmasolucoes.app.core.format.BrFormat
+
+/**
+ * The Contratos form's pure logic (Fase 2, increment 2): a faithful port
+ * of the web panel's `packages/web/src/modules/parameters/forms.js`
+ * (`blankContract`, `validateContractDraft`, `contractPayload`) and of
+ * `contractLabel.js`, so the app shapes every contract exactly like the
+ * web does — above all the fixed-monthly rule: a Mensal fixo contract
+ * always travels with the hourly billing shape and its own
+ * monthlyFeeCents, never inheriting a retainer mode left over from
+ * another selection (the web's historical bug, fixed there in PR #45).
+ *
+ * Money fields use a cursor-owning mask ([maskMoneyWithCursor], the
+ * H-04 rule): the digits ARE the cents and shift as the operator types,
+ * so "150000" reads "1.500,00" and no edit can permute digits the way
+ * the old reformatting masks did.
+ */
+object ContractFormLogic {
+
+    const val TYPE_VARIABLE: String = "VARIABLE"
+    const val TYPE_FIXED: String = "FIXED_MONTHLY"
+    const val MODE_HOURLY: String = "HOURLY_FROM_FIRST_VISIT"
+    const val MODE_RETAINER: String = "RETAINER_WITH_INCLUDED_VISITS"
+
+    /** At most nine digits: R$ 9.999.999,99 — far above any real fee or rate. */
+    const val MAX_MONEY_DIGITS: Int = 9
+
+    // ── Money mask (cursor-owning, H-04) ─────────────────────────────────
+
+    /**
+     * Cash-register money input: the raw digits are the value in cents.
+     * The cursor lands after the same number of digits it followed in
+     * the incoming text, so deletions and insertions never reshuffle the
+     * amount (the audit's H-04 permuted "2130" into "21:03"; this shape
+     * makes that class of bug impossible: separators are derived, never
+     * stored).
+     */
+    fun maskMoneyWithCursor(rawText: String, rawCursor: Int): TextFieldValue {
+        val digitsBeforeCursor = rawText.take(rawCursor.coerceIn(0, rawText.length)).count(Char::isDigit)
+        val digits = rawText.filter(Char::isDigit).take(MAX_MONEY_DIGITS)
+        if (digits.isEmpty()) return TextFieldValue("", TextRange.Zero)
+        val text = centsToMoneyText(digits.toLong())
+        var seen = 0
+        var position = 0
+        while (position < text.length && seen < digitsBeforeCursor) {
+            if (text[position].isDigit()) seen++
+            position++
+        }
+        return TextFieldValue(text, TextRange(position))
+    }
+
+    /** "1.500,00" from 150000 cents; "0,00" from zero. No currency symbol (the label carries it). */
+    fun centsToMoneyText(cents: Long): String {
+        val reais = cents / 100
+        val rest = (cents % 100).toInt()
+        val grouped = reais.toString().reversed().chunked(3).joinToString(".").reversed()
+        return "$grouped,${rest.toString().padStart(2, '0')}"
+    }
+
+    /** The masked text's value in cents, or null when the field is empty. Digits are cents. */
+    fun moneyTextToCents(text: String): Long? {
+        val digits = text.filter(Char::isDigit)
+        if (digits.isEmpty()) return null
+        return digits.toLongOrNull()
+    }
+
+    // ── Contract draft: validation (the web's validateContractDraft) ────
+
+    data class ContractFieldErrors(
+        val monthlyFee: String? = null,
+        val retainer: String? = null,
+        val includedVisits: String? = null,
+        val paymentTermDays: String? = null,
+    ) {
+        val hasErrors: Boolean
+            get() = monthlyFee != null || retainer != null || includedVisits != null || paymentTermDays != null
+
+        /** The first error, in the web's own check order, for a form-level summary. */
+        val first: String?
+            get() = monthlyFee ?: includedVisits ?: retainer ?: paymentTermDays
+    }
+
+    /**
+     * The web's rules, field by field: a fixed contract needs a readable
+     * mensalidade (and a positive one when creating — editing keeps the
+     * web's relaxed rule so a type conversion reaches the server); a
+     * retainer contract needs a whole non-negative visit quota and a
+     * readable abono (positive when creating); the payment term is
+     * always a whole non-negative number of days.
+     */
+    fun validateContract(
+        contractType: String,
+        billingMode: String,
+        includedVisitsText: String,
+        retainerText: String,
+        monthlyFeeText: String,
+        paymentTermDaysText: String,
+        creating: Boolean,
+    ): ContractFieldErrors {
+        var monthlyFeeError: String? = null
+        var retainerError: String? = null
+        var includedVisitsError: String? = null
+        if (contractType == TYPE_FIXED) {
+            val fee = moneyTextToCents(monthlyFeeText)
+            if (fee == null) {
+                monthlyFeeError = "Informe a mensalidade em reais, por exemplo 1.500,00."
+            } else if (creating && fee <= 0) {
+                monthlyFeeError = "Informe uma mensalidade maior que zero para o contrato mensal fixo."
+            }
+        }
+        if (contractType == TYPE_VARIABLE && billingMode == MODE_RETAINER) {
+            val visits = includedVisitsText.trim().toIntOrNull()
+            if (visits == null || visits < 0) {
+                includedVisitsError = "Informe as visitas incluídas como um número inteiro não negativo, por exemplo 1."
+            }
+            val fee = moneyTextToCents(retainerText)
+            if (fee == null) {
+                retainerError = "Informe o abono mensal em reais, por exemplo 600,00."
+            } else if (creating && fee <= 0) {
+                retainerError = "Informe um abono mensal maior que zero para o contrato com visitas incluídas."
+            }
+        }
+        val term = paymentTermDaysText.trim().toIntOrNull()
+        val termError = if (term == null || term < 0) {
+            "Informe o prazo de pagamento em dias como um número inteiro não negativo, por exemplo 30."
+        } else {
+            null
+        }
+        return ContractFieldErrors(monthlyFeeError, retainerError, includedVisitsError, termError)
+    }
+
+    // ── Contract draft: payloads (the web's contractPayload) ────────────
+
+    /**
+     * The create payload. The shaping is the whole point: fixed rides
+     * the hourly shape with monthlyFeeCents; retainer carries its quota
+     * and fee; hourly zeroes both — a modality never leaks into another.
+     */
+    fun createInput(
+        clientId: String,
+        contractType: String,
+        billingMode: String,
+        includedVisitsText: String,
+        retainerText: String,
+        monthlyFeeText: String,
+        paymentTermDaysText: String,
+    ): ContractInputDto {
+        val term = paymentTermDaysText.trim().toIntOrNull() ?: 30
+        return when {
+            contractType == TYPE_FIXED -> ContractInputDto(
+                clientId = clientId,
+                billingMode = MODE_HOURLY,
+                includedVisits = 0,
+                retainerFeeCents = 0,
+                contractType = TYPE_FIXED,
+                monthlyFeeCents = moneyTextToCents(monthlyFeeText) ?: 0,
+                paymentTermDays = term,
+            )
+            billingMode == MODE_RETAINER -> ContractInputDto(
+                clientId = clientId,
+                billingMode = MODE_RETAINER,
+                includedVisits = includedVisitsText.trim().toIntOrNull() ?: 0,
+                retainerFeeCents = moneyTextToCents(retainerText) ?: 0,
+                contractType = TYPE_VARIABLE,
+                monthlyFeeCents = null,
+                paymentTermDays = term,
+            )
+            else -> ContractInputDto(
+                clientId = clientId,
+                billingMode = MODE_HOURLY,
+                includedVisits = 0,
+                retainerFeeCents = 0,
+                contractType = TYPE_VARIABLE,
+                monthlyFeeCents = null,
+                paymentTermDays = term,
+            )
+        }
+    }
+
+    /** The update payload: the same shaping, without the client (it rides in the path). */
+    fun updateInput(
+        contractType: String,
+        billingMode: String,
+        includedVisitsText: String,
+        retainerText: String,
+        monthlyFeeText: String,
+        paymentTermDaysText: String,
+    ): ContractUpdateDto {
+        val term = paymentTermDaysText.trim().toIntOrNull() ?: 30
+        return when {
+            contractType == TYPE_FIXED -> ContractUpdateDto(
+                billingMode = MODE_HOURLY,
+                includedVisits = 0,
+                retainerFeeCents = 0,
+                contractType = TYPE_FIXED,
+                monthlyFeeCents = moneyTextToCents(monthlyFeeText) ?: 0,
+                paymentTermDays = term,
+            )
+            billingMode == MODE_RETAINER -> ContractUpdateDto(
+                billingMode = MODE_RETAINER,
+                includedVisits = includedVisitsText.trim().toIntOrNull() ?: 0,
+                retainerFeeCents = moneyTextToCents(retainerText) ?: 0,
+                contractType = TYPE_VARIABLE,
+                monthlyFeeCents = null,
+                paymentTermDays = term,
+            )
+            else -> ContractUpdateDto(
+                billingMode = MODE_HOURLY,
+                includedVisits = 0,
+                retainerFeeCents = 0,
+                contractType = TYPE_VARIABLE,
+                monthlyFeeCents = null,
+                paymentTermDays = term,
+            )
+        }
+    }
+
+    // ── Labels (the web's contractLabel.js and ContractPanel terms) ─────
+
+    fun contractTypeLabel(contract: ContractDto): String = when {
+        contract.contractType == TYPE_FIXED -> "Mensal fixo"
+        contract.billingMode == MODE_RETAINER -> "Abono"
+        contract.billingMode == MODE_HOURLY -> "Por hora"
+        else -> "Variável"
+    }
+
+    /**
+     * «Abono com 4 visitas · desde 12/2026»: the modality (with the
+     * quota when there is one) plus the reference — the oldest
+     * vigência's month, the creation month, or «sem vigência».
+     */
+    fun contractLabel(contract: ContractDto, rates: List<RateDto>): String {
+        val base = if (contract.billingMode == MODE_RETAINER && contract.contractType != TYPE_FIXED) {
+            if (contract.includedVisits > 0) "Abono com ${contract.includedVisits} visitas" else "Abono"
+        } else {
+            contractTypeLabel(contract)
+        }
+        val reference = when {
+            rates.isNotEmpty() -> "desde ${monthYearBr(rates.minOf { it.effectiveFrom })}"
+            !contract.createdAt.isNullOrBlank() -> "criado em ${monthYearBr(contract.createdAt)}"
+            else -> "sem vigência"
+        }
+        return "$base · $reference"
+    }
+
+    /** The terms line under a contract, as the web's ContractPanel prints it. */
+    fun contractTermsLine(contract: ContractDto): String = when {
+        contract.contractType == TYPE_FIXED ->
+            "Mensalidade: ${BrFormat.brl(contract.monthlyFeeCents)} · Prazo: ${contract.paymentTermDays} dias"
+        contract.billingMode == MODE_RETAINER ->
+            "Visitas incluídas: ${contract.includedVisits} · Abono mensal: ${BrFormat.brl(contract.retainerFeeCents)}"
+        else -> "Cobrança direta de todas as horas trabalhadas"
+    }
+
+    /** "MM/AAAA" from an ISO date or datetime, like the web's monthYear. */
+    fun monthYearBr(value: String): String {
+        val parts = value.take(7).split("-")
+        return if (parts.size == 2) "${parts[1]}/${parts[0]}" else value
+    }
+
+    // ── Equipamentos ─────────────────────────────────────────────────────
+
+    /** The web's equipment categories, in its own order. */
+    val EQUIPMENT_CATEGORIES: List<Pair<String, String>> = listOf(
+        "flow" to "Linha / Flow",
+        "fria" to "Refrigeração",
+        "other" to "Outros",
+    )
+
+    /** A stored category outside the known three is shown raw, like the web does. */
+    fun equipmentCategoryLabel(category: String?): String =
+        EQUIPMENT_CATEGORIES.firstOrNull { it.first == category }?.second ?: (category ?: "Outros")
+}
+
+/**
+ * The Vigência form's pure logic: a port of the web's `validateRate`
+ * (`packages/web/src/api.js`) plus the wizard's own checks (the end date
+ * and the pauses), and the payload shaping of `ratePayload`. The
+ * server's structural rules — overlap, same start, chaining, gaps,
+ * closed months, the un-deletable only vigência — are NOT re-decided
+ * here: they arrive as 409s and are quoted verbatim by
+ * [com.rmasolucoes.app.core.network.ContractErrorMessages].
+ */
+object RateFormLogic {
+
+    /**
+     * The first problem with the draft, in the web's sentences, or null
+     * when the draft may go to the server. Dates arrive as BR text
+     * (dd/mm/aaaa) from the masked fields; money as masked text.
+     */
+    fun validateRate(
+        effectiveFromBr: String,
+        effectiveToBr: String,
+        hasEndDate: Boolean,
+        normalStart: String,
+        normalEnd: String,
+        extraEnd: String,
+        normalText: String,
+        extraText: String,
+        specialText: String,
+        lunchMinutesText: String,
+        dinnerMinutesText: String,
+    ): String? {
+        val fromIso = EntryFormLogic.parseDateBr(effectiveFromBr)
+            ?: return "Informe uma data válida para a vigência."
+        if (hasEndDate) {
+            val toIso = EntryFormLogic.parseDateBr(effectiveToBr)
+                ?: return "Informe uma data válida para a vigência."
+            if (toIso < fromIso) return "A data final deve ser posterior ao início da vigência."
+        }
+        val bandsValid = EntryFormLogic.isValidTime(normalStart) &&
+            EntryFormLogic.isValidTime(normalEnd) &&
+            EntryFormLogic.isValidTime(extraEnd) &&
+            normalStart < normalEnd && normalEnd < extraEnd
+        if (!bandsValid) return "As faixas devem seguir a ordem: início normal, fim normal e fim extra."
+        val rates = listOf(normalText, extraText, specialText).map { ContractFormLogic.moneyTextToCents(it) }
+        if (rates.any { it == null }) return "Informe valores válidos e não negativos para todas as tarifas."
+        if (!minutesValid(lunchMinutesText) || !minutesValid(dinnerMinutesText)) {
+            return "Informe minutos válidos para as pausas."
+        }
+        return null
+    }
+
+    private fun minutesValid(text: String): Boolean {
+        if (text.isBlank()) return true
+        val value = text.trim().toIntOrNull() ?: return false
+        return value in 0..1440
+    }
+
+    private fun minutesOrDefault(text: String): Int =
+        text.trim().toIntOrNull() ?: 60
+
+    fun createInput(
+        effectiveFromBr: String,
+        effectiveToBr: String,
+        hasEndDate: Boolean,
+        normalStart: String,
+        normalEnd: String,
+        extraEnd: String,
+        normalText: String,
+        extraText: String,
+        specialText: String,
+        lunchMinutesText: String,
+        dinnerMinutesText: String,
+    ): RateInputDto = RateInputDto(
+        effectiveFrom = EntryFormLogic.parseDateBr(effectiveFromBr) ?: effectiveFromBr,
+        effectiveTo = if (hasEndDate) EntryFormLogic.parseDateBr(effectiveToBr) else null,
+        normalStart = normalStart,
+        normalEnd = normalEnd,
+        extraEnd = extraEnd,
+        normalRateCents = ContractFormLogic.moneyTextToCents(normalText) ?: 0,
+        extraRateCents = ContractFormLogic.moneyTextToCents(extraText) ?: 0,
+        specialRateCents = ContractFormLogic.moneyTextToCents(specialText) ?: 0,
+        lunchMinutes = minutesOrDefault(lunchMinutesText),
+        dinnerMinutes = minutesOrDefault(dinnerMinutesText),
+    )
+
+    fun updateInput(
+        effectiveFromBr: String,
+        effectiveToBr: String,
+        hasEndDate: Boolean,
+        normalStart: String,
+        normalEnd: String,
+        extraEnd: String,
+        normalText: String,
+        extraText: String,
+        specialText: String,
+        lunchMinutesText: String,
+        dinnerMinutesText: String,
+    ): RateUpdateDto = RateUpdateDto(
+        effectiveFrom = EntryFormLogic.parseDateBr(effectiveFromBr) ?: effectiveFromBr,
+        effectiveTo = if (hasEndDate) EntryFormLogic.parseDateBr(effectiveToBr) else null,
+        normalStart = normalStart,
+        normalEnd = normalEnd,
+        extraEnd = extraEnd,
+        normalRateCents = ContractFormLogic.moneyTextToCents(normalText) ?: 0,
+        extraRateCents = ContractFormLogic.moneyTextToCents(extraText) ?: 0,
+        specialRateCents = ContractFormLogic.moneyTextToCents(specialText) ?: 0,
+        lunchMinutes = minutesOrDefault(lunchMinutesText),
+        dinnerMinutes = minutesOrDefault(dinnerMinutesText),
+    )
+
+    /** «01/12/2026 a 15/12/2026» or «desde 16/12/2026 · sem data final». */
+    fun periodLabel(rate: RateDto): String {
+        val from = EntryFormLogic.formatDateBr(rate.effectiveFrom)
+        return if (rate.effectiveTo != null) {
+            "$from a ${EntryFormLogic.formatDateBr(rate.effectiveTo)}"
+        } else {
+            "desde $from · sem data final"
+        }
+    }
+
+    /** The bands line of a vigência card, rates and clock limits together. */
+    fun bandsLine(rate: RateDto): String =
+        "Normal ${BrFormat.brl(rate.normalRateCents)}/h · ${rate.normalStart}–${rate.normalEnd} · " +
+            "Extra ${BrFormat.brl(rate.extraRateCents)}/h até ${rate.extraEnd} · " +
+            "Especial ${BrFormat.brl(rate.specialRateCents)}/h"
+
+    /** The pauses line of a vigência card. */
+    fun pausesLine(rate: RateDto): String =
+        "Pausas: almoço ${rate.lunchMinutes} min · janta ${rate.dinnerMinutes} min"
+}
