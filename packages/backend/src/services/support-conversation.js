@@ -73,7 +73,7 @@ const examples = {
   support:'baixar o guia ou encontrar o contato técnico'
 };
 const directLocation=/^(?:[¿¡]\s*)?(?:(?:onde|donde)\s+(?:fica|esta|queda|encontro|encuentro|se encontra|se encuentra)\b|(?:mostre|mostra|muestra|muestrame|mostrame|me mostre|localize|localiza)\b)/u;
-const screenOverview=/^(?:[¿¡]\s*)?(?:como funciona|como (?:comeco|empiezo)(?: aqui)?|o que (?:faco|posso fazer) (?:aqui|nesta tela)|que (?:hago|puedo hacer) (?:aqui|en esta pantalla)|what can i do (?:here|on this screen))[?!. ]*$/u;
+const screenOverview=/^(?:[¿¡]\s*)?(?:como funciona(?: (?:n?esta|essa|desta) (?:tela|pagina))?|como uso (?:esta|essa) tela|como (?:comeco|empiezo)(?: aqui)?|o que (?:faco|posso fazer) (?:aqui|nesta tela)|que (?:hago|puedo hacer) (?:aqui|en esta pantalla)|what can i do (?:here|on this screen))[?!. ]*$/u;
 
 const operationalModules = new Set(['overview','entries','closing']);
 const normalize = value => value.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().trim();
@@ -81,6 +81,22 @@ const local = answer => ({source:'local',answer});
 const fallback = 'Não consegui identificar a dúvida com segurança. Tente perguntar sobre o PDF, um lançamento ou o fechamento sem incluir dados pessoais.';
 const privacy = 'Para proteger seus dados, não consulto nem compartilho informações privadas. Pergunte sobre a função da tela, sem dados de clientes.';
 const readonly = 'Posso explicar onde fica a opção, mas não altero, excluo, envio nem confirmo registros por você.';
+const greetingStart=/^(?:oi|ola|opa|e ai|bom dia|boa tarde|boa noite)\b/u;
+const thanksAnywhere=/\b(?:obrigad\w*|valeu)\b/u;
+const helpAsk=/(?:\bpreciso de ajuda\b|\bme ajud\w*\b|\bpode me ajudar\b|^ajuda[?!. ]*$)/u;
+// Aperturas sociales en portugués natural: saludar, pedir ayuda o dar las
+// gracias recibía «Não identifiquei o que você quer fazer» porque la ruta local
+// no tenía ningún tema para eso (batería de portugués, 20/12/2026). Solo se
+// responde cuando nada más específico casó, para no tapar la pregunta real que
+// acompaña al saludo.
+function socialReply(module,q){
+  const canDo='Nesta tela, posso ajudar com '+(examples[module]??'as opções do painel')+'.';
+  if(helpAsk.test(q))return 'Claro! Posso explicar onde fica uma opção e para que ela serve, sem executar nada por você. '+canDo+' Diga o nome da opção ou pergunte «onde fica…» que eu mostro.';
+  if(thanksAnywhere.test(q))return 'Por nada! Se precisar de novo, é só perguntar. '+canDo;
+  if(greetingStart.test(q))return 'Olá! Sou a mascote da Central Noturna e fico aqui no canto para orientar você no painel. '+canDo+' Pergunte «onde fica…» ou «para que serve…» que eu mostro.';
+  return null;
+}
+const tutorialAnswer='Para ver o tutorial guiado desta tela, toque em «Ver tutorial» no convite da mascote ou digite /tuto aqui no chat. Ele destaca cada opção e explica o passo a passo, sem executar nenhuma ação.';
 export function conversationPlan(module, text, prior) {
   const q=normalize(text);
   const protectedTerms=/\b(?:cpf|cnpj|senha|contrasena|password|token|chave de api|clave|e-?mail|endereco|direccion|telefone|telefono|segredo|secreto|pix|comprovante|comprobante|codigo de recuperacao|codigo de recuperacion|dados (?:privados|pessoais|do cliente|dos clientes)|datos (?:privados|personales|del cliente|de los clientes))\b/u.test(q);
@@ -138,7 +154,15 @@ export function conversationPlan(module, text, prior) {
   const exact=id&&topics[id]?.modules.includes(module)?topics[id]:null;
   const explicitOverview=id==='screen'||(!id&&screenOverview.test(q));
   const topic=exact??(explicitOverview&&Object.hasOwn(screenTopics,module)?screenTopics[module]:null);
-  if(!topic)return clarify();
+  // Pedir el tutorial en texto libre («quero um tutorial desta tela») no es un
+  // tema del catálogo: se responde cómo abrirlo, sin pasar por el proveedor.
+  if(/\btutorial\b/u.test(q)&&/\b(?:quero|como|onde|tem|ver|abrir|iniciar|comecar|faz|mostra|mostre)\b/u.test(q))
+    return {reply:local(tutorialAnswer)};
+  if(!topic){
+    const social=socialReply(module,q);
+    if(social)return {reply:local(social)};
+    return clarify();
+  }
   const remembered={id:exact?id:'screen',guide:topic.guide};
   if(exact?.guide&&directLocation.test(q)){
     return {reply:{...local('Vou destacar a opção se ela estiver disponível nesta tela.'),guide:exact.guide},prior:remembered};
