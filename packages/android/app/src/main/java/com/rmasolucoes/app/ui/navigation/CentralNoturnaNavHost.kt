@@ -50,6 +50,7 @@ import com.rmasolucoes.app.feature.home.DashboardScreen
 import com.rmasolucoes.app.feature.inbox.InboxScreen
 import com.rmasolucoes.app.feature.mais.MaisScreen
 import com.rmasolucoes.app.feature.parts.PartsScreen
+import com.rmasolucoes.app.feature.trash.TrashScreen
 
 /** The notice centre hangs off the Dashboard bell, outside the bottom bar. */
 const val ROUTE_INBOX: String = "avisos"
@@ -65,6 +66,9 @@ const val ROUTE_CONTRATOS: String = "contratos"
 
 /** Historico (Fase 2, increment 3), reached from «Mais». */
 const val ROUTE_HISTORICO: String = "historico"
+
+/** Lixeira (Fase 2, increment 4), reached from «Mais». */
+const val ROUTE_LIXEIRA: String = "lixeira"
 
 /** Peças of one entry, reached from its Lançamentos row. */
 const val ROUTE_PARTS: String =
@@ -302,6 +306,7 @@ private fun SignedInShell(
                     onOpenClients = { navController.navigate(ROUTE_CLIENTES) },
                     onOpenContracts = { navController.navigate(ROUTE_CONTRATOS) },
                     onOpenHistory = { navController.navigate(ROUTE_HISTORICO) },
+                    onOpenTrash = { navController.navigate(ROUTE_LIXEIRA) },
                 )
             }
             composable(ROUTE_CLIENTES) {
@@ -319,6 +324,9 @@ private fun SignedInShell(
                         }
                     },
                 )
+            }
+            composable(ROUTE_LIXEIRA) {
+                TrashScreen(onBack = { navController.popBackStack() })
             }
             composable(ROUTE_CONTA) {
                 AccountScreen(onBack = { navController.popBackStack() })
