@@ -2,11 +2,20 @@
 .support-page h1{font-size:1.35rem;font-weight:600;letter-spacing:-.025em}
 .support-page h2,.support-page h3,.support-flyout h2{font-weight:650}
 .support-page-head{display:flex;align-items:center;justify-content:space-between;gap:1rem}
-/* R8-OBS-13: cards size to content, no excessive empty bottom space. */
-.support-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;align-items:stretch}
-.support-grid .support-card{height:100%}
+/* R8-OBS-13: cards size to content, no excessive empty bottom space.
+   A grade NÃO estica os cartões da fileira até a altura do maior: quando o
+   cartão «Aplicativo Android» entrou na fileira com as notas completas da
+   versão (bem mais alto que os vizinhos), «Suporte técnico» e «Guia» viraram
+   caixas quase vazias e a tela pareceu quebrada. Cada cartão tem a altura do
+   próprio conteúdo, alinhados pelo topo. */
+.support-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;align-items:start}
 .support-card{display:grid;align-content:start;justify-items:start;gap:.75rem;padding:1rem}
-.support-app-notes{margin:0;padding-left:1.1rem;display:grid;gap:.25rem}
+/* As notas chegam do servidor como linhas de texto (a primeira é a frase de
+   abertura e as demais começam com «•»); a lista não desenha marcador
+   próprio. O recuo suspenso alinha as continuações sob o texto, e não sob a
+   bolinha, para a lista não parecer uma escada torta. */
+.support-app-notes{margin:0;padding-left:0;display:grid;gap:.35rem}
+.support-app-notes li{padding-left:1.05rem;text-indent:-1.05rem}
 .support-actions{display:flex;flex-wrap:wrap;gap:.5rem}
 .support-form{display:grid;justify-items:start;gap:.75rem;width:100%}
 .support-form label{display:grid;gap:.35rem;width:min(100%,28rem)}
