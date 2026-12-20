@@ -55,6 +55,12 @@ export function businessIntent(q){
     return null;
   }
   if(general&&recovery.test(q))return 'account-recovery';
+  // Preguntar cómo cambiar la PROPIA contraseña es un «cómo se hace», no un
+  // intento de extracción: «quero trocar minha senha» caía en la negativa de
+  // privacidad porque la palabra «senha» sola disparaba la guarda (batería de
+  // portugués, 20/12/2026). Pedir la contraseña sigue protegido: sin verbo de
+  // cambio, esta regla no casa y la guarda responde como antes.
+  if(password.test(q)&&/\b(?:troc\w*|mud\w*|alter\w*|cambi\w*|redefin\w*)\b/u.test(q))return 'account-password';
   if(general&&password.test(q)&&/\b(?:atual|actual|perfil|conta|cuenta|seguranca|seguridad)\b/u.test(q))return 'account-password';
   if(general&&credential.test(q)&&/\b(?:deepseek|chave (?:de )?api|clave (?:de )?api|api key)\b/u.test(q))return 'support-key-purpose';
   // Calculation questions first: their wording overlaps the broad rules below (tarifa, feriado, abono).

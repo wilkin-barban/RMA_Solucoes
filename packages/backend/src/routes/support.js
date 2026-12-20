@@ -431,7 +431,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       // One module for the requested topic, shared by the provider and the local fallback.
       const guideModule=(help?.topic?helpModule(help.topic):null)??module;
       if(help&&(!help.topic||!help.action))return {source:'local',reason:'clarify',answer:local.clarify};
-      const catalog=guidesByLanguage[language]??guidesByLanguage.es;
+      const catalog=guidesByLanguage[language]??guidesByLanguage.pt;
       const guidance=scope?operationalGuidance(db,scope):null;
       // An absent selection and a foreign one both need the operator to select again; only the
       // panel decides that, never the provider.
@@ -482,7 +482,7 @@ export function registerSupport(app,{db,config,fetcher}) {
       }
       if(intent==='help'){
         const target=helpModule(help.topic)??module;
-        return {source:'local',reason:'panel',answer:local.help((guidesByLanguage[language]??guidesByLanguage.es)[target]??guideContent[target])};
+        return {source:'local',reason:'panel',answer:local.help((guidesByLanguage[language]??guidesByLanguage.pt)[target]??guideContent[target])};
       }
       if(intent==='status'||intent==='next_step'){
         if(!scope)return {source:'local',reason:'scope',answer:local.select};
