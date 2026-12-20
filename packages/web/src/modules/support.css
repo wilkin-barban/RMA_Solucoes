@@ -8,7 +8,27 @@
    versão (bem mais alto que os vizinhos), «Suporte técnico» e «Guia» viraram
    caixas quase vazias e a tela pareceu quebrada. Cada cartão tem a altura do
    próprio conteúdo, alinhados pelo topo. */
-.support-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;align-items:start}
+/* Ordem e alinhamento (pedido do Wilkin, 19/12/2026): os cinco cartões vivem
+   numa única grade de colunas uniformes (6 colunas no desktop; cada cartão
+   ocupa 2 e o «Configurar DeepSeek», que é um assistente largo, ocupa as 4
+   restantes da sua fileira). A fileira de cima é Suporte técnico · Guia ·
+   Mascote; a de baixo é o par Aplicativo Android · Configurar DeepSeek,
+   lado a lado. Antes o DeepSeek ficava fora da grade, num bloco de 896 px
+   desalinhado do conteúdo (1122 px), e a Mascote ficava sozinha numa fileira
+   com duas colunas vazias: a tela parecia desordenada mesmo com as alturas
+   naturais de R8-OBS-13. Em larguras médias (2 colunas) o par continua
+   junto na segunda fileira e a Mascote vira faixa inteira no fim; no celular
+   (1 coluna) o Android fica logo acima do DeepSeek. */
+.support-grid{display:grid;grid-template-columns:1fr;gap:1rem;align-items:start}
+@media(min-width:901px) and (max-width:1279px){
+  .support-grid{grid-template-columns:repeat(2,1fr)}
+  .support-grid .support-card-mascot{order:5;grid-column:1/-1}
+}
+@media(min-width:1280px){
+  .support-grid{grid-template-columns:repeat(6,1fr)}
+  .support-grid>*{grid-column:span 2}
+  .support-grid .support-card-wide{grid-column:span 4}
+}
 .support-card{display:grid;align-content:start;justify-items:start;gap:.75rem;padding:1rem}
 /* As notas chegam do servidor como linhas de texto (a primeira é a frase de
    abertura e as demais começam com «•»); a lista não desenha marcador

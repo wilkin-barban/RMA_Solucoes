@@ -119,17 +119,17 @@ export default function Support({ userId, preference, onToggle, settings, onConf
           <h2>Guia da Central Noturna</h2><p>Primeiros passos · PDF da versão instalada.{guideVersion && ' Revisão: '+guideVersion}</p>
           <button data-support-target="support-guide-pdf" className="btn btn-primary" onClick={downloadGuide} disabled={downloading}>{downloading?'Preparando…':'Baixar guia em PDF'}</button>
         </section>
-        <AndroidAppCard />
         <MascotPreferences key={userId} userId={userId} aiAvailable={aiIsAvailable(settings)} visible={preference}
           onToggle={onToggle} configured={settings?.configured} loading={!settings&&!settingsError} unavailable={Boolean(settingsError)} />
+        <AndroidAppCard />
+        {settings && (settings.canManage ? <SupportWizard settings={settings} onChanged={onConfigChanged}/> :
+          <section className="panel support-card support-card-wide" aria-labelledby="support-config-unavailable">
+            <h2 id="support-config-unavailable">DeepSeek</h2>
+            <p>Configuração do DeepSeek indisponível para esta sessão. Se você administra o painel, entre de novo e, se continuar indisponível, fale com o suporte técnico.</p>
+          </section>)}
       </div>
       {error && <p className="inline-message inline-message--danger" role="alert">{error}</p>}
       {settingsError && <p className="inline-message inline-message--danger" role="alert">Não foi possível verificar a configuração do DeepSeek. A mascote, o guia local e o tutorial continuam disponíveis; só o modo livre com IA pode ficar indisponível. <button data-support-target="support-retry" className="btn" onClick={reloadSettings}>Tentar novamente</button></p>}
-      {settings && (settings.canManage ? <SupportWizard settings={settings} onChanged={onConfigChanged}/> :
-        <section className="panel support-card" aria-labelledby="support-config-unavailable">
-          <h2 id="support-config-unavailable">DeepSeek</h2>
-          <p>Configuração do DeepSeek indisponível para esta sessão. Se você administra o painel, entre de novo e, se continuar indisponível, fale com o suporte técnico.</p>
-        </section>)}
     </div>
   );
 }
@@ -250,7 +250,7 @@ function SupportWizard({settings,onChanged}) {
     });
   }
   return (
-    <section className="panel support-card support-config" aria-labelledby="support-config-title">
+    <section className="panel support-card support-config support-card-wide" aria-labelledby="support-config-title">
       <h2 id="support-config-title">Configurar DeepSeek</h2>
       <p>{settings.configured?'Chave configurada':'Nenhuma chave configurada'}{' · IA '}{settings.enabled?'ativada':'desativada'}{settings.configured&&settings.model?<small className="block text-muted">Modelo: {settings.model}</small>:null}</p>
       {step===0 && !action && <div className="support-actions">
@@ -1063,7 +1063,7 @@ function MascotPreferences({userId,aiAvailable,visible,onToggle,configured,loadi
     }
     setNickname('');setNameDraft('');setNameError('');
   }
-  return <section className="panel support-card" aria-labelledby="mascot-preferences">
+  return <section className="panel support-card support-card-mascot" aria-labelledby="mascot-preferences">
     <h2 id="mascot-preferences">Mascote</h2>
     {/* R8-H02: local help works without AI; only free mode needs DeepSeek. */}
     <p>{aiAvailable?'Converse em português sobre a tela em que você está.':
