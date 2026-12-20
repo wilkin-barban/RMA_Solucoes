@@ -46,7 +46,7 @@ export function rememberMascot(userId, on) {
   try { localStorage.setItem('rma.support.mascot.'+userId,on?'on':'off'); } catch {}
 }
 function AndroidAppCard(){
-  const [card,setCard]=useState(null), [failed,setFailed]=useState(false), [attempt,setAttempt]=useState(0);
+  const [card,setCard]=useState(null), [failed,setFailed]=useState(false), [attempt,setAttempt]=useState(0), [notesOpen,setNotesOpen]=useState(false);
   useEffect(()=>{
     let alive=true;
     api.appLatestRelease()
@@ -62,8 +62,8 @@ function AndroidAppCard(){
         <p>Instale no celular Android para registrar visitas, peças e fechamentos fora do computador. É o mesmo painel: o que você faz no aplicativo aparece aqui, e o que faz aqui aparece no aplicativo.</p>
         <a data-support-target="support-android-download" className="btn btn-primary" href={card.downloadUrl} download>Baixar aplicativo Android</a>
         {card.noteLines.length>0 && <>
-          <p><strong>Novidades desta versão</strong></p>
-          <ul className="support-app-notes">{card.noteLines.map((line,index)=><li key={index}>{line}</li>)}</ul>
+          <button data-support-target="support-android-notes" type="button" className="btn" aria-expanded={notesOpen} onClick={()=>setNotesOpen(open=>!open)}>{notesOpen?'Ocultar novidades':'Ver novidades'}</button>
+          {notesOpen && <ul className="support-app-notes">{card.noteLines.map((line,index)=><li key={index}>{line}</li>)}</ul>}
         </>}
         <p>Ao abrir o arquivo baixado, o Android pode pedir sua permissão para instalar aplicativos vindos do navegador. Depois de instalado, entre com o mesmo e-mail e a mesma senha do painel.</p>
       </> : failed ? <>
