@@ -40,6 +40,45 @@ object AccountPresentation {
         }.getOrNull()
     }
 
+    private val EMAIL_REGEX = Regex("""^[^@\s]+@[^@\s]+\.[^@\s]+$""")
+
+    /**
+     * Client-side profile rules (Fase 2, increment 6), mirroring the
+     * server's schema and the web form: a name, a plausible e-mail, and
+     * — only when the e-mail changes — the current password, because the
+     * e-mail is the login and the server demands proof before moving it.
+     */
+    fun profileProblem(name: String, email: String, currentEmail: String, currentPassword: String): String? {
+        val trimmedEmail = email.trim()
+        return when {
+            name.isBlank() -> "Informe seu nome."
+            trimmedEmail.isEmpty() || !EMAIL_REGEX.matches(trimmedEmail) ->
+                "Informe um e-mail válido."
+            trimmedEmail.lowercase() != currentEmail.trim().lowercase() && currentPassword.isEmpty() ->
+                "Informe a senha atual para alterar o e-mail de acesso."
+            else -> null
+        }
+    }
+
+    /** The 2FA setup code: exactly the authenticator's 6 digits. */
+    fun mfaCodeProblem(code: String): String? = when {
+        code.isBlank() -> "Informe o código de 6 dígitos do aplicativo autenticador."
+        !code.trim().matches(Regex("""^\d{6}$""")) ->
+            "O código tem 6 dígitos. Confira no aplicativo autenticador e tente novamente."
+        else -> null
+    }
+
+    /**
+     * The proof the recovery-code regeneration and the 2FA disable
+     * demand: the account password plus a current code — the
+     * authenticator's 6 digits or one recovery code.
+     */
+    fun mfaProofProblem(password: String, code: String): String? = when {
+        password.isEmpty() -> "Informe a senha atual."
+        code.isBlank() -> "Informe o código atual (do autenticador ou um código de recuperação)."
+        else -> null
+    }
+
     /** Client-side password rules, mirroring the server's schema (min 8). */
     fun passwordProblem(current: String, new: String, confirmation: String): String? = when {
         current.isEmpty() -> "Informe a senha atual."

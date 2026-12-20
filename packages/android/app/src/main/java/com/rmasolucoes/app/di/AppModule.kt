@@ -105,6 +105,10 @@ private val Context.trashDataStore: DataStore<Preferences> by preferencesDataSto
     name = "central_noturna_trash",
 )
 
+private val Context.holidaysDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "central_noturna_holidays",
+)
+
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class DeviceName
@@ -290,6 +294,24 @@ object AppModule {
     fun provideQueuedPhotoFiles(
         @ApplicationContext context: Context,
     ): QueuedPhotoFiles = LocalQueuedPhotoFiles(File(context.filesDir, "photo_queue"))
+
+    @Provides
+    @Singleton
+    fun provideHolidaysGateway(api: RmaApi, json: Json): com.rmasolucoes.app.core.network.HolidaysGateway =
+        com.rmasolucoes.app.core.network.RetrofitHolidaysGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideHolidaysCache(
+        @ApplicationContext context: Context,
+        json: Json,
+    ): com.rmasolucoes.app.data.holidays.HolidaysCacheStore =
+        com.rmasolucoes.app.data.holidays.DataStoreHolidaysCache(context.holidaysDataStore, json)
+
+    @Provides
+    @Singleton
+    fun provideGuideGateway(api: RmaApi, json: Json): com.rmasolucoes.app.core.network.GuideGateway =
+        com.rmasolucoes.app.core.network.RetrofitGuideGateway(api, json)
 
     @Provides
     @Singleton

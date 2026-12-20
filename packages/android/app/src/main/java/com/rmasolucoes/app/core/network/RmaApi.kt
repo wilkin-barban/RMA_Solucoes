@@ -8,6 +8,7 @@ import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.PATCH
 import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
@@ -407,4 +408,84 @@ interface RmaApi {
         @Header("Authorization") authorization: String,
         @Body body: PurgeInputDto,
     ): PurgeResultDto
+
+    // Parâmetros — Feriados (Fase 2, increment 5): the global holiday
+    // calendar the web panel manages in Parâmetros. The date is the row's
+    // identity (it is never edited, only created and deleted), and the
+    // PUT/PATCH writes echo the revision the operator read — a stale one
+    // is refused with 409 `holiday_version_conflict` and nothing is
+    // written. POST on an existing date updates name and scope (upsert).
+    @GET("api/holidays")
+    suspend fun holidays(@Header("Authorization") authorization: String): List<HolidayDto>
+
+    @POST("api/holidays")
+    suspend fun createHoliday(
+        @Header("Authorization") authorization: String,
+        @Body body: HolidayCreateDto,
+    ): HolidayDto
+
+    @PUT("api/holidays/{date}")
+    suspend fun updateHoliday(
+        @Header("Authorization") authorization: String,
+        @Path("date") date: String,
+        @Body body: HolidayUpdateDto,
+    ): HolidayDto
+
+    @PATCH("api/holidays/{date}")
+    suspend fun setHolidayEnabled(
+        @Header("Authorization") authorization: String,
+        @Path("date") date: String,
+        @Body body: HolidayEnabledDto,
+    ): HolidayDto
+
+    @DELETE("api/holidays/{date}")
+    suspend fun deleteHoliday(
+        @Header("Authorization") authorization: String,
+        @Path("date") date: String,
+    )
+
+    // Minha Conta completa (Fase 2, increment 6): the profile save and
+    // the whole 2FA management the web panel offers — setup, enable,
+    // recovery-code regeneration with its confirmation, and disable.
+    // Enable and disable revoke EVERY session server-side (this device
+    // included); the regeneration only takes effect on confirmation.
+    @PUT("api/auth/me")
+    suspend fun updateProfile(
+        @Header("Authorization") authorization: String,
+        @Body body: ProfileUpdateDto,
+    ): ProfileResultDto
+
+    @POST("api/auth/mfa/setup")
+    suspend fun mfaSetup(@Header("Authorization") authorization: String): MfaSetupDto
+
+    @POST("api/auth/mfa/enable")
+    suspend fun mfaEnable(
+        @Header("Authorization") authorization: String,
+        @Body body: MfaEnableRequestDto,
+    ): MfaEnableResultDto
+
+    @POST("api/auth/mfa/recovery-codes")
+    suspend fun mfaRecoveryCodes(
+        @Header("Authorization") authorization: String,
+        @Body body: MfaProofDto,
+    ): MfaRecoveryCodesResultDto
+
+    @POST("api/auth/mfa/recovery-codes/confirm")
+    suspend fun mfaRecoveryConfirm(
+        @Header("Authorization") authorization: String,
+        @Body body: MfaConfirmDto,
+    ): AccountSuccessDto
+
+    @POST("api/auth/mfa/disable")
+    suspend fun mfaDisable(
+        @Header("Authorization") authorization: String,
+        @Body body: MfaProofDto,
+    ): MfaDisableResultDto
+
+    // Suporte — guia (Fase 2, increment 6, optional documental extra):
+    // the same reviewed PDF the web panel downloads. Read-only; the
+    // mascot and the AI chat stay web-only by Wilkin's decision.
+    @Streaming
+    @GET("api/support/guide")
+    suspend fun supportGuide(@Header("Authorization") authorization: String): ResponseBody
 }

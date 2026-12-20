@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,9 +50,10 @@ import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
 
 /**
- * Minha Conta (Fase 1, increment 6), the MVP minimum: the operator, their
+ * Minha Conta: the operator, their profile (Fase 2, increment 6), their
  * live sessions by application with remote revoke, the password change,
- * the biometric gate switch, the installed version and sign-out. There is
+ * the full 2FA management (setup, enable, recovery codes, disable), the
+ * biometric gate switch, the installed version and sign-out. There is
  * nothing to create on this screen, so there is no create button — the
  * universal create pattern only lives where something is created.
  */
@@ -68,6 +70,43 @@ fun AccountScreen(
             kotlinx.coroutines.delay(5000)
             viewModel.consumeNotice()
         }
+    }
+
+    // The one-time recovery codes take the whole screen, like the web
+    // panel: they are never shown again, so nothing competes with them.
+    if (state.recoveryCodes != null) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                }
+                Text(
+                    text = "Minha Conta",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            RecoveryCodesView(
+                codes = state.recoveryCodes!!,
+                isBusy = state.isMfaBusy,
+                confirmError = state.recoveryConfirmError,
+                onConfirm = {
+                    if (state.recoveryCodes!!.fromEnable) {
+                        viewModel.acknowledgeMfaEnabled()
+                    } else {
+                        viewModel.confirmRecoveryCodes()
+                    }
+                },
+                onDiscard = viewModel::discardRecoveryCodes,
+            )
+        }
+        return
     }
 
     Column(
@@ -87,6 +126,7 @@ fun AccountScreen(
             )
         }
         Spacer(Modifier.height(8.dp))
+
 
         when {
             state.isLoading -> Row(
@@ -141,6 +181,28 @@ fun AccountScreen(
                         )
                     }
                 }
+
+                // Dados de acesso (Fase 2, increment 6): the profile save.
+                Text(
+                    text = "Dados de acesso",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "O nome aparece no painel; o e-mail é o seu login. " +
+                        "Alterar o e-mail pede a senha atual e encerra todas as sessões.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = viewModel::openProfileForm,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Editar dados")
+                }
+
+                // Verificação em duas etapas (Fase 2, increment 6).
+                MfaSection(state = state, viewModel = viewModel)
 
                 state.notice?.let { notice ->
                     AppAlertCard(
@@ -328,6 +390,51 @@ fun AccountScreen(
         )
     }
 
+    if (state.showProfileForm && state.me != null) {
+        ProfileDialog(
+            me = state.me!!,
+            isSaving = state.isSavingProfile,
+            errorMessage = state.profileError,
+            onDismiss = viewModel::closeProfileForm,
+            onConfirm = viewModel::saveProfile,
+        )
+    }
+
+    if (state.profileRequiresRelogin) {
+        AlertDialog(
+            onDismissRequest = { /* The next step is not dismissible: the session is over. */ },
+            title = { Text("Dados atualizados") },
+            text = {
+                Text(
+                    "O e-mail de acesso mudou e todas as sessões da conta foram " +
+                        "encerradas, incluindo a deste aparelho. Entre novamente " +
+                        "com o novo e-mail.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::acknowledgeProfileRelogin) { Text("Entendido") }
+            },
+        )
+    }
+
+    if (state.mfaDisabled) {
+        AlertDialog(
+            onDismissRequest = { /* The next step is not dismissible: the session is over. */ },
+            title = { Text("Verificação em duas etapas desativada") },
+            text = {
+                Text(
+                    "Todas as sessões da conta foram encerradas, incluindo a " +
+                        "deste aparelho. Entre novamente.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::acknowledgeMfaDisabled) { Text("Entendido") }
+            },
+        )
+    }
+
     if (state.passwordChanged) {
         AlertDialog(
             onDismissRequest = { /* The next step is not dismissible: the session is over. */ },
@@ -467,5 +574,389 @@ private fun PasswordField(label: String, value: String, onValueChange: (String) 
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/**
+ * Verificação em duas etapas (Fase 2, increment 6): the same management
+ * the web panel offers — activate with the authenticator's code, see
+ * the one-time recovery codes, regenerate them behind password + code
+ * with their confirmation, and deactivate behind the same proof. The
+ * server's rules ride along: activating and deactivating revoke every
+ * session, and a regenerated batch only takes effect on confirmation.
+ */
+@Composable
+private fun MfaSection(state: AccountUiState, viewModel: AccountViewModel) {
+    val enabled = state.me?.mfaEnabled == true
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Verificação em duas etapas",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (enabled) "Ativa" else "Desativada",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Text(
+                text = "Opcional. Adiciona um código de 6 dígitos do aplicativo " +
+                    "autenticador ao login. Os códigos de recuperação são exibidos " +
+                    "uma única vez, quando você os gera: esta tela nunca mostra " +
+                    "códigos antigos — se você perdeu o conjunto atual, gere um novo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!enabled && state.mfaSetup == null) {
+                Button(
+                    onClick = viewModel::startMfaSetup,
+                    enabled = !state.isMfaBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (state.isMfaBusy) "Preparando…" else "Ativar verificação em duas etapas")
+                }
+                state.mfaError?.let { message ->
+                    AppAlertCard(alert = AlertPresentation.fromMessage(message, title = "Não foi possível preparar"))
+                }
+            }
+            state.mfaSetup?.let { setup ->
+                MfaSetupForm(
+                    secret = setup.secret,
+                    otpauth = setup.otpauth,
+                    isBusy = state.isMfaBusy,
+                    errorMessage = state.mfaError,
+                    onConfirm = viewModel::confirmMfaEnable,
+                    onCancel = viewModel::cancelMfaSetup,
+                )
+            }
+            if (enabled) {
+                if (!state.showRegenerateForm && !state.showDisableForm) {
+                    OutlinedButton(
+                        onClick = viewModel::openRegenerateForm,
+                        enabled = !state.isMfaBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Gerar novos códigos de recuperação") }
+                    OutlinedButton(
+                        onClick = viewModel::openDisableForm,
+                        enabled = !state.isMfaBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Desativar verificação") }
+                }
+                if (state.showRegenerateForm) {
+                    MfaProofForm(
+                        title = "Gerar novos códigos",
+                        explanation = "Os códigos novos só passam a valer quando você os " +
+                            "confirmar na tela seguinte; até lá, os atuais continuam válidos.",
+                        passwordLabel = "Senha atual",
+                        codeLabel = "Código atual (autenticador ou recuperação)",
+                        confirmLabel = "Gerar códigos",
+                        isBusy = state.isMfaBusy,
+                        errorMessage = state.mfaError,
+                        onConfirm = viewModel::regenerateRecoveryCodes,
+                        onCancel = viewModel::closeRegenerateForm,
+                    )
+                }
+                if (state.showDisableForm) {
+                    MfaProofForm(
+                        title = "Desativar a verificação",
+                        explanation = "Ao desativar, todas as sessões da conta são " +
+                            "encerradas e você entra novamente, como no painel web.",
+                        passwordLabel = "Senha atual",
+                        codeLabel = "Código atual (autenticador ou recuperação)",
+                        confirmLabel = "Desativar verificação",
+                        isBusy = state.isMfaBusy,
+                        errorMessage = state.mfaError,
+                        danger = true,
+                        onConfirm = viewModel::disableMfa,
+                        onCancel = viewModel::closeDisableForm,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MfaSetupForm(
+    secret: String,
+    otpauth: String,
+    isBusy: Boolean,
+    errorMessage: String?,
+    onConfirm: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var code by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = "Abra seu aplicativo autenticador e cadastre a conta com a chave " +
+                "manual abaixo (ou pelo link), depois informe o código de 6 dígitos " +
+                "que ele mostrar.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = "Chave manual",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = secret,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        TextButton(
+            onClick = {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(otpauth)),
+                    )
+                }
+            },
+        ) { Text("Abrir no aplicativo autenticador") }
+        OutlinedTextField(
+            value = code,
+            onValueChange = { incoming -> code = incoming.filter { it.isDigit() }.take(6) },
+            label = { Text("Código de 6 dígitos") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            enabled = !isBusy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        errorMessage?.let { message ->
+            AppAlertCard(alert = AlertPresentation.fromMessage(message, title = "Confira o código"))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { onConfirm(code) }, enabled = !isBusy) {
+                Text(if (isBusy) "Confirmando…" else "Confirmar ativação")
+            }
+            OutlinedButton(onClick = onCancel, enabled = !isBusy) { Text("Cancelar") }
+        }
+    }
+}
+
+@Composable
+private fun MfaProofForm(
+    title: String,
+    explanation: String,
+    passwordLabel: String,
+    codeLabel: String,
+    confirmLabel: String,
+    isBusy: Boolean,
+    errorMessage: String?,
+    danger: Boolean = false,
+    onConfirm: (String, String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var password by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = explanation,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        PasswordField(label = passwordLabel, value = password, onValueChange = { password = it })
+        OutlinedTextField(
+            value = code,
+            onValueChange = { code = it },
+            label = { Text(codeLabel) },
+            singleLine = true,
+            enabled = !isBusy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        errorMessage?.let { message ->
+            AppAlertCard(alert = AlertPresentation.fromMessage(message, title = "Confira os dados"))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = { onConfirm(password, code) },
+                enabled = !isBusy,
+                colors = if (danger) {
+                    ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                } else {
+                    ButtonDefaults.buttonColors()
+                },
+            ) {
+                Text(if (isBusy) "Aguarde…" else confirmLabel)
+            }
+            OutlinedButton(onClick = onCancel, enabled = !isBusy) { Text("Cancelar") }
+        }
+    }
+}
+
+/**
+ * The one-time recovery codes, full screen like the web panel: they are
+ * never shown again, so nothing else competes with them. A fresh
+ * activation ends in the re-login («Já salvei, sair»); a regenerated
+ * batch asks for its confirmation first, and discarding keeps the
+ * previous codes valid.
+ */
+@Composable
+private fun RecoveryCodesView(
+    codes: RecoveryCodesState,
+    isBusy: Boolean,
+    confirmError: String?,
+    onConfirm: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "Códigos de recuperação",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = "Guarde estes códigos em local seguro. Eles não serão mostrados " +
+                "novamente. Cada código só pode ser usado uma vez, no lugar do " +
+                "código do autenticador.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                codes.codes.forEach { code ->
+                    Text(
+                        text = code,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+        confirmError?.let { message ->
+            AppAlertCard(alert = AlertPresentation.fromMessage(message, title = "Não foi possível confirmar"))
+        }
+        if (copied) {
+            AppAlertCard(
+                alert = AlertPresentation.fromMessage("Códigos copiados.", title = "Pronto"),
+                kind = AppAlertKind.SUCCESS,
+            )
+        }
+        OutlinedButton(
+            onClick = {
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as android.content.ClipboardManager
+                clipboard.setPrimaryClip(
+                    android.content.ClipData.newPlainText("Códigos de recuperação", codes.codes.joinToString("\n")),
+                )
+                copied = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Copiar códigos") }
+        Button(
+            onClick = onConfirm,
+            enabled = !isBusy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                when {
+                    isBusy -> "Aguarde…"
+                    codes.fromEnable -> "Já salvei, sair"
+                    else -> "Confirmar códigos"
+                },
+            )
+        }
+        if (!codes.fromEnable) {
+            OutlinedButton(
+                onClick = onDiscard,
+                enabled = !isBusy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Descartar") }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun ProfileDialog(
+    me: com.rmasolucoes.app.core.network.MeDto,
+    isSaving: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, email: String, currentPassword: String) -> Unit,
+) {
+    var name by remember { mutableStateOf(me.name) }
+    var email by remember { mutableStateOf(me.email) }
+    var currentPassword by remember { mutableStateOf("") }
+    val emailChanged = email.trim().lowercase() != me.email.trim().lowercase()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Editar dados") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nome") },
+                    singleLine = true,
+                    enabled = !isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("E-mail de acesso") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    enabled = !isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (emailChanged) {
+                    Text(
+                        text = "O e-mail é o seu login: alterá-lo encerra todas as " +
+                            "sessões e pede a senha atual.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    PasswordField(
+                        label = "Senha atual",
+                        value = currentPassword,
+                        onValueChange = { currentPassword = it },
+                    )
+                }
+                errorMessage?.let { message ->
+                    AppAlertCard(alert = AlertPresentation.fromMessage(message, title = "Confira os dados"))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !isSaving,
+                onClick = { onConfirm(name, email, currentPassword) },
+            ) {
+                Text(if (isSaving) "Salvando…" else "Salvar dados")
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !isSaving, onClick = onDismiss) { Text("Cancelar") }
+        },
     )
 }

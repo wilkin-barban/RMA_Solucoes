@@ -34,6 +34,20 @@ object AccountErrorMessages {
             "Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente."
         "invalid_request" ->
             "Confira os campos informados e tente novamente."
+        "email_in_use" ->
+            "Este e-mail já é o acesso de outra conta. Confira o endereço e tente novamente."
+        "mfa_already_enabled" ->
+            "A verificação em duas etapas já está ativa nesta conta."
+        "mfa_setup_required" ->
+            "A preparação da verificação expirou. Comece novamente para gerar uma nova chave."
+        "mfa_not_enabled" ->
+            "A verificação em duas etapas não está ativa nesta conta."
+        "invalid_mfa_credentials" ->
+            "A senha ou o código não confere. Confira os dados e tente novamente."
+        "invalid_mfa_code" ->
+            "Código de verificação incorreto. Confira o código no seu aplicativo autenticador e tente novamente."
+        "invalid_recovery_confirmation" ->
+            "Não foi possível confirmar os códigos. Gere um novo conjunto e tente novamente."
         else -> AuthErrorMessages.forCode(code)
     }
 }
@@ -50,6 +64,24 @@ interface AccountGateway {
     suspend fun revokeSession(accessToken: String, sessionId: String): RevokeOutcome
 
     suspend fun changePassword(accessToken: String, currentPassword: String, newPassword: String)
+
+    /** Saves the profile (name + e-mail); a changed e-mail revokes every session. */
+    suspend fun updateProfile(accessToken: String, input: ProfileUpdateDto): ProfileResultDto
+
+    /** Starts the 2FA setup: a fresh secret for the authenticator app. */
+    suspend fun mfaSetup(accessToken: String): MfaSetupDto
+
+    /** Confirms the setup code; the answer carries the one-time recovery codes. */
+    suspend fun mfaEnable(accessToken: String, code: String): MfaEnableResultDto
+
+    /** Generates a new, still unconfirmed, recovery-code batch. */
+    suspend fun mfaRecoveryCodes(accessToken: String, proof: MfaProofDto): MfaRecoveryCodesResultDto
+
+    /** Confirms the batch on screen: only then do the old codes stop working. */
+    suspend fun mfaConfirmRecoveryCodes(accessToken: String, confirmationToken: String)
+
+    /** Turns 2FA off; every session is revoked, this one included. */
+    suspend fun mfaDisable(accessToken: String, proof: MfaProofDto): MfaDisableResultDto
 }
 
 class RetrofitAccountGateway(
@@ -86,6 +118,28 @@ class RetrofitAccountGateway(
             )
         }
     }
+
+    override suspend fun updateProfile(accessToken: String, input: ProfileUpdateDto): ProfileResultDto =
+        call { api.updateProfile(bearer(accessToken), input) }
+
+    override suspend fun mfaSetup(accessToken: String): MfaSetupDto =
+        call { api.mfaSetup(bearer(accessToken)) }
+
+    override suspend fun mfaEnable(accessToken: String, code: String): MfaEnableResultDto =
+        call { api.mfaEnable(bearer(accessToken), MfaEnableRequestDto(code)) }
+
+    override suspend fun mfaRecoveryCodes(
+        accessToken: String,
+        proof: MfaProofDto,
+    ): MfaRecoveryCodesResultDto =
+        call { api.mfaRecoveryCodes(bearer(accessToken), proof) }
+
+    override suspend fun mfaConfirmRecoveryCodes(accessToken: String, confirmationToken: String) {
+        call { api.mfaRecoveryConfirm(bearer(accessToken), MfaConfirmDto(confirmationToken)) }
+    }
+
+    override suspend fun mfaDisable(accessToken: String, proof: MfaProofDto): MfaDisableResultDto =
+        call { api.mfaDisable(bearer(accessToken), proof) }
 
     private fun bearer(accessToken: String): String = "Bearer $accessToken"
 

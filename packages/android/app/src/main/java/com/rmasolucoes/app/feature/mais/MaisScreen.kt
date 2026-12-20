@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.RestoreFromTrash
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,13 +33,15 @@ import androidx.compose.ui.unit.dp
 /**
  * The «Mais» tab: Minha Conta (Fase 1, increment 6), Clientes
  * management (Fase 2, increment 1), Contratos/Vigências/Equipamentos
- * (Fase 2, increment 2), Histórico (Fase 2, increment 3) and the
- * Lixeira (Fase 2, increment 4) live here. The rest of the web's menu —
- * Parâmetros — is arriving in Fase 2 by the approved plan and says so
- * honestly instead of opening empty screens.
+ * (Fase 2, increment 2), Histórico (Fase 2, increment 3), the Lixeira
+ * (Fase 2, increment 4), Parâmetros — Feriados (Fase 2, increment 5)
+ * and the completed Minha Conta (Fase 2, increment 6) live here. With
+ * increment 5–6 the app reaches full parity with the web panel: the
+ * only web surfaces left out are the Suporte mascot and its AI chat,
+ * by Wilkin's decision of 19/12/2026.
  */
 @Composable
-fun MaisScreen(onOpenAccount: () -> Unit, onOpenClients: () -> Unit, onOpenContracts: () -> Unit, onOpenHistory: () -> Unit, onOpenTrash: () -> Unit) {
+fun MaisScreen(onOpenAccount: () -> Unit, onOpenClients: () -> Unit, onOpenContracts: () -> Unit, onOpenHistory: () -> Unit, onOpenTrash: () -> Unit, onOpenParametros: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -71,7 +74,7 @@ fun MaisScreen(onOpenAccount: () -> Unit, onOpenClients: () -> Unit, onOpenContr
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Sessões por aplicativo, senha, biometria e versão do app.",
+                        text = "Perfil, verificação em duas etapas, sessões, senha, biometria e versão do app.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -221,11 +224,38 @@ fun MaisScreen(onOpenAccount: () -> Unit, onOpenClients: () -> Unit, onOpenContr
             }
         }
         Spacer(Modifier.height(14.dp))
-        Text(
-            text = "Parâmetros " +
-                "estão chegando na Fase 2; por enquanto, seguem no painel web.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpenParametros() },
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Filled.Tune, contentDescription = null)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Parâmetros",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Feriados globais que classificam as horas como especiais, e o guia do operador em PDF.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
