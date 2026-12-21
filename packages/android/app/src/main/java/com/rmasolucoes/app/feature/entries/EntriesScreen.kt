@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -61,6 +62,9 @@ import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.data.entries.EntryListItem
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
+import com.rmasolucoes.app.ui.components.CardActionButton
+import com.rmasolucoes.app.ui.components.CardDangerActionButton
+import com.rmasolucoes.app.ui.components.ContextChips
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
@@ -137,7 +141,7 @@ fun EntriesScreen(
             title = { Text("Atendimento longo") },
             text = { Text(message) },
             confirmButton = {
-                TextButton(onClick = viewModel::confirmLongVisitSave) { Text("Salvar mesmo assim") }
+                Button(onClick = viewModel::confirmLongVisitSave) { Text("Salvar mesmo assim") }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::dismissLongVisit) { Text("Cancelar") }
@@ -151,8 +155,14 @@ fun EntriesScreen(
             title = { Text("Excluir lançamento") },
             text = { Text("Excluir o lançamento de ${EntryFormLogic.formatDateBr(item.entry.date)}?") },
             confirmButton = {
-                TextButton(onClick = viewModel::confirmDelete) {
-                    Text("Excluir", color = MaterialTheme.colorScheme.error)
+                Button(
+                    onClick = viewModel::confirmDelete,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text("Excluir")
                 }
             },
             dismissButton = {
@@ -205,39 +215,33 @@ private fun EntriesListContent(
 
             Spacer(Modifier.height(14.dp))
 
-            // Context: client chips, then the client's contracts.
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                state.contexts.forEach { context ->
-                    FilterChip(
-                        selected = context.client.id == state.selectedClientId,
-                        onClick = { viewModel.selectClient(context.client.id) },
-                        label = { Text(context.client.name) },
-                    )
-                }
-            }
+            // Context: the shared client selector, then the client's
+            // contracts — labelled rows of strong chips, so switching the
+            // client reads as an action at a glance (affordance audit,
+            // 21/12/2026; the old bare FilterChips measured ≈1.05:1).
+            ContextChips(
+                label = "Cliente",
+                items = state.contexts,
+                isSelected = { it.client.id == state.selectedClientId },
+                onSelect = { viewModel.selectClient(it.client.id) },
+                itemLabel = { it.client.name },
+            )
             state.selectedContext?.let { context ->
                 if (context.contracts.size > 1) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        context.contracts.forEach { contract ->
-                            val label = when {
+                    Spacer(Modifier.height(10.dp))
+                    ContextChips(
+                        label = "Contrato",
+                        items = context.contracts,
+                        isSelected = { it.id == state.selectedContractId },
+                        onSelect = { viewModel.selectContract(it.id) },
+                        itemLabel = { contract ->
+                            when {
                                 contract.contractType == "FIXED_MONTHLY" -> "Mensal fixo"
                                 contract.billingMode == "RETAINER_WITH_INCLUDED_VISITS" -> "Abono"
                                 else -> "Por hora"
                             } + if (contract.active) "" else " (inativo)"
-                            FilterChip(
-                                selected = contract.id == state.selectedContractId,
-                                onClick = { viewModel.selectContract(contract.id) },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
+                        },
+                    )
                 }
             }
 
@@ -247,13 +251,13 @@ private fun EntriesListContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                TextButton(onClick = { viewModel.shiftMonth(-1) }) { Text("‹ Anterior") }
+                OutlinedButton(onClick = { viewModel.shiftMonth(-1) }) { Text("‹ Anterior") }
                 Text(
                     text = BrFormat.monthLabel(state.month),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                TextButton(onClick = { viewModel.shiftMonth(1) }) { Text("Próximo ›") }
+                OutlinedButton(onClick = { viewModel.shiftMonth(1) }) { Text("Próximo ›") }
             }
 
             if (state.cachedAtLabel != null) {
@@ -434,13 +438,14 @@ private fun EntryRow(
 
             // Peças is reachable in every state (a closed month still
             // shows its parts and photos, read-only); writing stays gated.
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onOpenParts) { Text("Peças") }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                CardActionButton(onClick = onOpenParts) { Text("Peças") }
                 if (writable) {
-                    TextButton(onClick = onEdit) { Text("Editar") }
-                    TextButton(onClick = onDelete) {
-                        Text("Excluir", color = MaterialTheme.colorScheme.error)
-                    }
+                    CardActionButton(onClick = onEdit) { Text("Editar") }
+                    CardDangerActionButton(onClick = onDelete) { Text("Excluir") }
                 }
             }
         }

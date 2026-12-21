@@ -52,6 +52,8 @@ import com.rmasolucoes.app.data.holidays.HolidayLogic
 import com.rmasolucoes.app.feature.entries.MaskedDateField
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
+import com.rmasolucoes.app.ui.components.CardActionButton
+import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
 import java.io.File
@@ -164,10 +166,13 @@ fun ParametrosScreen(
             title = { Text("Excluir feriado?") },
             text = { Text(HolidayLogic.deleteConfirmText(holiday)) },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = { viewModel.confirmDelete() },
                     enabled = !state.isSaving,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
                 ) { Text(if (state.isSaving) "Excluindo…" else "Excluir") }
             },
             dismissButton = {
@@ -335,12 +340,8 @@ private fun HolidayRow(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onEdit, enabled = enabled) { Text("Editar") }
-                TextButton(
-                    onClick = onDelete,
-                    enabled = enabled,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text("Excluir") }
+                CardActionButton(onClick = onEdit, enabled = enabled) { Text("Editar") }
+                CardDangerActionButton(onClick = onDelete, enabled = enabled) { Text("Excluir") }
             }
         }
     }

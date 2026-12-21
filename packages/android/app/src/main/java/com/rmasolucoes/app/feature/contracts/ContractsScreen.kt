@@ -34,6 +34,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +57,9 @@ import com.rmasolucoes.app.data.contracts.ContractFormLogic
 import com.rmasolucoes.app.data.contracts.RateFormLogic
 import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.CardActionButton
+import com.rmasolucoes.app.ui.components.CardDangerActionButton
+import com.rmasolucoes.app.ui.components.ContextChips
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
 
@@ -168,10 +172,13 @@ fun ContractsScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = { viewModel.confirmTrashContract() },
                     enabled = !state.isTrashing,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
                 ) { Text(if (state.isTrashing) "Enviando…" else "Enviar para a Lixeira") }
             },
             dismissButton = {
@@ -194,10 +201,13 @@ fun ContractsScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = { viewModel.confirmDeleteRate() },
                     enabled = !state.isDeleting,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
                 ) { Text(if (state.isDeleting) "Excluindo…" else "Excluir") }
             },
             dismissButton = {
@@ -220,10 +230,13 @@ fun ContractsScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = { viewModel.confirmDeleteEquipment() },
                     enabled = !state.isDeleting,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
                 ) { Text(if (state.isDeleting) "Excluindo…" else "Excluir") }
             },
             dismissButton = {
@@ -242,15 +255,14 @@ private fun ContractsMain(state: ContractsUiState, viewModel: ContractsViewModel
             modifier = Modifier.padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.clients, key = { it.id }) { client ->
-                    FilterChip(
-                        selected = client.id == state.selectedClientId,
-                        onClick = { viewModel.selectClient(client.id) },
-                        label = { Text(client.name) },
-                    )
-                }
-            }
+            // The shared client selector (affordance audit, 21/12/2026).
+            ContextChips(
+                label = "Cliente",
+                items = state.clients,
+                isSelected = { it.id == state.selectedClientId },
+                onSelect = { viewModel.selectClient(it.id) },
+                itemLabel = { it.name },
+            )
             if (state.cachedAtLabel != null) {
                 InfoBanner(
                     "Sem conexão — mostrando os dados de ${state.cachedAtLabel}. " +
@@ -364,14 +376,11 @@ private fun ContractCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onRates) { Text("Vigências") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CardActionButton(onClick = onRates) { Text("Vigências") }
                 if (writable) {
-                    TextButton(onClick = onEdit) { Text("Editar") }
-                    TextButton(
-                        onClick = onTrash,
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Lixeira") }
+                    CardActionButton(onClick = onEdit) { Text("Editar") }
+                    CardDangerActionButton(onClick = onTrash) { Text("Lixeira") }
                 }
             }
         }
@@ -440,12 +449,9 @@ private fun EquipmentCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (writable) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onEdit) { Text("Editar") }
-                    TextButton(
-                        onClick = onDelete,
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Excluir") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CardActionButton(onClick = onEdit) { Text("Editar") }
+                    CardDangerActionButton(onClick = onDelete) { Text("Excluir") }
                 }
             }
         }
@@ -573,7 +579,7 @@ private fun ContractForm(state: ContractsUiState, viewModel: ContractsViewModel)
         ) {
             Text(if (form.isSaving) "Salvando…" else "Salvar")
         }
-        TextButton(
+        OutlinedButton(
             onClick = { viewModel.closeContractForm() },
             enabled = !form.isSaving,
             modifier = Modifier.fillMaxWidth(),
@@ -584,10 +590,9 @@ private fun ContractForm(state: ContractsUiState, viewModel: ContractsViewModel)
             val contract = state.contracts.firstOrNull { it.id == form.editingId }
             if (contract != null) {
                 Spacer(Modifier.height(10.dp))
-                TextButton(
+                CardDangerActionButton(
                     onClick = { viewModel.requestTrashContract(contract) },
                     enabled = !form.isSaving,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Enviar para a Lixeira")
@@ -689,12 +694,9 @@ private fun RateCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (writable) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onEdit) { Text("Editar") }
-                    TextButton(
-                        onClick = onDelete,
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Excluir") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CardActionButton(onClick = onEdit) { Text("Editar") }
+                    CardDangerActionButton(onClick = onDelete) { Text("Excluir") }
                 }
             }
         }
@@ -821,7 +823,7 @@ private fun RateForm(state: ContractsUiState, viewModel: ContractsViewModel) {
         ) {
             Text(if (form.isSaving) "Salvando…" else "Salvar")
         }
-        TextButton(
+        OutlinedButton(
             onClick = { viewModel.closeRateForm() },
             enabled = !form.isSaving,
             modifier = Modifier.fillMaxWidth(),
@@ -888,7 +890,7 @@ private fun EquipmentForm(state: ContractsUiState, viewModel: ContractsViewModel
         ) {
             Text(if (form.isSaving) "Salvando…" else "Salvar")
         }
-        TextButton(
+        OutlinedButton(
             onClick = { viewModel.closeEquipmentForm() },
             enabled = !form.isSaving,
             modifier = Modifier.fillMaxWidth(),
@@ -899,10 +901,9 @@ private fun EquipmentForm(state: ContractsUiState, viewModel: ContractsViewModel
             val equipment = state.equipments.firstOrNull { it.id == form.editingId }
             if (equipment != null) {
                 Spacer(Modifier.height(10.dp))
-                TextButton(
+                CardDangerActionButton(
                     onClick = { viewModel.requestDeleteEquipment(equipment) },
                     enabled = !form.isSaving,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Excluir equipamento")

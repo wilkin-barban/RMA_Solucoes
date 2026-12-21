@@ -31,6 +31,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmasolucoes.app.core.network.ClientDto
 import com.rmasolucoes.app.data.clients.ClientFormLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
 
@@ -135,10 +137,13 @@ fun ClientsScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = { viewModel.confirmTrash() },
                     enabled = !state.isTrashing,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
                 ) { Text(if (state.isTrashing) "Enviando…" else "Enviar para a Lixeira") }
             },
             dismissButton = {
@@ -287,7 +292,7 @@ private fun ClientForm(
         ) {
             Text(if (form.isSaving) "Salvando…" else "Salvar")
         }
-        TextButton(
+        OutlinedButton(
             onClick = onCancel,
             enabled = !form.isSaving,
             modifier = Modifier.fillMaxWidth(),
@@ -296,10 +301,9 @@ private fun ClientForm(
         }
         if (form.editingId != null) {
             Spacer(Modifier.height(10.dp))
-            TextButton(
+            CardDangerActionButton(
                 onClick = onTrash,
                 enabled = !form.isSaving,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Enviar para a Lixeira")

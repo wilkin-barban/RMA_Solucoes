@@ -15,12 +15,13 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -125,23 +126,48 @@ fun AppAlertCard(
                     )
                 }
                 if (detail != null || onAction != null || onDismiss != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // The actions carry a white tonal container of their own:
+                    // as bare text they read as links on the tinted card and
+                    // the operator could not tell they were tappable
+                    // (affordance audit, 21/12/2026).
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (detail != null) {
-                            TextButton(onClick = { expanded = !expanded }) {
+                            AlertActionButton(onClick = { expanded = !expanded }, accent = palette.accent) {
                                 Text(if (expanded) "Ocultar detalhes" else "Ver detalhes")
                             }
                         }
                         if (onAction != null && actionLabel != null) {
-                            TextButton(onClick = onAction) { Text(actionLabel) }
+                            AlertActionButton(onClick = onAction, accent = palette.accent) {
+                                Text(actionLabel)
+                            }
                         }
                         if (onDismiss != null) {
-                            TextButton(onClick = onDismiss) { Text("Fechar") }
+                            AlertActionButton(onClick = onDismiss, accent = palette.accent) {
+                                Text("Fechar")
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+/** A small tonal action for the alert card: white pill, accent text. */
+@Composable
+private fun AlertActionButton(
+    onClick: () -> Unit,
+    accent: Color,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = accent,
+        ),
+        content = content,
+    )
 }
 
 private data class AlertPalette(

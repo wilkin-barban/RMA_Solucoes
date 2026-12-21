@@ -48,6 +48,7 @@ import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.SessionDto
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
+import com.rmasolucoes.app.ui.components.CardDangerActionButton
 
 /**
  * Minha Conta: the operator, their profile (Fase 2, increment 6), their
@@ -373,7 +374,13 @@ fun AccountScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = viewModel::confirmRevoke) { Text("Encerrar sessão") }
+                Button(
+                    onClick = viewModel::confirmRevoke,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) { Text("Encerrar sessão") }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::dismissRevoke) { Text("Voltar") }
@@ -413,7 +420,7 @@ fun AccountScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = viewModel::acknowledgeProfileRelogin) { Text("Entendido") }
+                Button(onClick = viewModel::acknowledgeProfileRelogin) { Text("Entendido") }
             },
         )
     }
@@ -430,7 +437,7 @@ fun AccountScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = viewModel::acknowledgeMfaDisabled) { Text("Entendido") }
+                Button(onClick = viewModel::acknowledgeMfaDisabled) { Text("Entendido") }
             },
         )
     }
@@ -447,7 +454,7 @@ fun AccountScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = viewModel::acknowledgePasswordChanged) { Text("Entendido") }
+                Button(onClick = viewModel::acknowledgePasswordChanged) { Text("Entendido") }
             },
         )
     }
@@ -488,7 +495,7 @@ private fun SessionCard(session: SessionDto, onRevoke: () -> Unit) {
                     )
                 }
             }
-            TextButton(onClick = onRevoke) { Text("Encerrar") }
+            CardDangerActionButton(onClick = onRevoke) { Text("Encerrar") }
         }
     }
 }
@@ -529,7 +536,7 @@ private fun PasswordDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 enabled = !isSaving,
                 onClick = { onConfirm(current, new, confirmation) },
             ) {
@@ -715,7 +722,7 @@ private fun MfaSetupForm(
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Bold,
         )
-        TextButton(
+        OutlinedButton(
             onClick = {
                 runCatching {
                     context.startActivity(
@@ -723,6 +730,7 @@ private fun MfaSetupForm(
                     )
                 }
             },
+            modifier = Modifier.fillMaxWidth(),
         ) { Text("Abrir no aplicativo autenticador") }
         OutlinedTextField(
             value = code,
@@ -948,7 +956,7 @@ private fun ProfileDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 enabled = !isSaving,
                 onClick = { onConfirm(name, email, currentPassword) },
             ) {

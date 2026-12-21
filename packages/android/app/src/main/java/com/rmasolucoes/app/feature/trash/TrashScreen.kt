@@ -273,7 +273,7 @@ fun TrashScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = viewModel::confirmRestore) { Text("Restaurar") }
+                Button(onClick = viewModel::confirmRestore) { Text("Restaurar") }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::cancelRestore) { Text("Cancelar") }

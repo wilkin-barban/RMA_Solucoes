@@ -22,7 +22,13 @@ private val ClaraColorScheme = lightColorScheme(
     onSurface = ClaraInk,
     surfaceVariant = ClaraLavenderSoft,
     onSurfaceVariant = ClaraMuted,
-    outline = ClaraOutline,
+    // The outline token is what Material uses for the borders of outlined
+    // buttons, chips and text fields, so it carries the VISIBLE border
+    // (ClaraBorder), not the decorative hairline: with #ECEEF4 those
+    // controls measured ≈1.1:1 against the background and read as text
+    // (affordance audit, 21/12/2026). Decorative dividers keep the soft
+    // tone through outlineVariant.
+    outline = ClaraBorder,
     outlineVariant = ClaraDivider,
     error = ClaraError,
     onError = ClaraSurface,
