@@ -70,13 +70,14 @@ android {
         // versionName is what the operator reads. Sequence so far:
         // 1 = 0.1.0 (first builds), 2 = 0.2.0 (test release exercised in the
         // disposable backend during Fase 1), 3 = 1.0.0 (first published
-        // release, signed with the Central Noturna release key).
-        versionCode = 3
-        versionName = "1.0.0"
+        // release, signed with the Central Noturna release key),
+        // 4 = 1.1.0 (Fase 2 parity release).
+        versionCode = 4
+        versionName = "1.1.0"
 
         buildConfigField("String", "API_BASE_URL", "\"$declaredApiBaseUrl\"")
-        buildConfigField("String", "APP_VERSION_NAME", "\"1.0.0\"")
-        buildConfigField("int", "APP_VERSION_CODE", "3")
+        buildConfigField("String", "APP_VERSION_NAME", "\"1.1.0\"")
+        buildConfigField("int", "APP_VERSION_CODE", "4")
     }
 
     signingConfigs {
