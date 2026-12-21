@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -193,7 +192,7 @@ private fun InvoiceForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
                 Text("Salvar fatura")
             }
         }
-        TextButton(
+        OutlinedButton(
             onClick = viewModel::cancelForm,
             enabled = !form.isSaving,
             modifier = Modifier.fillMaxWidth(),
@@ -245,14 +244,14 @@ private fun PaymentForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Reenviar o mesmo pagamento") }
                 Spacer(Modifier.height(4.dp))
-                TextButton(
+                OutlinedButton(
                     onClick = viewModel::requestReleaseNewPayment,
                     enabled = !form.isSaving,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Liberar um novo registro") }
             }
             Spacer(Modifier.height(8.dp))
-            TextButton(
+            OutlinedButton(
                 onClick = viewModel::cancelForm,
                 enabled = !form.isSaving,
                 modifier = Modifier.fillMaxWidth(),
@@ -350,7 +349,7 @@ private fun PaymentForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
                 Text("Registrar pagamento")
             }
         }
-        TextButton(
+        OutlinedButton(
             onClick = viewModel::cancelForm,
             enabled = !form.isSaving,
             modifier = Modifier.fillMaxWidth(),
@@ -395,7 +394,7 @@ private fun ReopenForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
                 Text("Reabrir fechamento")
             }
         }
-        TextButton(
+        OutlinedButton(
             onClick = viewModel::cancelForm,
             enabled = !form.isSaving,
             modifier = Modifier.fillMaxWidth(),

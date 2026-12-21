@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,6 +82,8 @@ import com.rmasolucoes.app.data.parts.QueuedPhoto
 import com.rmasolucoes.app.data.parts.QueuedPhotoState
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
+import com.rmasolucoes.app.ui.components.CardActionButton
+import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
 import kotlinx.coroutines.Dispatchers
@@ -363,8 +366,14 @@ fun PartsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = viewModel::confirmDeletePart) {
-                    Text("Excluir", color = MaterialTheme.colorScheme.error)
+                Button(
+                    onClick = viewModel::confirmDeletePart,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text("Excluir")
                 }
             },
             dismissButton = {
@@ -381,8 +390,14 @@ fun PartsScreen(
                 Text("Excluir esta foto do ${if (photo.kind == "BEFORE") "Antes" else "Depois"} da peça «${item.part.name}»?")
             },
             confirmButton = {
-                TextButton(onClick = viewModel::confirmDeletePhoto) {
-                    Text("Excluir", color = MaterialTheme.colorScheme.error)
+                Button(
+                    onClick = viewModel::confirmDeletePhoto,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text("Excluir")
                 }
             },
             dismissButton = {
@@ -415,7 +430,7 @@ fun PartsScreen(
                             "${PhotoGalleryLogic.sideLabel(kind)} " +
                                 "${PartsFabLogic.sideCount(item, queuedForPart, kind)} de ${PartErrorMessages.MAX_PHOTOS_PER_KIND}"
                         }
-                        TextButton(
+                        CardActionButton(
                             onClick = {
                                 fabPartChoice = null
                                 runFabPhoto(item.part.id, request)
@@ -447,7 +462,7 @@ fun PartsScreen(
                         Text("A foto é do Antes ou do Depois da peça «${item.part.name}»?")
                         Spacer(Modifier.height(8.dp))
                         PhotoGalleryLogic.SIDES.forEach { kind ->
-                            TextButton(
+                            CardActionButton(
                                 onClick = {
                                     fabGallerySideFor = null
                                     startGallery(PhotoTarget(partId, kind))
@@ -597,10 +612,13 @@ private fun PartCard(
             }
 
             if (writable) {
-                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = { viewModel.startEditPart(item) }) { Text("Editar") }
-                    TextButton(onClick = { viewModel.requestDeletePart(item) }) {
-                        Text("Excluir", color = MaterialTheme.colorScheme.error)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    CardActionButton(onClick = { viewModel.startEditPart(item) }) { Text("Editar") }
+                    CardDangerActionButton(onClick = { viewModel.requestDeletePart(item) }) {
+                        Text("Excluir")
                     }
                 }
             }
@@ -910,7 +928,7 @@ private fun PhotoGallery(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = onClose) { Text("Fechar") }
+                CardActionButton(onClick = onClose) { Text("Fechar") }
             }
             Column(
                 modifier = Modifier
@@ -944,17 +962,19 @@ private fun PhotoGallery(
                 }
                 if (writable) {
                     when {
-                        current.serverPhoto != null -> TextButton(
+                        current.serverPhoto != null -> CardDangerActionButton(
                             onClick = { onDeleteServer(current.serverPhoto) },
                         ) {
-                            Text("Excluir foto", color = MaterialTheme.colorScheme.error)
+                            Text("Excluir foto")
                         }
-                        current.queued?.state == QueuedPhotoState.ERROR -> Row {
-                            TextButton(onClick = { viewModel.retryQueued(current.key) }) {
+                        current.queued?.state == QueuedPhotoState.ERROR -> Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CardActionButton(onClick = { viewModel.retryQueued(current.key) }) {
                                 Text("Tentar de novo")
                             }
-                            TextButton(onClick = { viewModel.discardQueued(current.key) }) {
-                                Text("Descartar", color = MaterialTheme.colorScheme.error)
+                            CardDangerActionButton(onClick = { viewModel.discardQueued(current.key) }) {
+                                Text("Descartar")
                             }
                         }
                     }

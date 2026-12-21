@@ -16,6 +16,15 @@ val ClaraBackground = Color(0xFFF6F7FB)
 val ClaraSurface = Color(0xFFFFFFFF)
 val ClaraOutline = Color(0xFFECEEF4)
 val ClaraDivider = Color(0xFFF0F1F6)
+
+/**
+ * The visible border for interactive controls (outlined buttons, chips,
+ * fields): a lavender-grey dark enough to read as an edge on the Clara
+ * background (≈1.9:1 against it, and clearly distinct from the decorative
+ * [ClaraOutline] hairline, which measured ≈1.1:1 and made controls read as
+ * plain text — affordance audit, 21/12/2026).
+ */
+val ClaraBorder = Color(0xFFC6C9DC)
 val ClaraLavender = Color(0xFFECEAFF)
 val ClaraLavenderSoft = Color(0xFFEEF0FF)
 val ClaraError = Color(0xFFD92D20)

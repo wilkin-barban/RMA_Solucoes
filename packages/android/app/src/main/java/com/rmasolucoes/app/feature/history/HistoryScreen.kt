@@ -49,6 +49,7 @@ import com.rmasolucoes.app.core.network.HistoryRowDto
 import com.rmasolucoes.app.data.clients.ClientFormLogic
 import com.rmasolucoes.app.data.history.HistoryLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.CardActionButton
 import java.io.File
 
 /**
@@ -152,7 +153,7 @@ fun HistoryScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = viewModel::removeClientFilter) {
+                            OutlinedButton(onClick = viewModel::removeClientFilter) {
                                 Text("Remover filtro")
                             }
                         }
@@ -242,7 +243,7 @@ fun HistoryScreen(
             title = { Text(alert.title) },
             text = { Text(alert.body) },
             confirmButton = {
-                TextButton(onClick = viewModel::consumeShareError) { Text("Entendi") }
+                Button(onClick = viewModel::consumeShareError) { Text("Entendi") }
             },
         )
     }
@@ -359,7 +360,7 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
             }
 
             if (!filters.isBlank || state.clientFilterLabel != null) {
-                TextButton(onClick = viewModel::clearFilters) { Text("Limpar filtros") }
+                CardActionButton(onClick = viewModel::clearFilters) { Text("Limpar filtros") }
             }
         }
     }
@@ -430,8 +431,8 @@ private fun HistoryRowCard(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onShareSummary) { Text("Resumo para WhatsApp") }
-                TextButton(onClick = onFilterClient) { Text("Histórico do cliente") }
+                CardActionButton(onClick = onShareSummary) { Text("Resumo para WhatsApp") }
+                CardActionButton(onClick = onFilterClient) { Text("Histórico do cliente") }
             }
         }
     }

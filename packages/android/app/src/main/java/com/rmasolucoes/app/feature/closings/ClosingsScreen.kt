@@ -25,7 +25,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -55,6 +54,7 @@ import com.rmasolucoes.app.data.closings.ClosingMonthData
 import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
+import com.rmasolucoes.app.ui.components.ContextChips
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
@@ -155,7 +155,7 @@ fun ClosingsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = viewModel::confirmCreate) { Text("Gerar fechamento") }
+                Button(onClick = viewModel::confirmCreate) { Text("Gerar fechamento") }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::dismissCreate) { Text("Cancelar") }
@@ -181,7 +181,7 @@ fun ClosingsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = viewModel::confirmTransition) { Text(label) }
+                Button(onClick = viewModel::confirmTransition) { Text(label) }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::dismissTransition) { Text("Cancelar") }
@@ -201,7 +201,7 @@ fun ClosingsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = viewModel::confirmReleaseNewPayment) { Text("Liberar novo registro") }
+                Button(onClick = viewModel::confirmReleaseNewPayment) { Text("Liberar novo registro") }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::dismissReleaseNewPayment) { Text("Voltar") }
@@ -249,38 +249,32 @@ private fun ClosingsContent(state: ClosingsUiState, viewModel: ClosingsViewModel
 
             Spacer(Modifier.height(14.dp))
 
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                state.contexts.forEach { context ->
-                    FilterChip(
-                        selected = context.client.id == state.selectedClientId,
-                        onClick = { viewModel.selectClient(context.client.id) },
-                        label = { Text(context.client.name) },
-                    )
-                }
-            }
+            // The shared context selector, as in Lançamentos (affordance
+            // audit, 21/12/2026): labelled strong chips for client and
+            // contract instead of the old near-invisible FilterChips.
+            ContextChips(
+                label = "Cliente",
+                items = state.contexts,
+                isSelected = { it.client.id == state.selectedClientId },
+                onSelect = { viewModel.selectClient(it.client.id) },
+                itemLabel = { it.client.name },
+            )
             state.selectedContext?.let { context ->
                 if (context.contracts.size > 1) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        context.contracts.forEach { contract ->
-                            val label = when {
+                    Spacer(Modifier.height(10.dp))
+                    ContextChips(
+                        label = "Contrato",
+                        items = context.contracts,
+                        isSelected = { it.id == state.selectedContractId },
+                        onSelect = { viewModel.selectContract(it.id) },
+                        itemLabel = { contract ->
+                            when {
                                 contract.contractType == "FIXED_MONTHLY" -> "Mensal fixo"
                                 contract.billingMode == "RETAINER_WITH_INCLUDED_VISITS" -> "Abono"
                                 else -> "Por hora"
                             } + if (contract.active) "" else " (inativo)"
-                            FilterChip(
-                                selected = contract.id == state.selectedContractId,
-                                onClick = { viewModel.selectContract(contract.id) },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
+                        },
+                    )
                 }
             }
 
@@ -289,13 +283,13 @@ private fun ClosingsContent(state: ClosingsUiState, viewModel: ClosingsViewModel
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                TextButton(onClick = { viewModel.shiftMonth(-1) }) { Text("‹ Anterior") }
+                OutlinedButton(onClick = { viewModel.shiftMonth(-1) }) { Text("‹ Anterior") }
                 Text(
                     text = BrFormat.monthLabel(state.month),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                TextButton(onClick = { viewModel.shiftMonth(1) }) { Text("Próximo ›") }
+                OutlinedButton(onClick = { viewModel.shiftMonth(1) }) { Text("Próximo ›") }
             }
 
             if (state.cachedAtLabel != null) {
