@@ -97,7 +97,7 @@ class ClosingsViewModel @Inject constructor(
 
     fun load() {
         if (_uiState.value.contexts.isNotEmpty()) {
-            refreshMonth()
+            refreshContexts()
             return
         }
         viewModelScope.launch {
@@ -125,6 +125,61 @@ class ClosingsViewModel @Inject constructor(
         }
     }
 
+
+    /**
+     * Re-entering with the contexts already in memory (audit H-01): the
+     * client list is re-read from the server — the Histórico pattern — so
+     * a client created in Clientes during this same session appears in
+     * the selector without restarting the app. The current selection is
+     * kept while its client and contract still exist; if either vanished,
+     * the screen falls back to the first context like a fresh entry. A
+     * failed re-read keeps the contexts on screen and refreshes only the
+     * month, exactly as re-entry behaved before.
+     */
+    private fun refreshContexts() {
+        viewModelScope.launch {
+            val fresh = try {
+                repository.contexts()
+            } catch (error: Exception) {
+                refreshMonth()
+                return@launch
+            }
+            val state = _uiState.value
+            val kept = fresh.firstOrNull { it.client.id == state.selectedClientId }
+            val fallback = kept ?: fresh.firstOrNull()
+            if (fallback == null) {
+                _uiState.update {
+                    it.copy(
+                        contexts = fresh,
+                        selectedClientId = null,
+                        selectedContractId = null,
+                        monthData = null,
+                        form = null,
+                    )
+                }
+                return@launch
+            }
+            val contract = fallback.contracts.firstOrNull { it.id == state.selectedContractId }
+                ?: fallback.contracts.firstOrNull()
+            val selectionKept = kept != null && contract?.id == state.selectedContractId
+            _uiState.update {
+                it.copy(
+                    contexts = fresh,
+                    selectedClientId = fallback.client.id,
+                    selectedContractId = contract?.id,
+                    monthData = if (selectionKept) it.monthData else null,
+                    form = if (selectionKept) it.form else null,
+                )
+            }
+            if (pendingDeepLink != null) {
+                consumeDeepLink()
+            } else if (selectionKept) {
+                refreshMonth()
+            } else {
+                loadMonth()
+            }
+        }
+    }
 
     /**
      * A deep link from the notice centre (Fase 1, increment 6): open this
