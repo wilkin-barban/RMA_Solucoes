@@ -1,6 +1,5 @@
 package com.rmasolucoes.app.feature.parametros
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,13 +34,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmasolucoes.app.core.network.AlertPresentation
@@ -56,18 +50,19 @@ import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
-import java.io.File
 
 /**
- * Parâmetros (Fase 2, increment 5): the web panel's global holiday
- * calendar — the only thing Parâmetros still held for the app, since
- * Clientes, Contratos/Vigências and Equipamentos already live in their
- * own screens (increments 1–2). Every date classifies its hours as
- * special while active; the date itself never changes, only its name,
- * scope and active state, and a stale edit is refused by the server's
- * version control instead of overwriting a colleague's change. The
- * screen also carries the operator guide's PDF (increment 6's optional
- * documental extra): the same file the web's Suporte downloads.
+ * Feriados (Fase 2, increment 5; renamed from Parâmetros in the
+ * organization remediation, 21/12/2026): the web panel's global holiday
+ * calendar — the only thing the old Parâmetros still held for the app,
+ * since Clientes, Contratos/Vigências and Equipamentos already live in
+ * their own screens (increments 1–2), so the module now goes by what it
+ * is. Every date classifies its hours as special while active; the date
+ * itself never changes, only its name, scope and active state, and a
+ * stale edit is refused by the server's version control instead of
+ * overwriting a colleague's change. The operator guide's PDF, which
+ * this screen also carried, moved to Minha conta in the same
+ * remediation.
  */
 @Composable
 fun ParametrosScreen(
@@ -75,31 +70,12 @@ fun ParametrosScreen(
     viewModel: ParametrosViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
             kotlinx.coroutines.delay(5000)
             viewModel.consumeNotice()
         }
-    }
-
-    // The downloaded guide goes to the app's cache and out through the
-    // system share sheet — the same route the Fechamento PDFs take.
-    LaunchedEffect(state.guidePdf) {
-        val bytes = state.guidePdf ?: return@LaunchedEffect
-        val dir = File(context.cacheDir, "guia").apply { mkdirs() }
-        val file = File(dir, "central-noturna-guia-primeiros-passos.pdf")
-        file.writeBytes(bytes)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Guia de primeiros passos — Central Noturna")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(intent, "Abrir ou compartilhar o guia"))
-        viewModel.consumeGuide()
     }
 
     Box(
@@ -115,7 +91,7 @@ fun ParametrosScreen(
                 IconButton(onClick = { if (state.form != null) viewModel.cancelForm() else onBack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
                 }
-                Text(text = "Parâmetros", style = MaterialTheme.typography.headlineSmall)
+                Text(text = "Feriados", style = MaterialTheme.typography.headlineSmall)
             }
             when {
                 state.form != null -> HolidayForm(
@@ -282,9 +258,6 @@ private fun HolidayList(state: ParametrosUiState, viewModel: ParametrosViewModel
                 onDelete = { viewModel.requestDelete(holiday) },
             )
         }
-        item {
-            GuideCard(state = state, onDownload = viewModel::downloadGuide)
-        }
         item { Spacer(Modifier.height(72.dp)) }
     }
 }
@@ -427,47 +400,6 @@ private fun HolidayForm(
                 Text(if (form.isSaving) "Salvando…" else "Salvar feriado")
             }
             OutlinedButton(onClick = onCancel, enabled = !form.isSaving) { Text("Cancelar") }
-        }
-    }
-}
-
-@Composable
-private fun GuideCard(state: ParametrosUiState, onDownload: () -> Unit) {
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.MenuBook, contentDescription = null)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "Guia de primeiros passos",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "O mesmo guia em PDF do módulo Suporte do painel web, para ler " +
-                    "ou compartilhar a partir do app.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            state.guideError?.let { message ->
-                Spacer(Modifier.height(8.dp))
-                AppAlertCard(alert = AlertPresentation.fromMessage(message, title = "Não foi possível baixar o guia"))
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onDownload,
-                enabled = !state.isDownloadingGuide,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (state.isDownloadingGuide) "Baixando…" else "Baixar guia (PDF)")
-            }
         }
     }
 }

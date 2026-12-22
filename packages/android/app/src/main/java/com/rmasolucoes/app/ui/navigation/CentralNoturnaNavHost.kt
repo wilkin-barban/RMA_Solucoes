@@ -29,7 +29,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -42,8 +41,8 @@ import com.rmasolucoes.app.feature.account.AccountScreen
 import com.rmasolucoes.app.feature.auth.LockScreen
 import com.rmasolucoes.app.feature.auth.LoginScreen
 import com.rmasolucoes.app.feature.closings.ClosingsScreen
+import com.rmasolucoes.app.feature.clients.ClientDetailScreen
 import com.rmasolucoes.app.feature.clients.ClientsScreen
-import com.rmasolucoes.app.feature.contracts.ContractsScreen
 import com.rmasolucoes.app.feature.entries.EntriesScreen
 import com.rmasolucoes.app.feature.history.HistoryScreen
 import com.rmasolucoes.app.feature.home.DashboardScreen
@@ -52,6 +51,9 @@ import com.rmasolucoes.app.feature.mais.MaisScreen
 import com.rmasolucoes.app.feature.parts.PartsScreen
 import com.rmasolucoes.app.feature.trash.TrashScreen
 import com.rmasolucoes.app.feature.parametros.ParametrosScreen
+import com.rmasolucoes.app.feature.wizards.ClientWizardScreen
+import com.rmasolucoes.app.feature.wizards.ClosingWizardScreen
+import com.rmasolucoes.app.feature.wizards.EntryWizardScreen
 
 /** The notice centre hangs off the Dashboard bell, outside the bottom bar. */
 const val ROUTE_INBOX: String = "avisos"
@@ -62,7 +64,16 @@ const val ROUTE_CONTA: String = "conta"
 /** Clientes management (Fase 2, increment 1), reached from «Mais». */
 const val ROUTE_CLIENTES: String = "clientes"
 
-/** Contratos, vigências e equipamentos (Fase 2, increment 2), reached from «Mais». */
+/** One client's detail (organization remediation, 21/12/2026): contracts and equipments live here now. */
+const val ROUTE_CLIENTE_DETALHE: String = "clientes/{clientId}"
+
+/**
+ * Contratos, vigências e equipamentos (Fase 2, increment 2) — the route
+ * stopped being a «Mais» destination in the organization remediation
+ * (21/12/2026), when the module moved into the client detail; the route
+ * itself stays registered as a redirect so any saved state or link
+ * that still names it lands on Clientes instead of nowhere.
+ */
 const val ROUTE_CONTRATOS: String = "contratos"
 
 /** Historico (Fase 2, increment 3), reached from «Mais». */
@@ -71,8 +82,16 @@ const val ROUTE_HISTORICO: String = "historico"
 /** Lixeira (Fase 2, increment 4), reached from «Mais». */
 const val ROUTE_LIXEIRA: String = "lixeira"
 
-/** Parâmetros — Feriados (Fase 2, increment 5), reached from «Mais». */
+/** Feriados (Fase 2, increment 5), reached from «Mais»; renamed from Parâmetros in the remediation. */
+const val ROUTE_FERIADOS: String = "feriados"
+
+/** The pre-remediation name of the Feriados route, kept as a redirect for saved state and links. */
 const val ROUTE_PARAMETROS: String = "parametros"
+
+/** The Dashboard wizards (organization remediation, 21/12/2026), opened from its create button. */
+const val ROUTE_ASSISTENTE_CLIENTE: String = "assistente/cliente"
+const val ROUTE_ASSISTENTE_LANCAMENTO: String = "assistente/lancamento"
+const val ROUTE_ASSISTENTE_FECHAMENTO: String = "assistente/fechamento"
 
 /** Peças of one entry, reached from its Lançamentos row. */
 const val ROUTE_PARTS: String =
@@ -200,20 +219,53 @@ private fun SignedInShell(
         bottomBar = {
             NavigationBar {
                 TopDestination.entries.forEach { destination ->
-                    val selected = currentDestination?.hierarchy
-                        ?.any {
-                            it.route == destination.route ||
-                                it.route?.startsWith(destination.route + "?") == true
-                        } == true
+                    // The «Mais» tab reads selected across its whole
+                    // family (remediation 4); the pure rule lives in
+                    // NavLogic, JVM-tested.
+                    val selected = NavLogic.isTopSelected(
+                        destination.route,
+                        currentDestination?.route,
+                    )
                     NavigationBarItem(
                         selected = selected,
                         onClick = {
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+                            if (destination == TopDestination.Mais) {
+                                // Tapping «Mais» always lands on its
+                                // root: from inside the family it pops
+                                // the sub-screen away (the old
+                                // save/restore brought it back), and from
+                                // another tab it opens a fresh root.
+                                val inFamily = NavLogic.isMaisFamily(currentDestination?.route)
+                                val atRoot = currentDestination?.route == TopDestination.Mais.route
+                                if (inFamily && !atRoot) {
+                                    val popped = navController.popBackStack(
+                                        TopDestination.Mais.route,
+                                        inclusive = false,
+                                    )
+                                    if (!popped) {
+                                        navController.navigate(TopDestination.Mais.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                } else if (!inFamily) {
+                                    navController.navigate(TopDestination.Mais.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                    }
                                 }
-                                launchSingleTop = true
-                                restoreState = true
+                            } else {
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
                             }
                         },
                         icon = { Icon(destination.icon, contentDescription = null) },
@@ -249,6 +301,28 @@ private fun SignedInShell(
                             restoreState = true
                         }
                     },
+                    onOpenClientWizard = { navController.navigate(ROUTE_ASSISTENTE_CLIENTE) },
+                    onOpenEntryWizard = { navController.navigate(ROUTE_ASSISTENTE_LANCAMENTO) },
+                    onOpenClosingWizard = { navController.navigate(ROUTE_ASSISTENTE_FECHAMENTO) },
+                )
+            }
+            composable(ROUTE_ASSISTENTE_CLIENTE) {
+                ClientWizardScreen(
+                    onClose = { navController.popBackStack() },
+                    onDone = { navController.popBackStack() },
+                )
+            }
+            composable(ROUTE_ASSISTENTE_LANCAMENTO) {
+                EntryWizardScreen(
+                    onClose = { navController.popBackStack() },
+                    onDone = { navController.popBackStack() },
+                    onOpenClientWizard = { navController.navigate(ROUTE_ASSISTENTE_CLIENTE) },
+                )
+            }
+            composable(ROUTE_ASSISTENTE_FECHAMENTO) {
+                ClosingWizardScreen(
+                    onClose = { navController.popBackStack() },
+                    onDone = { navController.popBackStack() },
                 )
             }
             composable(ROUTE_INBOX) {
@@ -308,17 +382,39 @@ private fun SignedInShell(
                 MaisScreen(
                     onOpenAccount = { navController.navigate(ROUTE_CONTA) },
                     onOpenClients = { navController.navigate(ROUTE_CLIENTES) },
-                    onOpenContracts = { navController.navigate(ROUTE_CONTRATOS) },
                     onOpenHistory = { navController.navigate(ROUTE_HISTORICO) },
                     onOpenTrash = { navController.navigate(ROUTE_LIXEIRA) },
-                    onOpenParametros = { navController.navigate(ROUTE_PARAMETROS) },
+                    onOpenFeriados = { navController.navigate(ROUTE_FERIADOS) },
                 )
             }
             composable(ROUTE_CLIENTES) {
-                ClientsScreen(onBack = { navController.popBackStack() })
+                ClientsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenClient = { clientId ->
+                        navController.navigate("clientes/$clientId")
+                    },
+                )
             }
+            composable(
+                route = ROUTE_CLIENTE_DETALHE,
+                arguments = listOf(
+                    navArgument("clientId") { type = NavType.StringType },
+                ),
+            ) { entry ->
+                ClientDetailScreen(
+                    clientId = entry.arguments?.getString("clientId") ?: "",
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            // Redirects of the routes the remediation retired: anything
+            // still naming them (saved state, an old link) lands on the
+            // module's new home instead of a dead end.
             composable(ROUTE_CONTRATOS) {
-                ContractsScreen(onBack = { navController.popBackStack() })
+                RedirectOnce {
+                    navController.navigate(ROUTE_CLIENTES) {
+                        popUpTo(ROUTE_CONTRATOS) { inclusive = true }
+                    }
+                }
             }
             composable(ROUTE_HISTORICO) {
                 HistoryScreen(
@@ -333,12 +429,25 @@ private fun SignedInShell(
             composable(ROUTE_LIXEIRA) {
                 TrashScreen(onBack = { navController.popBackStack() })
             }
-            composable(ROUTE_PARAMETROS) {
+            composable(ROUTE_FERIADOS) {
                 ParametrosScreen(onBack = { navController.popBackStack() })
+            }
+            composable(ROUTE_PARAMETROS) {
+                RedirectOnce {
+                    navController.navigate(ROUTE_FERIADOS) {
+                        popUpTo(ROUTE_PARAMETROS) { inclusive = true }
+                    }
+                }
             }
             composable(ROUTE_CONTA) {
                 AccountScreen(onBack = { navController.popBackStack() })
             }
         }
     }
+}
+
+/** A retired route's landing: fire the redirect once and render nothing. */
+@Composable
+private fun RedirectOnce(onRedirect: () -> Unit) {
+    LaunchedEffect(Unit) { onRedirect() }
 }

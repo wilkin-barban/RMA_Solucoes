@@ -73,6 +73,31 @@ fun AccountScreen(
         }
     }
 
+    // The downloaded guide goes to the app's cache and out through the
+    // system share sheet — the same route the Fechamento PDFs take. The
+    // card moved here from Parâmetros in the organization remediation
+    // (21/12/2026); Minha conta is where «Mais» now announces it.
+    val guideContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(state.guidePdf) {
+        val bytes = state.guidePdf ?: return@LaunchedEffect
+        val dir = java.io.File(guideContext.cacheDir, "guia").apply { mkdirs() }
+        val file = java.io.File(dir, "central-noturna-guia-primeiros-passos.pdf")
+        file.writeBytes(bytes)
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            guideContext, "${guideContext.packageName}.fileprovider", file,
+        )
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "Guia de primeiros passos — Central Noturna")
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        guideContext.startActivity(
+            android.content.Intent.createChooser(intent, "Abrir ou compartilhar o guia"),
+        )
+        viewModel.consumeGuide()
+    }
+
     // The one-time recovery codes take the whole screen, like the web
     // panel: they are never shown again, so nothing competes with them.
     if (state.recoveryCodes != null) {
@@ -336,6 +361,14 @@ fun AccountScreen(
                         },
                     )
                 }
+
+                // The operator guide (remediation 5): the same PDF the
+                // web's Suporte downloads, now living in Minha conta.
+                com.rmasolucoes.app.ui.components.GuideCard(
+                    isDownloading = state.isDownloadingGuide,
+                    error = state.guideError,
+                    onDownload = viewModel::downloadGuide,
+                )
 
                 Button(
                     onClick = viewModel::logout,
