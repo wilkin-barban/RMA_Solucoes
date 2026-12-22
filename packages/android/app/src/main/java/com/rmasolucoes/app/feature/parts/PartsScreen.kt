@@ -38,7 +38,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -86,6 +85,7 @@ import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.ClaraFilterChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -810,7 +810,7 @@ private fun PartFormContent(
             )
         } else {
             state.equipments.forEach { equipment ->
-                FilterChip(
+                ClaraFilterChip(
                     selected = draft.equipmentId == equipment.id,
                     onClick = { update { it.copy(equipmentId = equipment.id) } },
                     label = { Text(equipment.name) },

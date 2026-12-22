@@ -30,7 +30,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -71,6 +70,7 @@ import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
 import com.rmasolucoes.app.ui.components.MonthNavRow
 import com.rmasolucoes.app.ui.components.SingleContractBand
+import com.rmasolucoes.app.ui.components.ClaraFilterChip
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.theme.ClaraViolet
 import kotlinx.coroutines.delay
@@ -513,7 +513,7 @@ internal fun EntryVisitFields(state: EntriesUiState, viewModel: EntriesViewModel
     Text("Tipo", style = MaterialTheme.typography.labelLarge)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("BILLED" to "Cobrado", "UNBILLED_SERVICE" to "Sem cobrança", "ABSENCE" to "Ausência").forEach { (value, label) ->
-            FilterChip(
+            ClaraFilterChip(
                 selected = draft.attendance == value,
                 onClick = { update { it.copy(attendance = value) } },
                 label = { Text(label) },
@@ -525,12 +525,12 @@ internal fun EntryVisitFields(state: EntriesUiState, viewModel: EntriesViewModel
         Spacer(Modifier.height(12.dp))
         Text("Tratamento da cobrança", style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
+            ClaraFilterChip(
                 selected = draft.chargeTreatment == "INCLUDED",
                 onClick = { update { it.copy(chargeTreatment = "INCLUDED") } },
                 label = { Text("Incluído na mensalidade") },
             )
-            FilterChip(
+            ClaraFilterChip(
                 selected = draft.chargeTreatment == "EXTRA",
                 onClick = { update { it.copy(chargeTreatment = "EXTRA") } },
                 label = { Text("Extra") },
@@ -652,7 +652,7 @@ internal fun EntryEquipmentsPreview(state: EntriesUiState, viewModel: EntriesVie
         )
         else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             form.equipments.forEach { equipment ->
-                FilterChip(
+                ClaraFilterChip(
                     selected = draft.equipmentIds.contains(equipment.id),
                     onClick = {
                         update {

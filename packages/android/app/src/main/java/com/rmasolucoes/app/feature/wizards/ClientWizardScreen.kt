@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -35,6 +34,7 @@ import com.rmasolucoes.app.feature.contracts.DateField
 import com.rmasolucoes.app.feature.contracts.MoneyField
 import com.rmasolucoes.app.feature.contracts.TimeField
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.ClaraFilterChip
 
 /**
  * «Novo cliente e contrato» (organization remediation, 21/12/2026): the
@@ -131,13 +131,13 @@ private fun ContractStep(state: ClientWizardUiState, viewModel: ClientWizardView
     val form = state.contractForm
     Text(text = "Tipo de contrato", style = MaterialTheme.typography.titleSmall)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
+        ClaraFilterChip(
             selected = form.contractType == ContractFormLogic.TYPE_VARIABLE,
             onClick = { viewModel.onContractTypeChange(ContractFormLogic.TYPE_VARIABLE) },
             label = { Text("Variável") },
             enabled = !state.isBusy,
         )
-        FilterChip(
+        ClaraFilterChip(
             selected = form.contractType == ContractFormLogic.TYPE_FIXED,
             onClick = { viewModel.onContractTypeChange(ContractFormLogic.TYPE_FIXED) },
             label = { Text("Mensal fixo") },
@@ -155,13 +155,13 @@ private fun ContractStep(state: ClientWizardUiState, viewModel: ClientWizardView
     } else {
         Text(text = "Modalidade", style = MaterialTheme.typography.titleSmall)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
+            ClaraFilterChip(
                 selected = form.billingMode == ContractFormLogic.MODE_HOURLY,
                 onClick = { viewModel.onBillingModeChange(ContractFormLogic.MODE_HOURLY) },
                 label = { Text("Por hora desde a primeira visita") },
                 enabled = !state.isBusy,
             )
-            FilterChip(
+            ClaraFilterChip(
                 selected = form.billingMode == ContractFormLogic.MODE_RETAINER,
                 onClick = { viewModel.onBillingModeChange(ContractFormLogic.MODE_RETAINER) },
                 label = { Text("Abono com visitas incluídas") },
