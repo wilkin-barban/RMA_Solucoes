@@ -16,8 +16,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -25,6 +28,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -34,6 +39,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -48,15 +56,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.AlertContent
 import com.rmasolucoes.app.core.network.AlertPresentation
+import com.rmasolucoes.app.core.network.ClosingEventDto
 import com.rmasolucoes.app.core.network.ClosingErrorMessages
 import com.rmasolucoes.app.data.closings.ClosingLogic
 import com.rmasolucoes.app.data.closings.ClosingMonthData
 import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
+import com.rmasolucoes.app.data.contracts.ContractFormLogic
+import com.rmasolucoes.app.feature.contracts.ContractRateViewModel
 import com.rmasolucoes.app.ui.components.ContextChips
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.MonthNavRow
+import com.rmasolucoes.app.ui.components.SingleContractBand
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.theme.ClaraViolet
 import kotlinx.coroutines.delay
@@ -74,9 +87,17 @@ fun ClosingsScreen(
     deepLinkContractId: String? = null,
     deepLinkMonth: String? = null,
     viewModel: ClosingsViewModel = hiltViewModel(),
+    rateViewModel: ContractRateViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val vigenteDesde by rateViewModel.vigenteDesde.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    // The single-contract band's «vigente desde» (remediation 6).
+    val singleContract = state.selectedContext?.contracts?.singleOrNull()
+    LaunchedEffect(singleContract?.id, state.month) {
+        rateViewModel.load(singleContract?.id, state.month)
+    }
 
     LaunchedEffect(Unit) { viewModel.load() }
     LaunchedEffect(deepLinkContractId, deepLinkMonth) {
@@ -129,7 +150,7 @@ fun ClosingsScreen(
                 OutlinedButton(onClick = viewModel::load) { Text("Tentar novamente") }
             }
 
-            else -> ClosingsContent(state, viewModel)
+            else -> ClosingsContent(state, viewModel, vigenteDesde)
         }
 
         val data = state.monthData
@@ -144,6 +165,17 @@ fun ClosingsScreen(
         }
     }
 
+    ClosingDialogs(state, viewModel)
+}
+
+/**
+ * The Fechamento confirmation dialogs (create, forward transition,
+ * release a new payment), shared by the Fechamento screen and the
+ * closing wizard (organization remediation, 21/12/2026): the same
+ * confirmations, whichever surface asked for the action.
+ */
+@Composable
+internal fun ClosingDialogs(state: ClosingsUiState, viewModel: ClosingsViewModel) {
     if (state.pendingCreate) {
         AlertDialog(
             onDismissRequest = viewModel::dismissCreate,
@@ -225,7 +257,11 @@ private fun CenteredLoading(label: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ClosingsContent(state: ClosingsUiState, viewModel: ClosingsViewModel) {
+private fun ClosingsContent(
+    state: ClosingsUiState,
+    viewModel: ClosingsViewModel,
+    vigenteDesde: String? = null,
+) {
     val data = state.monthData
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -275,22 +311,26 @@ private fun ClosingsContent(state: ClosingsUiState, viewModel: ClosingsViewModel
                             } + if (contract.active) "" else " (inativo)"
                         },
                     )
+                } else {
+                    // One contract only: the quiet identifying band
+                    // instead of a one-chip selector (remediation 6).
+                    context.contracts.singleOrNull()?.let { contract ->
+                        Spacer(Modifier.height(10.dp))
+                        SingleContractBand(
+                            contractTypeLabel = ContractFormLogic.contractTypeLabel(contract),
+                            vigenteDesdeLabel = vigenteDesde?.let { EntryFormLogic.formatDateBr(it) },
+                        )
+                    }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                OutlinedButton(onClick = { viewModel.shiftMonth(-1) }) { Text("‹ Anterior") }
-                Text(
-                    text = BrFormat.monthLabel(state.month),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                OutlinedButton(onClick = { viewModel.shiftMonth(1) }) { Text("Próximo ›") }
-            }
+            // Month navigation: one-line buttons, month centred with
+            // its own weight (remediation 2).
+            MonthNavRow(
+                monthLabel = BrFormat.monthLabel(state.month),
+                onPrevious = { viewModel.shiftMonth(-1) },
+                onNext = { viewModel.shiftMonth(1) },
+            )
 
             if (state.cachedAtLabel != null) {
                 InfoBanner("Sem conexão — mostrando os dados de ${state.cachedAtLabel}. As ações do fechamento ficam disponíveis quando a conexão voltar.")
@@ -402,9 +442,19 @@ private fun ClosingsContent(state: ClosingsUiState, viewModel: ClosingsViewModel
 
             PaymentSection(state, viewModel, data)
 
+            // The history as one collapsible card, collapsed by default
+            // (organization remediation, 21/12/2026): the cycle's buttons
+            // close the screen, so the history steps out of their way.
+            if (closing.events.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                ClosingHistoryCard(events = closing.events)
+            }
+
             Spacer(Modifier.height(14.dp))
 
-            // Actions of the cycle, exactly the ones the server allows now.
+            // Actions of the cycle at the very end, exactly the ones the
+            // server allows now. (The invoice/payment register buttons
+            // stay inside their own sections, above.)
             val offline = state.readOnlyOffline
             ClosingLogic.transitionLabel(closing.state)?.let { label ->
                 Button(
@@ -433,52 +483,6 @@ private fun ClosingsContent(state: ClosingsUiState, viewModel: ClosingsViewModel
                     Text("  Gerando o PDF…")
                 } else {
                     Text("Baixar / compartilhar PDF")
-                }
-            }
-
-            if (closing.events.isNotEmpty()) {
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    "Histórico do fechamento",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(8.dp))
-                closing.events.forEach { event ->
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp),
-                    ) {
-                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            Text(
-                                ClosingLogic.eventLabel(event),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            val subtitle = ClosingLogic.eventSubtitle(event)
-                            if (subtitle.isNotBlank()) {
-                                Text(
-                                    subtitle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            event.reason?.takeIf { it.isNotBlank() }?.let { reason ->
-                                Text(
-                                    "Motivo: $reason",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Text(
-                                ClosingLogic.dateTimeLabel(event.createdAt),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -701,6 +705,96 @@ private fun PaymentHistoryLine(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * The closing's history as one collapsible card (organization
+ * remediation, 21/12/2026): the header always reads — title, event
+ * count and chevron — and the events unfold inside the same card,
+ * divided, only when the operator asks. Collapsed by default.
+ */
+@Composable
+private fun ClosingHistoryCard(events: List<ClosingEventDto>) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Histórico do fechamento",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                modifier = Modifier
+                    .background(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(50),
+                    )
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = if (events.size == 1) "1 evento" else "${events.size} eventos",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ClaraIndigo,
+                )
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = if (expanded) "Recolher histórico" else "Expandir histórico",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (expanded) {
+            events.forEachIndexed { index, event ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(
+                        ClosingLogic.eventLabel(event),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    val subtitle = ClosingLogic.eventSubtitle(event)
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    event.reason?.takeIf { it.isNotBlank() }?.let { reason ->
+                        Text(
+                            "Motivo: $reason",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        ClosingLogic.dateTimeLabel(event.createdAt),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
     }
 }
 
