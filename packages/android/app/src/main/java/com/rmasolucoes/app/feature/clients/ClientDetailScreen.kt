@@ -15,6 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -171,6 +173,25 @@ fun ClientDetailScreen(
                     onBack = onBack,
                 )
             }
+        }
+        // The detail's own create button (remediation round 2, 22/12/2026 —
+        // the approved mockup): contract and equipment creation integrated
+        // in the universal (+), calling the same functions the section-end
+        // buttons called, which are gone. Shown only over the main view:
+        // forms and sub-views keep the screen to themselves.
+        if (clientsState.form == null && !inContractsSubView && !contractsState.isLoading &&
+            contractsState.errorMessage == null && contractsState.isWritable
+        ) {
+            CreateFab(
+                actions = listOf(
+                    CreateAction("Novo contrato", Icons.Filled.Description) {
+                        contractsViewModel.openNewContract()
+                    },
+                    CreateAction("Novo equipamento", Icons.Filled.Settings) {
+                        contractsViewModel.openNewEquipment()
+                    },
+                ),
+            )
         }
         // The vigências view keeps its universal create button.
         if (contractsState.ratesContract != null && contractsState.rateForm == null &&

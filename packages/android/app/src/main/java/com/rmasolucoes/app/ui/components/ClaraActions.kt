@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -92,7 +93,7 @@ fun ContextChip(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        label = { Text(label) },
+        label = label,
     )
 }
 
@@ -116,13 +117,17 @@ fun ClaraFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    label: @Composable () -> Unit,
+    label: String,
 ) {
     FilterChip(
         selected = selected,
         onClick = onClick,
         enabled = enabled,
-        label = label,
+        // Remediation round 2 (22/12/2026): the label is rendered here, on one
+        // line, so no caller can ever split a word across two lines again —
+        // the «Outro/s» of the equipment form. A chip that does not fit wraps
+        // whole (FlowRow) or scrolls; it never breaks its own text.
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = if (selected) {
             {
                 Icon(

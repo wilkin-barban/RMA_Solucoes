@@ -813,7 +813,7 @@ private fun PartFormContent(
                 ClaraFilterChip(
                     selected = draft.equipmentId == equipment.id,
                     onClick = { update { it.copy(equipmentId = equipment.id) } },
-                    label = { Text(equipment.name) },
+                    label = equipment.name,
                     modifier = Modifier.padding(end = 8.dp, top = 4.dp),
                 )
             }
