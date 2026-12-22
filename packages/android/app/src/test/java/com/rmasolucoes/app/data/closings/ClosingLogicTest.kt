@@ -85,6 +85,58 @@ class ClosingLogicTest {
         assertFalse(ClosingLogic.canRegisterPayment(null))
     }
 
+    // --- The closing-flow audit gates (H-01 to H-05, 22/12/2026) ------------------
+
+    @Test
+    fun billingClosesInSentWithoutInvoiceOrBelowTheTotal() {
+        // H-02: no invoice registered yet.
+        assertTrue(ClosingLogic.billingBlocked(detail(state = "SENT", invoiceTotalCents = null, differenceCents = null)))
+        // H-01: invoice below the assessed total.
+        assertTrue(ClosingLogic.billingBlocked(detail(state = "SENT", invoiceTotalCents = 200_000, differenceCents = -19_000)))
+        // Invoice covering the total: the button stays open.
+        assertFalse(ClosingLogic.billingBlocked(detail(state = "SENT")))
+        assertFalse(ClosingLogic.billingBlocked(detail(state = "SENT", invoiceTotalCents = 240_000, differenceCents = 21_000)))
+        // The gate is SENT-only.
+        assertFalse(ClosingLogic.billingBlocked(detail(state = "DRAFT", invoiceTotalCents = null, differenceCents = null)))
+        assertFalse(ClosingLogic.billingBlocked(null))
+    }
+
+    @Test
+    fun paymentClosesInBilledWhenTheInvoiceFellBelowTheTotal() {
+        // H-03: the invoice was corrected downwards while BILLED.
+        val below = detail(invoiceTotalCents = 200_000, differenceCents = -19_000)
+        assertTrue(ClosingLogic.paymentBlocked(below))
+        assertFalse(ClosingLogic.canRegisterPayment(below))
+        assertTrue(ClosingLogic.PAYMENT_BLOCKED_TEXT.startsWith("Pagamento bloqueado: a fatura externa está abaixo do total apurado"))
+        // H-05's other half: a BILLED without any invoice cannot be paid either.
+        assertFalse(ClosingLogic.canRegisterPayment(detail(invoiceTotalCents = null, differenceCents = null)))
+        // Covering invoice: payment stays open.
+        assertFalse(ClosingLogic.paymentBlocked(detail()))
+        assertTrue(ClosingLogic.canRegisterPayment(detail()))
+    }
+
+    @Test
+    fun reopenedDraftKeepsItsInvoiceAndWarnsOnDivergence() {
+        // H-04: the kept invoice, read against the live total.
+        val kept = detail(state = "DRAFT", invoiceTotalCents = 219_000, differenceCents = null)
+        assertEquals(
+            "O total atual (R$ 2.000,00) difere da fatura registrada (R$ 2.190,00). " +
+                "Confira os valores antes de reenviar.",
+            ClosingLogic.draftInvoiceDivergenceText(kept, liveTotalCents = 200_000),
+        )
+        // Same total: the invoice is shown, without the warning.
+        assertNull(ClosingLogic.draftInvoiceDivergenceText(kept, liveTotalCents = 219_000))
+        // No kept invoice, or not a draft: nothing to warn about.
+        assertNull(
+            ClosingLogic.draftInvoiceDivergenceText(
+                detail(state = "DRAFT", invoiceTotalCents = null, differenceCents = null),
+                liveTotalCents = 200_000,
+            ),
+        )
+        assertNull(ClosingLogic.draftInvoiceDivergenceText(detail(state = "SENT"), liveTotalCents = 200_000))
+        assertNull(ClosingLogic.draftInvoiceDivergenceText(null, liveTotalCents = 200_000))
+    }
+
     // --- The invoice difference ---------------------------------------------------
 
     @Test

@@ -145,7 +145,8 @@ object ClosingLogic {
     fun historyUsable(status: String?): Boolean = status == "ok" || status == "pending_capture"
 
     fun canRegisterPayment(detail: ClosingDetailDto?): Boolean =
-        detail != null && detail.state == "BILLED" && historyUsable(detail.paymentHistoryStatus)
+        detail != null && detail.state == "BILLED" && historyUsable(detail.paymentHistoryStatus) &&
+            detail.invoiceNumber != null && !paymentBlocked(detail)
 
     /** Real recorded payments (the pending legacy preview is not one yet). */
     fun recordedPayments(detail: ClosingDetailDto): List<ClosingPaymentDto> =
@@ -217,12 +218,76 @@ object ClosingLogic {
     }
 
     /**
-     * The web wizard's billing block: a SENT closing whose external
-     * invoice is below the assessed total cannot be marked as billed
-     * until the invoice is corrected — the difference panel says why.
+     * The billing block (closing-flow audit H-01/H-02, 22/12/2026): a
+     * SENT closing cannot be marked as billed while it has no external
+     * invoice at all, or while the invoice is below the assessed total
+     * — the server answers 409 either way, so the UI closes the button
+     * first and says why next to it. The web disables the same button
+     * for the below-total case; the missing-invoice case is blocked
+     * here too (the web still leaves that one open — noted in the PR).
      */
-    fun wizardBillingBlocked(closing: ClosingDetailDto?): Boolean =
-        closing?.state == "SENT" && differenceKind(closing) == DifferenceKind.BELOW
+    fun billingBlocked(closing: ClosingDetailDto?): Boolean =
+        closing?.state == "SENT" &&
+            (closing.invoiceNumber == null || differenceKind(closing) == DifferenceKind.BELOW)
+
+    /** The web wizard's billing block, kept as the wizard's spelling. */
+    fun wizardBillingBlocked(closing: ClosingDetailDto?): Boolean = billingBlocked(closing)
+
+    /** Why «Marcar como faturado» is closed, in the operator's words. */
+    fun billingBlockReason(closing: ClosingDetailDto?): String? {
+        if (!billingBlocked(closing)) return null
+        return if (closing?.invoiceNumber == null) {
+            "Registre a fatura externa antes de marcar como faturado."
+        } else {
+            "A fatura externa está abaixo do total apurado. Corrija a fatura para poder marcar como faturado."
+        }
+    }
+
+    /**
+     * The payment block (audit H-03): in BILLED the invoice can be
+     * corrected below the assessed total, and the server then refuses
+     * the payment — the web hides its payment form in that case, so
+     * the app replaces the button with the web's own blocked text.
+     */
+    fun paymentBlocked(closing: ClosingDetailDto?): Boolean =
+        closing?.state == "BILLED" && differenceKind(closing) == DifferenceKind.BELOW
+
+    /** The web PaymentForm's blocked text, verbatim. */
+    const val PAYMENT_BLOCKED_TEXT: String =
+        "Pagamento bloqueado: a fatura externa está abaixo do total apurado e falta valor " +
+            "a cobrar. Corrija ou reemita a fatura, ou reabra o fechamento para corrigir o " +
+            "cálculo, antes de registrar o pagamento."
+
+    /**
+     * The wizard's payment block (audit H-05): a legacy BILLED closing
+     * without an invoice reaches REGISTER_PAYMENT, but there is
+     * nothing to pay against — step 3 shows the module's blocked text
+     * instead of opening the form the server would refuse.
+     */
+    fun wizardPaymentBlocked(closing: ClosingDetailDto?): Boolean =
+        closing?.state == "BILLED" && closing.invoiceNumber == null
+
+    /** The module's blocked text for a BILLED closing without an invoice. */
+    const val PAYMENT_NEEDS_INVOICE_TEXT: String =
+        "Registre a fatura externa antes de marcar o fechamento como pago."
+
+    // --- The invoice a reopen kept (audit H-04) ------------------------------
+
+    /**
+     * Reopening a closing keeps its registered invoice on the server
+     * (it is evidence, and it will be compared again on the next
+     * billing). While the closing is back in DRAFT, the invoice section
+     * shows it instead of pretending there is none — and, exactly as
+     * the web does (`invoiceDiverges`), warns when the live total no
+     * longer matches the kept invoice.
+     */
+    fun draftInvoiceDivergenceText(detail: ClosingDetailDto?, liveTotalCents: Long): String? {
+        if (detail?.state != "DRAFT") return null
+        val invoiceTotal = detail.invoiceTotalCents ?: return null
+        if (detail.invoiceNumber == null || invoiceTotal == liveTotalCents) return null
+        return "O total atual (${BrFormat.brl(liveTotalCents)}) difere da fatura registrada " +
+            "(${BrFormat.brl(invoiceTotal)}). Confira os valores antes de reenviar."
+    }
 
     // --- Operator formats ------------------------------------------------------
 

@@ -206,8 +206,16 @@ internal fun ClosingDialogs(state: ClosingsUiState, viewModel: ClosingsViewModel
                         "SENT" -> "Enviar o fechamento para conferência? O total de " +
                             "${state.monthData?.let { BrFormat.brl(it.totalCents) } ?: ""} fica congelado " +
                             "a partir daqui e os lançamentos do mês não podem mais mudar."
-                        "BILLED" -> "Marcar o fechamento como faturado? A fatura externa registrada " +
-                            "passa a ser o documento oficial deste fechamento."
+                        "BILLED" -> if (state.monthData?.closing?.invoiceNumber != null) {
+                            "Marcar o fechamento como faturado? A fatura externa registrada " +
+                                "passa a ser o documento oficial deste fechamento."
+                        } else {
+                            // The button is closed in this case (H-02); the
+                            // dialog never presupposes an invoice that is
+                            // not there if it is ever reached anyway.
+                            "Marcar o fechamento como faturado? Registre a fatura externa " +
+                                "antes de concluir esta etapa."
+                        }
                         else -> "Continuar com esta ação?"
                     },
                 )
@@ -456,12 +464,25 @@ private fun ClosingsContent(
             // server allows now. (The invoice/payment register buttons
             // stay inside their own sections, above.)
             val offline = state.readOnlyOffline
+            // «Marcar como faturado» closes while billing is blocked
+            // (no invoice, or invoice below the total — audit H-01/H-02):
+            // the reason stands right under the button, as the web's
+            // difference panel does for the same button.
+            val billingBlocked = ClosingLogic.billingBlocked(closing)
             ClosingLogic.transitionLabel(closing.state)?.let { label ->
                 Button(
                     onClick = viewModel::requestTransition,
-                    enabled = !offline,
+                    enabled = !offline && !billingBlocked,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(label) }
+                if (billingBlocked) {
+                    Text(
+                        ClosingLogic.billingBlockReason(closing) ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
             }
             if (ClosingLogic.canReopen(closing.state)) {
@@ -541,6 +562,30 @@ private fun InvoiceSection(state: ClosingsUiState, viewModel: ClosingsViewModel,
             Text("Fatura externa", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             when {
+                // A reopened draft keeps the invoice it had (audit H-04):
+                // show it, and warn when the live total no longer matches
+                // it — the web's `invoiceDiverges` warning, same words.
+                closing.state == "DRAFT" && closing.invoiceNumber != null -> {
+                    Text(
+                        "Este fechamento foi reaberto e a fatura registrada foi mantida:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    DetailLine("Número", closing.invoiceNumber ?: "")
+                    DetailLine("Total da fatura", closing.invoiceTotalCents?.let { BrFormat.brl(it) } ?: "")
+                    DetailLine(
+                        "Emissão",
+                        closing.invoiceIssuedAt?.let { EntryFormLogic.formatDateBr(it) } ?: "",
+                    )
+                    ClosingLogic.draftInvoiceDivergenceText(closing, data.totalCents)?.let { divergence ->
+                        Spacer(Modifier.height(10.dp))
+                        AppAlertCard(
+                            alert = AlertContent(title = "Confira os valores", body = divergence),
+                            kind = AppAlertKind.WARNING,
+                        )
+                    }
+                }
                 closing.state == "DRAFT" -> Text(
                     "O fechamento está em rascunho. Envie para conferência para registrar a fatura externa.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -637,7 +682,19 @@ private fun PaymentSection(state: ClosingsUiState, viewModel: ClosingsViewModel,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (!ClosingLogic.historyUsable(closing.paymentHistoryStatus)) {
+                    if (ClosingLogic.paymentBlocked(closing)) {
+                        // The invoice was corrected below the total in
+                        // BILLED (audit H-03): the web hides its payment
+                        // form here — the button becomes its blocked text.
+                        Spacer(Modifier.height(10.dp))
+                        AppAlertCard(
+                            alert = AlertContent(
+                                title = "Pagamento bloqueado",
+                                body = ClosingLogic.PAYMENT_BLOCKED_TEXT,
+                            ),
+                            kind = AppAlertKind.ERROR,
+                        )
+                    } else if (!ClosingLogic.historyUsable(closing.paymentHistoryStatus)) {
                         Spacer(Modifier.height(10.dp))
                         AppAlertCard(
                             alert = AlertContent(
