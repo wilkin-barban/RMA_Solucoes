@@ -74,13 +74,14 @@ android {
         // 4 = 1.1.0 (Fase 2 parity release),
         // 5 = 1.1.1 (button affordance: shared client selector, visible borders, tonal card actions),
         // 6 = 1.2.0 (organización y flujo: asistentes de creación desde el FAB de Inicio, selector de clientes con peek, contrato único siempre visible, Fechamento reorganizado y Mais reorganizado),
-        // 7 = 1.2.1 (gates del flujo de Fechamento H-01 a H-05: facturar y registrar pago bloqueados con el motivo visible cuando falta la fatura externa o está por debajo del total; fatura conservada al reabrir mostrada con aviso de divergencia).
-        versionCode = 7
-        versionName = "1.2.1"
+        // 7 = 1.2.1 (gates del flujo de Fechamento H-01 a H-05: facturar y registrar pago bloqueados con el motivo visible cuando falta la fatura externa o está por debajo del total; fatura conservada al reabrir mostrada con aviso de divergencia),
+        // 8 = 1.2.2 (chips de formulario y filtros con la especificación Clara de affordance (F-02): mismo contraste que los selectores de cliente; F-01 cerrado por verificación, sin cambios).
+        versionCode = 8
+        versionName = "1.2.2"
 
         buildConfigField("String", "API_BASE_URL", "\"$declaredApiBaseUrl\"")
-        buildConfigField("String", "APP_VERSION_NAME", "\"1.2.1\"")
-        buildConfigField("int", "APP_VERSION_CODE", "7")
+        buildConfigField("String", "APP_VERSION_NAME", "\"1.2.2\"")
+        buildConfigField("int", "APP_VERSION_CODE", "8")
     }
 
     signingConfigs {
