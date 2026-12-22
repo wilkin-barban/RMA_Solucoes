@@ -337,7 +337,7 @@ internal fun ClientForm(
  * operator actually typed, so a separator can never permute the next ones.
  */
 @Composable
-private fun CnpjField(
+internal fun CnpjField(
     value: String,
     onValueChange: (String) -> Unit,
     error: String?,

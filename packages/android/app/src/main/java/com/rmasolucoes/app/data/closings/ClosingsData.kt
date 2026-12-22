@@ -198,6 +198,32 @@ object ClosingLogic {
         }
     }
 
+    // --- The assisted closing's next action (the web's ClosingWizard) -------
+
+    /** What the closing wizard's last step offers to do, mirroring the web. */
+    enum class WizardNextAction { CREATE_DRAFT, TRANSITION, REGISTER_PAYMENT, NONE }
+
+    /**
+     * The one next action of a month's closing: with no closing, create
+     * the draft; in DRAFT/SENT, advance the forward transition; once
+     * BILLED, register the payment; once PAID (or in any other state),
+     * there is nothing left to offer.
+     */
+    fun wizardNextAction(closing: ClosingDetailDto?): WizardNextAction = when {
+        closing == null -> WizardNextAction.CREATE_DRAFT
+        closing.state == "DRAFT" || closing.state == "SENT" -> WizardNextAction.TRANSITION
+        closing.state == "BILLED" -> WizardNextAction.REGISTER_PAYMENT
+        else -> WizardNextAction.NONE
+    }
+
+    /**
+     * The web wizard's billing block: a SENT closing whose external
+     * invoice is below the assessed total cannot be marked as billed
+     * until the invoice is corrected — the difference panel says why.
+     */
+    fun wizardBillingBlocked(closing: ClosingDetailDto?): Boolean =
+        closing?.state == "SENT" && differenceKind(closing) == DifferenceKind.BELOW
+
     // --- Operator formats ------------------------------------------------------
 
     /**
