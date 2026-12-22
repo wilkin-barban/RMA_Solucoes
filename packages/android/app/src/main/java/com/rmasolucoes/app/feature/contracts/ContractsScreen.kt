@@ -28,7 +28,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -55,6 +54,7 @@ import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
+import com.rmasolucoes.app.ui.components.ClaraFilterChip
 /**
  * Contratos, vigências e equipamentos (Fase 2, increment 2) — since the
  * organization remediation (21/12/2026) this module lives inside the
@@ -454,13 +454,13 @@ internal fun ContractForm(state: ContractsUiState, viewModel: ContractsViewModel
         form.alert?.let { alert -> AppAlertCard(alert = alert) }
         Text(text = "Tipo de contrato", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
+            ClaraFilterChip(
                 selected = form.contractType == ContractFormLogic.TYPE_VARIABLE,
                 onClick = { viewModel.onContractTypeChange(ContractFormLogic.TYPE_VARIABLE) },
                 label = { Text("Variável") },
                 enabled = !form.isSaving,
             )
-            FilterChip(
+            ClaraFilterChip(
                 selected = form.contractType == ContractFormLogic.TYPE_FIXED,
                 onClick = { viewModel.onContractTypeChange(ContractFormLogic.TYPE_FIXED) },
                 label = { Text("Mensal fixo") },
@@ -478,13 +478,13 @@ internal fun ContractForm(state: ContractsUiState, viewModel: ContractsViewModel
         } else {
             Text(text = "Modalidade", style = MaterialTheme.typography.titleSmall)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
+                ClaraFilterChip(
                     selected = form.billingMode == ContractFormLogic.MODE_HOURLY,
                     onClick = { viewModel.onBillingModeChange(ContractFormLogic.MODE_HOURLY) },
                     label = { Text("Por hora desde a primeira visita") },
                     enabled = !form.isSaving,
                 )
-                FilterChip(
+                ClaraFilterChip(
                     selected = form.billingMode == ContractFormLogic.MODE_RETAINER,
                     onClick = { viewModel.onBillingModeChange(ContractFormLogic.MODE_RETAINER) },
                     label = { Text("Abono com visitas incluídas") },
@@ -823,7 +823,7 @@ internal fun EquipmentForm(state: ContractsUiState, viewModel: ContractsViewMode
         Text(text = "Categoria", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ContractFormLogic.EQUIPMENT_CATEGORIES.forEach { (value, label) ->
-                FilterChip(
+                ClaraFilterChip(
                     selected = form.category == value,
                     onClick = { viewModel.onEquipmentCategoryChange(value) },
                     label = { Text(label) },
@@ -834,7 +834,7 @@ internal fun EquipmentForm(state: ContractsUiState, viewModel: ContractsViewMode
         Text(text = "Cliente", style = MaterialTheme.typography.titleSmall)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(state.clients, key = { it.id }) { client ->
-                FilterChip(
+                ClaraFilterChip(
                     selected = form.clientId == client.id,
                     onClick = { viewModel.onEquipmentClientChange(client.id) },
                     label = { Text(client.name) },

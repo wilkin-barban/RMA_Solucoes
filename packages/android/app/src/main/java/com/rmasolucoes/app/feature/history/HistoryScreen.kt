@@ -23,7 +23,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +49,7 @@ import com.rmasolucoes.app.data.clients.ClientFormLogic
 import com.rmasolucoes.app.data.history.HistoryLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.CardActionButton
+import com.rmasolucoes.app.ui.components.ClaraFilterChip
 import java.io.File
 
 /**
@@ -285,14 +285,14 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(
+                ClaraFilterChip(
                     selected = filters.month.isEmpty(),
                     onClick = { viewModel.onMonthChange("") },
                     label = { Text("Todos") },
                 )
                 for (month in 1..12) {
                     val value = month.toString().padStart(2, '0')
-                    FilterChip(
+                    ClaraFilterChip(
                         selected = filters.month == value,
                         onClick = { viewModel.onMonthChange(value) },
                         label = { Text(value) },
@@ -302,17 +302,17 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
 
             Text("Tipo de contrato", style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
+                ClaraFilterChip(
                     selected = filters.contractType.isEmpty(),
                     onClick = { viewModel.onContractTypeChange("") },
                     label = { Text("Todos") },
                 )
-                FilterChip(
+                ClaraFilterChip(
                     selected = filters.contractType == "VARIABLE",
                     onClick = { viewModel.onContractTypeChange("VARIABLE") },
                     label = { Text("Variável") },
                 )
-                FilterChip(
+                ClaraFilterChip(
                     selected = filters.contractType == "FIXED_MONTHLY",
                     onClick = { viewModel.onContractTypeChange("FIXED_MONTHLY") },
                     label = { Text("Mensal fixo") },
@@ -321,17 +321,17 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
 
             Text("Pagamento", style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
+                ClaraFilterChip(
                     selected = filters.paymentStatus.isEmpty(),
                     onClick = { viewModel.onPaymentStatusChange("") },
                     label = { Text("Todos") },
                 )
-                FilterChip(
+                ClaraFilterChip(
                     selected = filters.paymentStatus == "pending",
                     onClick = { viewModel.onPaymentStatusChange("pending") },
                     label = { Text("Pendente") },
                 )
-                FilterChip(
+                ClaraFilterChip(
                     selected = filters.paymentStatus == "paid",
                     onClick = { viewModel.onPaymentStatusChange("paid") },
                     label = { Text("Pago") },
@@ -344,13 +344,13 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(
+                    ClaraFilterChip(
                         selected = filters.contractId == null,
                         onClick = { viewModel.onContractChange(null) },
                         label = { Text("Todos") },
                     )
                     state.contractOptions.forEach { (id, label) ->
-                        FilterChip(
+                        ClaraFilterChip(
                             selected = filters.contractId == id,
                             onClick = { viewModel.onContractChange(id) },
                             label = { Text(label) },

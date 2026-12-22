@@ -87,11 +87,42 @@ fun ContextChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    ClaraFilterChip(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        label = { Text(label) },
+    )
+}
+
+/**
+ * The chip of forms and filter bars, with the context selector's
+ * affordance spec (F-02 of the 1.2.1 live battery, 22/12/2026): the bare
+ * Material FilterChips in forms — equipment, contract type, attendance,
+ * holiday scope, history filters — kept the low-contrast default
+ * (unselected border \u22481.1:1, pale label) that 1.1.1 had already fixed
+ * for the context chips, so the same choice read strong in one screen
+ * and weak in another. One spec, one component: [ContextChipSpec]
+ * applied through here, so a selected chip is the filled primary with a
+ * check and an unselected one is white with the visible border and ink
+ * text everywhere. Only the look is shared; each caller's behaviour is
+ * untouched.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ClaraFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: @Composable () -> Unit,
+) {
     FilterChip(
         selected = selected,
         onClick = onClick,
         enabled = enabled,
-        label = { Text(label) },
+        label = label,
         leadingIcon = if (selected) {
             {
                 Icon(

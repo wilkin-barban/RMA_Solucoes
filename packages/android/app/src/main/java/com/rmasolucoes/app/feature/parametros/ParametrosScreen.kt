@@ -22,7 +22,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +49,7 @@ import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.ClaraFilterChip
 
 /**
  * Feriados (Fase 2, increment 5; renamed from Parâmetros in the
@@ -221,13 +221,13 @@ private fun HolidayList(state: ParametrosUiState, viewModel: ParametrosViewModel
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    FilterChip(
+                    ClaraFilterChip(
                         selected = state.yearFilter == null,
                         onClick = { viewModel.setYearFilter(null) },
                         label = { Text("Todos") },
                     )
                     state.years.forEach { year ->
-                        FilterChip(
+                        ClaraFilterChip(
                             selected = state.yearFilter == year,
                             onClick = { viewModel.setYearFilter(year) },
                             label = { Text(year.toString()) },
@@ -383,7 +383,7 @@ private fun HolidayForm(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HolidayLogic.SCOPES.forEach { (value, label) ->
-                FilterChip(
+                ClaraFilterChip(
                     selected = form.scope == value,
                     onClick = { onScopeChange(value) },
                     label = { Text(label) },
