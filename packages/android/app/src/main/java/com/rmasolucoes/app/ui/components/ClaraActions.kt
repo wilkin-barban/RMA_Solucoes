@@ -3,6 +3,7 @@ package com.rmasolucoes.app.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -212,7 +213,10 @@ fun MonthNavRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedButton(onClick = onPrevious) {
+        OutlinedButton(
+            onClick = onPrevious,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+        ) {
             Text("‹ Anterior", maxLines = 1, softWrap = false)
         }
         Text(
@@ -223,7 +227,10 @@ fun MonthNavRow(
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        OutlinedButton(onClick = onNext) {
+        OutlinedButton(
+            onClick = onNext,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+        ) {
             Text("Próximo ›", maxLines = 1, softWrap = false)
         }
     }
