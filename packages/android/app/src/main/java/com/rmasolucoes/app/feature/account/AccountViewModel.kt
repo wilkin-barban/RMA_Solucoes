@@ -7,6 +7,8 @@ import com.rmasolucoes.app.core.network.AccountErrorMessages
 import com.rmasolucoes.app.core.network.AccountGateway
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.AuthErrorMessages
+import com.rmasolucoes.app.core.network.GuideApiException
+import com.rmasolucoes.app.core.network.GuideGateway
 import com.rmasolucoes.app.core.network.MeDto
 import com.rmasolucoes.app.core.network.MfaEnableResultDto
 import com.rmasolucoes.app.core.network.MfaProofDto
@@ -65,6 +67,11 @@ data class AccountUiState(
     val recoveryConfirmError: String? = null,
     /** 2FA was disabled: every session was revoked; re-login comes next. */
     val mfaDisabled: Boolean = false,
+    /** The Guia de primeiros passos download (moved here from Parâmetros in the remediation). */
+    val isDownloadingGuide: Boolean = false,
+    /** The downloaded guide PDF, waiting for the screen to hand it to the share sheet. */
+    val guidePdf: ByteArray? = null,
+    val guideError: String? = null,
 )
 
 /**
@@ -99,6 +106,7 @@ class AccountViewModel @Inject constructor(
     private val gateway: AccountGateway,
     private val sessionManager: SessionManager,
     val updateManager: AppUpdateManager,
+    private val guideGateway: GuideGateway,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AccountUiState())
@@ -503,6 +511,28 @@ class AccountViewModel @Inject constructor(
 
     fun consumeNotice() {
         _uiState.update { it.copy(notice = null) }
+    }
+
+    /** The guide PDF of Suporte, for reading or sharing (read-only). */
+    fun downloadGuide() {
+        if (_uiState.value.isDownloadingGuide) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDownloadingGuide = true, guideError = null) }
+            try {
+                val bytes = guideGateway.guidePdf(sessionManager.validAccessToken())
+                _uiState.update { it.copy(isDownloadingGuide = false, guidePdf = bytes) }
+            } catch (error: GuideApiException) {
+                _uiState.update { it.copy(isDownloadingGuide = false, guideError = error.userMessage) }
+            } catch (error: NetworkException) {
+                _uiState.update { it.copy(isDownloadingGuide = false, guideError = error.userMessage) }
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isDownloadingGuide = false, guideError = AuthErrorMessages.UNKNOWN) }
+            }
+        }
+    }
+
+    fun consumeGuide() {
+        _uiState.update { it.copy(guidePdf = null) }
     }
 
     fun dismissPartialRevokeMessage() {

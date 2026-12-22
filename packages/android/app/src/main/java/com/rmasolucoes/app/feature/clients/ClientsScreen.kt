@@ -67,6 +67,7 @@ import com.rmasolucoes.app.ui.components.CreateFab
 @Composable
 fun ClientsScreen(
     onBack: () -> Unit,
+    onOpenClient: (String) -> Unit = {},
     viewModel: ClientsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -113,7 +114,7 @@ fun ClientsScreen(
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = { viewModel.load() }) { Text("Tentar novamente") }
                 }
-                else -> ClientsList(state = state, viewModel = viewModel)
+                else -> ClientsList(state = state, viewModel = viewModel, onOpenClient = onOpenClient)
             }
         }
         if (state.form == null && !state.isLoading && state.errorMessage == null && state.isWritable) {
@@ -125,6 +126,15 @@ fun ClientsScreen(
         }
     }
 
+    ClientTrashDialog(state = state, viewModel = viewModel)
+}
+
+/**
+ * The move-to-Lixeira confirmation, shared by the client list and the
+ * client detail (organization remediation, 21/12/2026).
+ */
+@Composable
+internal fun ClientTrashDialog(state: ClientsUiState, viewModel: ClientsViewModel) {
     state.pendingTrash?.let { client ->
         AlertDialog(
             onDismissRequest = { if (!state.isTrashing) viewModel.cancelTrash() },
@@ -156,7 +166,11 @@ fun ClientsScreen(
 }
 
 @Composable
-private fun ClientsList(state: ClientsUiState, viewModel: ClientsViewModel) {
+private fun ClientsList(
+    state: ClientsUiState,
+    viewModel: ClientsViewModel,
+    onOpenClient: (String) -> Unit = {},
+) {
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.padding(horizontal = 20.dp),
@@ -203,7 +217,10 @@ private fun ClientsList(state: ClientsUiState, viewModel: ClientsViewModel) {
                 items(state.visibleClients, key = { it.id }) { client ->
                     ClientRow(
                         client = client,
-                        onClick = { viewModel.openEdit(client) },
+                        // The row opens the client's detail — where its
+                        // contracts and equipments now live (remediation
+                        // 5); editing is one tap further, inside it.
+                        onClick = { onOpenClient(client.id) },
                     )
                 }
                 item { Spacer(Modifier.height(84.dp)) }
@@ -249,7 +266,7 @@ private fun ClientRow(client: ClientDto, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ClientForm(
+internal fun ClientForm(
     form: ClientFormState,
     onNameChange: (String) -> Unit,
     onCnpjChange: (String) -> Unit,
@@ -320,7 +337,7 @@ private fun ClientForm(
  * operator actually typed, so a separator can never permute the next ones.
  */
 @Composable
-private fun CnpjField(
+internal fun CnpjField(
     value: String,
     onValueChange: (String) -> Unit,
     error: String?,
@@ -372,7 +389,7 @@ private fun InfoBanner(text: String) {
 }
 
 @Composable
-private fun NoticeCard(text: String, onOk: () -> Unit) {
+internal fun NoticeCard(text: String, onOk: () -> Unit) {
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),

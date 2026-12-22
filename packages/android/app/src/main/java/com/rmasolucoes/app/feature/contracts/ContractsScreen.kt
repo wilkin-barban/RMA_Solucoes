@@ -1,6 +1,7 @@
 package com.rmasolucoes.app.feature.contracts
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,10 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,23 +30,21 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.AlertContent
 import com.rmasolucoes.app.core.network.ContractDto
 import com.rmasolucoes.app.core.network.EquipmentListItemDto
@@ -59,27 +55,20 @@ import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
-import com.rmasolucoes.app.ui.components.ContextChips
-import com.rmasolucoes.app.ui.components.CreateAction
-import com.rmasolucoes.app.ui.components.CreateFab
-
 /**
- * Contratos e equipamentos (Fase 2, increment 2): the web Parâmetros
- * module's management — contracts per client with the assistant-shaped
- * form (each modality shows only its own fields), vigências with the
- * server's chaining rules, and the client's equipments with their
- * usage. Creating goes through the universal round button in every
- * view, adapted to what the view creates.
+ * Contratos, vigências e equipamentos (Fase 2, increment 2) — since the
+ * organization remediation (21/12/2026) this module lives inside the
+ * client detail (feature.clients.ClientDetailScreen): the forms, the
+ * vigências list and the dialogs below are the same ones the old
+ * standalone «Contratos e equipamentos» screen rendered, now composed
+ * under the client's own header, with the contracts and equipments of
+ * the one client stacked in a single scroll (the approved mockup).
  */
-@Composable
-fun ContractsScreen(
-    onBack: () -> Unit,
-    viewModel: ContractsViewModel = hiltViewModel(),
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+/** The header title of each contracts sub-view, as the standalone screen showed them. */
+internal fun contractsHeaderTitle(state: ContractsUiState): String {
     val rateFormState = state.rateForm
-    val title = when {
+    return when {
         rateFormState != null ->
             if (rateFormState.editingId == null) "Nova vigência" else "Editar vigência"
         state.ratesContract != null -> "Vigências"
@@ -87,78 +76,29 @@ fun ContractsScreen(
         state.equipmentForm != null -> "Equipamentos"
         else -> "Contratos e equipamentos"
     }
-    val onHeaderBack: () -> Unit = when {
-        state.rateForm != null -> viewModel::closeRateForm
-        state.ratesContract != null -> viewModel::closeRates
-        state.contractForm != null -> viewModel::closeContractForm
-        state.equipmentForm != null -> viewModel::closeEquipmentForm
-        else -> onBack
-    }
+}
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onHeaderBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
-                }
-                Text(text = title, style = MaterialTheme.typography.headlineSmall)
-            }
-            when {
-                state.contractForm != null -> ContractForm(state = state, viewModel = viewModel)
-                state.rateForm != null -> RateForm(state = state, viewModel = viewModel)
-                state.equipmentForm != null -> EquipmentForm(state = state, viewModel = viewModel)
-                state.ratesContract != null -> RatesList(state = state, viewModel = viewModel)
-                state.isLoading -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator() }
-                state.errorMessage != null -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(text = state.errorMessage!!, style = MaterialTheme.typography.bodyLarge)
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { viewModel.refresh() }) { Text("Tentar novamente") }
-                }
-                else -> ContractsMain(state = state, viewModel = viewModel)
-            }
-        }
-        if (state.isWritable && !state.isLoading && state.errorMessage == null) {
-            when {
-                state.ratesContract != null && state.rateForm == null -> CreateFab(
-                    actions = listOf(
-                        CreateAction("Nova vigência", Icons.Filled.Schedule) { viewModel.openNewRate() },
-                    ),
-                )
-                state.contractForm == null && state.equipmentForm == null && state.ratesContract == null ->
-                    CreateFab(
-                        actions = when (state.section) {
-                            ContractsSection.CONTRACTS -> listOf(
-                                CreateAction("Novo contrato", Icons.Filled.Description) {
-                                    viewModel.openNewContract()
-                                },
-                            )
-                            ContractsSection.EQUIPMENTS -> listOf(
-                                CreateAction("Novo equipamento", Icons.Filled.Build) {
-                                    viewModel.openNewEquipment()
-                                },
-                            )
-                        },
-                    )
-            }
-        }
-    }
+/** True while the contracts module is in one of its sub-views (a form or the vigências). */
+internal fun contractsInSubView(state: ContractsUiState): Boolean =
+    state.contractForm != null || state.rateForm != null ||
+        state.equipmentForm != null || state.ratesContract != null
 
+/** The contracts module's back cascade: close the innermost sub-view first. */
+internal fun contractsBackAction(
+    state: ContractsUiState,
+    viewModel: ContractsViewModel,
+    fallback: () -> Unit,
+): () -> Unit = when {
+    state.rateForm != null -> viewModel::closeRateForm
+    state.ratesContract != null -> viewModel::closeRates
+    state.contractForm != null -> viewModel::closeContractForm
+    state.equipmentForm != null -> viewModel::closeEquipmentForm
+    else -> fallback
+}
+
+/** The contracts confirmations, shared by every surface that hosts the module. */
+@Composable
+internal fun ContractsDialogs(state: ContractsUiState, viewModel: ContractsViewModel) {
     state.pendingTrashContract?.let { contract ->
         AlertDialog(
             onDismissRequest = { if (!state.isTrashing) viewModel.cancelTrashContract() },
@@ -248,56 +188,39 @@ fun ContractsScreen(
     }
 }
 
+/**
+ * The integrated main view of the client detail (organization
+ * remediation, 21/12/2026 — the approved mockup): the client's contracts
+ * and equipments stacked in one scroll, each section closing with its
+ * own create button, instead of the old screen's tabbed sections behind
+ * a client selector.
+ */
 @Composable
-private fun ContractsMain(state: ContractsUiState, viewModel: ContractsViewModel) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // The shared client selector (affordance audit, 21/12/2026).
-            ContextChips(
-                label = "Cliente",
-                items = state.clients,
-                isSelected = { it.id == state.selectedClientId },
-                onSelect = { viewModel.selectClient(it.id) },
-                itemLabel = { it.name },
+internal fun ContractsIntegratedMain(state: ContractsUiState, viewModel: ContractsViewModel) {
+    Column(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (state.cachedAtLabel != null) {
+            InfoBanner(
+                "Sem conexão — mostrando os dados de ${state.cachedAtLabel}. " +
+                    "As alterações ficam disponíveis quando a conexão voltar.",
             )
-            if (state.cachedAtLabel != null) {
-                InfoBanner(
-                    "Sem conexão — mostrando os dados de ${state.cachedAtLabel}. " +
-                        "As alterações ficam disponíveis quando a conexão voltar.",
-                )
-            }
-            state.notice?.let { notice ->
-                NoticeCard(notice) { viewModel.dismissNotice() }
-            }
-            state.listAlert?.let { alert ->
-                AppAlertCard(alert = alert, onDismiss = { viewModel.dismissListAlert() })
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = state.section == ContractsSection.CONTRACTS,
-                    onClick = { viewModel.selectSection(ContractsSection.CONTRACTS) },
-                    label = { Text("Contratos") },
-                )
-                FilterChip(
-                    selected = state.section == ContractsSection.EQUIPMENTS,
-                    onClick = { viewModel.selectSection(ContractsSection.EQUIPMENTS) },
-                    label = { Text("Equipamentos") },
-                )
-            }
         }
-        Spacer(Modifier.height(12.dp))
+        state.notice?.let { notice ->
+            NoticeCard(notice) { viewModel.dismissNotice() }
+        }
+        state.listAlert?.let { alert ->
+            AppAlertCard(alert = alert, onDismiss = { viewModel.dismissListAlert() })
+        }
         when {
             state.listLoading -> Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 24.dp),
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
-            state.listError != null -> Column(
-                modifier = Modifier.padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+            state.listError != null -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = state.listError,
                     style = MaterialTheme.typography.bodyMedium,
@@ -305,45 +228,69 @@ private fun ContractsMain(state: ContractsUiState, viewModel: ContractsViewModel
                 )
                 Button(onClick = { viewModel.refresh() }) { Text("Tentar novamente") }
             }
-            state.section == ContractsSection.CONTRACTS -> ContractsList(state, viewModel)
-            else -> EquipmentsList(state, viewModel)
+            else -> {
+                Text(
+                    text = "Contratos",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (state.contracts.isEmpty()) {
+                    Text(
+                        text = "Nenhum contrato para este cliente.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                state.contracts.forEach { contract ->
+                    IntegratedContractCard(
+                        contract = contract,
+                        rates = state.ratesByContract[contract.id] ?: emptyList(),
+                        writable = state.isWritable,
+                        onRates = { viewModel.openRates(contract) },
+                        onEdit = { viewModel.openEditContract(contract) },
+                        onTrash = { viewModel.requestTrashContract(contract) },
+                    )
+                }
+                if (state.isWritable) {
+                    OutlinedButton(
+                        onClick = { viewModel.openNewContract() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("+ Novo contrato") }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Equipamentos",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (state.equipments.isEmpty()) {
+                    Text(
+                        text = "Nenhum equipamento para este cliente.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                state.equipments.forEach { equipment ->
+                    IntegratedEquipmentRow(
+                        equipment = equipment,
+                        writable = state.isWritable,
+                        onClick = { viewModel.openEditEquipment(equipment) },
+                    )
+                }
+                if (state.isWritable) {
+                    OutlinedButton(
+                        onClick = { viewModel.openNewEquipment() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("+ Novo equipamento") }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun ContractsList(state: ContractsUiState, viewModel: ContractsViewModel) {
-    if (state.contracts.isEmpty()) {
-        Text(
-            text = "Nenhum contrato para este cliente. Toque em + para criar o primeiro.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-        return
-    }
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(state.contracts, key = { it.id }) { contract ->
-            ContractCard(
-                contract = contract,
-                rates = state.ratesByContract[contract.id] ?: emptyList(),
-                writable = state.isWritable,
-                onRates = { viewModel.openRates(contract) },
-                onEdit = { viewModel.openEditContract(contract) },
-                onTrash = { viewModel.requestTrashContract(contract) },
-            )
-        }
-        item { Spacer(Modifier.height(84.dp)) }
-    }
-}
-
-@Composable
-private fun ContractCard(
+private fun IntegratedContractCard(
     contract: ContractDto,
     rates: List<RateDto>,
     writable: Boolean,
@@ -361,21 +308,55 @@ private fun ContractCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .background(
+                            color = if (contract.active) {
+                                Color(0xFFE2F2E6)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            shape = RoundedCornerShape(50),
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = if (contract.active) "Ativo" else "Inativo",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (contract.active) {
+                            Color(0xFF1F7A33)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                Text(
+                    text = ContractFormLogic.contractTypeLabel(contract),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             Text(
-                text = ContractFormLogic.contractLabel(contract, rates),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = ContractFormLogic.contractTermsLine(contract),
+                text = integratedTermsLine(contract),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                text = "Contrato ${contract.id.take(8)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            val todayIso = java.time.LocalDate.now().toString()
+            val currentRate = RateFormLogic.rateCoveringDate(rates, todayIso)
+                ?: rates.filter { it.effectiveFrom <= todayIso }.maxByOrNull { it.effectiveFrom }
+                ?: rates.minByOrNull { it.effectiveFrom }
+            if (currentRate != null) {
+                Text(
+                    text = "Vigência atual desde ${EntryFormLogic.formatDateBr(currentRate.effectiveFrom)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CardActionButton(onClick = onRates) { Text("Vigências") }
                 if (writable) {
@@ -387,78 +368,56 @@ private fun ContractCard(
     }
 }
 
-@Composable
-private fun EquipmentsList(state: ContractsUiState, viewModel: ContractsViewModel) {
-    if (state.equipments.isEmpty()) {
-        Text(
-            text = "Nenhum equipamento para este cliente. Toque em + para cadastrar o primeiro.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-        return
-    }
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(state.equipments, key = { it.id }) { equipment ->
-            EquipmentCard(
-                equipment = equipment,
-                writable = state.isWritable,
-                onEdit = { viewModel.openEditEquipment(equipment) },
-                onDelete = { viewModel.requestDeleteEquipment(equipment) },
-            )
-        }
-        item { Spacer(Modifier.height(84.dp)) }
-    }
+/** The mockup's friendly terms line for the integrated contract card. */
+private fun integratedTermsLine(contract: ContractDto): String = when {
+    contract.contractType == ContractFormLogic.TYPE_FIXED ->
+        "Mensalidade de ${BrFormat.brl(contract.monthlyFeeCents)}/mês · prazo de ${contract.paymentTermDays} dias"
+    contract.billingMode == ContractFormLogic.MODE_RETAINER ->
+        "Cota de ${contract.includedVisits} visitas incluídas · ${BrFormat.brl(contract.retainerFeeCents)}/mês"
+    else -> "Cobrança por hora · prazo de ${contract.paymentTermDays} dias"
 }
 
 @Composable
-private fun EquipmentCard(
+private fun IntegratedEquipmentRow(
     equipment: EquipmentListItemDto,
     writable: Boolean,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
+    onClick: () -> Unit,
 ) {
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = writable) { onClick() },
     ) {
-        Column(
+        Row(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = equipment.name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = ContractFormLogic.equipmentCategoryLabel(equipment.category),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = equipmentUsageLine(equipment),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (writable) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CardActionButton(onClick = onEdit) { Text("Editar") }
-                    CardDangerActionButton(onClick = onDelete) { Text("Excluir") }
-                }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = equipment.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = equipmentUsageLine(equipment),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
 
-private fun equipmentUsageLine(equipment: EquipmentListItemDto): String {
+internal fun equipmentUsageLine(equipment: EquipmentListItemDto): String {
     val usage = equipment.usage ?: return "Sem visitas ainda"
     if (usage.visits == 0) return "Sem visitas ainda"
     val visits = if (usage.visits == 1) "1 visita" else "${usage.visits} visitas"
@@ -469,7 +428,7 @@ private fun equipmentUsageLine(equipment: EquipmentListItemDto): String {
 // ── Contract form: the assistant, as fields ─────────────────────────────
 
 @Composable
-private fun ContractForm(state: ContractsUiState, viewModel: ContractsViewModel) {
+internal fun ContractForm(state: ContractsUiState, viewModel: ContractsViewModel) {
     val form = state.contractForm ?: return
     Column(
         modifier = Modifier
@@ -606,7 +565,7 @@ private fun ContractForm(state: ContractsUiState, viewModel: ContractsViewModel)
 // ── Vigências ────────────────────────────────────────────────────────────
 
 @Composable
-private fun RatesList(state: ContractsUiState, viewModel: ContractsViewModel) {
+internal fun RatesList(state: ContractsUiState, viewModel: ContractsViewModel) {
     val contract = state.ratesContract ?: return
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -704,7 +663,7 @@ private fun RateCard(
 }
 
 @Composable
-private fun RateForm(state: ContractsUiState, viewModel: ContractsViewModel) {
+internal fun RateForm(state: ContractsUiState, viewModel: ContractsViewModel) {
     val form = state.rateForm ?: return
     Column(
         modifier = Modifier
@@ -837,7 +796,7 @@ private fun RateForm(state: ContractsUiState, viewModel: ContractsViewModel) {
 // ── Equipment form ───────────────────────────────────────────────────────
 
 @Composable
-private fun EquipmentForm(state: ContractsUiState, viewModel: ContractsViewModel) {
+internal fun EquipmentForm(state: ContractsUiState, viewModel: ContractsViewModel) {
     val form = state.equipmentForm ?: return
     Column(
         modifier = Modifier
@@ -922,7 +881,7 @@ private fun EquipmentForm(state: ContractsUiState, viewModel: ContractsViewModel
  * masked text with its selection, so typing can never permute digits.
  */
 @Composable
-private fun MoneyField(
+internal fun MoneyField(
     label: String,
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
@@ -943,7 +902,7 @@ private fun MoneyField(
 }
 
 @Composable
-private fun DateField(
+internal fun DateField(
     label: String,
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
@@ -962,7 +921,7 @@ private fun DateField(
 }
 
 @Composable
-private fun TimeField(
+internal fun TimeField(
     label: String,
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,

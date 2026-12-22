@@ -7,8 +7,6 @@ import com.rmasolucoes.app.core.network.AlertContent
 import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.AuthErrorMessages
-import com.rmasolucoes.app.core.network.GuideApiException
-import com.rmasolucoes.app.core.network.GuideGateway
 import com.rmasolucoes.app.core.network.HolidayApiException
 import com.rmasolucoes.app.core.network.HolidayCreateDto
 import com.rmasolucoes.app.core.network.HolidayDto
@@ -56,10 +54,6 @@ data class ParametrosUiState(
     val notice: String? = null,
     /** A failed action over the loaded screen: one panel, never stacked. */
     val actionError: AlertContent? = null,
-    val isDownloadingGuide: Boolean = false,
-    /** The downloaded guide PDF, waiting for the screen to hand it to the share sheet. */
-    val guidePdf: ByteArray? = null,
-    val guideError: String? = null,
 ) {
     val visibleHolidays: List<HolidayDto> get() = HolidayLogic.filterByYear(holidays, yearFilter)
     val years: List<Int> get() = HolidayLogic.years(holidays)
@@ -69,7 +63,8 @@ data class ParametrosUiState(
 }
 
 /**
- * Parâmetros (Fase 2, increment 5): the web panel's global holiday
+ * Feriados (Fase 2, increment 5; renamed from Parâmetros in the
+ * organization remediation, 21/12/2026): the web panel's global holiday
  * calendar on the phone — every date with its scope and its active
  * state, create (an upsert on the date, announced beforehand), edit of
  * name and scope with the date immutable, the enabled toggle and the
@@ -77,15 +72,12 @@ data class ParametrosUiState(
  * when another operator changed the row first, the server refuses with
  * `holiday_version_conflict`, nothing is overwritten, and the list is
  * re-read so the operator reviews the current values, exactly like the
- * web panel. The screen also carries the guide PDF download (increment
- * 6's optional documental extra): the same file the web's Suporte
- * serves, read-only.
+ * web panel. The guide PDF download that shared this model moved to
+ * Minha conta in the same remediation.
  */
 @HiltViewModel
 class ParametrosViewModel @Inject constructor(
     private val repository: HolidaysRepository,
-    private val guideGateway: GuideGateway,
-    private val sessionManager: com.rmasolucoes.app.data.session.SessionManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ParametrosUiState())
@@ -260,26 +252,6 @@ class ParametrosViewModel @Inject constructor(
                 if (error is HolidayApiException && error.code == "holiday_version_conflict") load()
             }
         }
-    }
-
-    /** The guide PDF of Suporte, for reading or sharing (read-only). */
-    fun downloadGuide() {
-        if (_uiState.value.isDownloadingGuide) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isDownloadingGuide = true, guideError = null) }
-            try {
-                val bytes = guideGateway.guidePdf(sessionManager.validAccessToken())
-                _uiState.update { it.copy(isDownloadingGuide = false, guidePdf = bytes) }
-            } catch (error: GuideApiException) {
-                _uiState.update { it.copy(isDownloadingGuide = false, guideError = error.userMessage) }
-            } catch (error: Exception) {
-                _uiState.update { it.copy(isDownloadingGuide = false, guideError = messageOf(error)) }
-            }
-        }
-    }
-
-    fun consumeGuide() {
-        _uiState.update { it.copy(guidePdf = null) }
     }
 
     fun consumeNotice() {

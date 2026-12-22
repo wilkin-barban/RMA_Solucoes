@@ -226,6 +226,16 @@ class ClientsViewModel @Inject constructor(
         _uiState.update { it.copy(pendingTrash = client) }
     }
 
+    /**
+     * The same move to the Lixeira, asked from the client's detail
+     * header (organization remediation, 21/12/2026), where no edit form
+     * needs to be open first.
+     */
+    fun requestTrashClient(client: ClientDto) {
+        if (!_uiState.value.isWritable) return
+        _uiState.update { it.copy(pendingTrash = client) }
+    }
+
     fun cancelTrash() {
         _uiState.update { it.copy(pendingTrash = null) }
     }

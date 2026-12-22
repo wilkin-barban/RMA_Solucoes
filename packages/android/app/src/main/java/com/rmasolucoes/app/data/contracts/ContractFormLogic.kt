@@ -410,4 +410,32 @@ object RateFormLogic {
     /** The pauses line of a vigência card. */
     fun pausesLine(rate: RateDto): String =
         "Pausas: almoço ${rate.lunchMinutes} min · janta ${rate.dinnerMinutes} min"
+
+    // ── Which vigência is in force (organization remediation, 21/12/2026) ──
+
+    /**
+     * The vigência covering [isoDate] (an ISO date): started on or before
+     * it and not yet ended on it. When several cover the day — the server
+     * forbids overlaps, so this is only belt and braces — the latest
+     * start wins, which is also the one the server prices with.
+     */
+    fun rateCoveringDate(rates: List<RateDto>, isoDate: String): RateDto? =
+        rates.filter { rate ->
+            rate.effectiveFrom <= isoDate && (rate.effectiveTo == null || rate.effectiveTo >= isoDate)
+        }.maxByOrNull { it.effectiveFrom }
+
+    /**
+     * The vigência in force for a whole month (a «2026-12» key): the one
+     * covering any day of it — a vigência that starts mid-month is the
+     * month's current one, so the check runs against the month's last
+     * day with the end still reaching the month's first day. Null when
+     * no vigência touches the month at all.
+     */
+    fun rateCoveringMonth(rates: List<RateDto>, monthKey: String): RateDto? {
+        val monthStart = "$monthKey-01"
+        val monthEnd = java.time.LocalDate.parse(monthStart).plusMonths(1).minusDays(1).toString()
+        return rates.filter { rate ->
+            rate.effectiveFrom <= monthEnd && (rate.effectiveTo == null || rate.effectiveTo >= monthStart)
+        }.maxByOrNull { it.effectiveFrom }
+    }
 }

@@ -16,8 +16,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -71,6 +73,9 @@ fun DashboardScreen(
     onOpenInbox: () -> Unit,
     onOpenLancamentos: () -> Unit,
     onOpenFechamento: () -> Unit,
+    onOpenClientWizard: () -> Unit = {},
+    onOpenEntryWizard: () -> Unit = {},
+    onOpenClosingWizard: () -> Unit = {},
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -319,11 +324,19 @@ fun DashboardScreen(
         }
 
         // The universal create button (see CreateFab): from the
-        // Dashboard, creating means a new entry — it leads to
-        // Lançamentos, where the entry is actually created.
+        // Dashboard it opens the three wizards of the web's Visão geral
+        // (organization remediation, 21/12/2026 — the approved mockup,
+        // in its top-to-bottom order): the assisted closing, a new entry
+        // and a new client with its contract.
         CreateFab(
             actions = listOf(
-                CreateAction("Novo lançamento", Icons.Filled.Add, onOpenLancamentos),
+                CreateAction(
+                    "Fechamento assistido",
+                    Icons.AutoMirrored.Filled.ReceiptLong,
+                    onOpenClosingWizard,
+                ),
+                CreateAction("Novo lançamento", Icons.Filled.Add, onOpenEntryWizard),
+                CreateAction("Novo cliente e contrato", Icons.Filled.PersonAdd, onOpenClientWizard),
             ),
         )
     }

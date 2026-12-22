@@ -64,9 +64,13 @@ import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
+import com.rmasolucoes.app.data.contracts.ContractFormLogic
+import com.rmasolucoes.app.feature.contracts.ContractRateViewModel
 import com.rmasolucoes.app.ui.components.ContextChips
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.MonthNavRow
+import com.rmasolucoes.app.ui.components.SingleContractBand
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.theme.ClaraViolet
 import kotlinx.coroutines.delay
@@ -85,8 +89,17 @@ fun EntriesScreen(
     deepLinkContractId: String? = null,
     deepLinkMonth: String? = null,
     viewModel: EntriesViewModel = hiltViewModel(),
+    rateViewModel: ContractRateViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val vigenteDesde by rateViewModel.vigenteDesde.collectAsStateWithLifecycle()
+
+    // The single-contract band's «vigente desde»: read only when the
+    // selected client has exactly one contract to identify.
+    val singleContract = state.selectedContext?.contracts?.singleOrNull()
+    LaunchedEffect(singleContract?.id, state.month) {
+        rateViewModel.load(singleContract?.id, state.month)
+    }
 
     LaunchedEffect(Unit) { viewModel.load() }
     LaunchedEffect(deepLinkContractId, deepLinkMonth) {
@@ -120,7 +133,7 @@ fun EntriesScreen(
                 OutlinedButton(onClick = viewModel::load) { Text("Tentar novamente") }
             }
 
-            else -> EntriesListContent(state, viewModel, onOpenParts)
+            else -> EntriesListContent(state, viewModel, onOpenParts, vigenteDesde)
         }
 
         if (state.form == null && state.monthData != null && !state.readOnlyOffline && !state.monthClosed) {
@@ -135,19 +148,7 @@ fun EntriesScreen(
         }
     }
 
-    state.pendingLongVisit?.let { message ->
-        AlertDialog(
-            onDismissRequest = viewModel::dismissLongVisit,
-            title = { Text("Atendimento longo") },
-            text = { Text(message) },
-            confirmButton = {
-                Button(onClick = viewModel::confirmLongVisitSave) { Text("Salvar mesmo assim") }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissLongVisit) { Text("Cancelar") }
-            },
-        )
-    }
+    LongVisitDialog(state, viewModel)
 
     state.pendingDelete?.let { item ->
         AlertDialog(
@@ -191,6 +192,7 @@ private fun EntriesListContent(
     state: EntriesUiState,
     viewModel: EntriesViewModel,
     onOpenParts: (item: EntryListItem, clientId: String, monthClosed: Boolean, readOnly: Boolean) -> Unit,
+    vigenteDesde: String? = null,
 ) {
     val data = state.monthData
     PullToRefreshBox(
@@ -242,23 +244,26 @@ private fun EntriesListContent(
                             } + if (contract.active) "" else " (inativo)"
                         },
                     )
+                } else {
+                    // One contract only: nothing to choose — the contract
+                    // stays identified in the quiet band (remediation 6).
+                    context.contracts.singleOrNull()?.let { contract ->
+                        Spacer(Modifier.height(10.dp))
+                        SingleContractBand(
+                            contractTypeLabel = ContractFormLogic.contractTypeLabel(contract),
+                            vigenteDesdeLabel = vigenteDesde?.let { EntryFormLogic.formatDateBr(it) },
+                        )
+                    }
                 }
             }
 
-            // Month navigation.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                OutlinedButton(onClick = { viewModel.shiftMonth(-1) }) { Text("‹ Anterior") }
-                Text(
-                    text = BrFormat.monthLabel(state.month),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                OutlinedButton(onClick = { viewModel.shiftMonth(1) }) { Text("Próximo ›") }
-            }
+            // Month navigation: one-line buttons, the month centred with
+            // its own weight (remediation 2).
+            MonthNavRow(
+                monthLabel = BrFormat.monthLabel(state.month),
+                onPrevious = { viewModel.shiftMonth(-1) },
+                onNext = { viewModel.shiftMonth(1) },
+            )
 
             if (state.cachedAtLabel != null) {
                 InfoBanner("Sem conexão — mostrando os dados de ${state.cachedAtLabel}. As alterações ficam disponíveis quando a conexão voltar.")
@@ -483,6 +488,269 @@ private fun InfoBanner(text: String) {
     }
 }
 
+
+/**
+ * The visit-data section of the entry form (date, type, charge
+ * treatment, times, pauses, holiday): step 2 of the entry wizard,
+ * and the first half of the standalone form (remediation 1).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun EntryVisitFields(state: EntriesUiState, viewModel: EntriesViewModel) {
+    val form = state.form ?: return
+    val draft = form.draft
+    val fixedMonthly = state.monthData?.fixedMonthly == true
+
+    fun update(transform: (EntryDraft) -> EntryDraft) = viewModel.updateDraft(transform(draft))
+
+    MaskedDateField(
+        label = "Data",
+        value = draft.dateBr,
+        onValueChange = { formatted -> update { it.copy(dateBr = formatted) } },
+    )
+    Spacer(Modifier.height(12.dp))
+
+    Text("Tipo", style = MaterialTheme.typography.labelLarge)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("BILLED" to "Cobrado", "UNBILLED_SERVICE" to "Sem cobrança", "ABSENCE" to "Ausência").forEach { (value, label) ->
+            FilterChip(
+                selected = draft.attendance == value,
+                onClick = { update { it.copy(attendance = value) } },
+                label = { Text(label) },
+            )
+        }
+    }
+
+    if (fixedMonthly) {
+        Spacer(Modifier.height(12.dp))
+        Text("Tratamento da cobrança", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = draft.chargeTreatment == "INCLUDED",
+                onClick = { update { it.copy(chargeTreatment = "INCLUDED") } },
+                label = { Text("Incluído na mensalidade") },
+            )
+            FilterChip(
+                selected = draft.chargeTreatment == "EXTRA",
+                onClick = { update { it.copy(chargeTreatment = "EXTRA") } },
+                label = { Text("Extra") },
+            )
+        }
+    }
+
+    if (draft.attendance != "ABSENCE") {
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f)) {
+                MaskedTimeField(
+                    label = "Início",
+                    value = draft.start,
+                    onValueChange = { formatted -> update { it.copy(start = formatted) } },
+                )
+            }
+            Box(Modifier.weight(1f)) {
+                MaskedTimeField(
+                    label = "Fim",
+                    value = draft.end,
+                    onValueChange = { formatted -> update { it.copy(end = formatted) } },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text("Pausas e feriado", style = MaterialTheme.typography.labelLarge)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(
+                    value = draft.lunch,
+                    role = Role.Checkbox,
+                    onValueChange = { checked -> update { it.copy(lunch = checked) } },
+                ),
+        ) {
+            Checkbox(checked = draft.lunch, onCheckedChange = null)
+            Text("Almoço (1h)")
+        }
+        if (draft.lunch) {
+            OutlinedTextField(
+                value = draft.lunchMinutesText,
+                onValueChange = { value -> update { it.copy(lunchMinutesText = value.filter { c -> c.isDigit() }.take(4)) } },
+                label = { Text("Duração do almoço (min) — vazio usa o padrão da vigência") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(
+                    value = draft.dinner,
+                    role = Role.Checkbox,
+                    onValueChange = { checked -> update { it.copy(dinner = checked) } },
+                ),
+        ) {
+            Checkbox(checked = draft.dinner, onCheckedChange = null)
+            Text("Janta (1h)")
+        }
+        if (draft.dinner) {
+            OutlinedTextField(
+                value = draft.dinnerMinutesText,
+                onValueChange = { value -> update { it.copy(dinnerMinutesText = value.filter { c -> c.isDigit() }.take(4)) } },
+                label = { Text("Duração da janta (min) — vazio usa o padrão da vigência") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(
+                value = draft.holiday,
+                role = Role.Checkbox,
+                onValueChange = { checked -> update { it.copy(holiday = checked) } },
+            ),
+    ) {
+        Checkbox(checked = draft.holiday, onCheckedChange = null)
+        Text("Feriado")
+    }
+
+}
+
+/**
+ * The equipments, observation, live preview and alert section of the
+ * entry form: step 3 of the entry wizard, and the second half of
+ * the standalone form (remediation 1).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun EntryEquipmentsPreview(state: EntriesUiState, viewModel: EntriesViewModel) {
+    val form = state.form ?: return
+    val draft = form.draft
+
+    fun update(transform: (EntryDraft) -> EntryDraft) = viewModel.updateDraft(transform(draft))
+
+    Spacer(Modifier.height(8.dp))
+    Text("Equipamentos", style = MaterialTheme.typography.labelLarge)
+    when {
+        form.equipmentsError != null -> AppAlertCard(
+            alert = form.equipmentsError,
+            kind = AppAlertKind.WARNING,
+        )
+        form.equipments.isEmpty() -> Text(
+            "Nenhum equipamento cadastrado.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            form.equipments.forEach { equipment ->
+                FilterChip(
+                    selected = draft.equipmentIds.contains(equipment.id),
+                    onClick = {
+                        update {
+                            it.copy(
+                                equipmentIds = if (it.equipmentIds.contains(equipment.id)) {
+                                    it.equipmentIds - equipment.id
+                                } else {
+                                    it.equipmentIds + equipment.id
+                                },
+                            )
+                        }
+                    },
+                    label = { Text(equipment.name) },
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    OutlinedTextField(
+        value = draft.note,
+        onValueChange = { value -> if (value.length <= 2000) update { it.copy(note = value) } },
+        label = { Text("Observação") },
+        modifier = Modifier.fillMaxWidth(),
+        minLines = 2,
+    )
+
+    // The server's live preview: the same panel reading as the web's.
+    Spacer(Modifier.height(16.dp))
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text(
+                "Como este total foi calculado — prévia da visita",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(6.dp))
+            when (val preview = form.preview) {
+                is PreviewUi.Idle -> Text(
+                    "A prévia do servidor aparece aqui enquanto você preenche.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                is PreviewUi.Loading -> Text(
+                    "Calculando a prévia…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                is PreviewUi.Failed -> Text(
+                    "A prévia não foi concluída — o aviso abaixo explica o motivo.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                is PreviewUi.Ready -> {
+                    val calc = preview.calculation
+                    if (draft.attendance == "ABSENCE") {
+                        Text(
+                            "Ausência: sem horários de início e fim, fora das visitas do mês e sem cobrança.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        Text(
+                            "Normal ${EntryFormLogic.durationLabel(calc.normalMinutes)} · " +
+                                "Extra ${EntryFormLogic.durationLabel(calc.extraMinutes)} · " +
+                                "Especial ${EntryFormLogic.durationLabel(calc.specialMinutes)} · " +
+                                "Total ${EntryFormLogic.durationLabel(calc.totalMinutes)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (calc.included) {
+                            Text(
+                                "Visita incluída — o valor entra como R$ 0,00.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        BrFormat.brl(calc.amountCents),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            }
+        }
+    }
+
+    // One alert only: a failed save replaces the preview's alert for
+    // the same cause instead of stacking a second red paragraph.
+    AlertPresentation.formAlert(form.alert, (form.preview as? PreviewUi.Failed)?.alert)?.let { alert ->
+        Spacer(Modifier.height(12.dp))
+        AppAlertCard(alert = alert)
+    }
+}
+
 // --- Form ---------------------------------------------------------------------
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -513,238 +781,9 @@ private fun EntryFormContent(state: EntriesUiState, viewModel: EntriesViewModel)
         )
         Spacer(Modifier.height(16.dp))
 
-        MaskedDateField(
-            label = "Data",
-            value = draft.dateBr,
-            onValueChange = { formatted -> update { it.copy(dateBr = formatted) } },
-        )
-        Spacer(Modifier.height(12.dp))
+        EntryVisitFields(state, viewModel)
 
-        Text("Tipo", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("BILLED" to "Cobrado", "UNBILLED_SERVICE" to "Sem cobrança", "ABSENCE" to "Ausência").forEach { (value, label) ->
-                FilterChip(
-                    selected = draft.attendance == value,
-                    onClick = { update { it.copy(attendance = value) } },
-                    label = { Text(label) },
-                )
-            }
-        }
-
-        if (fixedMonthly) {
-            Spacer(Modifier.height(12.dp))
-            Text("Tratamento da cobrança", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = draft.chargeTreatment == "INCLUDED",
-                    onClick = { update { it.copy(chargeTreatment = "INCLUDED") } },
-                    label = { Text("Incluído na mensalidade") },
-                )
-                FilterChip(
-                    selected = draft.chargeTreatment == "EXTRA",
-                    onClick = { update { it.copy(chargeTreatment = "EXTRA") } },
-                    label = { Text("Extra") },
-                )
-            }
-        }
-
-        if (draft.attendance != "ABSENCE") {
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.weight(1f)) {
-                    MaskedTimeField(
-                        label = "Início",
-                        value = draft.start,
-                        onValueChange = { formatted -> update { it.copy(start = formatted) } },
-                    )
-                }
-                Box(Modifier.weight(1f)) {
-                    MaskedTimeField(
-                        label = "Fim",
-                        value = draft.end,
-                        onValueChange = { formatted -> update { it.copy(end = formatted) } },
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Text("Pausas e feriado", style = MaterialTheme.typography.labelLarge)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .toggleable(
-                        value = draft.lunch,
-                        role = Role.Checkbox,
-                        onValueChange = { checked -> update { it.copy(lunch = checked) } },
-                    ),
-            ) {
-                Checkbox(checked = draft.lunch, onCheckedChange = null)
-                Text("Almoço (1h)")
-            }
-            if (draft.lunch) {
-                OutlinedTextField(
-                    value = draft.lunchMinutesText,
-                    onValueChange = { value -> update { it.copy(lunchMinutesText = value.filter { c -> c.isDigit() }.take(4)) } },
-                    label = { Text("Duração do almoço (min) — vazio usa o padrão da vigência") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .toggleable(
-                        value = draft.dinner,
-                        role = Role.Checkbox,
-                        onValueChange = { checked -> update { it.copy(dinner = checked) } },
-                    ),
-            ) {
-                Checkbox(checked = draft.dinner, onCheckedChange = null)
-                Text("Janta (1h)")
-            }
-            if (draft.dinner) {
-                OutlinedTextField(
-                    value = draft.dinnerMinutesText,
-                    onValueChange = { value -> update { it.copy(dinnerMinutesText = value.filter { c -> c.isDigit() }.take(4)) } },
-                    label = { Text("Duração da janta (min) — vazio usa o padrão da vigência") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(
-                    value = draft.holiday,
-                    role = Role.Checkbox,
-                    onValueChange = { checked -> update { it.copy(holiday = checked) } },
-                ),
-        ) {
-            Checkbox(checked = draft.holiday, onCheckedChange = null)
-            Text("Feriado")
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Text("Equipamentos", style = MaterialTheme.typography.labelLarge)
-        when {
-            form.equipmentsError != null -> AppAlertCard(
-                alert = form.equipmentsError,
-                kind = AppAlertKind.WARNING,
-            )
-            form.equipments.isEmpty() -> Text(
-                "Nenhum equipamento cadastrado.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                form.equipments.forEach { equipment ->
-                    FilterChip(
-                        selected = draft.equipmentIds.contains(equipment.id),
-                        onClick = {
-                            update {
-                                it.copy(
-                                    equipmentIds = if (it.equipmentIds.contains(equipment.id)) {
-                                        it.equipmentIds - equipment.id
-                                    } else {
-                                        it.equipmentIds + equipment.id
-                                    },
-                                )
-                            }
-                        },
-                        label = { Text(equipment.name) },
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = draft.note,
-            onValueChange = { value -> if (value.length <= 2000) update { it.copy(note = value) } },
-            label = { Text("Observação") },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
-        )
-
-        // The server's live preview: the same panel reading as the web's.
-        Spacer(Modifier.height(16.dp))
-        Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(14.dp)) {
-                Text(
-                    "Como este total foi calculado — prévia da visita",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(6.dp))
-                when (val preview = form.preview) {
-                    is PreviewUi.Idle -> Text(
-                        "A prévia do servidor aparece aqui enquanto você preenche.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    is PreviewUi.Loading -> Text(
-                        "Calculando a prévia…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    is PreviewUi.Failed -> Text(
-                        "A prévia não foi concluída — o aviso abaixo explica o motivo.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    is PreviewUi.Ready -> {
-                        val calc = preview.calculation
-                        if (draft.attendance == "ABSENCE") {
-                            Text(
-                                "Ausência: sem horários de início e fim, fora das visitas do mês e sem cobrança.",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        } else {
-                            Text(
-                                "Normal ${EntryFormLogic.durationLabel(calc.normalMinutes)} · " +
-                                    "Extra ${EntryFormLogic.durationLabel(calc.extraMinutes)} · " +
-                                    "Especial ${EntryFormLogic.durationLabel(calc.specialMinutes)} · " +
-                                    "Total ${EntryFormLogic.durationLabel(calc.totalMinutes)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            if (calc.included) {
-                                Text(
-                                    "Visita incluída — o valor entra como R$ 0,00.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            BrFormat.brl(calc.amountCents),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                    }
-                }
-            }
-        }
-
-        // One alert only: a failed save replaces the preview's alert for
-        // the same cause instead of stacking a second red paragraph.
-        AlertPresentation.formAlert(form.alert, (form.preview as? PreviewUi.Failed)?.alert)?.let { alert ->
-            Spacer(Modifier.height(12.dp))
-            AppAlertCard(alert = alert)
-        }
-
+        EntryEquipmentsPreview(state, viewModel)
         Spacer(Modifier.height(16.dp))
         Button(
             onClick = viewModel::requestSave,
@@ -836,4 +875,26 @@ private fun MaskedField(
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+
+/**
+ * The >12 h visit confirmation, shared by the entry form and the entry
+ * wizard (organization remediation, 21/12/2026).
+ */
+@Composable
+internal fun LongVisitDialog(state: EntriesUiState, viewModel: EntriesViewModel) {
+    state.pendingLongVisit?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissLongVisit,
+            title = { Text("Atendimento longo") },
+            text = { Text(message) },
+            confirmButton = {
+                Button(onClick = viewModel::confirmLongVisitSave) { Text("Salvar mesmo assim") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissLongVisit) { Text("Cancelar") }
+            },
+        )
+    }
 }
