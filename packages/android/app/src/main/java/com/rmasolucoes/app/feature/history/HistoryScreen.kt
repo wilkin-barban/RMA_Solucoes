@@ -288,14 +288,14 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
                 ClaraFilterChip(
                     selected = filters.month.isEmpty(),
                     onClick = { viewModel.onMonthChange("") },
-                    label = { Text("Todos") },
+                    label = "Todos",
                 )
                 for (month in 1..12) {
                     val value = month.toString().padStart(2, '0')
                     ClaraFilterChip(
                         selected = filters.month == value,
                         onClick = { viewModel.onMonthChange(value) },
-                        label = { Text(value) },
+                        label = value,
                     )
                 }
             }
@@ -305,17 +305,17 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
                 ClaraFilterChip(
                     selected = filters.contractType.isEmpty(),
                     onClick = { viewModel.onContractTypeChange("") },
-                    label = { Text("Todos") },
+                    label = "Todos",
                 )
                 ClaraFilterChip(
                     selected = filters.contractType == "VARIABLE",
                     onClick = { viewModel.onContractTypeChange("VARIABLE") },
-                    label = { Text("Variável") },
+                    label = "Variável",
                 )
                 ClaraFilterChip(
                     selected = filters.contractType == "FIXED_MONTHLY",
                     onClick = { viewModel.onContractTypeChange("FIXED_MONTHLY") },
-                    label = { Text("Mensal fixo") },
+                    label = "Mensal fixo",
                 )
             }
 
@@ -324,17 +324,17 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
                 ClaraFilterChip(
                     selected = filters.paymentStatus.isEmpty(),
                     onClick = { viewModel.onPaymentStatusChange("") },
-                    label = { Text("Todos") },
+                    label = "Todos",
                 )
                 ClaraFilterChip(
                     selected = filters.paymentStatus == "pending",
                     onClick = { viewModel.onPaymentStatusChange("pending") },
-                    label = { Text("Pendente") },
+                    label = "Pendente",
                 )
                 ClaraFilterChip(
                     selected = filters.paymentStatus == "paid",
                     onClick = { viewModel.onPaymentStatusChange("paid") },
-                    label = { Text("Pago") },
+                    label = "Pago",
                 )
             }
 
@@ -347,13 +347,13 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
                     ClaraFilterChip(
                         selected = filters.contractId == null,
                         onClick = { viewModel.onContractChange(null) },
-                        label = { Text("Todos") },
+                        label = "Todos",
                     )
                     state.contractOptions.forEach { (id, label) ->
                         ClaraFilterChip(
                             selected = filters.contractId == id,
                             onClick = { viewModel.onContractChange(id) },
-                            label = { Text(label) },
+                            label = label,
                         )
                     }
                 }
@@ -422,17 +422,23 @@ private fun HistoryRowCard(
             HistoryFact("Vencimento", HistoryLogic.dateBr(row.dueDate))
             HistoryFact("Pago em", HistoryLogic.dateBr(row.paidAt))
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onOpenMonth) { Text("Abrir mês") }
+            // One action per row, full width (remediation round 2 — the
+            // approved mockup): two buttons sharing a row squeezed
+            // «Histórico do cliente» into a circle of stacked syllables.
+            // The hierarchy is unchanged: primary, outline, tonal, tonal.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onOpenMonth, modifier = Modifier.fillMaxWidth()) { Text("Abrir mês") }
                 if (row.internalPdfAvailable) {
-                    OutlinedButton(onClick = onDownloadPdf, enabled = !isSharingPdf) {
+                    OutlinedButton(
+                        onClick = onDownloadPdf,
+                        enabled = !isSharingPdf,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text("Baixar PDF interno")
                     }
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CardActionButton(onClick = onShareSummary) { Text("Resumo para WhatsApp") }
-                CardActionButton(onClick = onFilterClient) { Text("Histórico do cliente") }
+                CardActionButton(onClick = onShareSummary, modifier = Modifier.fillMaxWidth()) { Text("Resumo para WhatsApp") }
+                CardActionButton(onClick = onFilterClient, modifier = Modifier.fillMaxWidth()) { Text("Histórico do cliente") }
             }
         }
     }

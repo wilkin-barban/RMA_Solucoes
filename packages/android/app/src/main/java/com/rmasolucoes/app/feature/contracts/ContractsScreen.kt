@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -251,12 +253,8 @@ internal fun ContractsIntegratedMain(state: ContractsUiState, viewModel: Contrac
                         onTrash = { viewModel.requestTrashContract(contract) },
                     )
                 }
-                if (state.isWritable) {
-                    OutlinedButton(
-                        onClick = { viewModel.openNewContract() },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("+ Novo contrato") }
-                }
+                // «Novo contrato» lives in the client detail's (+) since
+                // remediation round 2 — one create pattern for the whole app.
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "Equipamentos",
@@ -277,12 +275,7 @@ internal fun ContractsIntegratedMain(state: ContractsUiState, viewModel: Contrac
                         onClick = { viewModel.openEditEquipment(equipment) },
                     )
                 }
-                if (state.isWritable) {
-                    OutlinedButton(
-                        onClick = { viewModel.openNewEquipment() },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("+ Novo equipamento") }
-                }
+                // «Novo equipamento»: the same (+), next to «Novo contrato».
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -457,13 +450,13 @@ internal fun ContractForm(state: ContractsUiState, viewModel: ContractsViewModel
             ClaraFilterChip(
                 selected = form.contractType == ContractFormLogic.TYPE_VARIABLE,
                 onClick = { viewModel.onContractTypeChange(ContractFormLogic.TYPE_VARIABLE) },
-                label = { Text("Variável") },
+                label = "Variável",
                 enabled = !form.isSaving,
             )
             ClaraFilterChip(
                 selected = form.contractType == ContractFormLogic.TYPE_FIXED,
                 onClick = { viewModel.onContractTypeChange(ContractFormLogic.TYPE_FIXED) },
-                label = { Text("Mensal fixo") },
+                label = "Mensal fixo",
                 enabled = !form.isSaving,
             )
         }
@@ -481,13 +474,13 @@ internal fun ContractForm(state: ContractsUiState, viewModel: ContractsViewModel
                 ClaraFilterChip(
                     selected = form.billingMode == ContractFormLogic.MODE_HOURLY,
                     onClick = { viewModel.onBillingModeChange(ContractFormLogic.MODE_HOURLY) },
-                    label = { Text("Por hora desde a primeira visita") },
+                    label = "Por hora desde a primeira visita",
                     enabled = !form.isSaving,
                 )
                 ClaraFilterChip(
                     selected = form.billingMode == ContractFormLogic.MODE_RETAINER,
                     onClick = { viewModel.onBillingModeChange(ContractFormLogic.MODE_RETAINER) },
-                    label = { Text("Abono com visitas incluídas") },
+                    label = "Abono com visitas incluídas",
                     enabled = !form.isSaving,
                 )
             }
@@ -796,6 +789,7 @@ internal fun RateForm(state: ContractsUiState, viewModel: ContractsViewModel) {
 // ── Equipment form ───────────────────────────────────────────────────────
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun EquipmentForm(state: ContractsUiState, viewModel: ContractsViewModel) {
     val form = state.equipmentForm ?: return
     Column(
@@ -821,12 +815,18 @@ internal fun EquipmentForm(state: ContractsUiState, viewModel: ContractsViewMode
             modifier = Modifier.fillMaxWidth(),
         )
         Text(text = "Categoria", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // FlowRow (remediation round 2): the three long category chips keep
+        // their natural width and «Outros» wraps whole to a second line
+        // instead of being compressed until its word split in two.
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             ContractFormLogic.EQUIPMENT_CATEGORIES.forEach { (value, label) ->
                 ClaraFilterChip(
                     selected = form.category == value,
                     onClick = { viewModel.onEquipmentCategoryChange(value) },
-                    label = { Text(label) },
+                    label = label,
                     enabled = !form.isSaving,
                 )
             }
@@ -837,7 +837,7 @@ internal fun EquipmentForm(state: ContractsUiState, viewModel: ContractsViewMode
                 ClaraFilterChip(
                     selected = form.clientId == client.id,
                     onClick = { viewModel.onEquipmentClientChange(client.id) },
-                    label = { Text(client.name) },
+                    label = client.name,
                     enabled = !form.isSaving,
                 )
             }

@@ -86,6 +86,7 @@ import kotlinx.coroutines.delay
 fun EntriesScreen(
     onOpenParts: (item: EntryListItem, clientId: String, monthClosed: Boolean, readOnly: Boolean) -> Unit =
         { _, _, _, _ -> },
+    onOpenEntryWizard: (contractId: String, month: String) -> Unit = { _, _ -> },
     deepLinkContractId: String? = null,
     deepLinkMonth: String? = null,
     viewModel: EntriesViewModel = hiltViewModel(),
@@ -136,13 +137,27 @@ fun EntriesScreen(
             else -> EntriesListContent(state, viewModel, onOpenParts, vigenteDesde)
         }
 
-        if (state.form == null && state.monthData != null && !state.readOnlyOffline && !state.monthClosed) {
+        if (state.form == null && state.monthData != null && !state.readOnlyOffline) {
             // The universal create button (see CreateFab): this screen's
             // one create action, a new entry. It replaces both the old
             // plain «+» and the «+ Nova visita» button at the list's end.
+            // Remediation round 2 (22/12/2026): the button no longer vanishes
+            // on a closed month — the state the operator sees most of the
+            // month. Open month: the form, as before. Closed month: the
+            // «Novo lançamento» wizard with this client and contract
+            // preselected and the closed month marked ineligible there.
+            // The month itself stays immutable — no path from here writes
+            // into it; the wizard only creates in an open month.
             CreateFab(
                 actions = listOf(
-                    CreateAction("Novo lançamento", Icons.Filled.Add) { viewModel.startNew() },
+                    CreateAction("Novo lançamento", Icons.Filled.Add) {
+                        if (state.monthClosed) {
+                            val contractId = state.selectedContractId
+                            if (contractId != null) onOpenEntryWizard(contractId, state.month)
+                        } else {
+                            viewModel.startNew()
+                        }
+                    },
                 ),
             )
         }
@@ -271,7 +286,7 @@ private fun EntriesListContent(
             }
 
             if (state.monthClosed) {
-                InfoBanner("Este mês está fechado (${EntryFormLogic.closingStateLabel(data?.closingState) ?: "fechado"}) e não permite alterar lançamentos.")
+                InfoBanner("Este mês está fechado (${EntryFormLogic.closingStateLabel(data?.closingState) ?: "fechado"}) e não permite alterar lançamentos. Para lançar em outro mês, toque no botão +.")
                 Spacer(Modifier.height(10.dp))
             }
 
@@ -511,12 +526,17 @@ internal fun EntryVisitFields(state: EntriesUiState, viewModel: EntriesViewModel
     Spacer(Modifier.height(12.dp))
 
     Text("Tipo", style = MaterialTheme.typography.labelLarge)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // FlowRow like the equipment categories (remediation round 2): the same
+    // latent squeeze lived here — three chips in a plain Row.
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         listOf("BILLED" to "Cobrado", "UNBILLED_SERVICE" to "Sem cobrança", "ABSENCE" to "Ausência").forEach { (value, label) ->
             ClaraFilterChip(
                 selected = draft.attendance == value,
                 onClick = { update { it.copy(attendance = value) } },
-                label = { Text(label) },
+                label = label,
             )
         }
     }
@@ -528,12 +548,12 @@ internal fun EntryVisitFields(state: EntriesUiState, viewModel: EntriesViewModel
             ClaraFilterChip(
                 selected = draft.chargeTreatment == "INCLUDED",
                 onClick = { update { it.copy(chargeTreatment = "INCLUDED") } },
-                label = { Text("Incluído na mensalidade") },
+                label = "Incluído na mensalidade",
             )
             ClaraFilterChip(
                 selected = draft.chargeTreatment == "EXTRA",
                 onClick = { update { it.copy(chargeTreatment = "EXTRA") } },
-                label = { Text("Extra") },
+                label = "Extra",
             )
         }
     }
@@ -665,7 +685,7 @@ internal fun EntryEquipmentsPreview(state: EntriesUiState, viewModel: EntriesVie
                             )
                         }
                     },
-                    label = { Text(equipment.name) },
+                    label = equipment.name,
                 )
             }
         }

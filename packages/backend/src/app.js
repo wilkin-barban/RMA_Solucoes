@@ -51,7 +51,11 @@ export function buildApp({ config = loadConfig(), db, audit, supportFetch = glob
     if (request.user.purpose) {
       return reply.code(401).send({ error: 'unauthorized' });
     }
-    if (request.user.sst && Date.now() - Number(request.user.sst) >= config.sessionHours * 3_600_000) {
+    // Remediation round 2 (22/12/2026): the absolute session cap is the web panel's
+    // design. An Android session (the access token carries its origin since Fase 0.2;
+    // a token without the claim is a web token) is bounded by its rotating refresh
+    // token instead, so this per-request check skips it.
+    if (request.user.sst && request.user.origin !== 'android' && Date.now() - Number(request.user.sst) >= config.sessionHours * 3_600_000) {
       return reply.code(401).send({ error: 'session_expired' });
     }
     const user = database.prepare('SELECT auth_version FROM users WHERE id = ?').get(request.user.sub);

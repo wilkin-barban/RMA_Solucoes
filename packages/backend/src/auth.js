@@ -185,7 +185,14 @@ export function registerAuth(app, { db, config, audit }) {
     const user = db.prepare('SELECT id, name, email, auth_version, mfa_enabled FROM users WHERE id = ?').get(row.user_id);
     if (!user) return { kind: 'stale' };
     const sessionStartedAt = row.session_started_at || row.created_at;
-    if (Date.now() - Date.parse(sessionStartedAt) >= config.sessionHours * 3_600_000) {
+    // Remediation round 2 (22/12/2026): the absolute cap is the web panel's design and
+    // only binds web sessions. An Android session is governed by the rotating refresh
+    // token alone — every use renews it for config.refreshDays, disuse lets it lapse,
+    // and only a credential change (auth_version) or a deliberate revocation ends it
+    // sooner — so reaching the cap here neither refuses the rotation nor revokes the
+    // family. A row written before origins existed carries none and rotates as web.
+    const sessionOrigin = isClientOrigin(row.client_origin) ? row.client_origin : 'web';
+    if (sessionOrigin !== 'android' && Date.now() - Date.parse(sessionStartedAt) >= config.sessionHours * 3_600_000) {
       revokeFamily(db, user.id);
       return { kind: 'capped' };
     }
@@ -226,7 +233,12 @@ export function registerAuth(app, { db, config, audit }) {
     { expiresIn: config.accessTokenTtl }
   );
   const issueTokens = (user, sessionStartedAt = now(), sessionId = randomUUID(), client = { origin: 'web', deviceName: null }) => {
-    const sessionExpiresAt = new Date(new Date(sessionStartedAt).getTime() + config.sessionHours * 3_600_000).toISOString();
+    // Remediation round 2 (22/12/2026): for Android the honest bound is the refresh
+    // token just issued (now + config.refreshDays), not the web cap, so what Minha
+    // Conta reports is the session's real expiry.
+    const sessionExpiresAt = (isClientOrigin(client.origin) ? client.origin : 'web') === 'android'
+      ? new Date(Date.now() + config.refreshDays * 86_400_000).toISOString()
+      : new Date(new Date(sessionStartedAt).getTime() + config.sessionHours * 3_600_000).toISOString();
     const refreshToken = issueRefresh(db, user.id, config.refreshDays, sessionStartedAt, sessionId, null, client);
     // Fase 0.3: a brand-new session is one of the mailbox's two alert events. This is the
     // single place sessions are born (login, MFA and recovery all end here; refresh
@@ -345,7 +357,9 @@ export function registerAuth(app, { db, config, audit }) {
         return reply.code(401).send({ error: 'invalid_refresh_token' });
       }
       if (outcome.kind === 'rotated') {
-        const sessionExpiresAt = new Date(Date.parse(outcome.sessionStartedAt) + config.sessionHours * 3_600_000).toISOString();
+        const sessionExpiresAt = outcome.clientOrigin === 'android'
+          ? new Date(Date.now() + config.refreshDays * 86_400_000).toISOString()
+          : new Date(Date.parse(outcome.sessionStartedAt) + config.sessionHours * 3_600_000).toISOString();
         return reply.send({ accessToken: signAccessToken(outcome.user, outcome.sessionStartedAt, outcome.sessionId, outcome.clientOrigin), refreshToken: outcome.refreshToken, user: publicUser(outcome.user), sessionExpiresAt });
       }
       if (outcome.kind === 'capped') return reply.code(401).send({ error: 'session_expired' });
@@ -385,24 +399,42 @@ export function registerAuth(app, { db, config, audit }) {
     auth.get('/me', { preHandler: app.authenticate }, async (request, reply) => {
       const user = db.prepare('SELECT id, name, email, mfa_enabled, created_at FROM users WHERE id = ?').get(request.user.sub);
       if (!user) return reply.code(401).send({ error: 'unauthorized' });
-      const sessionExpiresAt = request.user.sst ? new Date(Number(request.user.sst) + config.sessionHours * 3_600_000).toISOString() : undefined;
+      // Remediation round 2 (22/12/2026): an Android session reports the live expiry
+      // of its own refresh chain, not the web cap derived from its start.
+      let sessionExpiresAt;
+      if (request.user.origin === 'android' && request.user.sid) {
+        const live = db.prepare('SELECT expires_at FROM refresh_tokens WHERE session_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
+          .get(String(request.user.sid), request.user.sub, now());
+        if (live) sessionExpiresAt = live.expires_at;
+      }
+      if (!sessionExpiresAt && request.user.sst) {
+        sessionExpiresAt = new Date(Number(request.user.sst) + config.sessionHours * 3_600_000).toISOString();
+      }
       return { ...publicUser(user), createdAt: user.created_at, ...(sessionExpiresAt ? { sessionExpiresAt } : {}) };
     });
 
     auth.get('/sessions', { preHandler: app.authenticate }, async request => {
       const currentSessionId = request.user.sid ?? null;
       const rows = db.prepare(`SELECT session_id AS id, MIN(COALESCE(session_started_at, created_at)) AS started_at, MAX(created_at) AS last_refreshed_at,
+          (SELECT MAX(live.expires_at) FROM refresh_tokens live WHERE live.session_id = refresh_tokens.session_id AND live.revoked_at IS NULL) AS live_expires_at,
           (SELECT client_origin FROM refresh_tokens latest WHERE latest.session_id = refresh_tokens.session_id ORDER BY latest.created_at DESC, latest.rowid DESC LIMIT 1) AS client_origin,
           (SELECT device_name FROM refresh_tokens latest WHERE latest.session_id = refresh_tokens.session_id ORDER BY latest.created_at DESC, latest.rowid DESC LIMIT 1) AS device_name
         FROM refresh_tokens WHERE user_id = ? AND session_id IS NOT NULL AND revoked_at IS NULL AND expires_at > ?
         GROUP BY session_id`).all(request.user.sub, now());
       const sessions = rows
-        .filter(row => Date.parse(row.started_at) + config.sessionHours * 3_600_000 > Date.now())
+        // Remediation round 2 (22/12/2026): the web cap bounds web rows only. An
+        // Android row stays listed while its refresh chain is alive and reports
+        // that chain's real expiry, so Minha Conta never hides a live session.
+        .filter(row => (isClientOrigin(row.client_origin) ? row.client_origin : 'web') === 'android'
+          ? row.live_expires_at != null && Date.parse(row.live_expires_at) > Date.now()
+          : Date.parse(row.started_at) + config.sessionHours * 3_600_000 > Date.now())
         .map(row => ({
           id: row.id,
           startedAt: row.started_at,
           lastRefreshedAt: row.last_refreshed_at,
-          expiresAt: new Date(Date.parse(row.started_at) + config.sessionHours * 3_600_000).toISOString(),
+          expiresAt: (isClientOrigin(row.client_origin) ? row.client_origin : 'web') === 'android' && row.live_expires_at
+            ? row.live_expires_at
+            : new Date(Date.parse(row.started_at) + config.sessionHours * 3_600_000).toISOString(),
           current: row.id === currentSessionId,
           // Fase 0.2: which application opened the session, so Minha Conta can tell web and
           // Android sessions apart. Rows written before this build carry no origin and are

@@ -91,6 +91,10 @@ const val ROUTE_PARAMETROS: String = "parametros"
 /** The Dashboard wizards (organization remediation, 21/12/2026), opened from its create button. */
 const val ROUTE_ASSISTENTE_CLIENTE: String = "assistente/cliente"
 const val ROUTE_ASSISTENTE_LANCAMENTO: String = "assistente/lancamento"
+
+/** The entry wizard with an optional preselection (contract + month), the notice-centre shape. */
+const val ROUTE_ASSISTENTE_LANCAMENTO_ARGS: String =
+    "assistente/lancamento?contractId={contractId}&month={month}"
 const val ROUTE_ASSISTENTE_FECHAMENTO: String = "assistente/fechamento"
 
 /** Peças of one entry, reached from its Lançamentos row. */
@@ -312,11 +316,16 @@ private fun SignedInShell(
                     onDone = { navController.popBackStack() },
                 )
             }
-            composable(ROUTE_ASSISTENTE_LANCAMENTO) {
+            composable(
+                route = ROUTE_ASSISTENTE_LANCAMENTO_ARGS,
+                arguments = DEEP_LINK_ARGS,
+            ) { entry ->
                 EntryWizardScreen(
                     onClose = { navController.popBackStack() },
                     onDone = { navController.popBackStack() },
                     onOpenClientWizard = { navController.navigate(ROUTE_ASSISTENTE_CLIENTE) },
+                    initialContractId = entry.arguments?.getString("contractId"),
+                    initialMonth = entry.arguments?.getString("month"),
                 )
             }
             composable(ROUTE_ASSISTENTE_FECHAMENTO) {
@@ -350,6 +359,9 @@ private fun SignedInShell(
                 EntriesScreen(
                     deepLinkContractId = entry.arguments?.getString("contractId"),
                     deepLinkMonth = entry.arguments?.getString("month"),
+                    onOpenEntryWizard = { contractId, month ->
+                        navController.navigate("assistente/lancamento?contractId=$contractId&month=$month")
+                    },
                     onOpenParts = { item, clientId, monthClosed, readOnly ->
                         navController.navigate(
                             "pecas/${item.entry.id}/$clientId/${item.entry.date}/$monthClosed/$readOnly",

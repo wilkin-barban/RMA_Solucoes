@@ -1,20 +1,30 @@
 package com.rmasolucoes.app.feature.wizards
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,6 +38,7 @@ import com.rmasolucoes.app.feature.entries.EntryVisitFields
 import com.rmasolucoes.app.feature.entries.LongVisitDialog
 import com.rmasolucoes.app.ui.components.ContextChips
 import com.rmasolucoes.app.ui.components.MonthNavRow
+import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.components.SingleContractBand
 
 /**
@@ -44,6 +55,8 @@ fun EntryWizardScreen(
     onClose: () -> Unit,
     onDone: () -> Unit,
     onOpenClientWizard: () -> Unit,
+    initialContractId: String? = null,
+    initialMonth: String? = null,
     viewModel: EntriesViewModel = hiltViewModel(),
     rateViewModel: ContractRateViewModel = hiltViewModel(),
 ) {
@@ -51,6 +64,40 @@ fun EntryWizardScreen(
     var step by rememberSaveable { mutableIntStateOf(1) }
 
     LaunchedEffect(Unit) { viewModel.load() }
+    // A preselection (the notice centre's deep-link shape) lands exactly
+    // like the operator had tapped the chips by hand.
+    LaunchedEffect(initialContractId, initialMonth) {
+        viewModel.applyDeepLink(initialContractId, initialMonth)
+    }
+
+    // Opened from Lançamentos on a closed month (remediation round 2,
+    // 22/12/2026 — the approved mockup): the deep link lands on that month,
+    // and once its data confirms it is closed, the wizard keeps it on
+    // screen as ineligible and preselects the next month. The entry can
+    // only ever be created in an open month — the server keeps refusing
+    // writes into a closed one, exactly as before.
+    var closedMonthKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var closedMonthState by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.month, state.monthData) {
+        if (closedMonthKey == null && initialMonth != null && state.month == initialMonth &&
+            state.monthData != null && state.monthClosed
+        ) {
+            closedMonthKey = initialMonth
+            closedMonthState = state.monthData?.closingState
+            viewModel.shiftMonth(1)
+        }
+    }
+    // Choosing another contract leaves the closed-month context behind:
+    // the plain month row returns, and the closed-month banner still
+    // guards whichever month is on screen.
+    LaunchedEffect(state.selectedContractId) {
+        if (closedMonthKey != null && initialContractId != null &&
+            state.selectedContractId != initialContractId
+        ) {
+            closedMonthKey = null
+            closedMonthState = null
+        }
+    }
 
     // A saved entry closes the form and lands its notice: the wizard
     // has done its job and returns to the Dashboard.
@@ -75,7 +122,7 @@ fun EntryWizardScreen(
         stepLabels = listOf("Cliente e contrato", "Dados da visita", "Equipamentos e prévia"),
         step = step,
         stepTitle = when (step) {
-            1 -> "Escolha o cliente e o contrato"
+            1 -> if (closedMonthKey != null) "Para quem é o lançamento?" else "Escolha o cliente e o contrato"
             2 -> "Dados da visita"
             else -> "Equipamentos, observação e prévia"
         },
@@ -102,7 +149,18 @@ fun EntryWizardScreen(
         },
     ) {
         when (step) {
-            1 -> EntryWizardStep1(state, viewModel, vigenteDesde, onOpenClientWizard)
+            1 -> EntryWizardStep1(
+                state = state,
+                viewModel = viewModel,
+                vigenteDesde = vigenteDesde,
+                onOpenClientWizard = onOpenClientWizard,
+                closedMonthKey = closedMonthKey,
+                closedMonthState = closedMonthState,
+                onSelectOpenMonth = { target ->
+                    val delta = monthKeyDelta(state.month, target)
+                    if (delta != 0L) viewModel.shiftMonth(delta)
+                },
+            )
             2 -> EntryVisitFields(state, viewModel)
             else -> EntryEquipmentsPreview(state, viewModel)
         }
@@ -117,6 +175,9 @@ private fun EntryWizardStep1(
     viewModel: EntriesViewModel,
     vigenteDesde: String?,
     onOpenClientWizard: () -> Unit,
+    closedMonthKey: String? = null,
+    closedMonthState: String? = null,
+    onSelectOpenMonth: (String) -> Unit = {},
 ) {
     if (state.contexts.isEmpty()) {
         Text(
@@ -177,11 +238,20 @@ private fun EntryWizardStep1(
         }
     }
 
-    MonthNavRow(
-        monthLabel = BrFormat.monthLabel(state.month),
-        onPrevious = { viewModel.shiftMonth(-1) },
-        onNext = { viewModel.shiftMonth(1) },
-    )
+    if (closedMonthKey != null) {
+        WizardMonthChoices(
+            closedMonthKey = closedMonthKey,
+            closedStateLabel = EntryFormLogic.closingStateLabel(closedMonthState),
+            selectedMonth = state.month,
+            onSelectMonth = onSelectOpenMonth,
+        )
+    } else {
+        MonthNavRow(
+            monthLabel = BrFormat.monthLabel(state.month),
+            onPrevious = { viewModel.shiftMonth(-1) },
+            onNext = { viewModel.shiftMonth(1) },
+        )
+    }
 
     if (state.readOnlyOffline) {
         WizardInfoBanner(
@@ -189,7 +259,7 @@ private fun EntryWizardStep1(
                 "As alterações ficam disponíveis quando a conexão voltar.",
         )
     }
-    if (state.monthClosed) {
+    if (state.monthClosed && closedMonthKey == null) {
         WizardInfoBanner(
             "Este mês está fechado (${EntryFormLogic.closingStateLabel(state.monthData?.closingState) ?: "fechado"}) " +
                 "e não permite alterar lançamentos.",
@@ -206,6 +276,122 @@ private fun EntryWizardStep1(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(14.dp),
             )
+        }
+    }
+}
+
+/** Whole months between two «yyyy-MM» keys, for the closed-month choices. */
+private fun monthKeyDelta(from: String, to: String): Long {
+    fun index(key: String) = key.split("-").let { it[0].toInt() * 12 + it[1].toInt() }
+    return (index(to) - index(from)).toLong()
+}
+
+/**
+ * The month step as the approved mockup draws it when the wizard was
+ * opened on a closed month: that month as a disabled card with its
+ * closing state, the open months after it as selectable cards (the next
+ * one preselected), and the explanation of where the entry will land.
+ */
+@Composable
+private fun WizardMonthChoices(
+    closedMonthKey: String,
+    closedStateLabel: String?,
+    selectedMonth: String,
+    onSelectMonth: (String) -> Unit,
+) {
+    Text(
+        text = "Mês",
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Spacer(Modifier.height(6.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        WizardMonthCard(
+            monthKey = closedMonthKey,
+            pillText = "Fechado" + (closedStateLabel?.let { " · $it" } ?: ""),
+            selected = false,
+            enabled = false,
+            onClick = {},
+        )
+        listOf(1L, 2L).forEach { offset ->
+            val month = EntryFormLogic.shiftMonth(closedMonthKey, offset)
+            WizardMonthCard(
+                monthKey = month,
+                pillText = if (month == selectedMonth) "Selecionado" else null,
+                selected = month == selectedMonth,
+                enabled = true,
+                onClick = { onSelectMonth(month) },
+            )
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text = "${BrFormat.monthLabel(closedMonthKey).replaceFirstChar { it.uppercase() }} está fechado para este contrato " +
+            "e não aceita lançamentos novos. O lançamento será criado em ${BrFormat.monthLabel(selectedMonth)}; " +
+            "você pode tocar em outro mês aberto para trocar.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun WizardMonthCard(
+    monthKey: String,
+    pillText: String?,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Card(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (enabled) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+        ),
+        border = if (selected) BorderStroke(1.5.dp, ClaraIndigo) else null,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = BrFormat.monthLabel(monthKey),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.weight(1f),
+            )
+            if (pillText != null) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                ) {
+                    Text(
+                        text = pillText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
         }
     }
 }

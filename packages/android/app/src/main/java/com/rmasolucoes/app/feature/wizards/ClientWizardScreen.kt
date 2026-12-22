@@ -134,13 +134,13 @@ private fun ContractStep(state: ClientWizardUiState, viewModel: ClientWizardView
         ClaraFilterChip(
             selected = form.contractType == ContractFormLogic.TYPE_VARIABLE,
             onClick = { viewModel.onContractTypeChange(ContractFormLogic.TYPE_VARIABLE) },
-            label = { Text("Variável") },
+            label = "Variável",
             enabled = !state.isBusy,
         )
         ClaraFilterChip(
             selected = form.contractType == ContractFormLogic.TYPE_FIXED,
             onClick = { viewModel.onContractTypeChange(ContractFormLogic.TYPE_FIXED) },
-            label = { Text("Mensal fixo") },
+            label = "Mensal fixo",
             enabled = !state.isBusy,
         )
     }
@@ -158,13 +158,13 @@ private fun ContractStep(state: ClientWizardUiState, viewModel: ClientWizardView
             ClaraFilterChip(
                 selected = form.billingMode == ContractFormLogic.MODE_HOURLY,
                 onClick = { viewModel.onBillingModeChange(ContractFormLogic.MODE_HOURLY) },
-                label = { Text("Por hora desde a primeira visita") },
+                label = "Por hora desde a primeira visita",
                 enabled = !state.isBusy,
             )
             ClaraFilterChip(
                 selected = form.billingMode == ContractFormLogic.MODE_RETAINER,
                 onClick = { viewModel.onBillingModeChange(ContractFormLogic.MODE_RETAINER) },
-                label = { Text("Abono com visitas incluídas") },
+                label = "Abono com visitas incluídas",
                 enabled = !state.isBusy,
             )
         }

@@ -224,13 +224,13 @@ private fun HolidayList(state: ParametrosUiState, viewModel: ParametrosViewModel
                     ClaraFilterChip(
                         selected = state.yearFilter == null,
                         onClick = { viewModel.setYearFilter(null) },
-                        label = { Text("Todos") },
+                        label = "Todos",
                     )
                     state.years.forEach { year ->
                         ClaraFilterChip(
                             selected = state.yearFilter == year,
                             onClick = { viewModel.setYearFilter(year) },
-                            label = { Text(year.toString()) },
+                            label = year.toString(),
                         )
                     }
                 }
@@ -386,7 +386,7 @@ private fun HolidayForm(
                 ClaraFilterChip(
                     selected = form.scope == value,
                     onClick = { onScopeChange(value) },
-                    label = { Text(label) },
+                    label = label,
                     enabled = !form.isSaving,
                 )
             }
