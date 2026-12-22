@@ -115,7 +115,12 @@ fun ClosingWizardScreen(
         nextEnabled = when (step) {
             1 -> data != null && state.selectedContractId != null
             2 -> data != null
+            // REGISTER_PAYMENT also closes when there is no invoice to
+            // pay against or the invoice fell below the total (H-03/H-05):
+            // canRegisterPayment carries both gates.
             else -> action != ClosingLogic.WizardNextAction.NONE && !billingBlocked &&
+                (action != ClosingLogic.WizardNextAction.REGISTER_PAYMENT ||
+                    ClosingLogic.canRegisterPayment(closing)) &&
                 !state.readOnlyOffline
         },
         onNext = {
@@ -283,19 +288,54 @@ private fun ClosingWizardStep3(
         )
     }
     if (billingBlocked) {
-        ClosingLogic.differenceText(closing)?.let { difference ->
+        if (closing?.invoiceNumber == null) {
+            // No invoice at all (H-02): there is no difference panel to
+            // show — the block has its own words.
             AppAlertCard(
                 alert = AlertPresentation.fromMessage(
-                    difference,
-                    title = "A fatura externa está abaixo do total apurado",
+                    ClosingLogic.billingBlockReason(closing) ?: "",
+                    title = "Falta a fatura externa",
+                ),
+            )
+            Text(
+                text = "Registre a fatura na tela de Fechamento para poder marcar como faturado.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            ClosingLogic.differenceText(closing)?.let { difference ->
+                AppAlertCard(
+                    alert = AlertPresentation.fromMessage(
+                        difference,
+                        title = "A fatura externa está abaixo do total apurado",
+                    ),
+                )
+            }
+            Text(
+                text = "Corrija a fatura na tela de Fechamento para poder marcar como faturado.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (action == ClosingLogic.WizardNextAction.REGISTER_PAYMENT) {
+        when {
+            // A legacy BILLED without an invoice (H-05): step 3 shows the
+            // module's blocked text instead of opening a form the server
+            // would refuse with invoice_required.
+            ClosingLogic.wizardPaymentBlocked(closing) -> AppAlertCard(
+                alert = AlertPresentation.fromMessage(
+                    ClosingLogic.PAYMENT_NEEDS_INVOICE_TEXT,
+                    title = "Falta a fatura externa",
+                ),
+            )
+            ClosingLogic.paymentBlocked(closing) -> AppAlertCard(
+                alert = AlertPresentation.fromMessage(
+                    ClosingLogic.PAYMENT_BLOCKED_TEXT,
+                    title = "Pagamento bloqueado",
                 ),
             )
         }
-        Text(
-            text = "Corrija a fatura na tela de Fechamento para poder marcar como faturado.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
     state.actionAlert?.let { alert ->
         AppAlertCard(alert = alert, onDismiss = onDismissActionAlert)
