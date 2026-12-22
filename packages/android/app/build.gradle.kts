@@ -72,13 +72,14 @@ android {
         // disposable backend during Fase 1), 3 = 1.0.0 (first published
         // release, signed with the Central Noturna release key),
         // 4 = 1.1.0 (Fase 2 parity release),
-        // 5 = 1.1.1 (button affordance: shared client selector, visible borders, tonal card actions).
-        versionCode = 5
-        versionName = "1.1.1"
+        // 5 = 1.1.1 (button affordance: shared client selector, visible borders, tonal card actions),
+        // 6 = 1.2.0 (organización y flujo: asistentes de creación desde el FAB de Inicio, selector de clientes con peek, contrato único siempre visible, Fechamento reorganizado y Mais reorganizado).
+        versionCode = 6
+        versionName = "1.2.0"
 
         buildConfigField("String", "API_BASE_URL", "\"$declaredApiBaseUrl\"")
-        buildConfigField("String", "APP_VERSION_NAME", "\"1.1.1\"")
-        buildConfigField("int", "APP_VERSION_CODE", "5")
+        buildConfigField("String", "APP_VERSION_NAME", "\"1.2.0\"")
+        buildConfigField("int", "APP_VERSION_CODE", "6")
     }
 
     signingConfigs {
