@@ -64,9 +64,13 @@ import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
+import com.rmasolucoes.app.data.contracts.ContractFormLogic
+import com.rmasolucoes.app.feature.contracts.ContractRateViewModel
 import com.rmasolucoes.app.ui.components.ContextChips
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.MonthNavRow
+import com.rmasolucoes.app.ui.components.SingleContractBand
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.theme.ClaraViolet
 import kotlinx.coroutines.delay
@@ -85,8 +89,17 @@ fun EntriesScreen(
     deepLinkContractId: String? = null,
     deepLinkMonth: String? = null,
     viewModel: EntriesViewModel = hiltViewModel(),
+    rateViewModel: ContractRateViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val vigenteDesde by rateViewModel.vigenteDesde.collectAsStateWithLifecycle()
+
+    // The single-contract band's «vigente desde»: read only when the
+    // selected client has exactly one contract to identify.
+    val singleContract = state.selectedContext?.contracts?.singleOrNull()
+    LaunchedEffect(singleContract?.id, state.month) {
+        rateViewModel.load(singleContract?.id, state.month)
+    }
 
     LaunchedEffect(Unit) { viewModel.load() }
     LaunchedEffect(deepLinkContractId, deepLinkMonth) {
@@ -120,7 +133,7 @@ fun EntriesScreen(
                 OutlinedButton(onClick = viewModel::load) { Text("Tentar novamente") }
             }
 
-            else -> EntriesListContent(state, viewModel, onOpenParts)
+            else -> EntriesListContent(state, viewModel, onOpenParts, vigenteDesde)
         }
 
         if (state.form == null && state.monthData != null && !state.readOnlyOffline && !state.monthClosed) {
@@ -191,6 +204,7 @@ private fun EntriesListContent(
     state: EntriesUiState,
     viewModel: EntriesViewModel,
     onOpenParts: (item: EntryListItem, clientId: String, monthClosed: Boolean, readOnly: Boolean) -> Unit,
+    vigenteDesde: String? = null,
 ) {
     val data = state.monthData
     PullToRefreshBox(
@@ -242,23 +256,26 @@ private fun EntriesListContent(
                             } + if (contract.active) "" else " (inativo)"
                         },
                     )
+                } else {
+                    // One contract only: nothing to choose — the contract
+                    // stays identified in the quiet band (remediation 6).
+                    context.contracts.singleOrNull()?.let { contract ->
+                        Spacer(Modifier.height(10.dp))
+                        SingleContractBand(
+                            contractTypeLabel = ContractFormLogic.contractTypeLabel(contract),
+                            vigenteDesdeLabel = vigenteDesde?.let { EntryFormLogic.formatDateBr(it) },
+                        )
+                    }
                 }
             }
 
-            // Month navigation.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                OutlinedButton(onClick = { viewModel.shiftMonth(-1) }) { Text("‹ Anterior") }
-                Text(
-                    text = BrFormat.monthLabel(state.month),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                OutlinedButton(onClick = { viewModel.shiftMonth(1) }) { Text("Próximo ›") }
-            }
+            // Month navigation: one-line buttons, the month centred with
+            // its own weight (remediation 2).
+            MonthNavRow(
+                monthLabel = BrFormat.monthLabel(state.month),
+                onPrevious = { viewModel.shiftMonth(-1) },
+                onNext = { viewModel.shiftMonth(1) },
+            )
 
             if (state.cachedAtLabel != null) {
                 InfoBanner("Sem conexão — mostrando os dados de ${state.cachedAtLabel}. As alterações ficam disponíveis quando a conexão voltar.")

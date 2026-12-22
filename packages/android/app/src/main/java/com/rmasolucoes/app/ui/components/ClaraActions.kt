@@ -1,15 +1,20 @@
 package com.rmasolucoes.app.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ButtonDefaults
@@ -19,11 +24,15 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rmasolucoes.app.ui.theme.ClaraBorder
@@ -117,6 +126,13 @@ fun ContextChip(
  * horizontally scrolling row of [ContextChip]s, so switching client reads
  * as an action at a glance in Lançamentos, Fechamento and Contratos e
  * equipamentos alike.
+ *
+ * When the row overflows, the next chip peeks in cut at the right edge
+ * under a fade into the background, and a «deslize para ver mais ›» hint
+ * sits under the row (organization remediation, 21/12/2026 — the approved
+ * mockups): the operator sees there is more to slide to before touching
+ * anything. Both signs follow the scroll state: once the end is reached
+ * they are gone.
  */
 @Composable
 fun <T> ContextChips(
@@ -127,6 +143,7 @@ fun <T> ContextChips(
     itemLabel: (T) -> String,
     modifier: Modifier = Modifier,
 ) {
+    val scrollState = rememberScrollState()
     Column(modifier = modifier) {
         Text(
             text = label,
@@ -134,15 +151,126 @@ fun <T> ContextChips(
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(6.dp))
+        Box {
+            Row(
+                modifier = Modifier.horizontalScroll(scrollState),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items.forEach { item ->
+                    ContextChip(
+                        selected = isSelected(item),
+                        onClick = { onSelect(item) },
+                        label = itemLabel(item),
+                    )
+                }
+            }
+            if (scrollState.canScrollForward) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(width = 44.dp, height = ContextChipSpec.chipHeight)
+                        .background(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.background,
+                                ),
+                            ),
+                        ),
+                )
+            }
+        }
+        if (scrollState.canScrollForward) {
+            Text(
+                text = "deslize para ver mais ›",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The month navigation row of Lançamentos and Fechamento (organization
+ * remediation, 21/12/2026): the «Anterior»/«Próximo» buttons keep their
+ * label on one line — the old SpaceBetween row let «Próximo» wrap in
+ * two — and the month owns the middle with its own weight, centred.
+ */
+@Composable
+fun MonthNavRow(
+    monthLabel: String,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(onClick = onPrevious) {
+            Text("‹ Anterior", maxLines = 1, softWrap = false)
+        }
+        Text(
+            text = monthLabel,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        OutlinedButton(onClick = onNext) {
+            Text("Próximo ›", maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+/**
+ * The single-contract band (organization remediation, 21/12/2026): when
+ * the client has exactly one contract there is nothing to choose, so
+ * instead of a one-chip selector the contract stays identified in a
+ * quiet, non-interactive band — «Abono · contrato único» on the left and
+ * the current vigência's start on the right, when one covers the month.
+ */
+@Composable
+fun SingleContractBand(
+    contractTypeLabel: String,
+    vigenteDesdeLabel: String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = "Contrato",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(6.dp))
         Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            items.forEach { item ->
-                ContextChip(
-                    selected = isSelected(item),
-                    onClick = { onSelect(item) },
-                    label = itemLabel(item),
+            Text(
+                text = "$contractTypeLabel · contrato único",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = ClaraIndigo,
+                modifier = Modifier.weight(1f),
+            )
+            if (vigenteDesdeLabel != null) {
+                Text(
+                    text = "vigente desde $vigenteDesdeLabel",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
