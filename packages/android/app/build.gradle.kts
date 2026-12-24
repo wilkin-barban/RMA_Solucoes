@@ -77,12 +77,13 @@ android {
         // 7 = 1.2.1 (gates del flujo de Fechamento H-01 a H-05: facturar y registrar pago bloqueados con el motivo visible cuando falta la fatura externa o está por debajo del total; fatura conservada al reabrir mostrada con aviso de divergencia),
         // 8 = 1.2.2 (chips de formulario y filtros con la especificación Clara de affordance (F-02): mismo contraste que los selectores de cliente; F-01 cerrado por verificación, sin cambios),
         // 9 = 1.2.3 (remediación ronda 2: FAB de Lançamentos siempre visible — con mes cerrado abre el asistente con el mes no elegible —, FAB en la ficha del cliente con Novo contrato y Novo equipamento, sesión Android sin tope absoluto de 8 h (refresh rotativo de 30 días; la web conserva su tope) y botones corregidos: chips de Categoria/Tipo sin partir palabras y acciones del Histórico a ancho completo).
-        versionCode = 9
-        versionName = "1.2.3"
+        // 10 = 1.2.4 (desglose de piezas en Lançamentos: línea de composición junto al total del mes — Visitas · Peças, con la cuota delante en Mensal fixo/Abono — y anotación «+ Peças» en la tarjeta de la visita que lleva la pieza; la cuenta del mes cuadra a la vista: Total = Cuota + Visitas + Peças).
+        versionCode = 10
+        versionName = "1.2.4"
 
         buildConfigField("String", "API_BASE_URL", "\"$declaredApiBaseUrl\"")
-        buildConfigField("String", "APP_VERSION_NAME", "\"1.2.3\"")
-        buildConfigField("int", "APP_VERSION_CODE", "9")
+        buildConfigField("String", "APP_VERSION_NAME", "\"1.2.4\"")
+        buildConfigField("int", "APP_VERSION_CODE", "10")
     }
 
     signingConfigs {
