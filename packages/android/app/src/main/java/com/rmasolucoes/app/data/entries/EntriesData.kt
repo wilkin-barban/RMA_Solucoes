@@ -1,5 +1,6 @@
 package com.rmasolucoes.app.data.entries
 
+import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.EntryCalculationDto
 import com.rmasolucoes.app.core.network.EntryDto
 import com.rmasolucoes.app.core.network.EntryInputDto
@@ -24,6 +25,8 @@ data class EntryListItem(
     val calcError: String? = null,
     /** The row's calculation, kept for the faixa reading (Normal/Extra/Especial, incluída). */
     val calculation: EntryCalculationDto? = null,
+    /** This visit's parts total from the month summary (0 when it carries none). */
+    val partsCents: Long = 0,
 )
 
 @Serializable
@@ -40,6 +43,12 @@ data class EntriesMonthData(
     val equipmentNames: Map<String, String> = emptyMap(),
     /** The month total from the server's summary — never a local sum. */
     val totalCents: Long,
+    /** The month's parts total from the summary (already inside [totalCents]). */
+    val partsTotalCents: Long = 0,
+    /** The contract's monthly fee in the summary's breakdown (FIXED_MONTHLY). */
+    val fixedFeeCents: Long? = null,
+    /** The contract's retainer in the summary's breakdown (Abono). */
+    val retainerFeeCents: Long? = null,
     /** The closing state of the month (DRAFT | SENT | BILLED | PAID); null when there is no closing. */
     val closingState: String? = null,
 ) {
@@ -53,6 +62,55 @@ data class EntriesLoad(
     val cachedAtEpochMs: Long?,
 ) {
     val fromCache: Boolean get() = cachedAtEpochMs != null
+}
+
+/**
+ * The hero's composition line: how the month total is made up, so the
+ * cards' sum never has to be reconciled in the operator's head (a visit's
+ * card is time only — its parts live in the month summary). Every number
+ * comes from the server's summary; nothing is ever summed locally from
+ * the visible cards. Pure and JVM-tested.
+ *
+ * Appearance rule (the approved study): the line only exists when there
+ * is something to explain — parts in the month, or the contract's fee
+ * (a fixed fee / retainer is in no card either). Segments print in the
+ * order fee · visits · parts, each only when its value is positive;
+ * "Visitas" is what remains of the total after fee and parts.
+ */
+object MonthComposition {
+
+    data class Segment(val label: String, val cents: Long)
+
+    fun segments(
+        totalCents: Long,
+        partsTotalCents: Long,
+        fixedFeeCents: Long?,
+        retainerFeeCents: Long?,
+    ): List<Segment> {
+        val feeLabel = when {
+            fixedFeeCents != null -> "Mensalidade"
+            retainerFeeCents != null -> "Abono"
+            else -> null
+        }
+        val feeCents = fixedFeeCents ?: retainerFeeCents ?: 0
+        if (partsTotalCents <= 0 && feeCents <= 0) return emptyList()
+        val visitsCents = totalCents - partsTotalCents - feeCents
+        return buildList {
+            if (feeLabel != null && feeCents > 0) add(Segment(feeLabel, feeCents))
+            if (visitsCents > 0) add(Segment("Visitas", visitsCents))
+            if (partsTotalCents > 0) add(Segment("Peças", partsTotalCents))
+        }
+    }
+
+    fun segments(data: EntriesMonthData): List<Segment> =
+        segments(data.totalCents, data.partsTotalCents, data.fixedFeeCents, data.retainerFeeCents)
+
+    /** "Visitas R$ 2.190,00 · Peças R$ 99,90", or null when there is no line to show. */
+    fun line(data: EntriesMonthData): String? {
+        val parts = segments(data)
+        if (parts.isEmpty()) return null
+        return parts.joinToString(" · ") { "${it.label} ${BrFormat.brl(it.cents)}" }
+    }
 }
 
 /**

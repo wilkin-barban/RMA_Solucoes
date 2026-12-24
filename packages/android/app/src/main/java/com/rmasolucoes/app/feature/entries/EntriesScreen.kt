@@ -59,6 +59,7 @@ import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.data.entries.EntryDraft
 import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.data.entries.EntryListItem
+import com.rmasolucoes.app.data.entries.MonthComposition
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.ui.components.CardActionButton
@@ -352,6 +353,25 @@ private fun EntriesListContent(
                         EntryFormLogic.closingStateLabel(data.closingState)?.let { append(" · Fechamento: $it") }
                     }
                     Text(detail, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                    // The composition of the total (fee · visits · parts),
+                    // from the summary: only when a card alone cannot
+                    // explain the total (approved study, variant c).
+                    MonthComposition.line(data)?.let { composition ->
+                        Spacer(Modifier.height(11.dp))
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Color.White.copy(alpha = 0.28f)),
+                        )
+                        Spacer(Modifier.height(11.dp))
+                        Text(
+                            composition,
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
 
@@ -444,6 +464,17 @@ private fun EntryRow(
                         )
                     }
                     AttendancePill(entry.attendance)
+                    // The visit's parts ride in the month total, not in its
+                    // card amount: name their share right on the card.
+                    if (item.partsCents > 0) {
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            "+ Peças ${BrFormat.brl(item.partsCents)}",
+                            color = ClaraIndigo,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
 
