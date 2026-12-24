@@ -545,6 +545,12 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .entry-equipment-names { display: block; font-size: .7rem; color: var(--color-muted); margin-top: .1rem; }
 .entry-window { white-space: nowrap; }
 .entries-table td.actions-cell { white-space: nowrap; }
+/* The month composition strip under the entries table and the parts line on a
+   row: how the total is made up (fee · visits · parts), from the summary. */
+.entries-total-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; padding: .8rem 1rem; border-top: 1.5px solid var(--color-line-strong); background: var(--color-card-deep); font-size: .84375rem; color: var(--color-soft); }
+.entries-total-strip strong { color: var(--color-text); font-weight: 700; }
+.entries-total-total { font-size: .96875rem; }
+.entry-parts-line { display: block; margin-top: .2rem; font-size: .75rem; font-weight: 600; color: var(--color-accent-soft); }
 @media (max-width: 900px) {
   /* On narrow screens the table scrolls; the buttons keep their own line instead of wrapping words. */
   .table td.actions-cell { width: auto; }

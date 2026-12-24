@@ -219,6 +219,10 @@ export default function Entries({ shared }) {
   // summary answers, so a fixed contract never falls back to the retainer wording.
   const modality = fixed ? 'FIXED_MONTHLY' : summary?.breakdown?.modality;
   const monthClosed = Boolean(monthState) && monthState !== 'DRAFT';
+  // The composition of the month total, from the summary this panel already
+  // loads (approved study, variant c): painted only when that summary is
+  // ready for exactly these rows, so no provisional figure is ever shown.
+  const composition = summaryStatus === 'ready' ? monthComposition(summary) : null;
   // The machines the form will actually save (N4): an explicit choice wins;
   // until the operator makes one, a new visit with exactly one machine of
   // the client is preselected to it, as the parts form already derived.
@@ -463,6 +467,7 @@ export default function Entries({ shared }) {
           {!month ? <div className="p-4"><Empty>Informe um mês válido para consultar os lançamentos.</Empty></div> : !entries && <div className="p-4"><Loading /></div>}
           {entries && entries.length === 0 && <div className="p-4"><Empty>Nenhum lançamento neste mês.</Empty></div>}
           {entries && entries.length > 0 && (
+            <>
             <div className="overflow-x-auto">
               <table className="table entries-table">
                 <thead><tr><th>Data e máquina</th><th>Tipo</th><th>Horário</th><th className="num">Valor</th><th className="actions-head">Ações</th></tr></thead>
@@ -473,7 +478,7 @@ export default function Entries({ shared }) {
                       <td data-label="Data e máquina"><span className="tabular entry-date">{dateBR(entry.date)}</span><span className="entry-equipment-names">{entry.equipmentIds?.length ? entry.equipmentIds.map(id => equipments.find(item => item.id === id)?.name ?? id.slice(0, 8)).join(', ') : 'Sem máquina vinculada'}</span></td>
                       <td data-label="Tipo">{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
                       <td data-label="Horário" className="tabular entry-window">{entry.start && entry.end ? `${entry.start}–${entry.end}` : '—'}{entry.start && entry.end && <EntryDays date={entry.date} start={entry.start} end={entry.end} holidays={holidaysByDate} />}</td>
-                      <td data-label="Valor" className="num"><EntryAmount id={entry.id} refreshKey={revision} /></td>
+                      <td data-label="Valor" className="num"><EntryAmount id={entry.id} refreshKey={revision} /><EntryPartsLine summary={summaryStatus === 'ready' ? summary : null} entryId={entry.id} /></td>
                       <td data-label="Ações" className="actions-cell"><div className="actions-row"><button data-support-target={selectedEntry===entry.id?'entries-close-parts':'entries-parts'} className="btn text-xs" type="button" onClick={() => { const selected = selectedEntry === entry.id ? null : entry.id; setSelectedEntry(selected); shared.setSupportEntry?.(selected); }} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button data-support-target="entries-edit" className="btn text-xs" type="button" onClick={() => { shared.setSupportEntry?.(entry.id); startEdit(entry); }} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button data-support-target="entries-remove" className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
                     </tr>
                     {selectedEntry === entry.id && <tr className="entries-parts-row"><td colSpan={5}><PartsPanel key={`${contractId}:${month}:${selectedEntry}`} entry={entry} equipments={equipments} contractId={contractId} month={month} onChanged={() => { load(); shared.refreshData?.(); }} reportIssue={shared.recordSupportIssue} onEditEntry={() => startEdit(entry)} /></td></tr>}
@@ -482,6 +487,15 @@ export default function Entries({ shared }) {
                 </tbody>
               </table>
             </div>
+            {composition && (
+              <div className="entries-total-strip">
+                <span>{composition.segments.map((segment, index) => (
+                  <Fragment key={segment.label}>{index > 0 && ' · '}{segment.label} <strong className="tabular">{brl(segment.cents)}</strong></Fragment>
+                ))}</span>
+                <span className="entries-total-total">Total do mês <strong className="tabular">{brl(composition.totalCents)}</strong></span>
+              </div>
+            )}
+            </>
           )}
         </div>
       </div>
@@ -494,6 +508,42 @@ function EntryDays({ date, start, end, holidays }) {
   const days = visitDays(date, start, end);
   if (days.length < 2) return null;
   return <span className="entry-days mt-0.5 block whitespace-normal text-xs text-muted">Por dia: {visitDaysReading(days, holidays)}</span>;
+}
+
+/** The composition of the month total, from the summary the panel already loads: the same rule
+ * as the Android hero (approved study, variant c). A row's amount is time only and its parts
+ * live in the summary, so the rows alone cannot explain the total; this line exists only when
+ * there is something to explain — parts in the month, or the contract's fee — and no figure is
+ * ever summed locally from the visible rows: Total = fee + visits + parts, from the summary. */
+export function monthComposition(summary) {
+  if (!summary?.totals) return null;
+  const totalCents = summary.totals.amountCents ?? 0;
+  const partsCents = summary.partsTotalCents ?? 0;
+  const breakdown = summary.breakdown ?? {};
+  const feeLabel = breakdown.fixedFeeCents != null ? 'Mensalidade' : breakdown.retainerFeeCents != null ? 'Abono' : null;
+  const feeCents = breakdown.fixedFeeCents ?? breakdown.retainerFeeCents ?? 0;
+  if (partsCents <= 0 && feeCents <= 0) return null;
+  const visitsCents = totalCents - partsCents - feeCents;
+  const segments = [];
+  if (feeLabel && feeCents > 0) segments.push({ label: feeLabel, cents: feeCents });
+  if (visitsCents > 0) segments.push({ label: 'Visitas', cents: visitsCents });
+  if (partsCents > 0) segments.push({ label: 'Peças', cents: partsCents });
+  return { segments, totalCents };
+}
+
+/** One visit's parts total in the month summary (0 when it carries none). */
+export function entryPartsCents(summary, entryId) {
+  return (summary?.parts ?? [])
+    .filter(part => part.entryId === entryId)
+    .reduce((sum, part) => sum + (part.costCents ?? 0), 0);
+}
+
+/** The "+ peças" line under a row's amount: the visit's parts ride in the month
+ * total, not in its own amount, so their share is named right on the row. */
+export function EntryPartsLine({ summary, entryId }) {
+  const cents = entryPartsCents(summary, entryId);
+  if (cents <= 0) return null;
+  return <span className="entry-parts-line">+ peças {brl(cents)}</span>;
 }
 
 // R4-H02: a holiday toggle refreshes the whole month, and a refreshed row used to come back as a
