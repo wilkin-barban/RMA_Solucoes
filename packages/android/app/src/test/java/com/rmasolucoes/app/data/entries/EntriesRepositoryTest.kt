@@ -19,6 +19,8 @@ import com.rmasolucoes.app.core.network.MeDto
 import com.rmasolucoes.app.core.network.MonthSummaryDto
 import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.core.network.RadarDto
+import com.rmasolucoes.app.core.network.SummaryBreakdownDto
+import com.rmasolucoes.app.core.network.SummaryPartDto
 import com.rmasolucoes.app.core.network.SummaryTotalsDto
 import com.rmasolucoes.app.data.session.SessionManager
 import com.rmasolucoes.app.data.session.SessionStore
@@ -58,6 +60,7 @@ class EntriesRepositoryTest {
     private class FakeDashboardGateway : DashboardGateway {
         var failure: Exception? = null
         var summaryTotal: Long = 219_000
+        var summaryOverride: MonthSummaryDto? = null
 
         private fun gate() { failure?.let { throw it } }
 
@@ -73,7 +76,8 @@ class EntriesRepositoryTest {
 
         override suspend fun monthSummary(accessToken: String, contractId: String, month: String): MonthSummaryDto {
             gate()
-            return MonthSummaryDto(contractId = contractId, month = month, totals = SummaryTotalsDto(summaryTotal))
+            return summaryOverride
+                ?: MonthSummaryDto(contractId = contractId, month = month, totals = SummaryTotalsDto(summaryTotal))
         }
 
         override suspend fun radar(accessToken: String): RadarDto = RadarDto()
@@ -182,6 +186,57 @@ class EntriesRepositoryTest {
         assertEquals(61_000L, load.data.items[1].amountCents)
         assertEquals("Forno Turbo", load.data.equipmentNames["eq-1"])
         assertEquals("Contrato por hora", load.data.contractLabel)
+    }
+
+    @Test
+    fun theSummaryPartsReachTheMonthAndTheVisitThatCarriesThem() = runTest {
+        // The V2 case: the 06/12 visit charges R$ 700,00 of time and
+        // carries the R$ 99,90 part the month total already includes.
+        val entries = FakeEntriesGateway().apply {
+            this.entries = listOf(entry("e1"), entry("e2", "2026-12-03"), entry("e3", "2026-12-06"))
+            amounts = mapOf("e1" to 88_000, "e2" to 61_000, "e3" to 70_000)
+        }
+        val dashboard = FakeDashboardGateway().apply {
+            summaryOverride = MonthSummaryDto(
+                contractId = "ct-1", month = "2026-12",
+                totals = SummaryTotalsDto(228_990),
+                partsTotalCents = 9_990,
+                parts = listOf(
+                    SummaryPartDto(id = "p1", entryId = "e3", name = "Sensor de temperatura", costCents = 6_000),
+                    SummaryPartDto(id = "p2", entryId = "e3", name = "Cabo de rede", costCents = 3_990),
+                    SummaryPartDto(id = "p3", entryId = null, name = "Sem visita", costCents = 0),
+                ),
+            )
+        }
+        val load = repository(entries, dashboard, FakeCache())
+            .loadMonth(contract, "Cliente Tutorial 2 - Por Hora", "2026-12")
+
+        assertEquals(228_990L, load.data.totalCents)
+        assertEquals(9_990L, load.data.partsTotalCents)
+        assertEquals(0L, load.data.items[0].partsCents)
+        assertEquals(0L, load.data.items[1].partsCents)
+        assertEquals(9_990L, load.data.items[2].partsCents) // both parts of the visit, summed
+    }
+
+    @Test
+    fun theSummaryBreakdownFeesReachTheMonth() = runTest {
+        val entries = FakeEntriesGateway().apply {
+            this.entries = listOf(entry("e1"))
+            amounts = mapOf("e1" to 30_000)
+        }
+        val dashboard = FakeDashboardGateway().apply {
+            summaryOverride = MonthSummaryDto(
+                contractId = "ct-1", month = "2026-12",
+                totals = SummaryTotalsDto(130_000),
+                breakdown = SummaryBreakdownDto(fixedFeeCents = 100_000),
+            )
+        }
+        val load = repository(entries, dashboard, FakeCache())
+            .loadMonth(contract, "Mercado Bom Dia", "2026-12")
+
+        assertEquals(100_000L, load.data.fixedFeeCents)
+        assertNull(load.data.retainerFeeCents)
+        assertEquals(0L, load.data.partsTotalCents)
     }
 
     @Test

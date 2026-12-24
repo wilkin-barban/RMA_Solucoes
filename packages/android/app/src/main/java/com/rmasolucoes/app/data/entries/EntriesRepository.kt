@@ -140,12 +140,18 @@ class EntriesRepository @Inject constructor(
         val equipmentNames = runCatching { gateway.equipments(token, contract.clientId) }
             .getOrDefault(emptyList())
             .associate { it.id to it.name }
+        // The summary already carries the month's parts: keep each visit's
+        // share for its card, instead of discarding everything but the total.
+        val partsByEntry: Map<String, Long> = summary.parts
+            .mapNotNull { part -> part.entryId?.let { it to part.costCents } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, costs) -> costs.sum() }
         val items = coroutineScope {
             entries.map { entry ->
                 async {
                     val calculation = runCatching { gateway.calculation(token, entry.id) }
                     val calc = calculation.getOrNull()
-                    when {
+                    val base = when {
                         calc != null -> EntryListItem(entry, calc.amountCents, null, calc)
                         seededAmounts.containsKey(entry.id) ->
                             EntryListItem(entry, seededAmounts[entry.id], null, null)
@@ -158,6 +164,7 @@ class EntriesRepository @Inject constructor(
                             calculation = null,
                         )
                     }
+                    base.copy(partsCents = partsByEntry[entry.id] ?: 0)
                 }
             }.awaitAll()
         }
@@ -171,6 +178,9 @@ class EntriesRepository @Inject constructor(
             items = items,
             equipmentNames = equipmentNames,
             totalCents = summary.totals.amountCents,
+            partsTotalCents = summary.partsTotalCents,
+            fixedFeeCents = summary.breakdown?.fixedFeeCents,
+            retainerFeeCents = summary.breakdown?.retainerFeeCents,
             closingState = if (summary.hasClosing) summary.state else null,
         )
     }
