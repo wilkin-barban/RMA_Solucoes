@@ -78,12 +78,13 @@ android {
         // 8 = 1.2.2 (chips de formulario y filtros con la especificación Clara de affordance (F-02): mismo contraste que los selectores de cliente; F-01 cerrado por verificación, sin cambios),
         // 9 = 1.2.3 (remediación ronda 2: FAB de Lançamentos siempre visible — con mes cerrado abre el asistente con el mes no elegible —, FAB en la ficha del cliente con Novo contrato y Novo equipamento, sesión Android sin tope absoluto de 8 h (refresh rotativo de 30 días; la web conserva su tope) y botones corregidos: chips de Categoria/Tipo sin partir palabras y acciones del Histórico a ancho completo).
         // 10 = 1.2.4 (desglose de piezas en Lançamentos: línea de composición junto al total del mes — Visitas · Peças, con la cuota delante en Mensal fixo/Abono — y anotación «+ Peças» en la tarjeta de la visita que lleva la pieza; la cuenta del mes cuadra a la vista: Total = Cuota + Visitas + Peças).
-        versionCode = 10
-        versionName = "1.2.4"
+        // 11 = 1.2.5 (errores emergentes: los errores de guardado y de acción que quedaban como tarjeta fuera de vista — formularios de Contratos, cliente y su asistente, los tres de Fechamento, el asistente de fechamento, el paso 3 del asistente de visita y los errores de acción en listas largas, más los avisos de Conta y Parâmetros — pasan a ventana emergente con el patrón de Histórico: título, causa y corrección, botón único «Entendi» y fondo degradado; los errores en línea bajo el campo no cambian).
+        versionCode = 11
+        versionName = "1.2.5"
 
         buildConfigField("String", "API_BASE_URL", "\"$declaredApiBaseUrl\"")
-        buildConfigField("String", "APP_VERSION_NAME", "\"1.2.4\"")
-        buildConfigField("int", "APP_VERSION_CODE", "10")
+        buildConfigField("String", "APP_VERSION_NAME", "\"1.2.5\"")
+        buildConfigField("int", "APP_VERSION_CODE", "11")
     }
 
     signingConfigs {
