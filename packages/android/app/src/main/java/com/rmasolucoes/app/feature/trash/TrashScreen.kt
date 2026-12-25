@@ -45,6 +45,7 @@ import com.rmasolucoes.app.core.network.TrashClientDto
 import com.rmasolucoes.app.core.network.TrashContractDto
 import com.rmasolucoes.app.data.trash.TrashLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.AppAlertKind
 
 /**
@@ -131,12 +132,6 @@ fun TrashScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                }
-
-                state.actionError?.let { alert ->
-                    item {
-                        AppAlertCard(alert = alert, onDismiss = viewModel::consumeActionError)
                     }
                 }
 
@@ -312,6 +307,11 @@ fun TrashScreen(
             },
         )
     }
+
+    // A refused restore/purge is a window now, not the card that used to
+    // sit at the top of this long list, far from the row just tapped
+    // (emergent-errors remediation, 25/12/2026).
+    AppAlertDialog(alert = state.actionError, onDismiss = viewModel::consumeActionError)
 }
 
 @Composable

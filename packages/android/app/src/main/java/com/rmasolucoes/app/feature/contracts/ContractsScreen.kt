@@ -53,7 +53,7 @@ import com.rmasolucoes.app.core.network.RateDto
 import com.rmasolucoes.app.data.contracts.ContractFormLogic
 import com.rmasolucoes.app.data.contracts.RateFormLogic
 import com.rmasolucoes.app.data.entries.EntryFormLogic
-import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.ClaraFilterChip
@@ -212,9 +212,7 @@ internal fun ContractsIntegratedMain(state: ContractsUiState, viewModel: Contrac
         state.notice?.let { notice ->
             NoticeCard(notice) { viewModel.dismissNotice() }
         }
-        state.listAlert?.let { alert ->
-            AppAlertCard(alert = alert, onDismiss = { viewModel.dismissListAlert() })
-        }
+        AppAlertDialog(alert = state.listAlert, onDismiss = { viewModel.dismissListAlert() })
         when {
             state.listLoading -> Box(
                 modifier = Modifier
@@ -444,7 +442,7 @@ internal fun ContractForm(state: ContractsUiState, viewModel: ContractsViewModel
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        form.alert?.let { alert -> AppAlertCard(alert = alert) }
+        AppAlertDialog(alert = form.alert)
         Text(text = "Tipo de contrato", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ClaraFilterChip(
@@ -579,9 +577,7 @@ internal fun RatesList(state: ContractsUiState, viewModel: ContractsViewModel) {
             state.notice?.let { notice ->
                 NoticeCard(notice) { viewModel.dismissNotice() }
             }
-            state.listAlert?.let { alert ->
-                AppAlertCard(alert = alert, onDismiss = { viewModel.dismissListAlert() })
-            }
+            AppAlertDialog(alert = state.listAlert, onDismiss = { viewModel.dismissListAlert() })
         }
         Spacer(Modifier.height(12.dp))
         if (state.rates.isEmpty()) {
@@ -671,9 +667,16 @@ internal fun RateForm(state: ContractsUiState, viewModel: ContractsViewModel) {
             } ?: "",
             style = MaterialTheme.typography.titleMedium,
         )
-        form.alert?.let { alert -> AppAlertCard(alert = alert) }
-        form.error?.let { error ->
-            AppAlertCard(alert = AlertContent(title = "Confira os dados", body = error, detail = null))
+        // One window at a time: the server's refusal wins over the form's
+        // own validation summary (the ViewModel never sets both at once).
+        if (form.alert != null) {
+            AppAlertDialog(alert = form.alert)
+        } else {
+            AppAlertDialog(
+                alert = form.error?.let { error ->
+                    AlertContent(title = "Confira os dados", body = error, detail = null)
+                },
+            )
         }
         DateField(
             label = "Vigente desde",
@@ -803,7 +806,7 @@ internal fun EquipmentForm(state: ContractsUiState, viewModel: ContractsViewMode
             text = if (form.editingId == null) "Novo equipamento" else "Editar equipamento",
             style = MaterialTheme.typography.titleLarge,
         )
-        form.alert?.let { alert -> AppAlertCard(alert = alert) }
+        AppAlertDialog(alert = form.alert)
         OutlinedTextField(
             value = form.name,
             onValueChange = { viewModel.onEquipmentNameChange(it) },

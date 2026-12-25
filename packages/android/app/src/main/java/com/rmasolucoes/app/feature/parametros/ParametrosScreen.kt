@@ -44,6 +44,7 @@ import com.rmasolucoes.app.core.network.HolidayDto
 import com.rmasolucoes.app.data.holidays.HolidayLogic
 import com.rmasolucoes.app.feature.entries.MaskedDateField
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
@@ -136,6 +137,11 @@ fun ParametrosScreen(
         }
     }
 
+    // A refused holiday action (the server's word on a toggle or a
+    // delete) is a window now, not the card that used to sit at the top
+    // of this long list (emergent-errors remediation, 25/12/2026).
+    AppAlertDialog(alert = state.actionError, onDismiss = viewModel::dismissActionError)
+
     state.pendingDelete?.let { holiday ->
         AlertDialog(
             onDismissRequest = { if (!state.isSaving) viewModel.cancelDelete() },
@@ -210,11 +216,7 @@ private fun HolidayList(state: ParametrosUiState, viewModel: ParametrosViewModel
                 )
             }
         }
-        state.actionError?.let { alert ->
-            item {
-                AppAlertCard(alert = alert, onDismiss = viewModel::dismissActionError)
-            }
-        }
+
         if (state.years.size > 1) {
             item {
                 Row(

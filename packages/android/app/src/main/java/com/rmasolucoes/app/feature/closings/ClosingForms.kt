@@ -2,6 +2,7 @@ package com.rmasolucoes.app.feature.closings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +34,7 @@ import com.rmasolucoes.app.core.network.ClosingErrorMessages
 import com.rmasolucoes.app.data.closings.ClosingLogic
 import com.rmasolucoes.app.feature.entries.MaskedDateField
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.AppAlertKind
 
 /**
@@ -90,25 +92,27 @@ private fun FormShell(
     alert: com.rmasolucoes.app.core.network.AlertContent?,
     content: @Composable () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-    ) {
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(14.dp))
-        if (alert != null) {
-            AppAlertCard(alert = alert)
-            Spacer(Modifier.height(12.dp))
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineMedium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(14.dp))
+            content()
         }
-        content()
+        // The save refusal of the three forms that share this shell is a
+        // window now, not the card that used to sit at the top of the
+        // scroll, far from the button at its end (remediation, 25/12/2026).
+        AppAlertDialog(alert = alert)
     }
 }
 

@@ -47,6 +47,7 @@ import com.rmasolucoes.app.BuildConfig
 import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.SessionDto
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
 
@@ -236,21 +237,27 @@ fun AccountScreen(
                         kind = AppAlertKind.SUCCESS,
                     )
                 }
-                state.actionError?.let { message ->
-                    AppAlertCard(
-                        alert = AlertPresentation.fromMessage(message, title = "Não foi possível concluir"),
-                    )
-                }
-                state.partialRevokeMessage?.let { message ->
-                    AppAlertCard(
-                        alert = AlertPresentation.fromMessage(
+                // The notice above stays a card on purpose: it is the
+                // transient 5-second confirmation that consumes itself,
+                // it never blocks. The two results below do block and
+                // are born of taps far from this point of the long
+                // scroll (a session row below, a section save above):
+                // windows now, one at a time (remediation, 25/12/2026).
+                AppAlertDialog(
+                    alert = state.actionError?.let { message ->
+                        AlertPresentation.fromMessage(message, title = "Não foi possível concluir")
+                    },
+                )
+                AppAlertDialog(
+                    alert = state.partialRevokeMessage?.takeIf { state.actionError == null }?.let { message ->
+                        AlertPresentation.fromMessage(
                             message,
                             title = "Sessão encerrada com um aviso",
-                        ),
-                        kind = AppAlertKind.WARNING,
-                        onDismiss = viewModel::dismissPartialRevokeMessage,
-                    )
-                }
+                        )
+                    },
+                    kind = AppAlertKind.WARNING,
+                    onDismiss = viewModel::dismissPartialRevokeMessage,
+                )
 
                 // Live sessions, by application (Fase 0.2).
                 Text(

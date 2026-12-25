@@ -33,7 +33,7 @@ import com.rmasolucoes.app.feature.clients.CnpjField
 import com.rmasolucoes.app.feature.contracts.DateField
 import com.rmasolucoes.app.feature.contracts.MoneyField
 import com.rmasolucoes.app.feature.contracts.TimeField
-import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.ClaraFilterChip
 
 /**
@@ -78,7 +78,7 @@ fun ClientWizardScreen(
         nextEnabled = true,
         onNext = viewModel::advance,
     ) {
-        state.alert?.let { alert -> AppAlertCard(alert = alert) }
+        AppAlertDialog(alert = state.alert)
         if (state.createdClientId != null && state.step >= 2) {
             WizardInfoBanner(
                 text = "Cliente «${state.createdClientName ?: ""}» já criado — " +
@@ -211,9 +211,13 @@ private fun ContractStep(state: ClientWizardUiState, viewModel: ClientWizardView
 @Composable
 private fun RateStep(state: ClientWizardUiState, viewModel: ClientWizardViewModel) {
     val form = state.rateForm
-    form.error?.let { error ->
-        AppAlertCard(alert = AlertContent(title = "Confira os dados", body = error, detail = null))
-    }
+    // Same validation summary as the standalone vigência form: a window,
+    // and only when the wizard's own alert is not already showing one.
+    AppAlertDialog(
+        alert = form.error?.takeIf { state.alert == null }?.let { error ->
+            AlertContent(title = "Confira os dados", body = error, detail = null)
+        },
+    )
     DateField(
         label = "Vigente desde",
         value = form.effectiveFrom,

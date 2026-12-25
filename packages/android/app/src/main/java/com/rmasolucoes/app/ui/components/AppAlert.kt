@@ -43,6 +43,44 @@ import com.rmasolucoes.app.ui.theme.ClaraWarningContainer
 enum class AppAlertKind { ERROR, WARNING, INFO, SUCCESS }
 
 /**
+ * The server detail worth offering behind «Ver detalhes»: only when it
+ * exists and adds something over the body. The card and the dialog
+ * ([AppAlertDialog]) share this rule so both presentations read the exact
+ * same [AlertContent] the exact same way.
+ */
+internal fun AlertContent.visibleDetail(): String? =
+    detail?.takeIf { it.isNotBlank() && it != body }
+
+/** The tint/icon family of an alert kind, shared by the card and the dialog. */
+@Composable
+internal fun alertPalette(kind: AppAlertKind): AlertPalette = when (kind) {
+    AppAlertKind.ERROR -> AlertPalette(
+        container = MaterialTheme.colorScheme.errorContainer,
+        onContainer = MaterialTheme.colorScheme.onErrorContainer,
+        accent = MaterialTheme.colorScheme.error,
+        icon = Icons.Filled.ErrorOutline,
+    )
+    AppAlertKind.WARNING -> AlertPalette(
+        container = ClaraWarningContainer,
+        onContainer = ClaraWarning,
+        accent = ClaraWarning,
+        icon = Icons.Filled.WarningAmber,
+    )
+    AppAlertKind.SUCCESS -> AlertPalette(
+        container = ClaraSuccessContainer,
+        onContainer = ClaraSuccess,
+        accent = ClaraSuccess,
+        icon = Icons.Filled.CheckCircle,
+    )
+    AppAlertKind.INFO -> AlertPalette(
+        container = MaterialTheme.colorScheme.surfaceVariant,
+        onContainer = MaterialTheme.colorScheme.onSurfaceVariant,
+        accent = MaterialTheme.colorScheme.primary,
+        icon = Icons.Filled.Info,
+    )
+}
+
+/**
  * A single, calm alert: soft tinted card with a thin accent border and icon,
  * a one-line bold title, a body of at most a couple of lines, and the full
  * server text only behind «Ver detalhes» when it adds anything. Replaces the
@@ -57,34 +95,9 @@ fun AppAlertCard(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    val palette = when (kind) {
-        AppAlertKind.ERROR -> AlertPalette(
-            container = MaterialTheme.colorScheme.errorContainer,
-            onContainer = MaterialTheme.colorScheme.onErrorContainer,
-            accent = MaterialTheme.colorScheme.error,
-            icon = Icons.Filled.ErrorOutline,
-        )
-        AppAlertKind.WARNING -> AlertPalette(
-            container = ClaraWarningContainer,
-            onContainer = ClaraWarning,
-            accent = ClaraWarning,
-            icon = Icons.Filled.WarningAmber,
-        )
-        AppAlertKind.SUCCESS -> AlertPalette(
-            container = ClaraSuccessContainer,
-            onContainer = ClaraSuccess,
-            accent = ClaraSuccess,
-            icon = Icons.Filled.CheckCircle,
-        )
-        AppAlertKind.INFO -> AlertPalette(
-            container = MaterialTheme.colorScheme.surfaceVariant,
-            onContainer = MaterialTheme.colorScheme.onSurfaceVariant,
-            accent = MaterialTheme.colorScheme.primary,
-            icon = Icons.Filled.Info,
-        )
-    }
+    val palette = alertPalette(kind)
     var expanded by remember(alert) { mutableStateOf(false) }
-    val detail = alert.detail?.takeIf { it.isNotBlank() && it != alert.body }
+    val detail = alert.visibleDetail()
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -170,7 +183,7 @@ private fun AlertActionButton(
     )
 }
 
-private data class AlertPalette(
+internal data class AlertPalette(
     val container: Color,
     val onContainer: Color,
     val accent: Color,

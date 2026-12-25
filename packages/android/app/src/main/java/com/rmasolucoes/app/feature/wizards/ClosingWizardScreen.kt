@@ -28,6 +28,7 @@ import com.rmasolucoes.app.feature.closings.ClosingFormContent
 import com.rmasolucoes.app.feature.closings.ClosingsViewModel
 import com.rmasolucoes.app.feature.contracts.ContractRateViewModel
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.ContextChips
 import com.rmasolucoes.app.ui.components.MonthNavRow
 import com.rmasolucoes.app.ui.components.SingleContractBand
@@ -337,7 +338,5 @@ private fun ClosingWizardStep3(
             )
         }
     }
-    state.actionAlert?.let { alert ->
-        AppAlertCard(alert = alert, onDismiss = onDismissActionAlert)
-    }
+    AppAlertDialog(alert = state.actionAlert, onDismiss = onDismissActionAlert)
 }
