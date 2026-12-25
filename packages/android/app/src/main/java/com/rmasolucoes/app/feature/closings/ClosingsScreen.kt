@@ -62,6 +62,7 @@ import com.rmasolucoes.app.data.closings.ClosingLogic
 import com.rmasolucoes.app.data.closings.ClosingMonthData
 import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.data.contracts.ContractFormLogic
 import com.rmasolucoes.app.feature.contracts.ContractRateViewModel
@@ -362,10 +363,7 @@ private fun ClosingsContent(
                 Spacer(Modifier.height(10.dp))
             }
 
-            state.actionAlert?.let { alert ->
-                AppAlertCard(alert = alert, onDismiss = viewModel::dismissActionAlert)
-                Spacer(Modifier.height(10.dp))
-            }
+            AppAlertDialog(alert = state.actionAlert, onDismiss = viewModel::dismissActionAlert)
 
             if (data == null) {
                 if (state.contexts.isEmpty()) {

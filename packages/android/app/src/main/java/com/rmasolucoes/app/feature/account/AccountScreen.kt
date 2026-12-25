@@ -47,6 +47,7 @@ import com.rmasolucoes.app.BuildConfig
 import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.SessionDto
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
 
@@ -230,27 +231,35 @@ fun AccountScreen(
                 // Verificação em duas etapas (Fase 2, increment 6).
                 MfaSection(state = state, viewModel = viewModel)
 
-                state.notice?.let { notice ->
-                    AppAlertCard(
-                        alert = AlertPresentation.fromMessage(notice, title = "Pronto"),
-                        kind = AppAlertKind.SUCCESS,
-                    )
-                }
-                state.actionError?.let { message ->
-                    AppAlertCard(
-                        alert = AlertPresentation.fromMessage(message, title = "Não foi possível concluir"),
-                    )
-                }
-                state.partialRevokeMessage?.let { message ->
-                    AppAlertCard(
-                        alert = AlertPresentation.fromMessage(
+                // The transient notice is a window too, by Wilkin's
+                // call (25/12/2026): the same AppAlertDialog and the
+                // same once-per-state gate as the rest of this
+                // remediation, even though the notice still consumes
+                // itself after 5 seconds. The two results below do
+                // block and are born of taps far from this point of
+                // the long scroll (a session row below, a section
+                // save above): windows now, one at a time.
+                AppAlertDialog(
+                    alert = state.notice?.let { notice ->
+                        AlertPresentation.fromMessage(notice, title = "Pronto")
+                    },
+                    kind = AppAlertKind.SUCCESS,
+                )
+                AppAlertDialog(
+                    alert = state.actionError?.let { message ->
+                        AlertPresentation.fromMessage(message, title = "Não foi possível concluir")
+                    },
+                )
+                AppAlertDialog(
+                    alert = state.partialRevokeMessage?.takeIf { state.actionError == null }?.let { message ->
+                        AlertPresentation.fromMessage(
                             message,
                             title = "Sessão encerrada com um aviso",
-                        ),
-                        kind = AppAlertKind.WARNING,
-                        onDismiss = viewModel::dismissPartialRevokeMessage,
-                    )
-                }
+                        )
+                    },
+                    kind = AppAlertKind.WARNING,
+                    onDismiss = viewModel::dismissPartialRevokeMessage,
+                )
 
                 // Live sessions, by application (Fase 0.2).
                 Text(

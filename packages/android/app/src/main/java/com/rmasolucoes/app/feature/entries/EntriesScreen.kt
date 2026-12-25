@@ -61,6 +61,7 @@ import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.data.entries.EntryListItem
 import com.rmasolucoes.app.data.entries.MonthComposition
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
@@ -308,13 +309,10 @@ private fun EntriesListContent(
                 Spacer(Modifier.height(10.dp))
             }
 
-            state.actionError?.let { message ->
-                AppAlertCard(
-                    alert = AlertPresentation.fromMessage(message),
-                    onDismiss = viewModel::dismissActionError,
-                )
-                Spacer(Modifier.height(10.dp))
-            }
+            AppAlertDialog(
+                alert = state.actionError?.let { message -> AlertPresentation.fromMessage(message) },
+                onDismiss = viewModel::dismissActionError,
+            )
 
             if (data == null) {
                 if (state.contexts.isEmpty()) {
@@ -683,7 +681,11 @@ internal fun EntryVisitFields(state: EntriesUiState, viewModel: EntriesViewModel
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun EntryEquipmentsPreview(state: EntriesUiState, viewModel: EntriesViewModel) {
+internal fun EntryEquipmentsPreview(
+    state: EntriesUiState,
+    viewModel: EntriesViewModel,
+    formAlertAsDialog: Boolean = false,
+) {
     val form = state.form ?: return
     val draft = form.draft
 
@@ -796,9 +798,22 @@ internal fun EntryEquipmentsPreview(state: EntriesUiState, viewModel: EntriesVie
 
     // One alert only: a failed save replaces the preview's alert for
     // the same cause instead of stacking a second red paragraph.
-    AlertPresentation.formAlert(form.alert, (form.preview as? PreviewUi.Failed)?.alert)?.let { alert ->
-        Spacer(Modifier.height(12.dp))
-        AppAlertCard(alert = alert)
+    val formAlert = AlertPresentation.formAlert(
+        form.alert,
+        (form.preview as? PreviewUi.Failed)?.alert,
+    )
+    if (formAlertAsDialog) {
+        // In the wizard the save button is the scaffold's fixed bottom
+        // bar, far from this point of the scroll: the refusal is a
+        // window (emergent-errors remediation, 25/12/2026). In the
+        // standalone form the same alert stays a card, right above the
+        // form's own save button.
+        AppAlertDialog(alert = formAlert)
+    } else {
+        formAlert?.let { alert ->
+            Spacer(Modifier.height(12.dp))
+            AppAlertCard(alert = alert)
+        }
     }
 }
 

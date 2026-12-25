@@ -44,6 +44,7 @@ import com.rmasolucoes.app.core.network.HolidayDto
 import com.rmasolucoes.app.data.holidays.HolidayLogic
 import com.rmasolucoes.app.feature.entries.MaskedDateField
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
@@ -136,6 +137,24 @@ fun ParametrosScreen(
         }
     }
 
+    // A refused holiday action (the server's word on a toggle or a
+    // delete) is a window now, not the card that used to sit at the top
+    // of this long list (emergent-errors remediation, 25/12/2026).
+    AppAlertDialog(alert = state.actionError, onDismiss = viewModel::dismissActionError)
+
+    // The save confirmation («Pronto») is a window too, by Wilkin's
+    // call (25/12/2026): the same AppAlertDialog and the same
+    // once-per-state gate as the rest of this remediation, even
+    // though the notice still consumes itself after 5 seconds. It
+    // lives here, at the root, not as a list item: a dialog composed
+    // inside the list would only exist while its row is on screen.
+    AppAlertDialog(
+        alert = state.notice?.let { notice ->
+            AlertPresentation.fromMessage(notice, title = "Pronto")
+        },
+        kind = AppAlertKind.SUCCESS,
+    )
+
     state.pendingDelete?.let { holiday ->
         AlertDialog(
             onDismissRequest = { if (!state.isSaving) viewModel.cancelDelete() },
@@ -200,19 +219,6 @@ private fun HolidayList(state: ParametrosUiState, viewModel: ParametrosViewModel
                     "Sem conexão — mostrando os dados de ${state.cachedAtLabel}. " +
                         "As alterações ficam disponíveis quando a conexão voltar.",
                 )
-            }
-        }
-        state.notice?.let { notice ->
-            item {
-                AppAlertCard(
-                    alert = AlertPresentation.fromMessage(notice, title = "Pronto"),
-                    kind = AppAlertKind.SUCCESS,
-                )
-            }
-        }
-        state.actionError?.let { alert ->
-            item {
-                AppAlertCard(alert = alert, onDismiss = viewModel::dismissActionError)
             }
         }
         if (state.years.size > 1) {

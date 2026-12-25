@@ -80,6 +80,7 @@ import com.rmasolucoes.app.data.parts.PartsFabLogic
 import com.rmasolucoes.app.data.parts.QueuedPhoto
 import com.rmasolucoes.app.data.parts.QueuedPhotoState
 import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
@@ -253,13 +254,10 @@ fun PartsScreen(
             Spacer(Modifier.height(10.dp))
         }
 
-        state.actionError?.let { message ->
-            AppAlertCard(
-                alert = AlertPresentation.fromMessage(message),
-                onDismiss = viewModel::dismissActionError,
-            )
-            Spacer(Modifier.height(10.dp))
-        }
+        AppAlertDialog(
+            alert = state.actionError?.let { message -> AlertPresentation.fromMessage(message) },
+            onDismiss = viewModel::dismissActionError,
+        )
 
         if (cameraDenied) {
             AppAlertCard(

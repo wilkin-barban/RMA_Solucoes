@@ -162,7 +162,7 @@ fun EntryWizardScreen(
                 },
             )
             2 -> EntryVisitFields(state, viewModel)
-            else -> EntryEquipmentsPreview(state, viewModel)
+            else -> EntryEquipmentsPreview(state, viewModel, formAlertAsDialog = true)
         }
     }
 

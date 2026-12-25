@@ -53,7 +53,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmasolucoes.app.core.network.ClientDto
 import com.rmasolucoes.app.data.clients.ClientFormLogic
-import com.rmasolucoes.app.ui.components.AppAlertCard
+import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.CreateAction
 import com.rmasolucoes.app.ui.components.CreateFab
@@ -285,7 +285,7 @@ internal fun ClientForm(
             text = if (form.editingId == null) "Novo cliente" else "Editar cliente",
             style = MaterialTheme.typography.titleLarge,
         )
-        form.alert?.let { alert -> AppAlertCard(alert = alert) }
+        AppAlertDialog(alert = form.alert)
         OutlinedTextField(
             value = form.name,
             onValueChange = onNameChange,
