@@ -142,6 +142,19 @@ fun ParametrosScreen(
     // of this long list (emergent-errors remediation, 25/12/2026).
     AppAlertDialog(alert = state.actionError, onDismiss = viewModel::dismissActionError)
 
+    // The save confirmation («Pronto») is a window too, by Wilkin's
+    // call (25/12/2026): the same AppAlertDialog and the same
+    // once-per-state gate as the rest of this remediation, even
+    // though the notice still consumes itself after 5 seconds. It
+    // lives here, at the root, not as a list item: a dialog composed
+    // inside the list would only exist while its row is on screen.
+    AppAlertDialog(
+        alert = state.notice?.let { notice ->
+            AlertPresentation.fromMessage(notice, title = "Pronto")
+        },
+        kind = AppAlertKind.SUCCESS,
+    )
+
     state.pendingDelete?.let { holiday ->
         AlertDialog(
             onDismissRequest = { if (!state.isSaving) viewModel.cancelDelete() },
@@ -208,15 +221,6 @@ private fun HolidayList(state: ParametrosUiState, viewModel: ParametrosViewModel
                 )
             }
         }
-        state.notice?.let { notice ->
-            item {
-                AppAlertCard(
-                    alert = AlertPresentation.fromMessage(notice, title = "Pronto"),
-                    kind = AppAlertKind.SUCCESS,
-                )
-            }
-        }
-
         if (state.years.size > 1) {
             item {
                 Row(

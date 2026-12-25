@@ -231,18 +231,20 @@ fun AccountScreen(
                 // Verificação em duas etapas (Fase 2, increment 6).
                 MfaSection(state = state, viewModel = viewModel)
 
-                state.notice?.let { notice ->
-                    AppAlertCard(
-                        alert = AlertPresentation.fromMessage(notice, title = "Pronto"),
-                        kind = AppAlertKind.SUCCESS,
-                    )
-                }
-                // The notice above stays a card on purpose: it is the
-                // transient 5-second confirmation that consumes itself,
-                // it never blocks. The two results below do block and
-                // are born of taps far from this point of the long
-                // scroll (a session row below, a section save above):
-                // windows now, one at a time (remediation, 25/12/2026).
+                // The transient notice is a window too, by Wilkin's
+                // call (25/12/2026): the same AppAlertDialog and the
+                // same once-per-state gate as the rest of this
+                // remediation, even though the notice still consumes
+                // itself after 5 seconds. The two results below do
+                // block and are born of taps far from this point of
+                // the long scroll (a session row below, a section
+                // save above): windows now, one at a time.
+                AppAlertDialog(
+                    alert = state.notice?.let { notice ->
+                        AlertPresentation.fromMessage(notice, title = "Pronto")
+                    },
+                    kind = AppAlertKind.SUCCESS,
+                )
                 AppAlertDialog(
                     alert = state.actionError?.let { message ->
                         AlertPresentation.fromMessage(message, title = "Não foi possível concluir")

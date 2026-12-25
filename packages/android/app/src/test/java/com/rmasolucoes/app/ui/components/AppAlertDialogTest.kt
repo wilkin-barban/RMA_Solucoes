@@ -2,6 +2,7 @@ package com.rmasolucoes.app.ui.components
 
 import androidx.compose.ui.unit.dp
 import com.rmasolucoes.app.core.network.AlertContent
+import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.ContractAlerts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -75,5 +76,36 @@ class AppAlertDialogTest {
     @Test
     fun `an offline refusal carries no detail to offer`() {
         assertNull(ContractAlerts.offline().visibleDetail())
+    }
+
+    @Test
+    fun `the Conta saved notice reads the same in the window`() {
+        // The transient notice of Conta and Parâmetros became a window
+        // too, by Wilkin's call (25/12/2026). It is built exactly as
+        // the card built it — «Pronto» over the ViewModel's own words —
+        // so the window reads the same text the card read.
+        val alert = AlertPresentation.fromMessage("Seus dados foram atualizados.", title = "Pronto")
+        assertEquals("Pronto", alert.title)
+        assertEquals("Seus dados foram atualizados.", alert.body)
+        assertNull(alert.visibleDetail())
+    }
+
+    @Test
+    fun `a two sentence notice keeps both sentences in the body`() {
+        // Conta's recovery-codes notice: short enough to read whole in
+        // the window's body, with nothing parked behind «Ver detalhes».
+        val full = "Códigos de recuperação confirmados. Os códigos anteriores não valem mais."
+        val alert = AlertPresentation.fromMessage(full, title = "Pronto")
+        assertEquals("Pronto", alert.title)
+        assertEquals(full, alert.body)
+        assertNull(alert.visibleDetail())
+    }
+
+    @Test
+    fun `the Parametros saved notice reads the same in the window`() {
+        val alert = AlertPresentation.fromMessage("Feriado registrado.", title = "Pronto")
+        assertEquals("Pronto", alert.title)
+        assertEquals("Feriado registrado.", alert.body)
+        assertNull(alert.visibleDetail())
     }
 }
