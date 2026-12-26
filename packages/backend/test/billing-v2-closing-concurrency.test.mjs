@@ -65,6 +65,9 @@ if (!isMainThread) {
     assert.equal(created.statusCode, 201);
     const id = created.json().id;
     assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'SENT' } })).statusCode, 200);
+    // Billing requires the registered external invoice (rule of 25/12/2026): the fixture
+    // registers it while SENT so the BILLED transitions under test stay on the legal path.
+    assert.equal((await app.inject({ method: 'PUT', url: `/api/closings/${id}/invoice`, headers, payload: { number: 'INV-1', totalCents: 20000, issuedAt: '2026-09-30' } })).statusCode, 200);
     return { path, db, app, headers, id };
   }
 
@@ -226,7 +229,8 @@ if (!isMainThread) {
           assert.deepEqual(row, { invoice_number: 'INV-2', invoice_total_cents: 21000, invoice_issued_at: '2026-09-30', due_date: '2026-10-30' });
           const after = f.db.prepare('SELECT action, from_state, to_state FROM closing_events WHERE closing_id = ? ORDER BY rowid').all(f.id);
           assert.equal(after.length, events.length + 1);
-          assert.deepEqual(after.at(-1), { action: 'INVOICE_REGISTERED', from_state: 'SENT', to_state: 'SENT' });
+          // The fixture already registered INV-1, so the retried write lands as a correction.
+          assert.deepEqual(after.at(-1), { action: 'INVOICE_CORRECTED', from_state: 'SENT', to_state: 'SENT' });
         }
       } finally {
         if (locked) f.db.exec('ROLLBACK');

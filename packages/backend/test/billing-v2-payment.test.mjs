@@ -78,10 +78,11 @@ if (!isMainThread) {
     const closingId = created.json().id;
     const sent = await ctx.app.inject({ method: 'POST', url: `/api/closings/${closingId}/transition`, headers: ctx.headers, payload: { to: 'SENT' } });
     assert.equal(sent.statusCode, 200);
-    const billed = await ctx.app.inject({ method: 'POST', url: `/api/closings/${closingId}/transition`, headers: ctx.headers, payload: { to: 'BILLED' } });
-    assert.equal(billed.statusCode, 200);
+    // Legal path since 25/12/2026: the external invoice is registered while SENT, before billing.
     const invoice = await ctx.app.inject({ method: 'PUT', url: `/api/closings/${closingId}/invoice`, headers: ctx.headers, payload: { number: `NF-${month}`, totalCents: invoiceTotalCents, issuedAt: `${month}-30` } });
     assert.equal(invoice.statusCode, 200);
+    const billed = await ctx.app.inject({ method: 'POST', url: `/api/closings/${closingId}/transition`, headers: ctx.headers, payload: { to: 'BILLED' } });
+    assert.equal(billed.statusCode, 200);
     return { closingId, visit: visit.json(), invoice: invoice.json() };
   }
 
@@ -133,7 +134,21 @@ if (!isMainThread) {
       assert.equal(sent.statusCode, 409);
       assert.deepEqual(sent.json(), { error: 'invalid_transition', from: 'SENT', to: 'PAID' });
       assert.deepEqual(storedState(ctx.db), before);
+      // Billing itself now requires the registered invoice (rule of 25/12/2026): the SENT
+      // closing cannot move to BILLED yet, and stays SENT with nothing stored.
+      before = storedState(ctx.db);
+      const unbillable = await transition(ctx, 'BILLED', closingId);
+      assert.equal(unbillable.statusCode, 409);
+      assert.equal(unbillable.json().error, 'invoice_required');
+      assert.deepEqual(storedState(ctx.db), before);
+      assert.equal((await closingDetail(ctx, closingId)).json().state, 'SENT');
+      assert.equal((await ctx.app.inject({ method: 'PUT', url: `/api/closings/${closingId}/invoice`, headers: ctx.headers, payload: { number: 'NF-1', totalCents: RATE_CENTS, issuedAt: '2026-09-30' } })).statusCode, 200);
       assert.equal((await transition(ctx, 'BILLED', closingId)).statusCode, 200);
+      // The payment endpoint keeps its own invoice guard as defense for legacy BILLED rows
+      // that predate the billing rule: simulate one by clearing the invoice in the database,
+      // then restore it the same way so the rest of the test runs on the legal closing.
+      const invoicedRow = closingRow(ctx.db, closingId);
+      ctx.db.prepare('UPDATE monthly_closings SET invoice_number = NULL, invoice_total_cents = NULL, invoice_issued_at = NULL, due_date = NULL WHERE id = ?').run(closingId);
       before = storedState(ctx.db);
       const uninvoiced = await pay(ctx, paymentPayload(), closingId);
       assert.equal(uninvoiced.statusCode, 409);
@@ -141,8 +156,9 @@ if (!isMainThread) {
       assert.deepEqual(storedState(ctx.db), before);
       assert.equal((await closingDetail(ctx, closingId)).json().state, 'BILLED');
       assert.deepEqual(storedPayments(ctx.db, closingId), []);
-      assert.deepEqual(closeEvents(ctx.db, closingId).map(event => event.action), ['CREATE', 'TRANSITION', 'TRANSITION']);
-      assert.equal((await ctx.app.inject({ method: 'PUT', url: `/api/closings/${closingId}/invoice`, headers: ctx.headers, payload: { number: 'NF-1', totalCents: RATE_CENTS, issuedAt: '2026-09-30' } })).statusCode, 200);
+      assert.deepEqual(closeEvents(ctx.db, closingId).map(event => event.action), ['CREATE', 'TRANSITION', 'INVOICE_REGISTERED', 'TRANSITION']);
+      ctx.db.prepare('UPDATE monthly_closings SET invoice_number = ?, invoice_total_cents = ?, invoice_issued_at = ?, due_date = ? WHERE id = ?')
+        .run(invoicedRow.invoice_number, invoicedRow.invoice_total_cents, invoicedRow.invoice_issued_at, invoicedRow.due_date, closingId);
       const frozenSnapshot = closingRow(ctx.db, closingId).snapshot_json;
       ctx.db.prepare("UPDATE monthly_closings SET snapshot_json = '{}' WHERE id = ?").run(closingId);
       before = storedState(ctx.db);
@@ -175,7 +191,7 @@ if (!isMainThread) {
       assert.equal(row.pix_reference, body.payment.pixReference);
       assert.equal(row.paid_amount_cents, RATE_CENTS);
       assert.equal(row.payment_note, 'PIX recebido');
-      assert.deepEqual(closeEvents(ctx.db, closingId).map(event => event.action), ['CREATE', 'TRANSITION', 'TRANSITION', 'INVOICE_REGISTERED', 'PAYMENT']);
+      assert.deepEqual(closeEvents(ctx.db, closingId).map(event => event.action), ['CREATE', 'TRANSITION', 'INVOICE_REGISTERED', 'TRANSITION', 'PAYMENT']);
       const alreadyPaid = await pay(ctx, paymentPayload(), closingId);
       assert.equal(alreadyPaid.statusCode, 409);
       assert.deepEqual(alreadyPaid.json(), { error: 'invalid_transition', from: 'PAID', to: 'PAID' });
@@ -215,8 +231,12 @@ if (!isMainThread) {
   });
 
   test('an invoice below the assessed total never pays the closing short', async () => {
-    const ctx = await payable({ invoiceTotalCents: RATE_CENTS - 100 });
+    const ctx = await payable();
     try {
+      // A below-total invoice can no longer reach BILLED through the API (the billing
+      // transition refuses it first), so this simulates the legacy BILLED row the payment
+      // endpoint still defends against by lowering the stored invoice in the database.
+      ctx.db.prepare('UPDATE monthly_closings SET invoice_total_cents = ? WHERE id = ?').run(RATE_CENTS - 100, ctx.closingId);
       const before = storedState(ctx.db);
       const refused = await pay(ctx, paymentPayload({ amountCents: RATE_CENTS - 100 }));
       assert.equal(refused.statusCode, 409);
@@ -315,6 +335,8 @@ if (!isMainThread) {
       const sent = await transition(ctx, 'SENT', closingId);
       assert.equal(sent.statusCode, 200);
       assert.deepEqual(sent.json(), { id: closingId, state: 'SENT' });
+      // Legal path since 25/12/2026: the invoice is registered before billing.
+      assert.equal((await ctx.app.inject({ method: 'PUT', url: `/api/closings/${closingId}/invoice`, headers: ctx.headers, payload: { number: 'NF-1', totalCents: RATE_CENTS, issuedAt: '2026-09-30' } })).statusCode, 200);
       const billed = await transition(ctx, 'BILLED', closingId);
       assert.equal(billed.statusCode, 200);
       assert.deepEqual(billed.json(), { id: closingId, state: 'BILLED' });
@@ -351,7 +373,7 @@ if (!isMainThread) {
         { snapshot_json: closingRow(ctx.db, ctx.closingId).snapshot_json, locked_at: closingRow(ctx.db, ctx.closingId).locked_at },
         { snapshot_json: null, locked_at: null }
       );
-      assert.deepEqual(closeEvents(ctx.db, ctx.closingId).map(event => event.action), ['CREATE', 'TRANSITION', 'TRANSITION', 'INVOICE_REGISTERED', 'PAYMENT', 'REOPEN']);
+      assert.deepEqual(closeEvents(ctx.db, ctx.closingId).map(event => event.action), ['CREATE', 'TRANSITION', 'INVOICE_REGISTERED', 'TRANSITION', 'PAYMENT', 'REOPEN']);
       assert.equal((await transition(ctx, 'SENT')).statusCode, 200);
       assert.equal((await transition(ctx, 'BILLED')).statusCode, 200);
       const beforeRejections = storedState(ctx.db);
@@ -720,8 +742,9 @@ if (!isMainThread) {
       assert.equal(detail.payments[0].source, 'LEGACY_PAID');
       assert.equal(detail.previousPaymentId, legacy.id);
       assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${closingId}/transition`, headers, payload: { to: 'SENT' } })).statusCode, 200);
-      assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${closingId}/transition`, headers, payload: { to: 'BILLED' } })).statusCode, 200);
+      // Legal path since 25/12/2026: the invoice is registered before billing.
       assert.equal((await app.inject({ method: 'PUT', url: `/api/closings/${closingId}/invoice`, headers, payload: { number: 'NF-0', totalCents: 0, issuedAt: '2026-07-01' } })).statusCode, 200);
+      assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${closingId}/transition`, headers, payload: { to: 'BILLED' } })).statusCode, 200);
       const payload = { amountCents: 0, payerCnpj: FORMATTED_CLIENT_CNPJ, pixReference: `PIX-${randomUUID()}` };
       const unconfirmed = await app.inject({ method: 'POST', url: `/api/closings/${closingId}/payment`, headers, payload });
       assert.equal(unconfirmed.statusCode, 409);
@@ -986,14 +1009,16 @@ if (!isMainThread) {
     try {
       ctx.db.prepare('UPDATE clients SET cnpj = ? WHERE id = ?').run(CLIENT_CNPJ, ctx.clientId);
       seedClosing(ctx.db, ctx.contractId, { id: legacyId, month: '2026-07', state: 'PAID', snapshot: '{"totals":{"amountCents":900}}', paidAt: LEGACY_PAID_AT, paidBy: 'legacy-user', payerCnpj: CLIENT_CNPJ, pixReference: 'RUNTIME-LEGACY', paidAmountCents: 900, paymentNote: 'Legado' });
-      const occupiedClosing = await billableClosing(ctx, { month: '2026-10', date: '2026-10-05', invoiceTotalCents: 500 });
+      // The occupying closing bills on the legal path, so its invoice matches the assessed
+      // total of its visit (RATE_CENTS); the fabricated payment row below uses the same total.
+      const occupiedClosing = await billableClosing(ctx, { month: '2026-10', date: '2026-10-05', invoiceTotalCents: RATE_CENTS });
       // Runtime collisions: the derived candidate is owned by another payment and the next
       // candidate is reserved by that same closing, which holds no payment for it.
       ctx.db.prepare('DELETE FROM closing_payments WHERE closing_id = ?').run(legacyId);
       ctx.db.prepare('DELETE FROM closing_payment_ids WHERE closing_id = ?').run(legacyId);
       const [candidateId, firstCandidate, secondCandidate] = derivedSalts(legacyId);
       ctx.db.prepare(`INSERT INTO closing_payments (id, closing_id, source, amount_cents, payer_cnpj, pix_reference, paid_at, paid_by, note, invoice_number, invoice_total_cents, frozen_total_cents, sequence, created_at)
-        VALUES (?, ?, 'MANUAL', 500, ?, 'OCCUPYING-PIX', ?, 'operator', null, 'NF-10', 500, 500, 1, ?)`).run(candidateId, occupiedClosing.closingId, CLIENT_CNPJ, LEGACY_PAID_AT, LEGACY_PAID_AT);
+        VALUES (?, ?, 'MANUAL', 20000, ?, 'OCCUPYING-PIX', ?, 'operator', null, 'NF-10', 20000, 20000, 1, ?)`).run(candidateId, occupiedClosing.closingId, CLIENT_CNPJ, LEGACY_PAID_AT, LEGACY_PAID_AT);
       ctx.db.prepare('INSERT INTO closing_payment_ids (closing_id, payment_id, created_at) VALUES (?, ?, ?)').run(occupiedClosing.closingId, firstCandidate, LEGACY_PAID_AT);
       const snapshot = storedState(ctx.db);
       let detail = (await closingDetail(ctx, legacyId)).json();
@@ -1026,6 +1051,8 @@ if (!isMainThread) {
       assert.deepEqual(storedState(ctx.db), conflictBefore);
       // A second reopen cycle keeps the persisted id.
       assert.equal((await transition(ctx, 'SENT', legacyId)).statusCode, 200);
+      // Legal path since 25/12/2026: the invoice is registered before billing again.
+      assert.equal((await ctx.app.inject({ method: 'PUT', url: `/api/closings/${legacyId}/invoice`, headers: ctx.headers, payload: { number: 'NF-LEG', totalCents: 900, issuedAt: '2026-07-31' } })).statusCode, 200);
       assert.equal((await transition(ctx, 'BILLED', legacyId)).statusCode, 200);
       assert.equal((await ctx.app.inject({ method: 'POST', url: `/api/closings/${legacyId}/reopen`, headers: ctx.headers, payload: { reason: 'Segundo ciclo' } })).statusCode, 200);
       assert.deepEqual(ctx.db.prepare('SELECT id FROM closing_payments WHERE closing_id = ?').all(legacyId).map(row => row.id), [secondCandidate]);

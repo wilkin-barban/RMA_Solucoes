@@ -269,7 +269,10 @@ export default function Closing({ shared }) {
   // is the official document and the amount to collect, so it only warns (reauditoria 17/12).
   // The difference itself is explained once, by the invoice form below; the disabled button
   // points at that panel instead of repeating the same fact in a second one.
-  const billingBlocked = closing?.state === 'SENT' && closing?.differenceCents != null && closing.differenceCents < 0;
+  // Billing is blocked in SENT while there is no registered external invoice, or while the
+  // registered one is smaller than the assessed total (server rule; a larger one is the
+  // official document and the amount to collect, reauditoria 17/12).
+  const billingBlocked = closing?.state === 'SENT' && (!closing?.invoiceNumber || closing?.invoiceTotalCents == null || (closing?.differenceCents != null && closing.differenceCents < 0));
   const invoiceDiverges = closing?.state === 'DRAFT' && closing.contractId === contractId && closing.month === month
     && summary?.contractId === contractId && summary.month === month && summary.state === 'DRAFT'
     && Boolean(closing.invoiceNumber) && Number.isSafeInteger(invoiceCents) && Number.isSafeInteger(liveCents)

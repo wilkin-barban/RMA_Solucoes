@@ -591,7 +591,9 @@ test('invoice submit ignores a duplicate activation while the request is in flig
 
 test('the invoice panel keeps the existing advance and reopen controls working', async () => {
   const original = globalThis.fetch;
-  const sent = { ...withoutInvoice, state: 'SENT' };
+  // Legal path since 25/12/2026: billing requires the registered invoice, so the closing
+  // under test carries one (baseClosing) in SENT.
+  const sent = { ...baseClosing, state: 'SENT' };
   const server = closingFetch({
     closings: [sent],
     detail: { ...baseDetail, ...sent },
@@ -617,6 +619,20 @@ test('the invoice panel keeps the existing advance and reopen controls working',
     await settle();
     const reopen = server.calls.find(call => call.url === '/api/closings/closing-1/reopen');
     assert.deepEqual(reopen.body, { reason: 'Corrigir horas' });
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+test('a SENT closing without an external invoice cannot advance to billed and shows why', async () => {
+  const original = globalThis.fetch;
+  const sent = { ...withoutInvoice, state: 'SENT' };
+  const server = closingFetch({ closings: [sent], detail: { ...baseDetail, ...sent } });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderClosing(sharedScope());
+  try {
+    const advance = buttonByText(container, 'Marcar como faturado');
+    assert.equal(advance.disabled, true, 'billing stays blocked until the external invoice is registered');
+    assert.equal(advance.getAttribute('aria-describedby'), 'closing-invoice-difference');
+    assert.equal(container.querySelector('#closing-invoice-difference')?.textContent, 'Registre a fatura externa antes de marcar o fechamento como faturado.');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 
@@ -788,7 +804,9 @@ test('invoice registration survives the StrictMode effect remount used by the ap
     assert.equal(server.calls.filter(call => call.url === '/api/closings/closing-1/invoice').length, 1);
     assert.match(container.textContent, /Fatura NF-S/);
     assert.doesNotMatch(container.textContent, /Salvando…/);
-    assert.equal(buttonByText(container, 'Salvar fatura').disabled, false);
+    // The save landed, so the registered values are no longer a change: the button rests
+    // disabled until the operator edits something (the no-change guard).
+    assert.equal(buttonByText(container, 'Salvar fatura').disabled, true);
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 
@@ -969,3 +987,69 @@ for (const { name, invoiceTotalCents, differenceCents } of [
     } finally { globalThis.fetch = original; await unmount(container, root); }
   });
 }
+
+test('the invoice save button stays disabled while nothing changed and wakes on the first real change', async () => {
+  const original = globalThis.fetch;
+  const server = closingFetch({ closings: [baseClosing], detail: baseDetail });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderClosing(sharedScope());
+  try {
+    const button = () => buttonByText(container, 'Salvar fatura');
+    assert.equal(button().disabled, true, 'the registered invoice leaves nothing to save');
+    type(container.querySelector('#invoice-total'), '201,00');
+    await settle();
+    assert.equal(button().disabled, false, 'a different total is a real change');
+    type(container.querySelector('#invoice-total'), '200,00');
+    await settle();
+    assert.equal(button().disabled, true, 'typing the registered total back is not a change');
+    type(container.querySelector('#invoice-number'), 'NF-2');
+    await settle();
+    assert.equal(button().disabled, false, 'a different number is a real change');
+    type(container.querySelector('#invoice-number'), 'NF-1');
+    await settle();
+    assert.equal(button().disabled, true);
+    type(container.querySelector('#invoice-issued-at'), '2026-10-01');
+    await settle();
+    assert.equal(button().disabled, false, 'a different emission date is a real change');
+    type(container.querySelector('#invoice-issued-at'), '2026-09-30');
+    await settle();
+    assert.equal(button().disabled, true);
+    type(container.querySelector('#invoice-due-date'), '25122026');
+    await settle();
+    assert.equal(container.querySelector('#invoice-due-date').value, '25/12/2026');
+    assert.equal(button().disabled, false, 'a different due date is a real change');
+    assert.equal(server.calls.filter(call => call.url === '/api/closings/closing-1/invoice').length, 0, 'no save was sent while only inspecting the button state');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+test('saving a dates-only correction disables the button again in the same mounted form', async () => {
+  const original = globalThis.fetch;
+  const server = closingFetch({
+    closings: [baseClosing],
+    detail: baseDetail,
+    put: ({ url, method, body }) => {
+      if (url !== '/api/closings/closing-1/invoice' || method !== 'PUT') return undefined;
+      const saved = { invoiceNumber: body.number, invoiceTotalCents: body.totalCents, invoiceIssuedAt: body.issuedAt, dueDate: body.dueDate ?? '2026-10-31', differenceCents: 0, matchesTotal: true };
+      server.setClosings([{ ...baseClosing, ...saved }]);
+      return reply(saved);
+    }
+  });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderClosing(sharedScope());
+  try {
+    assert.equal(buttonByText(container, 'Salvar fatura').disabled, true);
+    type(container.querySelector('#invoice-issued-at'), '2026-10-01');
+    type(container.querySelector('#invoice-due-date'), '');
+    await settle();
+    assert.equal(buttonByText(container, 'Salvar fatura').disabled, false);
+    await submit(invoiceForm(container));
+    await settle();
+    const invoiceCalls = server.calls.filter(call => call.url === '/api/closings/closing-1/invoice');
+    assert.equal(invoiceCalls.length, 1, 'the correction is sent once');
+    assert.deepEqual(invoiceCalls[0].body, { number: 'NF-1', totalCents: 20000, issuedAt: '2026-10-01' }, 'an emptied due date is omitted so the contract term derives it again');
+    // Number and total did not change, so the parents keep this instance mounted (their key
+    // carries only those two): the button must disable from the saved values, not a remount.
+    assert.equal(buttonByText(container, 'Salvar fatura').disabled, true, 'after saving, the same values are no longer a change');
+    assert.equal(container.querySelector('#invoice-due-date').value, '31/10/2026', 'the field shows the effective due date the server stored');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
