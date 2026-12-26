@@ -3,7 +3,7 @@
 ## Specs
 
 - **S1 — Auditoría viva, no solo suite:** una entrega se considera lista solo tras una pasada en el panel real posterior al último despliegue que la afecte. La suite puede estar verde y aun así fallar la experiencia o una ruta de persistencia, como ocurrió con E4.
-- **S2 — Datos ficticios identificables:** se crea una serie QA nueva, con nombre inequívoco `QA FICTÍCIO RMA <serie> … – NÃO FATURAR`, CNPJ ficticios y una máquina por cliente cuando el caso lo requiere. No se tocan clientes reales ni series anteriores salvo orden expresa.
+- **S2 — Datos ficticios identificables:** se crea una serie QA nueva, con nombre inequívoco `QA FICTÍCIO RMA <serie> … – NÃO FATURAR`, CNPJ ficticios y una máquina por cliente cuando el caso lo requiere. La serie se crea en el entorno desechable, no en producción (regla del 26/12/2026, ver el punto permanente y L4). No se tocan clientes reales ni series anteriores salvo orden expresa.
 - **S3 — Esperado antes que observado:** los totales se calculan a mano antes de mirar el panel y se comparan al centavo. La matriz mínima cubre Por hora, Abono con visitas incluidas, Mensal fixo y Abono con 0 visitas incluidas.
 - **S4 — No cerrar el ciclo salvo guion expreso:** una auditoría ordinaria no cierra, factura ni paga fuera de lo que su propio guion autorice. Si crea datos, los deja inventariados en el informe.
 - **S5 — Veredictos honestos:** cada punto es PASS, FAIL o INCONCLUSO. Lo no verificado se enumera con el motivo y no se convierte en PASS por ausencia de fallos visibles.
@@ -12,7 +12,9 @@
 
 ## Punto permanente: vigencias múltiples
 
-Pedido expresamente por Wilkin el 17/12/2026. **Toda** auditoría o informe futuro debe comprobar en vivo, con cliente QA ficticio:
+Pedido expresamente por Wilkin el 17/12/2026. **Toda** auditoría o informe futuro debe comprobar en vivo, con cliente QA ficticio.
+
+**Entorno (regla fijada por Wilkin el 26/12/2026):** la batería se corre contra el entorno desechable; producción queda fuera de toda batería que cree datos. Si excepcionalmente una comprobación exigiera producción, retirar lo creado es parte obligada de la misma auditoría y queda inventariado en su informe: ninguna serie QA queda en producción al cerrar la pasada.
 
 1. Segunda vigencia a mitad de mes con tarifas distintas; cada lanzamiento usa la vigencia de su fecha.
 2. En abono con dos vigencias, solo cambian las excedentes; el abono se cobra una vez y entero.
@@ -61,12 +63,13 @@ Pedido expresamente por Wilkin el 17/12/2026. **Toda** auditoría o informe futu
 ## Tasks
 
 - **T1 | S1–S7 | hecho** — Consolidar método e historia.
-- **T2 | Punto permanente | obligatorio** — Incluir la batería completa de vigencias en la próxima auditoría, aunque el cambio auditado no toque tarifas.
+- **T2 | Punto permanente | obligatorio** — Incluir la batería completa de vigencias en la próxima auditoría, aunque el cambio auditado no toque tarifas. Se corre en el entorno desechable; producción solo en el caso excepcional del punto permanente, con limpieza dentro de la misma auditoría.
 - **T3 | S5 | permanente** — No declarar «100 %» sin pasada viva posterior al último despliegue y sin enumerar lo no verificado.
-- **T4 | S4 | permanente** — Si una serie QA debe limpiarse, hacerlo como operación separada y autorizada, no como parte silenciosa de la auditoría.
+- **T4 | S4 | permanente** — La limpieza de una serie QA ajena o heredada es una operación separada y autorizada, no parte silenciosa de la auditoría. Excepción fijada el 26/12/2026: lo que la propia batería cree en producción en el caso excepcional del punto permanente se retira dentro de la misma auditoría.
 
 ## Log
 
 - **L1:** La lección central del ciclo es que un informe externo no se hereda: cada hallazgo se contrasta contra la regla pretendida, el código y el panel. Una reauditoría llegó a celebrar como correcto el bloqueo de la factura mayor, que era precisamente el defecto.
 - **L2:** E4 demuestra por qué la pasada viva es obligatoria: la suite conocía el 409 en cálculo, pero las rutas de persistencia no calculaban el propio lanzamiento y la fila se guardaba en error.
 - **L3:** La auditoría 1712J duró 10 minutos medidos en producción (07:04–07:15 -03 del 18/12/2026) y cerró la serie base 4/4, E4 5/5 y encadenamiento en ambos caminos.
+- **L4:** El 26/12/2026 Wilkin fijó el entorno de las baterías que crean datos: al entorno desechable, con producción fuera de ellas. La batería de vigencias se venía corriendo a mano por el panel contra producción — no era ningún job — y dejó dos clientes QA ficticios que hubo que retirar ese mismo día con una limpieza dedicada (backup `~/archivo-seguro/rma-data/20261226T140828Z`); el cliente de esa mañana era de las propias pruebas de Wilkin. Desde esta constancia, la batería corre en el desechable y, en el caso excepcional de producción, la limpieza de lo creado es parte de la misma auditoría (punto permanente, T2 y T4 actualizados; la spec viva `central-noturna-quality-audit` dice lo mismo).
