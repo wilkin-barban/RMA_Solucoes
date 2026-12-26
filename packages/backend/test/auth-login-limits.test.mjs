@@ -66,13 +66,27 @@ test('one address cannot spray attempts across accounts without hitting the per-
   const { app } = setup();
   try {
     const sprayer = fromClient('203.0.113.30');
-    // 30 attempts from one address, each against a different account, so no per-account
-    // pair limit ever trips: the per-IP cap is the one that has to stop the spray.
+    // 30 failed attempts from one address, each against a different account, so no
+    // per-account pair limit ever trips: the per-IP failure cap has to stop the spray.
     for (let index = 0; index < 30; index += 1) {
       assert.equal((await login(app, sprayer, 'wrong-password', `target${index}@example.com`)).statusCode, 401);
     }
     assert.equal((await login(app, sprayer, 'wrong-password', 'another@example.com')).statusCode, 429);
-    // The cap belongs to the spraying address only: the real account still enters elsewhere.
+    // Even the right password waits out the window from the spraying address...
+    assert.equal((await login(app, sprayer)).statusCode, 429);
+    // ...while the real account still enters at once from any other address.
     assert.equal((await login(app, fromClient('203.0.113.31'))).statusCode, 200);
+  } finally { await app.close(); }
+});
+
+test('successful logins never consume the per-IP budget', async () => {
+  const { app } = setup();
+  try {
+    const office = fromClient('203.0.113.40');
+    // The operator's own address logs in all day (panel, phone, rehearsals): successes
+    // must not eat the failure budget that exists to stop guessing.
+    for (let index = 0; index < 35; index += 1) {
+      assert.equal((await login(app, office)).statusCode, 200);
+    }
   } finally { await app.close(); }
 });

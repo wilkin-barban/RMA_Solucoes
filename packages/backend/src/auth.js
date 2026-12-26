@@ -129,6 +129,13 @@ const publicUser = row => ({ id: row.id, name: row.name, email: row.email, mfaEn
 
 function createLimiter(db, scope, limit, windowMs) {
   return {
+    limit,
+    peek(key) {
+      const current = Date.now();
+      const row = db.prepare('SELECT count, expires_at FROM rate_limits WHERE scope = ? AND key_hash = ?').get(scope, hashToken(key));
+      if (!row || row.expires_at <= current) return { count: 0, retryAfter: 0 };
+      return { count: row.count, retryAfter: Math.max(1, Math.ceil((row.expires_at - current) / 1000)) };
+    },
     hit(key) {
       return db.transaction(() => {
         const current = Date.now();
@@ -156,10 +163,12 @@ export function registerAuth(app, { db, config, audit }) {
   // (email, ip): five attempts per window exhaust only the pair that made them, so an
   // attacker who knows the operator's public email can no longer lock the account for
   // everyone — the hard lock lands on the attacking address, and the operator keeps a
-  // fresh budget from any other network. The 'login-ip' limiter caps attempts per address
-  // across all accounts, which stops one address spraying guesses at many emails.
-  // Recovery needs no operator action: a successful login resets its pair at once, and
-  // every window expires on its own within 15 minutes (Retry-After says how long).
+  // fresh budget from any other network. The 'login-ip' limiter counts FAILED attempts
+  // per address across all accounts (successes never consume it: the operator's own
+  // address legitimately logs in all day), which stops one address spraying guesses at
+  // many emails. Recovery needs no operator action: a successful login resets its pair
+  // at once, and every window expires on its own within 15 minutes (Retry-After says
+  // how long).
   const loginLimiter = createLimiter(db, 'login', 5, 15 * 60_000);
   const loginIpLimiter = createLimiter(db, 'login-ip', 30, 15 * 60_000);
   const mfaLimiter = createLimiter(db, 'mfa', 5, 15 * 60_000);
@@ -283,13 +292,14 @@ export function registerAuth(app, { db, config, audit }) {
       const parsed = credentialsSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
       const email = normalizeEmail(parsed.data.email);
-      const ipAttempt = loginIpLimiter.hit(request.ip);
-      if (!ipAttempt.allowed) return tooMany(reply, ipAttempt.retryAfter);
+      const ipFailures = loginIpLimiter.peek(request.ip);
+      if (ipFailures.count >= loginIpLimiter.limit) return tooMany(reply, ipFailures.retryAfter);
       const pairKey = `${email}|${request.ip}`;
       const attempt = loginLimiter.hit(pairKey);
       if (!attempt.allowed) return tooMany(reply, attempt.retryAfter);
       const user = db.prepare('SELECT id, name, email, password_hash, auth_version, mfa_enabled, mfa_secret FROM users WHERE lower(email) = ?').get(email);
       if (!user || !verifyPassword(parsed.data.password, user.password_hash)) {
+        loginIpLimiter.hit(request.ip);
         recordAudit('auth.login_failed', null, request);
         return reply.code(401).send({ error: 'invalid_credentials' });
       }
