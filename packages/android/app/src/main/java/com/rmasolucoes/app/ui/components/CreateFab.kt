@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
@@ -110,6 +111,13 @@ fun CreateFab(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 )
                             }
+                            // The row above already carries the click and
+                            // the label: this round button is its visual half
+                            // only. Its semantics are cleared so TalkBack
+                            // makes ONE focus stop per action (row + label),
+                            // not two for the same tap (Android audit
+                            // 2026-12, B-A5); the tap itself still lands on
+                            // the button as before.
                             SmallFloatingActionButton(
                                 onClick = {
                                     expanded = false
@@ -118,8 +126,9 @@ fun CreateFab(
                                 shape = CircleShape,
                                 containerColor = ClaraIndigo,
                                 contentColor = Color.White,
+                                modifier = Modifier.clearAndSetSemantics {},
                             ) {
-                                Icon(action.icon, contentDescription = action.label)
+                                Icon(action.icon, contentDescription = null)
                             }
                         }
                     }

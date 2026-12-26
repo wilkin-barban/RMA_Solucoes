@@ -59,7 +59,10 @@ val ClaraTypography = Typography(
     labelMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Bold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        // 13 sp is the app's type floor (Android audit 2026-12, B-A5): the
+        // 12 sp this style shipped with sat below bodySmall and below the
+        // legibility floor the rest of the scale already kept.
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
     ),
 )
