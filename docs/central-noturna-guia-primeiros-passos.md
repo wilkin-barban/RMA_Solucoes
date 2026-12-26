@@ -240,9 +240,9 @@ Criar o rascunho **não** congela o mês. O rascunho é vivo: corrigir uma visit
 
 O **PDF do rascunho** também é vivo e traz a faixa "Documento de conferência — não é fatura definitiva". Se você corrigir o mês depois de gerar o PDF, o arquivo antigo fica desatualizado: gere de novo.
 
-## 7.2 Enviar, fatura externa e a regra da diferença
+## 7.2 Enviar, a Fatura externa da Receita Federal e a regra da diferença
 
-Ao enviar para conferência, o mês congela e libera o registro da fatura externa — o documento oficial emitido fora do sistema. Informe número, total, emissão e, se quiser, o **vencimento** (opcional).
+Ao enviar para conferência, o mês congela e libera o registro da **Fatura externa da Receita Federal** — a fatura oficial do mês, emitida na Receita Federal, fora do sistema. Informe número, total, emissão e, se quiser, o **vencimento** (opcional).
 
 - **Fatura igual:** pode marcar como faturado.
 - **Fatura menor que o apurado:** fica registrada como evidência, mas **bloqueia** marcar como faturado e pagar, enquanto faltar valor a cobrar. O painel mostra um único aviso claro com a diferença.
@@ -252,7 +252,7 @@ Existe **um só** registro de fatura por mês: não há "fatura complementar". C
 
 **Ordem certa para corrigir a fatura:** em **Enviado** ou **Faturado**, corrija direto na tela. Em **Pago**, primeiro reabra com motivo, envie de novo para conferência e só então corrija — em rascunho, o sistema não aceita fatura.
 
-É possível marcar como faturado sem fatura registrada, mas o **pagamento fica bloqueado** até a fatura existir e não ser menor que o apurado.
+**Sem a fatura salva, o Marcar como faturado fica bloqueado.** O fechamento é um ciclo, e um passo depende do anterior: primeiro salva-se a **Fatura externa da Receita Federal** — e ela não pode ser menor que o apurado —; só então o **Marcar como faturado** libera; e só depois do faturado é que se registra o **pagamento**.
 
 ![Fatura menor que o apurado, dados demo: um único aviso com a diferença e Marcar como faturado bloqueado](assets/13-fatura-menor.png)
 
@@ -478,7 +478,7 @@ Chame uma pessoa quando não conseguir entrar, um erro se repetir, um total não
 | **Abono** | Valor mensal com visitas incluídas; incluída se lança como Cobrado. |
 | **Mensal fixo** | Mensalidade cobre as visitas comuns; Cobrado + Extra cobra à parte. |
 | **Rascunho** | Mês vivo, ainda corrigível; congela no envio. |
-| **Fatura externa** | Documento oficial emitido fora do sistema, registrado como referência. |
+| **Fatura externa da Receita Federal** | A fatura oficial do mês, emitida na Receita Federal, fora do sistema; registra-se no fechamento. |
 | **Vigência** | Preços e pausas do contrato a partir de uma data. |
 | **Divergência** | Diferença entre a fatura externa e o total apurado. |
 
