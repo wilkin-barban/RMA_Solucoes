@@ -87,19 +87,38 @@ class SessionManager @Inject constructor(
      * unless the operator switched that gate off in Minha Conta, in which
      * case the saved session opens directly (a refused refresh still ends
      * it; a network failure leaves it locked so it can be retried).
+     *
+     * The gate also only exists where it can be passed (audit M-A2): the
+     * switch defaults to on, so on a device whose biometrics cannot
+     * authenticate at all — no hardware, nothing enrolled — the saved
+     * session opens directly too, exactly as if the operator had switched
+     * the gate off. It is never left behind a prompt that cannot succeed,
+     * whose only exit used to be discarding the session on the server.
      */
     suspend fun restore() {
         if (!store.hasSession()) {
             _state.value = SessionState.SignedOut
             return
         }
-        if (biometricGate.isEnabled()) {
+        val gateEnabled = biometricGate.isEnabled()
+        val gateAvailable = biometricGate.isAvailable()
+        if (gateEnabled && gateAvailable) {
             _state.value = SessionState.Locked
             return
         }
         unlock()
         if (_state.value is SessionState.Loading) {
-            _state.value = SessionState.Locked
+            // The opening refresh could not finish (no network). Behind a
+            // passable gate the lock screen is the retry; where the gate
+            // was skipped for lack of biometrics that screen would be a
+            // trap, so the sign-in form takes over WITHOUT discarding the
+            // saved session: the next cold start tries it again, and a
+            // fresh sign-in simply replaces it.
+            _state.value = if (gateEnabled && !gateAvailable) {
+                SessionState.SignedOut
+            } else {
+                SessionState.Locked
+            }
         }
     }
 

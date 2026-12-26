@@ -322,7 +322,13 @@ object AppModule {
     @Singleton
     fun provideBiometricGate(
         @ApplicationContext context: Context,
-    ): BiometricGate = DataStoreBiometricGate(context.sessionDataStore)
+    ): BiometricGate = DataStoreBiometricGate(context.sessionDataStore) {
+        // The gate may only be offered where the prompt can succeed
+        // (audit M-A2): strong biometrics, hardware and enrolment.
+        androidx.biometric.BiometricManager.from(context).canAuthenticate(
+            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG,
+        ) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
+    }
 
     @Provides
     @Singleton
