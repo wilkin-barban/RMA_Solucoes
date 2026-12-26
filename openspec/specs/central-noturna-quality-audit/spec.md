@@ -30,7 +30,7 @@ La auditoría MUST crear una serie ficticia nueva e identificable, MUST calcular
 
 ### Requirement: Punto permanente de vigencias
 
-Toda auditoría MUST probar en vivo vigencias múltiples: cálculo por fecha, solape, día sin vigencia, abono único y entero, encadenamiento con y sin «Válida até», protección de la única vigencia y meses cerrados.
+Toda auditoría MUST probar en vivo vigencias múltiples: cálculo por fecha, solape, día sin vigencia, abono único y entero, encadenamiento con y sin «Válida até», protección de la única vigencia y meses cerrados. La batería MUST correrse en el entorno desechable: producción MUST quedar fuera de toda batería que cree datos, y si excepcionalmente una comprobación exigiera producción, la limpieza de lo creado MUST ser parte de la misma auditoría (regla fijada el 26/12/2026 en `central-noturna-audit-method-history.md`).
 
 #### Scenario: Encadenamiento completo
 
