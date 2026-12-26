@@ -3,7 +3,7 @@
 Requer reportlab e Pillow. Uso: python3 gerar-guia.py
 PDF com capa, sumário clicável, marcadores (bookmarks) e numeração de páginas.
 """
-import html, os, re, tempfile
+import html, io, os, re, tempfile
 from PIL import Image as PILImage
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
@@ -16,8 +16,24 @@ from reportlab.platypus import (BaseDocTemplate, Frame, HRFlowable, Image,
 from reportlab.platypus.tableofcontents import TableOfContents
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+# Versão e data do guia: fonte única é o cabeçalho do Markdown
+# ("**Versão X.Y · D de MÊS de AAAA**"). Rodapé e metadados derivam daqui.
+MESES = {"janeiro": 1, "fevereiro": 2, "março": 3, "abril": 4, "maio": 5,
+         "junho": 6, "julho": 7, "agosto": 8, "setembro": 9, "outubro": 10,
+         "novembro": 11, "dezembro": 12}
+
+def guia_versao_data():
+    texto = io.open(MD, encoding="utf-8").read()
+    m = re.search(r"\*\*Versão ([\d.]+) · (\d{1,2}) de (\w+) de (\d{4})\*\*", texto)
+    if not m:
+        raise ValueError("cabeçalho de versão não encontrado no Markdown")
+    dia, mes, ano = int(m.group(2)), MESES[m.group(3).lower()], m.group(4)
+    return m.group(1), "%02d/%02d/%s" % (dia, mes, ano)
+
 MD = os.path.join(HERE, "central-noturna-guia-primeiros-passos.md")
 OUT = os.path.join(HERE, "central-noturna-guia-primeiros-passos.pdf")
+GUIA_VERSAO, GUIA_DATA = guia_versao_data()
 ICON = os.path.join(HERE, "..", "branding", "logo-concept-icon.png")
 MASCOT = os.path.join(HERE, "..", "packages", "web", "src", "modules",
                        "assets", "rma-mascot.webp")
@@ -63,7 +79,7 @@ class Doc(BaseDocTemplate):
 
 def footer(c, d):
     c.saveState(); c.setFont("Helvetica", 8); c.setFillColor(GREY)
-    c.drawString(18*mm, 12*mm, "Guia da Central Noturna · Versão 2.1 · 25/12/2026")
+    c.drawString(18*mm, 12*mm, "Guia da Central Noturna · Versão %s · %s" % (GUIA_VERSAO, GUIA_DATA))
     c.drawRightString(A4[0]-18*mm, 12*mm, str(d.page))
     c.setStrokeColor(ORANGE); c.setLineWidth(1.2)
     c.line(18*mm, A4[1]-14*mm, A4[0]-18*mm, A4[1]-14*mm); c.restoreState()
@@ -164,7 +180,7 @@ def build():
     story[0:0] = [Paragraph("Sumário", S["h1"]), toc, PageBreak()]
     story = cover_story(cover["title"], cover["sub"], cover["ver"]) + story
     doc = Doc(OUT, pagesize=A4, leftMargin=18*mm, rightMargin=18*mm, topMargin=19*mm, bottomMargin=16*mm,
-              title="Guia da Central Noturna — Versão 2.1 (25/12/2026)", author="RMA Soluções")
+              title="Guia da Central Noturna — Versão %s (%s)" % (GUIA_VERSAO, GUIA_DATA), author="RMA Soluções")
     doc.addPageTemplates([
         PageTemplate(id="cover", frames=[Frame(18*mm, 16*mm, 174*mm, 262*mm)], onPage=cover_bg),
         PageTemplate(id="main", frames=[Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height)], onPage=footer),

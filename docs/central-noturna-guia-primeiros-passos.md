@@ -486,7 +486,7 @@ Chame uma pessoa quando não conseguir entrar, um erro se repetir, um total não
 
 **Menu: aplicativo Central Noturna, na tela do celular.**
 
-Além do painel no navegador, a Central Noturna tem um **aplicativo para celular Android**. É a mesma conta e são os mesmos dados: o que você salva no aplicativo aparece no painel, e o que salva no painel aparece no aplicativo. Dá para fazer no aplicativo o mesmo trabalho dos outros capítulos — clientes, contratos e vigências, equipamentos, lançamentos, peças e fotos, fechamento, histórico, lixeira, feriados e a sua conta. A versão atual do aplicativo é a **1.2.5**.
+Além do painel no navegador, a Central Noturna tem um **aplicativo para celular Android**. É a mesma conta e são os mesmos dados: o que você salva no aplicativo aparece no painel, e o que salva no painel aparece no aplicativo. Dá para fazer no aplicativo o mesmo trabalho dos outros capítulos — clientes, contratos e vigências, equipamentos, lançamentos, peças e fotos, fechamento, histórico, lixeira, feriados e a sua conta. A versão atual do aplicativo é a **1.2.6**.
 
 Este capítulo não repete as regras: elas são as mesmas dos capítulos de cada assunto, e aqui ele mostra **as telas do celular**, com exemplos nos clientes deste guia — o **Mercado Bom Dia** (abono) e a **Padaria Aurora** (por hora).
 
@@ -510,7 +510,7 @@ A biometria só abre a sessão que já está guardada; ela não substitui a senh
 
 ![Formulário de entrada do aplicativo, com o mesmo e-mail e a mesma senha do painel web.](assets/16-android-login.png)
 
-Quem liga e desliga a biometria é você, em **Mais → Minha conta**: a chave **Desbloqueio por biometria** fica na mesma tela das suas sessões, da troca de senha e do cartão **Sobre o app**, que mostra a versão instalada — na captura, a **1.2.5**. O restante de Minha conta funciona como no painel (capítulo 12).
+Quem liga e desliga a biometria é você, em **Mais → Minha conta**: a chave **Desbloqueio por biometria** fica na mesma tela das suas sessões, da troca de senha e do cartão **Sobre o app**, que mostra a versão instalada — hoje, a **1.2.6** (a captura a seguir é da 1.2.5; a tela é a mesma). O restante de Minha conta funciona como no painel (capítulo 12).
 
 ![Minha conta no aplicativo: as sessões, a chave da biometria, a versão instalada e o cartão do guia em PDF.](assets/25-android-conta.png)
 
