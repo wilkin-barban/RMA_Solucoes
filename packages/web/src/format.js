@@ -174,18 +174,30 @@ export const longVisitConfirmation = (visit, previous = null) => {
  * being guessed, and a reported zero is stated, because `R$ 0,00` is a fact and `absent` is not. The
  * parts line says they are already inside the month total, the same relation the PDF states, because
  * the summary is read by the client without the panel's breakdown beside it.
+ * Below that total, each part is also named with its own value and the day of the visit it was
+ * changed in, crossed by entry id from the entries the caller passes, so the client can see when
+ * each part entered the month. A part whose visit is not among the entries keeps its line without
+ * a day instead of inventing one, and a part without a stored integer cost is left out.
  * The hours and the month total are the ones already printed in the panel: the summary repeats them,
  * it never recomputes or adds parts to them. Reviewing and sending stay with the operator. */
-export const whatsappSummary = ({ clientName, month, totals, stateLabel, invoiceNumber, partsTotalCents }) => {
+export const whatsappSummary = ({ clientName, month, totals, stateLabel, invoiceNumber, partsTotalCents, parts, entries }) => {
   const number = String(invoiceNumber ?? '').trim();
-  const parts = Number.isSafeInteger(partsTotalCents) ? partsTotalCents : null;
+  const partsTotal = Number.isSafeInteger(partsTotalCents) ? partsTotalCents : null;
   const situation = stateLabel || number ? [stateLabel ? `Situação ${stateLabel}` : '', number ? `Fatura ${number}` : ''].filter(Boolean).join(' · ') : '';
+  const visitDates = new Map((entries ?? []).filter(entry => entry?.id && entry?.date).map(entry => [entry.id, entry.date]));
+  const partLines = (Array.isArray(parts) ? parts : [])
+    .filter(part => part && Number.isSafeInteger(part.costCents))
+    .map(part => {
+      const day = visitDates.get(part.entryId);
+      return `Peça ${String(part.name ?? '').trim() || 'Peça sem nome'} — ${brl(part.costCents)}${day ? ` (visita de ${dayMonthBR(day)})` : ''}`;
+    });
   return [
     `Fechamento ${monthLabel(month)} · ${clientName}`,
     situation,
     `Normal ${hours(totals.normalMinutes)} · Extra ${hours(totals.extraMinutes)} · Especial ${hours(totals.specialMinutes)}`,
     `Total ${hours(totals.totalMinutes)} · ${brl(totals.amountCents)}`,
-    parts === null ? '' : `Peças (incluídas no total) ${brl(parts)}`
+    partsTotal === null ? '' : `Peças (incluídas no total) ${brl(partsTotal)}`,
+    ...partLines
   ].filter(Boolean).join('\n');
 };
 

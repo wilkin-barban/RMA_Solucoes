@@ -174,3 +174,30 @@ test('the closing help explains what the WhatsApp summary carries and that the o
   assert.match(section.explanation, /revis/i);
   assert.match(section.explanation, /nada [eé] enviado pelo sistema/i);
 });
+
+test('the summary itemizes each part with the day of its visit', async () => {
+  const view = await renderPanel({
+    summary: summaryWith({
+      partsTotalCents: 23650,
+      entries: [
+        { id: 'e1', date: '2026-09-03', start: '08:00', end: '10:00', attendance: 'BILLED' },
+        { id: 'e2', date: '2026-09-10', start: '08:00', end: '09:00', attendance: 'BILLED' }
+      ],
+      parts: [
+        { id: 'p1', entryId: 'e1', name: 'Correia', costCents: 8550 },
+        { id: 'p2', entryId: 'e2', name: 'Resistência', costCents: 15000 },
+        { id: 'p3', entryId: 'visita-sumida', name: 'Peça antiga', costCents: 100 }
+      ]
+    })
+  });
+  try {
+    assert.ok(view.link, 'the panel offers the WhatsApp summary');
+    // The itemized lines follow the parts total they belong to.
+    assert.ok(view.message.indexOf('Peças (incluídas no total)') < view.message.indexOf('Peça Correia'));
+    assert.match(view.message, /Peça Correia — R\$ 85,50 \(visita de 03\/09\)/);
+    assert.match(view.message, /Peça Resistência — R\$ 150,00 \(visita de 10\/09\)/);
+    // A part whose visit is not among the entries keeps its line, without an invented day.
+    assert.match(view.message, /Peça Peça antiga — R\$ 1,00/);
+    assert.doesNotMatch(view.message, /Peça antiga — R\$ 1,00 \(visita de/);
+  } finally { await view.close(); }
+});

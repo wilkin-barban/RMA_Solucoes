@@ -166,3 +166,29 @@ test('a fixed monthly contract shows its monthly fee as a line, not only inside 
   assert.match(html, /95,00/);
   assert.match(html, /1\.125,00/);
 });
+
+test('each visit shows the parts changed in it, crossed by entry id', () => {
+  const breakdown = {
+    modality: 'RETAINER_WITH_INCLUDED_VISITS', retainerFeeCents: 80000, includedVisits: 2, includedUsed: 2, excessVisits: 1, partsTotalCents: 12000,
+    parts: [
+      { id: 'p1', entryId: 'a', name: 'Resistência do forno', costCents: 12000 },
+      { id: 'p2', entryId: 'visita-sumida', name: 'Peça sem visita', costCents: 500 }
+    ],
+    visits: [
+      { id: 'a', date: '2026-12-02', start: '08:00', end: '10:00', attendance: 'BILLED', included: true, amountCents: 0 },
+      { id: 'b', date: '2026-12-09', start: '08:00', end: '12:00', attendance: 'BILLED', included: false, normalMinutes: 240, extraMinutes: 0, specialMinutes: 0, amountCents: 72000, schedule: { effectiveFrom: '2026-01-01', normalRateCents: 18000, extraRateCents: 24000, specialRateCents: 30000 } }
+    ]
+  };
+  // 800 (abono) + 720 (visita excedente) + 120 (peças) = 1640
+  const html = renderToStaticMarkup(React.createElement(module.exports.BillingBreakdown, { breakdown, total: 164000 }));
+  assert.match(html, /Peça: Resistência do forno/, 'the part is named under a visit');
+  // The part reads as part of its own visit: after the 02/12 visit and before the 09/12 one.
+  const visitA = html.indexOf('02/12/2026');
+  const partAt = html.indexOf('Resistência do forno');
+  const visitB = html.indexOf('09/12/2026');
+  assert.ok(visitA !== -1 && partAt > visitA && (visitB === -1 || partAt < visitB), 'the part is printed between its visit and the next one');
+  // A part whose visit is not in the month is not attached to any visit.
+  assert.doesNotMatch(html, /Peça sem visita/);
+  // The aggregated parts line still closes the account, unduplicated.
+  assert.match(html, /Peças do mês<\/span><strong[^>]*>R\$[^<]*120,00/);
+});

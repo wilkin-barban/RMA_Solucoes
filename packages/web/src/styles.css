@@ -324,6 +324,11 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 .visit-bands { color: var(--color-soft); }
 .visit-value { color: var(--color-soft); }
 .visit-value strong { color: var(--color-success); }
+/* The parts changed in one visit, under its own value: name on the left, cost on the right,
+   in the accent of the entries parts line, so the visit reads as one account. */
+.visit-parts { display: grid; gap: .15rem; margin-top: .15rem; }
+.visit-parts li { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; color: var(--color-accent-soft); font-weight: 600; }
+.visit-parts li strong { color: var(--color-text); }
 
 /* Account settings: the three account cards share one row on desktop;
    two-factor stays as a full-width panel below instead of an orphan card. */

@@ -262,7 +262,9 @@ export default function Closing({ shared }) {
     totals: summary.totals,
     stateLabel: stateText,
     invoiceNumber: closing?.invoiceNumber,
-    partsTotalCents: summary.partsTotalCents
+    partsTotalCents: summary.partsTotalCents,
+    parts: summary.parts,
+    entries: summary.entries
   }) : '';
   const invoiceCents = closing?.invoiceTotalCents;
   // Only a smaller external invoice blocks billing, exactly like the backend: a larger one
@@ -308,7 +310,7 @@ export default function Closing({ shared }) {
               <div><dt className="text-xs text-muted">Especial</dt><dd className="tabular">{hours(summary.totals.specialMinutes)}</dd></div>
               <div><dt className="text-xs text-muted">Total</dt><dd className="tabular font-semibold text-success">{brl(summary.totals.amountCents)}</dd></div>
             </dl>
-            <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={shownState} hasClosing={Boolean(closing)} onOpenEntries={() => shared.openModule('entries')} navigationLocked={paymentLocked} embedded />
+            <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents, parts: summary.parts }} total={summary.totals.amountCents} state={shownState} hasClosing={Boolean(closing)} onOpenEntries={() => shared.openModule('entries')} navigationLocked={paymentLocked} embedded />
             {invoiceDiverges && <p className="mt-4 inline-message inline-message--warn" role="status">O total atual ({brl(liveCents)}) difere da fatura registrada ({brl(invoiceCents)}). Confira os valores antes de reenviar.</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               {!closing && <button className="btn btn-primary" type="button" data-support-target="closing-create" onClick={create} disabled={busy || paymentLocked} aria-describedby={progress ? 'closing-progress' : paymentLocked ? 'closing-payment-locked' : undefined}><BusyLabel busy={busy} busyText={progress || 'Criando rascunho…'}>Criar rascunho</BusyLabel></button>}

@@ -222,7 +222,7 @@ export const helpTopics = {
       },
       {
         label: 'Resumo para WhatsApp',
-        explanation: 'Monta um texto com o cliente e o mês, a situação atual do fechamento (como Rascunho, Enviado, Faturado ou Pago), o número da fatura externa quando ela já foi registrada, as horas normal, extra e especial, o total do mês e o total de peças. As peças aparecem com o valor somado do mês, inclusive R$ 0,00 quando o mês não tem peças; se um dado ainda não existe, como a fatura de um mês sem registro, ele não é inventado e a linha não aparece. O resumo apenas abre o WhatsApp com o texto pronto: nada é enviado pelo sistema. Revise o conteúdo antes de enviar, porque o texto reflete o estado e a fatura do momento em que foi gerado, e a única ação de envio é a sua no WhatsApp.'
+        explanation: 'Monta um texto com o cliente e o mês, a situação atual do fechamento (como Rascunho, Enviado, Faturado ou Pago), o número da fatura externa quando ela já foi registrada, as horas normal, extra e especial, o total do mês e o total de peças. As peças aparecem com o valor somado do mês, inclusive R$ 0,00 quando o mês não tem peças, e também uma a uma, cada uma com o seu valor e o dia da visita em que foi trocada; se um dado ainda não existe, como a fatura de um mês sem registro, ele não é inventado e a linha não aparece. O resumo apenas abre o WhatsApp com o texto pronto: nada é enviado pelo sistema. Revise o conteúdo antes de enviar, porque o texto reflete o estado e a fatura do momento em que foi gerado, e a única ação de envio é a sua no WhatsApp.'
       }
     ]
   }
