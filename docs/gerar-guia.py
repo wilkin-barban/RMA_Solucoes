@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
 """Gera o PDF do Guia da Central Noturna a partir do Markdown ao lado.
 Requer reportlab e Pillow. Uso: python3 gerar-guia.py
-PDF com sumário clicável, marcadores (bookmarks) e numeração de páginas.
+PDF com capa, sumário clicável, marcadores (bookmarks) e numeração de páginas.
 """
-import html, os, re
+import html, os, re, tempfile
 from PIL import Image as PILImage
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_JUSTIFY
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import (BaseDocTemplate, Frame, Image, PageBreak,
-    PageTemplate, Paragraph, Spacer, Table, TableStyle)
+from reportlab.platypus import (BaseDocTemplate, Frame, HRFlowable, Image,
+    NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table,
+    TableStyle)
 from reportlab.platypus.tableofcontents import TableOfContents
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MD = os.path.join(HERE, "central-noturna-guia-primeiros-passos.md")
 OUT = os.path.join(HERE, "central-noturna-guia-primeiros-passos.pdf")
+ICON = os.path.join(HERE, "..", "branding", "logo-concept-icon.png")
+MASCOT = os.path.join(HERE, "..", "packages", "web", "src", "modules",
+                       "assets", "rma-mascot.webp")
 NAVY = colors.HexColor("#0d2b3e"); ORANGE = colors.HexColor("#e86a10")
 LIGHT = colors.HexColor("#eef3f6"); GREY = colors.HexColor("#44555f")
+COVER_SUB = colors.HexColor("#cfe0ea"); NAVY_SOFT = colors.HexColor("#123950")
+INDIGO = colors.HexColor("#5b5bd6")
 
 S = {
  "title": ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=26, leading=31, textColor=NAVY, spaceAfter=10),
@@ -29,6 +35,10 @@ S = {
  "li": ParagraphStyle("li", fontName="Helvetica", fontSize=10.5, leading=15, leftIndent=14, bulletIndent=4, spaceAfter=3),
  "cell": ParagraphStyle("c", fontName="Helvetica", fontSize=9.5, leading=12.5),
  "cap": ParagraphStyle("cap", fontName="Helvetica-Oblique", fontSize=8.5, leading=11, textColor=GREY, spaceBefore=3, spaceAfter=9),
+ "cover_title": ParagraphStyle("ct", fontName="Helvetica-Bold", fontSize=30, leading=35, textColor=colors.white, alignment=TA_CENTER),
+ "cover_sub": ParagraphStyle("cs", fontName="Helvetica", fontSize=12.5, leading=17.5, textColor=COVER_SUB, alignment=TA_CENTER),
+ "cover_brand": ParagraphStyle("cb", fontName="Helvetica-Bold", fontSize=13, leading=16, textColor=colors.white, alignment=TA_CENTER),
+ "cover_ver": ParagraphStyle("cv", fontName="Helvetica", fontSize=11, leading=14, textColor=COVER_SUB, alignment=TA_CENTER),
 }
 
 def inline(t):
@@ -38,6 +48,9 @@ def inline(t):
     t = re.sub(r"`([^`]+?)`", r'<font face="Courier" size="10">\1</font>', t)
     t = re.sub(r"(https?://[^\s)]+)", r'<link href="\1">\1</link>', t)
     return t
+
+def plain(t):
+    return t.replace("**", "").replace("*", "")
 
 class Doc(BaseDocTemplate):
     def afterFlowable(self, f):
@@ -55,19 +68,58 @@ def footer(c, d):
     c.setStrokeColor(ORANGE); c.setLineWidth(1.2)
     c.line(18*mm, A4[1]-14*mm, A4[0]-18*mm, A4[1]-14*mm); c.restoreState()
 
+def cover_bg(c, d):
+    c.saveState()
+    c.setFillColor(NAVY); c.rect(0, 0, A4[0], A4[1], stroke=0, fill=1)
+    c.setFillColor(NAVY_SOFT)
+    c.circle(A4[0]-6*mm, A4[1]-16*mm, 62*mm, stroke=0, fill=1)
+    c.circle(4*mm, 34*mm, 40*mm, stroke=0, fill=1)
+    c.setFillColor(INDIGO); c.rect(0, 10*mm, A4[0], 2.2*mm, stroke=0, fill=1)
+    c.setFillColor(ORANGE); c.rect(0, 0, A4[0], 10*mm, stroke=0, fill=1)
+    c.restoreState()
+
+def cover_story(title, subtitle, version):
+    mascot_png = os.path.join(tempfile.gettempdir(), "rma-mascote-capa.png")
+    # A arte da mascote é uma folha de poses 3×3: a capa usa só a primeira
+    # pose (a que acena), recortada da folha.
+    sheet = PILImage.open(MASCOT)
+    cell = sheet.width // 3
+    sheet.crop((2, 2, cell - 2, cell - 2)).save(mascot_png)
+    icon = Image(ICON, width=36*mm, height=36*mm); icon.hAlign = "CENTER"
+    masc = Image(mascot_png, width=46*mm, height=46*mm); masc.hAlign = "CENTER"
+    return [
+        Spacer(1, 24*mm), icon, Spacer(1, 9*mm),
+        Paragraph(inline(plain(title)), S["cover_title"]),
+        Spacer(1, 5*mm),
+        HRFlowable(width=34*mm, thickness=2.2, color=ORANGE, hAlign="CENTER"),
+        Spacer(1, 5*mm),
+        Paragraph(inline(plain(subtitle)), S["cover_sub"]),
+        Spacer(1, 11*mm), masc, Spacer(1, 13*mm),
+        Paragraph("RMA Soluções", S["cover_brand"]),
+        Spacer(1, 2*mm),
+        Paragraph(inline(plain(version)), S["cover_ver"]),
+        NextPageTemplate("main"), PageBreak(),
+    ]
+
 def build():
     lines = open(MD, encoding="utf-8").read().splitlines()
     story, i, first_title = [], 0, True
-    toc_done = False
+    cover = {"title": "", "sub": "", "ver": ""}; expect = 0
     while i < len(lines):
         ln = lines[i].rstrip()
         if not ln.strip(): i += 1; continue
         m = re.match(r"!\[(.*?)\]\((.*?)\)", ln)
         if m:
             p = os.path.join(HERE, m.group(2)); im = PILImage.open(p)
-            w = 174*mm; h = w * im.height / im.width
-            if h > 150*mm: h = 150*mm; w = h * im.width / im.height
-            story += [Image(p, width=w, height=h), Paragraph(inline(m.group(1)), S["cap"])]; i += 1; continue
+            if im.height > im.width:
+                # retrato (telas do celular): largura moderada, centrada
+                w = 64*mm; h = w * im.height / im.width
+                img = Image(p, width=w, height=h); img.hAlign = "CENTER"
+            else:
+                w = 174*mm; h = w * im.height / im.width
+                if h > 150*mm: h = 150*mm; w = h * im.width / im.height
+                img = Image(p, width=w, height=h)
+            story += [img, Paragraph(inline(m.group(1)), S["cap"])]; i += 1; continue
         if ln.startswith("|"):
             rows = []
             while i < len(lines) and lines[i].startswith("|"):
@@ -83,7 +135,7 @@ def build():
         if ln.startswith("# "):
             txt = ln[2:].strip()
             if first_title:
-                story.append(Paragraph(inline(txt), S["title"])); first_title = False
+                cover["title"] = txt; first_title = False; expect = 2
             else:
                 story.append(Paragraph(inline(txt), S["h1"]))
             i += 1; continue
@@ -100,18 +152,23 @@ def build():
         buf = [ln]; i += 1
         while i < len(lines) and lines[i].strip() and not re.match(r"(#|##|> |- |\||\d+\. |!\[)", lines[i]):
             buf.append(lines[i].strip()); i += 1
+        if expect:
+            key = "sub" if expect == 2 else "ver"
+            cover[key] = " ".join(buf); expect -= 1; continue
         story.append(Paragraph(inline(" ".join(buf)), S["body"]))
-        if not toc_done and "Versão 2.0" in " ".join(buf):
-            pass
-    # Insere sumário depois do bloco inicial de imagens (3º elemento em diante é variável):
-    # posição fixa segura: após título + subtítulo + versão + nota de imagens
+    # O sumário abre o miolo; a nota «Sobre as imagens» vem logo depois dele,
+    # antes de «Como usar este guia» (primeiro elemento do miolo no Markdown).
     toc = TableOfContents()
     toc.levelStyles = [ParagraphStyle("toc1", fontName="Helvetica-Bold", fontSize=10.5, leading=15, textColor=NAVY),
                        ParagraphStyle("toc2", fontName="Helvetica", fontSize=9.5, leading=13, leftIndent=12)]
-    story[4:4] = [Paragraph("Sumário", S["h1"]), toc, PageBreak()]
+    story[0:0] = [Paragraph("Sumário", S["h1"]), toc, PageBreak()]
+    story = cover_story(cover["title"], cover["sub"], cover["ver"]) + story
     doc = Doc(OUT, pagesize=A4, leftMargin=18*mm, rightMargin=18*mm, topMargin=19*mm, bottomMargin=16*mm,
               title="Guia da Central Noturna — Versão 2.1 (25/12/2026)", author="RMA Soluções")
-    doc.addPageTemplates([PageTemplate(id="p", frames=[Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height)], onPage=footer)])
+    doc.addPageTemplates([
+        PageTemplate(id="cover", frames=[Frame(18*mm, 16*mm, 174*mm, 262*mm)], onPage=cover_bg),
+        PageTemplate(id="main", frames=[Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height)], onPage=footer),
+    ])
     doc.multiBuild(story)
     print(OUT)
 

@@ -4,7 +4,7 @@
 
 **Versão 2.1 · 25 de dezembro de 2026**
 
-> **Sobre as imagens:** todas as capturas são do painel atual, feitas numa instância de demonstração com dados fictícios marcados como "(demo)" — inclusive Minha conta, o formulário do mensal fixo, a confirmação de visita longa, a foto ampliada, o bloqueio de fatura menor e a mascote. As imagens antigas, de antes do módulo Suporte e da mascote, foram retiradas para não ensinar uma tela que já não existe. O capítulo 15, do aplicativo Android, descreve as telas do celular sem capturas nesta edição.
+> **Sobre as imagens:** todas as capturas são das telas atuais — do painel web e do aplicativo Android (capítulo 15) —, feitas numa instância de demonstração com dados fictícios: os clientes **Mercado Bom Dia** e **Padaria Aurora** e os valores que aparecem nas telas são os exemplos usados em todo o guia. As imagens antigas, de antes do módulo Suporte e da mascote, foram retiradas para não ensinar uma tela que já não existe.
 
 ## Como usar este guia
 
@@ -488,40 +488,79 @@ Chame uma pessoa quando não conseguir entrar, um erro se repetir, um total não
 
 Além do painel no navegador, a Central Noturna tem um **aplicativo para celular Android**. É a mesma conta e são os mesmos dados: o que você salva no aplicativo aparece no painel, e o que salva no painel aparece no aplicativo. Dá para fazer no aplicativo o mesmo trabalho dos outros capítulos — clientes, contratos e vigências, equipamentos, lançamentos, peças e fotos, fechamento, histórico, lixeira, feriados e a sua conta. A versão atual do aplicativo é a **1.2.5**.
 
+Este capítulo não repete as regras: elas são as mesmas dos capítulos de cada assunto, e aqui ele mostra **as telas do celular**, com exemplos nos clientes deste guia — o **Mercado Bom Dia** (abono) e a **Padaria Aurora** (por hora).
+
 ## 15.1 Baixar e atualizar
 
 Para instalar pela primeira vez, abra o painel no computador, entre em **Suporte** e use o cartão **Aplicativo Android**: ele mostra a versão mais nova e o botão para baixar e instalar.
 
 Quando sai uma versão nova, o aplicativo avisa sozinho: um cartão **Atualização disponível** aparece no **Início** e em **Minha conta**. Toque em **Baixar atualização** — a versão nova baixa em segundo plano — e, quando o cartão disser que está pronta, toque em **Instalar**. Atualizar não apaga nada: a sessão e os dados continuam.
 
-Este guia também está dentro do aplicativo: em **Minha conta**, o cartão **Guia de primeiros passos** tem o botão **Baixar guia (PDF)**.
+Este guia também está dentro do aplicativo: em **Minha conta**, o cartão **Guia de primeiros passos** tem o botão **Baixar guia (PDF)** — a captura está na seção 15.2.
 
 ## 15.2 Entrar: a sessão e a biometria
 
 A entrada é com o mesmo e-mail e a mesma senha do painel. A diferença é a sessão: no aplicativo ela **não tem o limite de 8 horas do painel** (capítulo 1) e o aplicativo só pede a senha de novo se a senha ou o e-mail da conta forem trocados. No uso normal, você abre o aplicativo e já está dentro.
 
-Ao abrir, o aplicativo pode pedir o desbloqueio com a **biometria do aparelho** — a impressão digital ou o rosto que o celular já conhece. A biometria só abre a sessão que já está guardada; ela não substitui a senha. Se a biometria falhar ou não estiver cadastrada no aparelho, toque em **Entrar com e-mail e senha**.
+Ao abrir, o aplicativo pode pedir o desbloqueio com a **biometria do aparelho** — a impressão digital ou o rosto que o celular já conhece. É esta tela:
+
+![Tela de entrada do aplicativo: a sessão guardada pede o desbloqueio com a biometria; abaixo, o botão para entrar com e-mail e senha.](assets/15-android-entrada.png)
+
+A biometria só abre a sessão que já está guardada; ela não substitui a senha. Se a biometria falhar ou não estiver cadastrada no aparelho, toque em **Entrar com e-mail e senha** e preencha o formulário — o mesmo do painel:
+
+![Formulário de entrada do aplicativo, com o mesmo e-mail e a mesma senha do painel web.](assets/16-android-login.png)
+
+Quem liga e desliga a biometria é você, em **Mais → Minha conta**: a chave **Desbloqueio por biometria** fica na mesma tela das suas sessões, da troca de senha e do cartão **Sobre o app**, que mostra a versão instalada — na captura, a **1.2.5**. O restante de Minha conta funciona como no painel (capítulo 12).
+
+![Minha conta no aplicativo: as sessões, a chave da biometria, a versão instalada e o cartão do guia em PDF.](assets/25-android-conta.png)
 
 ## 15.3 As telas do aplicativo
 
-A barra de baixo tem quatro destinos: **Início**, **Lançamentos**, **Fechamento** e **Mais**.
+A barra de baixo tem quatro destinos: **Início**, **Lançamentos**, **Fechamento** e **Mais**. Em quase todas as telas, o botão redondo **(+)**, no canto de baixo, cria o item daquela tela — uma visita, um cliente, uma peça.
 
-- **Início:** os números do mês, os atalhos e os avisos (as notificações do capítulo 9). O botão redondo **(+)** abre o assistente: **Novo cliente e contrato**, **Novo lançamento** e **Fechamento assistido**.
-- **Lançamentos:** as visitas do mês, como no capítulo 5; o botão **(+)** abre o formulário da visita.
-- **Fechamento:** o mês em trabalho, como no capítulo 7.
-- **Mais:** **Clientes** (dentro da ficha de cada cliente ficam os contratos, as vigências e os equipamentos dele), **Histórico**, **Lixeira**, **Feriados** e **Minha conta**.
+**Início** é a primeira tela: o total apurado do mês, as pendências que pedem atenção e os seus clientes com o total de cada um. Na captura, dezembro soma **R$ 5.361,00** nos dois clientes — é o mesmo número que o painel mostra, porque os dados são os mesmos.
 
-As regras são as dos capítulos de cada assunto: contrato, vigência, tipos de visita, abono, mensal fixo, fatura e pagamento funcionam no aplicativo exatamente como no painel.
+![Tela inicial do aplicativo: o total do mês, uma pendência do Mercado Bom Dia e os clientes com os totais.](assets/17-android-inicio.png)
+
+**Lançamentos** mostra as visitas do mês do cliente e do contrato escolhidos no topo da tela, com os botões **‹ Anterior** e **Próximo ›** para trocar de mês. O cartão roxo traz o **Total do mês** e, logo abaixo do total, a **linha da composição**: de onde o total sai.
+
+![Lançamentos do Mercado Bom Dia em dezembro: o total do mês e a linha da composição logo abaixo.](assets/18-android-lancamentos.png)
+
+**Exemplo — conferir a conta do mês sem abrir o painel.** Na captura, o Mercado Bom Dia fechou dezembro com **R$ 1.640,00**, e a linha da composição explica o total: **Abono R$ 800,00 · Visitas R$ 720,00 · Peças R$ 120,00**. A visita de 2 de dezembro aparece com **incluída** e **R$ 0,00** — ela usou a cota do abono — e com o acréscimo **+ Peças R$ 120,00** da peça trocada nela; o botão **Peças** da visita abre as fotos dela (seção 15.5). Como a cota, as visitas excedentes e as peças entram na conta é a regra do capítulo 8: aqui, basta ler a linha. Repare também no aviso no topo: o mês já foi **enviado para conferência** (capítulo 7), por isso a tela não deixa alterar as visitas.
+
+**Exemplo — registrar uma visita.** Com o cliente, o contrato e o mês na tela, toque no botão **(+)** : o formulário **Novo atendimento** já abre nesse cliente e nesse contrato. Preencha a data, o tipo da visita, o início e o fim, as pausas e as máquinas atendidas. Antes de salvar, confira a faixa **Como este total foi calculado — prévia da visita**, no fim do formulário: ela mostra as horas por faixa e o valor enquanto você preenche. Na captura, a visita da Padaria Aurora cai no dia 1º de janeiro, feriado, e a prévia mostra as 9 horas na faixa **Especial** — as faixas e os tipos de visita são os dos capítulos 5 e 6.
+
+![Formulário de visita do aplicativo, já aberto na Padaria Aurora, com a prévia do cálculo no fim da tela.](assets/19-android-nova-visita.png)
+
+**A ficha do cliente** fica em **Mais → Clientes → nome do cliente**. É nela que moram os contratos do cliente — com o botão **Vigências** de cada um — e os equipamentos dele. Cadastrar e editar seguem os capítulos 3 e 4; a tela do celular só muda o caminho.
+
+![Ficha do Mercado Bom Dia no aplicativo: o contrato de abono, as vigências e os equipamentos, com o botão redondo (+).](assets/20-android-ficha-cliente.png)
+
+**Fechamento** reúne o mês em trabalho: o **Total apurado**, a situação e o **Resumo do mês** — horas, abono, visitas incluídas e excedentes e as peças, item a item. Na captura, o resumo do Mercado em dezembro confere com a linha da composição de Lançamentos: são os mesmos **R$ 1.640,00** vistos de outro jeito. Enviar, registrar a fatura externa e marcar o pagamento são os passos do capítulo 7.
+
+![Fechamento do Mercado Bom Dia em dezembro: o total apurado, a situação (Enviado) e o resumo do mês.](assets/21-android-fechamento.png)
+
+Em **Mais** ficam também **Histórico** (capítulo 9), **Lixeira** (capítulo 11) e **Feriados** (capítulo 6), com as mesmas regras do painel.
 
 ## 15.4 Quando algo dá errado: a janela de aviso
 
-Quando um salvamento não dá certo ou uma ação não pode ser feita — por exemplo, excluir uma visita que tem peças —, o motivo aparece numa **janela no meio da tela**, com o que aconteceu e o que fazer. Leia e toque em **Entendi** para fechar; algumas janelas têm **Ver detalhes**, quando há mais informação para mostrar. A janela aparece onde você está olhando: não é preciso rolar a tela até o topo para encontrar o aviso.
+Quando um salvamento não dá certo ou uma ação não pode ser feita, o motivo aparece numa **janela no meio da tela**, com o que aconteceu e o que fazer. Leia e toque em **Entendi** para fechar; algumas janelas têm **Ver detalhes**, quando há mais informação para mostrar. A janela aparece onde você está olhando: não é preciso rolar a tela até o topo para encontrar o aviso.
+
+**Exemplo.** Na Padaria Aurora, a visita de 5 de janeiro tem a peça **Resistência do forno** lançada nela. Ao tentar **Excluir** essa visita, o aplicativo mostra a janela da captura: **Este lançamento possui peças vinculadas e não foi excluído.** A visita continua lá — para excluí-la, seria preciso excluir a peça antes (capítulo 6).
+
+![A janela de aviso do aplicativo: excluir a visita com peças é recusado, e o motivo aparece no meio da tela.](assets/24-android-erro.png)
 
 Os erros de preenchimento continuam **debaixo do campo** que precisa de correção — por exemplo, um CNPJ que já existe. Nada mudou nas regras: mudou só onde o aviso aparece.
 
 ## 15.5 Fotos das peças com a câmera
 
-Nas peças (capítulo 6), o aplicativo fotografa sem sair dele: **Adicionar** no lado Antes ou Depois, câmera, **Tirar foto**, conferir a foto grande e **Usar foto** — ou **Tirar outra**, se a foto não ficou boa. Também dá para escolher uma foto que já está no celular. As fotos do aplicativo e as do painel são as mesmas, no mesmo limite de 5 por lado.
+A tela **Peças** de uma visita — botão **Peças** no cartão da visita, em Lançamentos — mostra cada peça com o nome, a máquina, o valor e os quadros **Antes** e **Depois** com as fotos. Na captura, a peça da visita de 5 de janeiro da Padaria Aurora, com uma foto de cada lado:
+
+![Tela de peças da visita: a Resistência do forno, com as fotos do Antes e do Depois.](assets/22-android-pecas.png)
+
+Para fotografar sem sair do aplicativo, toque no botão **(+)** desta tela e escolha **Foto de antes** ou **Foto de depois**: a câmera do próprio aplicativo abre, com os botões **Tirar foto** e **Cancelar**. Na primeira vez, o celular pede a permissão da câmera — é só permitir. Também dá para mandar uma foto que já está no celular, em **Foto da galeria**. Conferir a foto grande, **Usar foto** ou **Tirar outra**, o limite de 5 fotos por lado e o que acontece ao excluir uma foto são os mesmos do painel: estão no capítulo 10.
+
+![A câmera do próprio aplicativo, pronta para tirar a foto da peça.](assets/23-android-camera.png)
 
 ## 15.6 O que o aplicativo não tem
 
