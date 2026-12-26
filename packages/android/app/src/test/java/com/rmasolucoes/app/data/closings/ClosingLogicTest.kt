@@ -87,6 +87,87 @@ class ClosingLogicTest {
 
     // --- The closing-flow audit gates (H-01 to H-05, 22/12/2026) ------------------
 
+    // --- The invoice form's no-change check (the web's piece 1 rule) -----------
+
+    private fun registeredClosing() = detail(invoiceTotalCents = 219_000).copy(
+        invoiceIssuedAt = "2026-12-10",
+        dueDate = "2027-01-09",
+    )
+
+    private fun registeredDraft() = InvoiceDraft(
+        number = "NF-100",
+        totalText = "2.190,00",
+        issuedBr = "10/12/2026",
+        dueBr = "09/01/2027",
+    )
+
+    @Test
+    fun invoiceDraftMatchesOnlyTheRegisteredInvoice() {
+        val closing = registeredClosing()
+        assertTrue(ClosingLogic.invoiceDraftMatchesRegistered(registeredDraft(), closing))
+        // The number is compared trimmed, the total by value, not by text.
+        assertTrue(
+            ClosingLogic.invoiceDraftMatchesRegistered(
+                registeredDraft().copy(number = "  NF-100 ", totalText = "2190"),
+                closing,
+            ),
+        )
+        // A below-total invoice registered as evidence matches too: it was
+        // saved while unregistered, and afterwards the button rests.
+        val below = detail(invoiceTotalCents = 200_000).copy(invoiceIssuedAt = "2026-12-10")
+        assertTrue(
+            ClosingLogic.invoiceDraftMatchesRegistered(
+                InvoiceDraft(number = "NF-100", totalText = "2.000,00", issuedBr = "10/12/2026"),
+                below,
+            ),
+        )
+    }
+
+    @Test
+    fun invoiceDraftStopsMatchingAtTheFirstRealChange() {
+        val closing = registeredClosing()
+        val draft = registeredDraft()
+        assertFalse(ClosingLogic.invoiceDraftMatchesRegistered(draft.copy(number = "NF-101"), closing))
+        assertFalse(ClosingLogic.invoiceDraftMatchesRegistered(draft.copy(totalText = "2.191,00"), closing))
+        assertFalse(ClosingLogic.invoiceDraftMatchesRegistered(draft.copy(issuedBr = "11/12/2026"), closing))
+        assertFalse(ClosingLogic.invoiceDraftMatchesRegistered(draft.copy(dueBr = "10/01/2027"), closing))
+        assertFalse(ClosingLogic.invoiceDraftMatchesRegistered(draft.copy(dueBr = ""), closing))
+    }
+
+    @Test
+    fun invoiceDraftNeverMatchesWithoutARegisteredInvoice() {
+        // First registration: nothing to match, the form stays submittable.
+        val closing = detail(invoiceTotalCents = null)
+        assertFalse(ClosingLogic.invoiceDraftMatchesRegistered(registeredDraft(), closing))
+        assertFalse(ClosingLogic.invoiceDraftMatchesRegistered(InvoiceDraft(), closing))
+    }
+
+    @Test
+    fun invoiceDraftUnreadableFieldsCountAsAChange() {
+        val closing = registeredClosing()
+        val draft = registeredDraft()
+        assertFalse(ClosingLogic.invoiceDraftMatchesRegistered(draft.copy(totalText = "abc"), closing))
+        assertFalse(ClosingLogic.invoiceDraftMatchesRegistered(draft.copy(issuedBr = "32/13/2026"), closing))
+        assertFalse(ClosingLogic.invoiceDraftMatchesRegistered(draft.copy(dueBr = "99/99/9999"), closing))
+    }
+
+    @Test
+    fun invoiceDraftBlankDueDateMatchesOnlyAClosingWithoutOne() {
+        val noDue = registeredClosing().copy(dueDate = null)
+        assertTrue(
+            ClosingLogic.invoiceDraftMatchesRegistered(
+                registeredDraft().copy(dueBr = ""),
+                noDue,
+            ),
+        )
+        assertFalse(
+            ClosingLogic.invoiceDraftMatchesRegistered(
+                registeredDraft(),
+                noDue,
+            ),
+        )
+    }
+
     @Test
     fun billingClosesInSentWithoutInvoiceOrBelowTheTotal() {
         // H-02: no invoice registered yet.

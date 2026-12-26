@@ -443,6 +443,27 @@ object ClosingLogic {
         )
     }
 
+    /**
+     * True when the draft still says exactly what is registered on the
+     * closing: the save button's no-change check, the same rule the web
+     * applies. With no invoice registered there is nothing to match and
+     * the form stays submittable as it always was; an unreadable total or
+     * date counts as a change, so the button stays available and the
+     * submit keeps reporting the format error; a blank due date only
+     * matches a closing that has none.
+     */
+    fun invoiceDraftMatchesRegistered(draft: InvoiceDraft, closing: ClosingDetailDto): Boolean {
+        closing.invoiceNumber ?: return false
+        if (draft.number.trim() != closing.invoiceNumber) return false
+        val total = parseMoneyBr(draft.totalText) ?: return false
+        if (total != closing.invoiceTotalCents) return false
+        val issued = EntryFormLogic.parseDateBr(draft.issuedBr) ?: return false
+        if (issued != closing.invoiceIssuedAt?.take(10)) return false
+        val due = if (draft.dueBr.isBlank()) null
+            else EntryFormLogic.parseDateBr(draft.dueBr) ?: return false
+        return due == closing.dueDate?.take(10)
+    }
+
     fun paymentValidationError(draft: PaymentDraft, detail: ClosingDetailDto): String? {
         val amount = parseMoneyBr(draft.amountText)
             ?: return "Informe o valor recebido em reais, por exemplo 1.789,90."
