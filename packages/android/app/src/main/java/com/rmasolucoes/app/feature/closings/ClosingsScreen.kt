@@ -557,7 +557,7 @@ private fun InvoiceSection(state: ClosingsUiState, viewModel: ClosingsViewModel,
     val closing = data.closing ?: return
     Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            Text("Fatura externa", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Fatura externa da Receita Federal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             when {
                 // A reopened draft keeps the invoice it had (audit H-04):

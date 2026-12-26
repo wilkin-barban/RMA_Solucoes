@@ -416,7 +416,7 @@ private fun HistoryRowCard(
             Spacer(Modifier.height(10.dp))
             HistoryFact("Total calculado", row.calculatedTotalCents?.let { BrFormat.brl(it) } ?: "—")
             HistoryFact(
-                "Fatura externa",
+                "Fatura externa da Receita Federal",
                 "${row.invoiceNumber ?: "—"} · ${row.invoiceTotalCents?.let { BrFormat.brl(it) } ?: "—"}",
             )
             HistoryFact("Vencimento", HistoryLogic.dateBr(row.dueDate))

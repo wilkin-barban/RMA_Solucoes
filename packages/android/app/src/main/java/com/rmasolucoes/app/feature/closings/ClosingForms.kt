@@ -145,7 +145,7 @@ private fun InvoiceForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
     val draft = form.invoiceDraft
     val data = state.monthData
     FormShell(
-        title = "Fatura externa",
+        title = "Fatura externa da Receita Federal",
         subtitle = "${data?.clientName ?: ""} · ${data?.let { BrFormat.monthLabel(it.month) } ?: ""}",
         alert = form.alert,
     ) {
@@ -184,9 +184,16 @@ private fun InvoiceForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
         )
         Spacer(Modifier.height(10.dp))
         Spacer(Modifier.height(4.dp))
+        // No-change save disabled: while the draft still says exactly what
+        // is registered, the save button stays off; the first real change
+        // turns it back on (the same no-change rule the web applies, in
+        // ClosingLogic).
+        val registered = data?.closing
+        val unchanged = registered != null &&
+            ClosingLogic.invoiceDraftMatchesRegistered(draft, registered)
         Button(
             onClick = viewModel::saveInvoice,
-            enabled = !form.isSaving,
+            enabled = !form.isSaving && !unchanged,
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (form.isSaving) {
