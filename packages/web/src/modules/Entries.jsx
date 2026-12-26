@@ -253,6 +253,11 @@ export default function Entries({ shared }) {
     // A date the guard would refuse is not calculated: the preview never answers for a date the
     // form cannot keep, and it returns as soon as the operator's date is accepted again.
     if (pristine || !contractId || !isAcceptedDate(form.date)) { setPreview(null); setPreviewError(''); return; }
+    // B4 (auditoria 2026-12): on a fixed-monthly contract the preview waits for the
+    // charge treatment. Asking without it only bought the API's
+    // charge_treatment_required refusal, painted as an error beside a form the
+    // operator has not finished; the save keeps its own inline demand below.
+    if (fixed && !form.chargeTreatment) { setPreview(null); setPreviewError(''); return; }
     // An absence is always zero, so its preview needs no round trip and no clock window.
     if (form.attendance === 'ABSENCE') { setPreview(absencePreview); setPreviewError(''); return; }
     if (!form.start || !form.end) { setPreview(null); setPreviewError(''); return; }
