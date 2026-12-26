@@ -222,6 +222,27 @@ const costPresentation = raw => raw.replace(/R\$/gi, '').replace(/[\s\u00a0]/g, 
 /** A dot is the field's own grouping only when a deletion removed a character from `1.234`; never a paste. */
 const deletedFromGroupedWhole = ({ inputType = '', previous = '' } = {}) => /^delete/i.test(String(inputType)) && /^\d{1,3}(?:\.\d{3})+$/.test(String(previous));
 
+/** A reading the field itself could have printed: a plain or correctly grouped whole, with an
+ * optional comma and the decimals exactly as typed. Anything else — `1.5` while a dot is still
+ * undecided, `1,2,3` — is the operator's unfinished or contradictory text, not the field's own
+ * formatting, so an edit on it is never regrouped into another amount. */
+const isFieldFormattedCost = text => /^\d{1,3}(?:\.\d{3})*(?:,\d*)?$/.test(text) || /^\d+(?:,\d*)?$/.test(text);
+
+/** Whether an edit may re-derive the thousands grouping of the whole it leaves behind. Only an
+ * edit on a field-formatted reading qualifies — a keystroke or a deletion, never a complete
+ * insertion (a paste reads its own dot, below) — and a dot typed in this very edit never does:
+ * it may be the decimal separator the operator is still writing (H1), so it stays on screen
+ * undecided. A caller that cannot name the inserted character qualifies when the edit kept
+ * the previous reading's dots: a typed dot adds one, a digit or a deletion keeps them. */
+const regroupsEditedWhole = (edit, text) => {
+  const previous = String(edit?.previous ?? '');
+  if (!isFieldFormattedCost(previous)) return false;
+  if (!/^(insertText|delete)/.test(String(edit?.inputType ?? ''))) return false;
+  if (edit?.inserted != null) return edit.inserted !== '.';
+  const dots = string => (String(string).match(/\./g) ?? []).length;
+  return dots(text) === dots(previous);
+};
+
 /** What the cost field shows after one keystroke. Digits the operator typed are regrouped in pt-BR
  * form and a comma starts the decimals. A dot is never decided while the operator is still typing
  * (auditoria 17/12, H1): `1.5` on the way to `1.500,00` used to become `1,5`, so the finished
@@ -249,12 +270,106 @@ export const mergedCostInput = (value, edit = {}) => {
   // Paste and drop arrive complete, so their dot can be read; every other edit leaves an ambiguous
   // dot exactly as typed (it is not a readable whole below, so it is returned untouched).
   const completeInsertion = ['insertFromPaste', 'insertFromDrop'].includes(String(edit?.inputType ?? ''));
-  const text = !cleaned.includes(',') && cleaned.includes('.') && deletedFromGroupedWhole(edit) ? cleaned.replace(/\./g, '') : !cleaned.includes(',') && completeInsertion && /^\d+\.\d{1,2}$/.test(cleaned) ? cleaned.replace('.', ',') : cleaned;
+  let text = !cleaned.includes(',') && cleaned.includes('.') && deletedFromGroupedWhole(edit) ? cleaned.replace(/\./g, '') : !cleaned.includes(',') && completeInsertion && /^\d+\.\d{1,2}$/.test(cleaned) ? cleaned.replace('.', ',') : cleaned;
+  // An edit on a field-formatted reading re-derives the grouping from the whole's own digits:
+  // erasing one digit of `1.640` leaves `164`, never the malformed `1.64` the field used to
+  // strand on screen (pieza 3), and a digit typed into the middle of a grouped whole lands in
+  // a whole that is grouped again around it. The decimals are not touched: they stay exactly
+  // as typed, as settled above.
+  if (regroupsEditedWhole(edit, text)) {
+    const commaIndex = text.indexOf(',');
+    const wholePart = commaIndex === -1 ? text : text.slice(0, commaIndex);
+    if (wholePart.includes('.')) text = groupWhole(wholePart.replace(/\./g, '')) + (commaIndex === -1 ? '' : text.slice(commaIndex));
+  }
   const [whole = '', fraction, ...extra] = text.split(',');
   if (extra.length || !isReadableWhole(whole) || (fraction !== undefined && !/^\d*$/.test(fraction))) return text;
   const integer = groupWhole(whole.replace(/\./g, ''));
   if (fraction === undefined) return integer;
   return `${integer || '0'},${fraction}`;
+};
+
+/** The caret anchor of a money reading: how many digits stand before the caret and whether
+ * the decimal comma is among them. The grouping dots are presentation, so they never anchor:
+ * two readings of one amount share an anchor wherever their digits and their comma agree,
+ * however the dots moved between them. */
+const costCaretAnchor = (text, caret) => {
+  const before = String(text).slice(0, caret);
+  return { digits: (before.match(/\d/g) ?? []).length, comma: before.includes(',') };
+};
+
+const costCaretForAnchor = (text, anchor) => {
+  if (!anchor.digits && !anchor.comma) return 0;
+  const reading = String(text);
+  let seen = 0;
+  let position = reading.length;
+  for (let index = 0; index < reading.length; index += 1) {
+    if (!/\d/.test(reading[index])) continue;
+    seen += 1;
+    if (seen === anchor.digits) { position = index + 1; break; }
+  }
+  if (seen < anchor.digits) position = reading.length;
+  const commaIndex = reading.indexOf(',');
+  if (anchor.comma && commaIndex !== -1 && position <= commaIndex) position = commaIndex + 1;
+  return position;
+};
+
+/** A deletion aimed at a separator the field owns, settled as the digit it aimed at. The
+ * grouping dot is presentation: deleting it alone would only redraw it, and the caret would
+ * then sit over a digit the operator never aimed at, so the next Backspace ate that digit
+ * instead (pieza 3). The decimal comma is the amount's own break: deleting it alone would
+ * merge the whole and the decimals into another amount. Either way the edit removes exactly
+ * the neighbouring digit — the one before the separator on Backspace, the one after it on
+ * Delete — and no other. Returns the reading and caret the edit leaves, or null when the
+ * edit removed no separator of a field-formatted reading. */
+const costSeparatorDeletion = (raw, edit) => {
+  const type = String(edit?.inputType ?? '');
+  if (!/^deleteContent(?:Backward|Forward)$/.test(type)) return null;
+  const previous = String(edit?.previous ?? '');
+  const caret = edit?.caret;
+  if (!Number.isInteger(caret) || !isFieldFormattedCost(previous)) return null;
+  // A single-character deletion leaves the raw text equal to the previous reading minus the
+  // character at the caret; anything else (a range, a replaced selection) is not this edit.
+  if (raw !== previous.slice(0, caret) + previous.slice(caret + 1)) return null;
+  const removed = previous[caret];
+  if (removed !== '.' && removed !== ',') return null;
+  const commaIndex = previous.indexOf(',');
+  let digits = (commaIndex === -1 ? previous : previous.slice(0, commaIndex)).replace(/\./g, '');
+  let fraction = commaIndex === -1 ? null : previous.slice(commaIndex + 1);
+  let anchor;
+  if (removed === '.') {
+    const digitsBefore = (previous.slice(0, caret).match(/\d/g) ?? []).length;
+    const at = type === 'deleteContentBackward' ? digitsBefore - 1 : digitsBefore;
+    if (at < 0 || at >= digits.length) return null;
+    digits = digits.slice(0, at) + digits.slice(at + 1);
+    anchor = { digits: at, comma: false };
+  } else if (type === 'deleteContentBackward') {
+    if (!digits.length) return null;
+    digits = digits.slice(0, -1);
+    anchor = { digits: digits.length, comma: true };
+  } else {
+    if (!fraction) return null;
+    fraction = fraction.slice(1);
+    anchor = { digits: digits.length, comma: false };
+  }
+  const text = groupWhole(digits) + (fraction === null ? '' : `,${fraction}`);
+  return { text, caret: costCaretForAnchor(text, anchor) };
+};
+
+/** One edit of the money field, whole: the reading it leaves and where the caret belongs in
+ * it. The reading is mergedCostInput's; the caret is the part the field used to lose — the
+ * reformatting moved the text under the operator's caret, the browser dropped the caret at
+ * the end of the amount, and the next keystroke or Backspace landed on a digit at the end
+ * instead of the one being edited (pieza 3). Anchored to the digits, the caret survives
+ * every regrouping; an edit the reformatting leaves untouched keeps the browser's caret,
+ * and a deletion aimed at a separator is settled first, as the digit it aimed at. */
+export const mergedCostEdit = (value, edit = {}) => {
+  const raw = String(value ?? '');
+  const separator = costSeparatorDeletion(raw, edit);
+  if (separator) return separator;
+  const text = mergedCostInput(raw, edit);
+  const caret = Number.isInteger(edit?.caret) ? edit.caret : null;
+  if (caret === null || text === raw) return { text, caret };
+  return { text, caret: costCaretForAnchor(text, costCaretAnchor(raw, caret)) };
 };
 
 /** The amount a submit reads when the operator left one decimal typed: `1.234,5 → 1.234,50`. Only a

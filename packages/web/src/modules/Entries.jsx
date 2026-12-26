@@ -3,7 +3,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { api, closedMonthMessage, parameterError } from '../api.js';
 import { buildPhotoPreview } from '../photoPreview.js';
 import { VisitCalculation } from './Overview.jsx';
-import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, longVisitConfirmation, mergedCostInput, monthLabel, neutralDateForMonth, parseBrlCents, settleCostInput, settleDateInput, visitDays, visitDaysReading } from '../format.js';
+import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, longVisitConfirmation, monthLabel, neutralDateForMonth, parseBrlCents, settleCostInput, settleDateInput, visitDays, visitDaysReading } from '../format.js';
+import BrMoneyField from '../components/BrMoneyField.jsx';
 import Scope from '../components/Scope.jsx';
 import BrDateField, { BrTimeField } from '../components/BrDateField.jsx';
 import { Loading, Empty } from '../components/State.jsx';
@@ -649,8 +650,8 @@ export function PartsPanel({ entry, equipments, contractId, month, onChanged, on
   const reset = () => { setEditing(null); setForm({ name: '', cost: '', notes: '', equipmentId: '' }); };
   // H21: the edit field reads in the same pt-BR format the card shows, and what the operator types
   // is regrouped as they type. The submitted value is still integer cents from the same strict
-  // reading, so the API receives exactly the amount that was always sent; R3-001 forwards the keystroke.
-  const editCost = (value, previous) => setForm(current => ({ ...current, cost: mergedCostInput(value, { inputType: previous?.nativeEvent?.inputType, previous: form.cost }) }));
+  // reading, so the API receives exactly the amount that was always sent. The field itself is the
+  // panel's one money field (BrMoneyField), which also keeps the caret over the digits being edited.
   async function mutate(action, successMessage) {
     // Never a silent no-op (auditoria final 17/12): a part either saves, or
     // the panel says exactly what blocks it.
@@ -713,7 +714,7 @@ export function PartsPanel({ entry, equipments, contractId, month, onChanged, on
         <button data-support-target="entries-link-machine" type="button" className="btn text-xs" onClick={onEditEntry}>Editar lançamento e associar máquina</button>
       </div>}
       <label>Nome<input className="field" required maxLength={200} value={form.name} disabled={!writable || busy} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
-      <label>Custo (R$)<input className="field" required inputMode="decimal" value={form.cost} disabled={!writable || busy} onChange={event => editCost(event.target.value, event)} /></label>
+      <label>Custo (R$)<BrMoneyField className="field" required value={form.cost} disabled={!writable || busy} onChange={text => setForm(current => ({ ...current, cost: text }))} /></label>
       {!checkingClosing && <label>Máquina<select className="field parts-machine-select" required value={selectedMachineId} disabled={!writable || busy || !machines.length} onChange={event => setForm(current => ({ ...current, equipmentId: event.target.value }))}><option value="">Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {machines.length > 0 && equipments.length > machines.length && <div className="parts-need-machine">
         <p>A lista mostra apenas as máquinas vinculadas a este lançamento. Para usar outra máquina do cliente, edite o lançamento e vincule-a antes de adicionar a peça.</p>

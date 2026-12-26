@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, normalizePixReference, notePendingPaymentReference, parseAmountCents, paymentError, paymentVerificationRequired, registerLockedPayment, settlePaymentVerification, formatCnpj, normalizeCnpj, validCnpj } from '../api.js';
-import { brl, dateBR, mergedCostInput, parseBrlCents, roundCostInput, settleCostInput } from '../format.js';
+import { brl, dateBR, parseBrlCents, roundCostInput, settleCostInput } from '../format.js';
+import BrMoneyField from './BrMoneyField.jsx';
 import BrDateField from './BrDateField.jsx';
 import { localIsoDate } from '../api.js';
 
@@ -518,7 +519,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
               : <form onSubmit={submit} className="mt-2 grid items-end gap-2 sm:grid-cols-2">
                   {operationLocked && <p className="sm:col-span-2 inline-message inline-message--warn" role="status">Aguarde a conclusão da operação em andamento neste fechamento antes de registrar o pagamento.</p>}
                   <label className="min-w-0 text-xs text-muted">Valor recebido (R$)
-                    <input id="payment-amount" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={amount} onChange={event => setAmount(mergedCostInput(event.target.value, { inputType: event.nativeEvent?.inputType, previous: amount }))} onBlur={() => setAmount(roundCostInput(settleCostInput(amount)))} />
+                    <BrMoneyField id="payment-amount" className="field mt-1 tabular" required value={amount} onChange={setAmount} onBlur={() => setAmount(roundCostInput(settleCostInput(amount)))} />
                   </label>
                   <label className="min-w-0 text-xs text-muted">CNPJ do pagador
                     <input id="payment-payer-cnpj" className="field mt-1" required name="payerCnpj" maxLength={18} autoCapitalize="characters" placeholder="00.000.000/0000-00" value={payerCnpj} onChange={event => setPayerCnpj(event.target.value)} />
