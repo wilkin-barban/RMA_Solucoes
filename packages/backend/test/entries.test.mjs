@@ -386,3 +386,45 @@ test('deleting an entry with parts names the blocker instead of a generic 500', 
     assert.equal((await app.inject({ method: 'DELETE', url: `/api/entries/${created.json().id}`, headers })).statusCode, 204);
   } finally { await app.close(); }
 });
+
+test('an exact repetition of a visit is refused with duplicate_visit, on create and on edit', async () => {
+  const { app, headers, db, contractId } = await setup();
+  try {
+    const slot = { contractId, date: '2026-09-14', start: '09:00', end: '10:00' };
+    const first = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload(slot) });
+    assert.equal(first.statusCode, 201, first.body);
+
+    // The same contract, date, start, end and type under a fresh draft is a duplicated
+    // launch, not a second service: refused, naming the visit that already exists.
+    const repeated = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload(slot) });
+    assert.equal(repeated.statusCode, 409, repeated.body);
+    assert.equal(repeated.json().error, 'duplicate_visit');
+    assert.match(repeated.json().message, /14\/09\/2026/);
+    assert.match(repeated.json().message, /09:00/);
+    assert.match(repeated.json().message, /10:00/);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM service_entries WHERE contract_id = ?').get(contractId).n, 1, 'nothing extra was stored');
+
+    // The idempotent replay of the same draft keeps answering 200, never the 409.
+    const replay = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ ...slot, clientUuid: first.json().clientUuid }) });
+    assert.equal(replay.statusCode, 200, replay.body);
+    assert.equal(replay.json().idempotent, true);
+
+    // The legitimate cases stay allowed: same day with its own schedule, and the
+    // same slot under another attendance type.
+    const secondService = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-14', start: '14:00', end: '15:00' }) });
+    assert.equal(secondService.statusCode, 201, secondService.body);
+    const otherType = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ ...slot, attendance: 'UNBILLED_SERVICE' }) });
+    assert.equal(otherType.statusCode, 201, otherType.body);
+
+    // Editing a visit onto the exact slot of another one is refused the same way…
+    const clash = await app.inject({ method: 'PUT', url: `/api/entries/${secondService.json().id}`, headers, payload: entryPayload({ ...slot, clientUuid: secondService.json().clientUuid }) });
+    assert.equal(clash.statusCode, 409, clash.body);
+    assert.equal(clash.json().error, 'duplicate_visit');
+    const stored = await app.inject({ method: 'GET', url: `/api/entries/${secondService.json().id}`, headers });
+    assert.equal(stored.json().start, '14:00', 'the refused edit left the stored visit untouched');
+
+    // …while saving a visit with its own unchanged slot is not a duplicate of itself.
+    const itself = await app.inject({ method: 'PUT', url: `/api/entries/${first.json().id}`, headers, payload: entryPayload({ ...slot, clientUuid: first.json().clientUuid }) });
+    assert.equal(itself.statusCode, 200, itself.body);
+  } finally { await app.close(); }
+});

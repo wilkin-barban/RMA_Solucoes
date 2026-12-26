@@ -530,6 +530,10 @@ export function parameterError(problem) {
     const detail = typeof problem.payload.detail === 'string' ? problem.payload.detail.trim() : '';
     return [problem.payload.message.trim(), detail].filter(Boolean).join(' ');
   }
+  if (code === 'duplicate_visit' && typeof problem?.payload?.message === 'string' && problem.payload.message.trim()) {
+    const detail = typeof problem.payload.detail === 'string' ? problem.payload.detail.trim() : '';
+    return [problem.payload.message.trim(), detail].filter(Boolean).join(' ');
+  }
   const messages = {
     contract_type_has_entries: 'Não é possível alterar o tipo do contrato porque existem lançamentos vinculados. Mantenha o tipo anterior ou crie outro contrato.',
     charge_treatment_required: 'Selecione se o atendimento está incluído na mensalidade ou é extra.',
@@ -562,6 +566,7 @@ export function parameterError(problem) {
     coverage_gap: 'A vigência não foi alterada porque deixaria datas sem tarifa para cobrança. Ajuste o período anterior ou a data final antes de continuar.',
     pdf_generation_failed: 'Não foi possível gerar o PDF do fechamento. O fechamento continua salvo; tente novamente.',
     quota_shift_requires_rate: 'A visita mudaria a cota de uma visita posterior e não há vigência que a cubra. Cadastre uma vigência em Parâmetros › Histórico de tarifas ou registre-a como serviço sem cobrança.',
+    duplicate_visit: 'Já existe uma visita com a mesma data, o mesmo horário e o mesmo tipo. Confira a lista de lançamentos do mês: se foi um lançamento repetido, edite a visita existente.',
     missing_rate_schedule: 'O cálculo não foi concluído porque não há vigência de tarifas para a data da visita cobrada. Cadastre uma vigência em Parâmetros e tente novamente.',
     invalid_current_password: 'A senha atual não confere. Verifique e tente novamente.',
     email_in_use: 'Este e-mail já está em uso por outro acesso. Escolha outro e-mail.',

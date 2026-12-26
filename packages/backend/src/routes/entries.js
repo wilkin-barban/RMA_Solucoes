@@ -60,6 +60,23 @@ export function registerEntries(app, { db }) {
     message: `A visita de ${dateBR(affectedDate)} passaria a ser excedente e não há vigência que cubra essa data.`,
     detail: 'Cadastre uma vigência em Parâmetros › Histórico de tarifas ou registre a visita como serviço sem cobrança e tente novamente.'
   });
+  // Exact repetition guard (decisão de Wilkin, 26/12/2026): two real services on the
+  // same day, each with its own schedule, are legitimate and stay allowed; a visit
+  // that repeats another one of the same contract field for field — same date, same
+  // start, same end, same attendance type — is a duplicated launch that would bill
+  // the month twice in silence, so the write is refused outright. The clientUuid
+  // idempotent replay is untouched: it is answered earlier in the create handler,
+  // so a retry of the same draft still returns 200 with the stored entry, never
+  // this 409. IS (not =) so a time-less absence
+  // also compares equal to another time-less absence.
+  const duplicateVisit = (contractId, data, excludeId = '') => db.prepare(`SELECT date, start_time, end_time FROM service_entries
+    WHERE contract_id = ? AND date = ? AND start_time IS ? AND end_time IS ? AND attendance = ? AND id != ? LIMIT 1`)
+    .get(contractId, data.date, data.start ?? null, data.end ?? null, data.attendance, excludeId);
+  const duplicateVisitError = existing => reply => reply.code(409).send({
+    error: 'duplicate_visit',
+    message: `Já existe uma visita com a mesma data, o mesmo horário e o mesmo tipo: ${dateBR(existing.date)}${existing.start_time && existing.end_time ? `, das ${existing.start_time} às ${existing.end_time}` : ''}.`,
+    detail: 'Se o lançamento foi repetido por engano, edite a visita existente em vez de criar outra; para um segundo atendimento no mesmo dia, lance com o horário real dele.'
+  });
 
   app.register(async api => {
     api.addHook('onRequest', app.authenticate);
@@ -127,6 +144,8 @@ export function registerEntries(app, { db }) {
       if (contract.contract_type !== 'FIXED_MONTHLY' && parsed.data.chargeTreatment) return reply.code(400).send({ error: 'charge_treatment_not_supported' });
       if (contract.contract_type === 'FIXED_MONTHLY' && !parsed.data.chargeTreatment) return reply.code(400).send({ error: 'charge_treatment_required' });
       if (closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
+      const duplicate = duplicateVisit(parsed.data.contractId, parsed.data);
+      if (duplicate) return duplicateVisitError(duplicate)(reply);
       for (const equipmentId of parsed.data.equipmentIds) {
         if (!db.prepare('SELECT 1 FROM equipments WHERE id = ? AND client_id = ?').get(equipmentId, contract.client_id)) return reply.code(400).send({ error: 'equipment_client_mismatch', equipmentId });
       }
@@ -175,6 +194,8 @@ export function registerEntries(app, { db }) {
       if (!contract) return missing(reply);
       if (contract.contract_type !== 'FIXED_MONTHLY' && (parsed.data.chargeTreatment || (current.contract_id !== parsed.data.contractId && current.charge_treatment))) return reply.code(400).send({ error: 'charge_treatment_not_supported' });
       if (contract.contract_type === 'FIXED_MONTHLY' && !(parsed.data.chargeTreatment ?? (current.contract_id === parsed.data.contractId ? current.charge_treatment : null))) return reply.code(400).send({ error: 'charge_treatment_required' });
+      const duplicate = duplicateVisit(parsed.data.contractId, parsed.data, params.data.id);
+      if (duplicate) return duplicateVisitError(duplicate)(reply);
       for (const equipmentId of parsed.data.equipmentIds) {
         if (!db.prepare('SELECT 1 FROM equipments WHERE id = ? AND client_id = ?').get(equipmentId, contract.client_id)) return reply.code(400).send({ error: 'equipment_client_mismatch', equipmentId });
       }

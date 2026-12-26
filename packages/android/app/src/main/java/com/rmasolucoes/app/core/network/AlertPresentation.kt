@@ -119,6 +119,12 @@ object EntryAlerts {
                     ?: "Esta visita faria outra visita do mês virar excedente e não há vigência que cubra a data dela.",
             )
 
+            "duplicate_visit" -> content(
+                "Visita repetida",
+                serverMessage?.takeIf { it.isNotBlank() }
+                    ?: "Já existe uma visita com a mesma data, o mesmo horário e o mesmo tipo.",
+            )
+
             "closed_month_immutable" -> content(
                 "Mês fechado",
                 "Este mês está fechado e não permite alterar lançamentos.",

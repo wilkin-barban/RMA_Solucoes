@@ -17,6 +17,8 @@ object EntryErrorMessages {
                 ?: "O cálculo não foi concluído porque não há vigência de tarifas para a data da visita cobrada. Cadastre uma vigência em Parâmetros e tente novamente."
             "quota_shift_requires_rate" -> serverMessage?.takeIf { it.isNotBlank() }
                 ?: "Esta visita faria outra visita do mês virar excedente e não há vigência que cubra a data dela. Cadastre uma vigência em Parâmetros › Histórico de tarifas ou registre a visita como serviço sem cobrança e tente novamente."
+            "duplicate_visit" -> serverMessage?.takeIf { it.isNotBlank() }
+                ?: "Já existe uma visita com a mesma data, o mesmo horário e o mesmo tipo. Confira a lista de lançamentos do mês: se foi um lançamento repetido, edite a visita existente."
             "closed_month_immutable" ->
                 "Este mês está fechado e não permite alterar lançamentos. Nenhuma alteração foi realizada: o mês continua fechado."
             "entry_has_parts" ->
