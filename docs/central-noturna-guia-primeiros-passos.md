@@ -560,8 +560,6 @@ A tela **Peças** de uma visita — botão **Peças** no cartão da visita, em L
 
 Para fotografar sem sair do aplicativo, toque no botão **(+)** desta tela e escolha **Foto de antes** ou **Foto de depois**: a câmera do próprio aplicativo abre, com os botões **Tirar foto** e **Cancelar**. Na primeira vez, o celular pede a permissão da câmera — é só permitir. Também dá para mandar uma foto que já está no celular, em **Foto da galeria**. Conferir a foto grande, **Usar foto** ou **Tirar outra**, o limite de 5 fotos por lado e o que acontece ao excluir uma foto são os mesmos do painel: estão no capítulo 10.
 
-![A câmera do próprio aplicativo, pronta para tirar a foto da peça.](assets/23-android-camera.png)
-
 ## 15.6 O que o aplicativo não tem
 
 Duas coisas ficam **só no painel web**:
