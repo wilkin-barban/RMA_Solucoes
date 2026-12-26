@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class EntryFormLogicTest {
 
@@ -51,6 +52,40 @@ class EntryFormLogicTest {
         assertNull(EntryFormLogic.longVisitMessage(draft, stored))
         val changed = draft.copy(end = "23:45")
         assertTrue(EntryFormLogic.longVisitMessage(changed, stored) != null)
+    }
+
+    @Test
+    fun futureVisitAsksOnlyAfterTodayWithTheWebSentence() {
+        val today = LocalDate.of(2026, 12, 26)
+        val draft = EntryDraft(dateBr = "05/01/2027", start = "08:00", end = "17:00")
+        assertEquals(
+            "A data deste atendimento está no futuro: 05/01/2027, depois de hoje (26/12/2026). " +
+                "Lançamentos costumam registrar atendimentos já realizados; confira a data. Salvar mesmo assim?",
+            EntryFormLogic.futureVisitMessage(draft, null, today),
+        )
+        assertNull(EntryFormLogic.futureVisitMessage(draft.copy(dateBr = "26/12/2026"), null, today))
+        assertNull(EntryFormLogic.futureVisitMessage(draft.copy(dateBr = "24/12/2026"), null, today))
+        assertNull(EntryFormLogic.futureVisitMessage(draft.copy(dateBr = "31/02/2027"), null, today))
+    }
+
+    @Test
+    fun futureVisitIsNotReaskedForAnUnchangedEdit() {
+        val today = LocalDate.of(2026, 12, 26)
+        val stored = EntryDto(
+            id = "e1", clientUuid = "u1", contractId = "c1", date = "2027-01-05",
+            attendance = "BILLED", start = "08:00", end = "17:00",
+        )
+        val draft = EntryFormLogic.draftFrom(stored)
+        assertNull(EntryFormLogic.futureVisitMessage(draft, stored, today))
+        val moved = draft.copy(dateBr = "06/01/2027")
+        assertTrue(EntryFormLogic.futureVisitMessage(moved, stored, today) != null)
+    }
+
+    @Test
+    fun futureAbsenceAlsoAsks() {
+        val today = LocalDate.of(2026, 12, 26)
+        val draft = EntryDraft(dateBr = "05/01/2027", attendance = "ABSENCE", start = "", end = "")
+        assertTrue(EntryFormLogic.futureVisitMessage(draft, null, today) != null)
     }
 
     @Test
