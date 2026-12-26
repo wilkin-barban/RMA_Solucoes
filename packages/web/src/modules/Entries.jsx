@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { api, closedMonthMessage, parameterError } from '../api.js';
 import { buildPhotoPreview } from '../photoPreview.js';
 import { VisitCalculation } from './Overview.jsx';
-import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, longVisitConfirmation, monthLabel, neutralDateForMonth, parseBrlCents, settleCostInput, settleDateInput, visitDays, visitDaysReading } from '../format.js';
+import { brl, brlInput, dateBR, dateReading, equalWindowRefusal, holidayNames, hours, isAcceptedDate, longVisitConfirmation, monthLabel, neutralDateForMonth, parseBrlCents, settleCostInput, settleDateInput, visitDays, visitDaysReading } from '../format.js';
 import BrMoneyField from '../components/BrMoneyField.jsx';
 import Scope from '../components/Scope.jsx';
 import BrDateField, { BrTimeField } from '../components/BrDateField.jsx';
@@ -277,6 +277,11 @@ export default function Entries({ shared }) {
       return;
     }
     if (fixed && !form.chargeTreatment) { save.setFeedback({ kind: 'danger', message: 'Selecione se o atendimento está incluído na mensalidade ou é extra.' }); return; }
+    // The equal window is refused here, before anything is sent, in the same words the API
+    // answers with (auditoria 2026-12, B9): the operator corrects the end time in place
+    // instead of reading the refusal after a round trip.
+    const equalRefusal = equalWindowRefusal(form);
+    if (equalRefusal) { save.setFeedback({ kind: 'danger', message: `${equalRefusal} O lançamento não foi salvo.` }); return; }
     // UI-only guard, proposed threshold: a gross window over twelve hours is confirmed by name
     // before anything is sent; cancelling sends nothing (auditoria 17/12, H6).
     const longVisit = longVisitConfirmation(form, editing);
