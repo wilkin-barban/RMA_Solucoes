@@ -78,6 +78,22 @@ export function registerEntries(app, { db }) {
     detail: 'Se o lançamento foi repetido por engano, edite a visita existente em vez de criar outra; para um segundo atendimento no mesmo dia, lance com o horário real dele.'
   });
 
+  // Equal-window guard (auditoria 2026-12, B9 — decisão de Wilkin, 26/12/2026): an
+  // overnight visit is real — end before start crosses midnight and calculates its
+  // hours — but a window that starts and ends at the same time is a typing slip, not
+  // a 24-hour shift and not a zero-length one. The two readings of it disagreed
+  // (calculateVisit read 0 minutes, workedMinutes read 1440), so the write itself is
+  // refused and the window becomes unreachable; the arithmetic is left untouched.
+  // An absence has no clock window, so the rule never reaches it. On create the
+  // guard sits after the clientUuid replay: a retry of a stored draft still answers
+  // 200 with the stored entry, never this 409.
+  const equalWindow = data => data.attendance !== 'ABSENCE' && data.start != null && data.start === data.end;
+  const equalStartEndError = start => reply => reply.code(409).send({
+    error: 'equal_start_end',
+    message: `O início e o fim da visita são o mesmo horário (${start}).`,
+    detail: 'Uma visita com início igual ao fim não tem duração para calcular: corrija o horário de fim. Se o atendimento cruza a meia-noite, o fim é o horário do dia seguinte — por exemplo, início às 22:00 e fim às 02:00.'
+  });
+
   app.register(async api => {
     api.addHook('onRequest', app.authenticate);
 
@@ -110,6 +126,7 @@ export function registerEntries(app, { db }) {
       const parsed = entryInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
       if (invalidHoliday(db, parsed.data)) return reply.code(400).send({ error: 'invalid_holiday' });
+      if (equalWindow(parsed.data)) return equalStartEndError(parsed.data.start)(reply);
       const entry = serviceEntrySchema.safeParse({ id: randomUUID(), ...parsed.data });
       if (!entry.success) return bad(reply, entry.error.issues);
       const contract = db.prepare('SELECT contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
@@ -137,6 +154,7 @@ export function registerEntries(app, { db }) {
         try { amountCents = calculateEntry(db, existing.contract_id, existing).amountCents; } catch { amountCents = undefined; }
         return reply.code(200).send({ ...loadEntry(db, existing.id), ...(amountCents == null ? {} : { amountCents }), idempotent: true });
       }
+      if (equalWindow(parsed.data)) return equalStartEndError(parsed.data.start)(reply);
       if (invalidHoliday(db, parsed.data)) return reply.code(400).send({ error: 'invalid_holiday' });
       if (new Set(parsed.data.equipmentIds).size !== parsed.data.equipmentIds.length) return reply.code(400).send({ error: 'duplicate_equipment' });
       const contract = db.prepare('SELECT client_id, contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
@@ -194,6 +212,7 @@ export function registerEntries(app, { db }) {
       if (!contract) return missing(reply);
       if (contract.contract_type !== 'FIXED_MONTHLY' && (parsed.data.chargeTreatment || (current.contract_id !== parsed.data.contractId && current.charge_treatment))) return reply.code(400).send({ error: 'charge_treatment_not_supported' });
       if (contract.contract_type === 'FIXED_MONTHLY' && !(parsed.data.chargeTreatment ?? (current.contract_id === parsed.data.contractId ? current.charge_treatment : null))) return reply.code(400).send({ error: 'charge_treatment_required' });
+      if (equalWindow(parsed.data)) return equalStartEndError(parsed.data.start)(reply);
       const duplicate = duplicateVisit(parsed.data.contractId, parsed.data, params.data.id);
       if (duplicate) return duplicateVisitError(duplicate)(reply);
       for (const equipmentId of parsed.data.equipmentIds) {

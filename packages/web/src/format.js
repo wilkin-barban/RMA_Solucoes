@@ -153,9 +153,20 @@ export const neutralDateForMonth = (month, today = localDateISO()) =>
 /** Proposed UI-only guard (auditoria 17/12, H6): a gross window longer than twelve hours asks for
  * confirmation before saving. The threshold is a product choice still to be confirmed by Wilkin
  * before merge; it is not a server rule, it caps nothing, and exactly twelve hours, absences and
- * an edit that keeps the stored date, times and type never ask. Equal start/end keeps the current
- * semantics untouched (the visit calculation reads 0 minutes while workedMinutes reads 1440; that
- * divergence is a pending decision, not something this guard settles). */
+ * an edit that keeps the stored date, times and type never ask. Equal start/end never reaches
+ * this guard: since the B9 decision (auditoria 2026-12, decisão de Wilkin, 26/12/2026) the write
+ * is refused with `equal_start_end` — see equalWindowRefusal below — so the old divergence
+ * between the visit calculation (0 minutes) and workedMinutes (1440) is unreachable, not
+ * settled by changing the arithmetic. */
+/** The refusal for a window that starts and ends at the same time (auditoria 2026-12, B9 —
+ * decisão de Wilkin, 26/12/2026): the API refuses the write with `equal_start_end`, and the
+ * panel refuses it before sending, in the same words, so the operator reads one rule in both
+ * places. An overnight visit is untouched — end before start crosses midnight — and an
+ * absence has no window, so it never reads this. */
+export const equalWindowRefusal = visit => {
+  if (!visit || visit.attendance === 'ABSENCE' || !visit.start || visit.start !== visit.end) return '';
+  return `O início e o fim da visita são o mesmo horário (${visit.start}). Uma visita com início igual ao fim não tem duração para calcular: corrija o horário de fim. Se o atendimento cruza a meia-noite, o fim é o horário do dia seguinte — por exemplo, início às 22:00 e fim às 02:00.`;
+};
 export const LONG_VISIT_MINUTES = 12 * 60;
 export const longVisitConfirmation = (visit, previous = null) => {
   if (!visit || visit.attendance === 'ABSENCE' || !dateReading(visit.date)) return '';
