@@ -167,6 +167,18 @@ export const longVisitConfirmation = (visit, previous = null) => {
   const endDate = new Date(Date.parse(`${visit.date}T00:00:00.000Z`) + (nextDay ? 86_400_000 : 0)).toISOString().slice(0, 10);
   return `Este atendimento dura ${hours(duration)} brutas: começa em ${dateBR(visit.date)} às ${visit.start} e termina às ${visit.end} ${nextDay ? `do dia seguinte (${dateBR(endDate)})` : 'do mesmo dia'}. Confira a data e os horários. Salvar mesmo assim?`;
 };
+/** UI-only notice (auditoria 2026-12, B5): a visit dated after today asks for an
+ * informed confirmation before it is saved. A lançamento records work already
+ * done, so a future date is almost always a typing slip — but it is not a
+ * server rule: the API keeps accepting any valid date (a legitimate future
+ * load and the documented January example both exist), and an edit that keeps
+ * the stored date never asks. */
+export const futureVisitConfirmation = (visit, previous = null, today = localDateISO()) => {
+  if (!visit || !dateReading(visit.date)) return '';
+  if (previous && previous.date === visit.date) return '';
+  if (visit.date <= today) return '';
+  return `A data deste atendimento está no futuro: ${dateBR(visit.date)}, depois de hoje (${dateBR(today)}). Lançamentos costumam registrar atendimentos já realizados; confira a data. Salvar mesmo assim?`;
+};
 /** The text an operator reviews before sending the month by WhatsApp (H34). Everything it states comes
  * from the data the caller was given: `stateLabel` is the same localized state the panel shows,
  * `invoiceNumber` is the invoice actually registered on the closing, and `partsTotalCents` is the parts

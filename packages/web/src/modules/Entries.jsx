@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { api, closedMonthMessage, parameterError } from '../api.js';
 import { buildPhotoPreview } from '../photoPreview.js';
 import { VisitCalculation } from './Overview.jsx';
-import { brl, brlInput, dateBR, dateReading, holidayNames, hours, isAcceptedDate, longVisitConfirmation, monthLabel, neutralDateForMonth, parseBrlCents, settleCostInput, settleDateInput, visitDays, visitDaysReading } from '../format.js';
+import { brl, brlInput, dateBR, dateReading, futureVisitConfirmation, holidayNames, hours, isAcceptedDate, longVisitConfirmation, monthLabel, neutralDateForMonth, parseBrlCents, settleCostInput, settleDateInput, visitDays, visitDaysReading } from '../format.js';
 import BrMoneyField from '../components/BrMoneyField.jsx';
 import Scope from '../components/Scope.jsx';
 import BrDateField, { BrTimeField } from '../components/BrDateField.jsx';
@@ -286,6 +286,10 @@ export default function Entries({ shared }) {
     // before anything is sent; cancelling sends nothing (auditoria 17/12, H6).
     const longVisit = longVisitConfirmation(form, editing);
     if (longVisit && !await dialog.confirm(longVisit, 'Atendimento longo')) return;
+    // B5 (auditoria 2026-12): a future date is confirmed by name, like the long
+    // visit; cancelling sends nothing and the API keeps accepting the date.
+    const futureVisit = futureVisitConfirmation(form, editing);
+    if (futureVisit && !await dialog.confirm(futureVisit, 'Data no futuro')) return;
     const startedScope = `${contractId}:${month}`;
     const wasEditing = Boolean(editing);
     const savedDate = form.date;
