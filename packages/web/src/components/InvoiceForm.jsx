@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, localIsoDate, parameterError } from '../api.js';
-import { brl, brlInput, dateBR, dateReading, mergedCostInput, parseBrlCents, roundCostInput, settleCostInput } from '../format.js';
+import { brl, brlInput, dateBR, dateReading, parseBrlCents, roundCostInput, settleCostInput } from '../format.js';
+import BrMoneyField from './BrMoneyField.jsx';
 import BrDateField from './BrDateField.jsx';
 import { BusyLabel } from './SaveFeedback.jsx';
 
@@ -165,7 +166,7 @@ export default function InvoiceForm({ closing, onSaved, differenceMessageId }) {
                 <input id="invoice-number" className="field mt-1" required maxLength={200} value={number} onChange={event => setNumber(event.target.value)} />
               </label>
               <label className="min-w-0 text-xs text-muted">Total da fatura (R$)
-                <input id="invoice-total" className="field mt-1 tabular" type="text" inputMode="decimal" autoComplete="off" required value={total} onChange={event => setTotal(mergedCostInput(event.target.value, { inputType: event.nativeEvent?.inputType, previous: total }))} onBlur={() => setTotal(roundCostInput(total))} />
+                <BrMoneyField id="invoice-total" className="field mt-1 tabular" required value={total} onChange={setTotal} onBlur={() => setTotal(roundCostInput(total))} />
               </label>
               <label className="min-w-0 text-xs text-muted">Emissão da fatura
                 <input id="invoice-issued-at" className="field mt-1" type="date" required value={issuedAt} onChange={event => setIssuedAt(event.target.value)} />
