@@ -7,6 +7,7 @@ import com.rmasolucoes.app.core.network.ClientDto
 import com.rmasolucoes.app.core.network.ContractDto
 import com.rmasolucoes.app.core.network.DashboardGateway
 import com.rmasolucoes.app.core.network.EntriesGateway
+import com.rmasolucoes.app.core.network.EntryAttachmentDto
 import com.rmasolucoes.app.core.network.EntryCalculationDto
 import com.rmasolucoes.app.core.network.EntryDto
 import com.rmasolucoes.app.core.network.EntryInputDto
@@ -101,6 +102,13 @@ class HistoryRepositoryTest {
             throw UnsupportedOperationException()
         override suspend fun delete(accessToken: String, entryId: String) {}
         override suspend fun equipments(accessToken: String, clientId: String): List<EquipmentDto> = emptyList()
+        override suspend fun entry(accessToken: String, entryId: String): EntryDto =
+            throw UnsupportedOperationException()
+        override suspend fun uploadAttachment(accessToken: String, entryId: String, bytes: ByteArray): EntryAttachmentDto =
+            throw UnsupportedOperationException()
+        override suspend fun attachmentBytes(accessToken: String, entryId: String, attachmentId: String): ByteArray =
+            throw UnsupportedOperationException()
+        override suspend fun deleteAttachment(accessToken: String, entryId: String, attachmentId: String) {}
     }
 
     private class FakeEntriesCache : EntriesCacheStore {
