@@ -284,7 +284,10 @@ test('persistent login limits survive pressure without denying new keys', async 
   try {
     const login = email => app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password } });
     for (let i = 0; i < 5; i++) assert.equal((await login('limited@example.com')).statusCode, 401);
-    for (let i = 0; i < 5001; i++) assert.equal((await login(`unknown${i}@example.com`)).statusCode, 401);
+    // The pressure arrives from many addresses: this test guards that limiter storage under
+    // load never denies a fresh key, not that one address may try without limit — the
+    // per-address cap has its own coverage in auth-login-limits.test.mjs.
+    for (let i = 0; i < 5001; i++) assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', remoteAddress: `198.51.100.${i % 250}`, payload: { email: `unknown${i}@example.com`, password } })).statusCode, 401);
     assert.equal((await login('limited@example.com')).statusCode, 429);
     assert.equal((await login('fresh@example.com')).statusCode, 401);
     assert.equal(db.prepare("SELECT count(*) AS n FROM rate_limits WHERE key_hash LIKE '%@%'").get().n, 0);
