@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { setup, entryPayload } from './helpers.mjs';
 
 const req = (ctx, method, url, payload) => ctx.app.inject({ method, url, headers: ctx.headers, ...(payload === undefined ? {} : { payload }) });
@@ -25,7 +26,7 @@ test('history exposes frozen closed rows, filters, ordering and current payment 
     const draft = ok(await req(ctx, 'POST', '/api/closings', { contractId: ctx.contractId, month: '2026-11' }), 201);
     let rows = ok(await req(ctx, 'GET', '/api/history'));
     assert.deepEqual(rows.map(r => r.month), ['2026-10', '2026-09']);
-    assert.deepEqual(rows[1], { contractId: ctx.contractId, clientId: ctx.clientId, clientName: 'Casa Croissant', clientCnpj: '11222333000181', contractType: 'VARIABLE', billingMode: 'HOURLY_FROM_FIRST_VISIT', month: '2026-09', closingId: closing.id, state: 'PAID', calculatedTotalCents: 20000, totalMinutes: 60, invoiceNumber: 'NF-1', invoiceTotalCents: 20000, invoiceIssuedAt: '2026-09-30', dueDate: '2026-10-30', paymentStatus: 'paid', paidAt: rows[1].paidAt, pixReference: 'PIX-HISTORY', internalPdfAvailable: true });
+    assert.deepEqual(rows[1], { contractId: ctx.contractId, clientId: ctx.clientId, clientName: 'Casa Croissant', clientCnpj: '11222333000181', contractType: 'VARIABLE', billingMode: 'HOURLY_FROM_FIRST_VISIT', month: '2026-09', closingId: closing.id, state: 'PAID', calculatedTotalCents: 20000, totalMinutes: 60, invoiceNumber: 'NF-1', invoiceTotalCents: 20000, invoiceIssuedAt: '2026-09-30', dueDate: '2026-10-30', paymentStatus: 'paid', paidAt: rows[1].paidAt, pixReference: 'PIX-HISTORY', internalPdfAvailable: true, parts: [] });
     assert.ok(rows[1].paidAt);
     for (const [query, ids] of [['client=croissant', [newer.id, closing.id]], [`clientId=${ctx.clientId}`, [closing.id]], [`clientId=${other.id}`, [newer.id]], ['client=222333', [newer.id, closing.id]], [`contractId=${contract.id}`, [newer.id]], ['year=2026&month=09', [closing.id]], ['contractType=FIXED_MONTHLY', [newer.id]], ['paymentStatus=paid', [closing.id]], ['paymentStatus=pending', [newer.id]]]) {
       assert.deepEqual(ok(await req(ctx, 'GET', `/api/history?${query}`)).map(r => r.closingId), ids, query);
@@ -109,5 +110,23 @@ test('history requires authentication and rejects malformed or unknown filters',
       assert.equal(response.statusCode, 400, `${query}: ${response.body}`);
       assert.equal(response.json().error, 'invalid_request');
     }
+  } finally { await ctx.app.close(); }
+});
+
+test('history rows itemize the frozen parts with the date of their visit', async () => {
+  const ctx = await setup();
+  try {
+    const visit = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00' })), 201);
+    const equipment = ok(await req(ctx, 'POST', '/api/equipments', { clientId: ctx.clientId, name: 'Forno Histórico', category: 'history' }), 201);
+    ctx.db.prepare('INSERT INTO parts (id,client_id,entry_id,equipment_id,name,cost_cents,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
+      .run(randomUUID(), ctx.clientId, visit.id, equipment.id, 'Correia do forno', 3500, '2026-09-02', '2026-09-02');
+    const closing = ok(await req(ctx, 'POST', '/api/closings', { contractId: ctx.contractId, month: '2026-09' }), 201);
+    // A draft has no frozen snapshot: its row names no parts instead of reading live data.
+    let rows = ok(await req(ctx, 'GET', '/api/history?includeDraft=true'));
+    assert.deepEqual(rows.find(row => row.closingId === closing.id)?.parts, []);
+    ok(await req(ctx, 'POST', `/api/closings/${closing.id}/transition`, { to: 'SENT' }));
+    rows = ok(await req(ctx, 'GET', '/api/history'));
+    // The visit day is entryPayload's 2026-09-02: the part is crossed with it from the frozen snapshot.
+    assert.deepEqual(rows.find(row => row.closingId === closing.id)?.parts, [{ name: 'Correia do forno', costCents: 3500, date: '2026-09-02' }]);
   } finally { await ctx.app.close(); }
 });

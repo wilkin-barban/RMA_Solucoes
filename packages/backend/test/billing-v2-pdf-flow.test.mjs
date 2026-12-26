@@ -91,6 +91,9 @@ test('real fixed-contract PDF reflects frozen charges, invoice and payment', asy
       assert.match(partsBlock, /Peça PDF/);
       assert.match(partsBlock, /R\$\s*35,00/);
       assert.match(partsBlock, /Total de visitas: R\$\s*200,00Total de peças: R\$\s*35,00/);
+      // The part's own row names the day of the visit it was changed in (the visit is 2026-09-02);
+      // the name and the day are emitted in sequence inside that row.
+      assert.match(partsBlock, /Peça PDF[\s\S]{0,30}02\/09\/2026/);
     });
     await t.test('a billed closing shows no invented payment line', () => assert.doesNotMatch(billed, /Pagamento:/));
     ok(await req('POST', `/api/closings/${id}/payment`, { amountCents: 143500, payerCnpj: '11222333000181', pixReference: 'PIX-PDF-123' }));
