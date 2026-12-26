@@ -7,6 +7,7 @@ import com.rmasolucoes.app.core.network.AlertContent
 import com.rmasolucoes.app.core.network.ClientDto
 import com.rmasolucoes.app.core.network.ContractAlerts
 import com.rmasolucoes.app.core.network.ContractApiException
+import com.rmasolucoes.app.core.network.ContractErrorMessages
 import com.rmasolucoes.app.core.network.ContractDto
 import com.rmasolucoes.app.core.network.EquipmentInputDto
 import com.rmasolucoes.app.core.network.EquipmentListItemDto
@@ -686,7 +687,9 @@ class ContractsViewModel @Inject constructor(
     }
 
     fun onEquipmentClientChange(clientId: String) {
-        updateEquipmentForm { it.copy(clientId = clientId) }
+        // The duplicated-name refusal is per client: switching the client
+        // retires it, like typing retires it from the name field.
+        updateEquipmentForm { it.copy(clientId = clientId, nameError = null) }
     }
 
     private fun updateEquipmentForm(transform: (EquipmentFormState) -> EquipmentFormState) {
@@ -719,12 +722,26 @@ class ContractsViewModel @Inject constructor(
                 _uiState.update { it.copy(equipmentForm = null, notice = "Equipamento salvo.") }
                 reloadAfterWrite()
             } catch (error: ContractApiException) {
-                showEquipmentFormAlert(ContractAlerts.alert(error.code, error.serverMessage))
+                if (error.code == "equipment_name_duplicated") {
+                    // M-A3 residual: a duplicated name is a field problem,
+                    // not a form-level refusal — it lands on the name field
+                    // itself, in the server sentence, like the web does.
+                    showEquipmentNameError(ContractErrorMessages.forError(error.code, error.serverMessage))
+                } else {
+                    showEquipmentFormAlert(ContractAlerts.alert(error.code, error.serverMessage))
+                }
             } catch (error: NetworkException) {
                 showEquipmentFormAlert(ContractAlerts.offline())
             } catch (error: Exception) {
                 showEquipmentFormAlert(ContractAlerts.alert(null, messageOf(error)))
             }
+        }
+    }
+
+    private fun showEquipmentNameError(message: String) {
+        _uiState.update { state ->
+            val form = state.equipmentForm ?: return@update state
+            state.copy(equipmentForm = form.copy(isSaving = false, nameError = message))
         }
     }
 

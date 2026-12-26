@@ -46,6 +46,14 @@ object ContractErrorMessages {
             serverMessage?.takeIf { it.isNotBlank() }
                 ?: "Este equipamento possui lançamentos vinculados e não pode ser excluído ou movido. " +
                     "O histórico das visitas precisa ser preservado."
+        "equipment_name_duplicated" ->
+            // The web panel shows the server sentence itself for this
+            // refusal, inline on the name field; the fallback below is
+            // that same sentence for when the server sends none.
+            serverMessage?.takeIf { it.isNotBlank() }
+                ?: "Já existe um equipamento com este nome neste cliente. " +
+                    "Equipamentos com o mesmo nome confundem a escolha da máquina nos lançamentos; " +
+                    "escolha um nome diferente."
         "client_trashed" ->
             "O contrato não foi restaurado porque seu cliente está na lixeira. " +
                 "Restaure o cliente primeiro e tente novamente."

@@ -245,6 +245,31 @@ object EntryFormLogic {
             "Confira a data e os horários. Salvar mesmo assim?"
     }
 
+    /**
+     * The web future-visit confirmation text (auditoria 2026-12, B5), or
+     * null when no confirmation is due: the date must read after today,
+     * and — on an edit — a visit that keeps its stored date never asks
+     * (the guide January example is a stored future date the operator
+     * must be able to re-save untouched). There is no attendance
+     * carve-out: a future absence is the same typing slip. UI-only, like
+     * on the web: the API keeps accepting any valid date. Today is read
+     * in the operator zone, the server's own reference.
+     */
+    fun futureVisitMessage(
+        draft: EntryDraft,
+        previous: EntryDto?,
+        today: LocalDate = LocalDate.now(BrFormat.OPERATOR_ZONE),
+    ): String? {
+        val iso = parseDateBr(draft.dateBr) ?: return null
+        if (previous != null && previous.date == iso) return null
+        val date = LocalDate.parse(iso)
+        if (!date.isAfter(today)) return null
+        return "A data deste atendimento está no futuro: " + formatDateBr(iso) +
+            ", depois de hoje (" + formatDateBr(today.toString()) + "). " +
+            "Lançamentos costumam registrar atendimentos já realizados; confira a data. " +
+            "Salvar mesmo assim?"
+    }
+
     /** The local zero preview of an absence: no window, no round trip (the web's rule). */
     fun absencePreview(): EntryCalculationDto = EntryCalculationDto()
 

@@ -166,6 +166,7 @@ fun EntriesScreen(
     }
 
     LongVisitDialog(state, viewModel)
+    FutureVisitDialog(state, viewModel)
 
     state.pendingDelete?.let { item ->
         AlertDialog(
@@ -960,6 +961,29 @@ internal fun LongVisitDialog(state: EntriesUiState, viewModel: EntriesViewModel)
             },
             dismissButton = {
                 TextButton(onClick = viewModel::dismissLongVisit) { Text("Cancelar") }
+            },
+        )
+    }
+}
+
+/**
+ * The future-date confirmation (auditoria 2026-12, B5), shared by the
+ * entry form and the entry wizard like [LongVisitDialog]: a lançamento
+ * records work already done, so a date after today is confirmed by name
+ * before anything is sent — the web's Data no futuro dialog, same words.
+ */
+@Composable
+internal fun FutureVisitDialog(state: EntriesUiState, viewModel: EntriesViewModel) {
+    state.pendingFutureVisit?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissFutureVisit,
+            title = { Text("Data no futuro") },
+            text = { Text(message) },
+            confirmButton = {
+                Button(onClick = viewModel::confirmFutureVisitSave) { Text("Salvar mesmo assim") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissFutureVisit) { Text("Cancelar") }
             },
         )
     }

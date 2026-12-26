@@ -310,4 +310,48 @@ class ContractsViewModelTest {
             vm.uiState.value.listAlert?.body,
         )
     }
+
+    @Test
+    fun `a duplicated equipment name lands on the name field, not on an alert`() = runTest {
+        val serverSentence = "Já existe um equipamento com este nome neste cliente. " +
+            "Equipamentos com o mesmo nome confundem a escolha da máquina nos lançamentos; " +
+            "escolha um nome diferente."
+        val gateway = FakeContractsGateway().apply {
+            failure = ContractApiException(409, "equipment_name_duplicated", serverSentence)
+        }
+        val vm = viewModel(gateway)
+        advanceUntilIdle()
+        vm.openNewEquipment()
+        vm.onEquipmentNameChange("Forno")
+        vm.saveEquipment()
+        advanceUntilIdle()
+        val form = vm.uiState.value.equipmentForm
+        assertNotNull(form)
+        assertEquals(serverSentence, form!!.nameError)
+        assertNull(form.alert)
+        assertEquals(false, form.isSaving)
+        // Typing retires the refusal from the field.
+        vm.onEquipmentNameChange("Forno industrial")
+        assertNull(vm.uiState.value.equipmentForm?.nameError)
+    }
+
+    @Test
+    fun `renaming an equipment to a sibling name also lands on the name field`() = runTest {
+        val gateway = FakeContractsGateway().apply {
+            failure = ContractApiException(409, "equipment_name_duplicated", "nome em uso")
+        }
+        val vm = viewModel(gateway)
+        advanceUntilIdle()
+        vm.openEditEquipment(vm.uiState.value.equipments.first())
+        vm.onEquipmentNameChange("Freezer")
+        vm.saveEquipment()
+        advanceUntilIdle()
+        val form = vm.uiState.value.equipmentForm
+        assertNotNull(form)
+        assertEquals("nome em uso", form!!.nameError)
+        assertNull(form.alert)
+        // The refusal is per client: switching the client retires it too.
+        vm.onEquipmentClientChange("c2")
+        assertNull(vm.uiState.value.equipmentForm?.nameError)
+    }
 }

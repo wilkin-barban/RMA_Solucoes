@@ -64,6 +64,7 @@ data class EntriesUiState(
     val form: EntryFormState? = null,
     val pendingDelete: EntryListItem? = null,
     val pendingLongVisit: String? = null,
+    val pendingFutureVisit: String? = null,
     /** One-shot outcome of the last action ("Lançamento salvo."), shown once. */
     val notice: String? = null,
     /** A failed action over a loaded list (delete, recalculation): one panel, never stacked. */
@@ -79,8 +80,9 @@ data class EntriesUiState(
  * Lançamentos (Fase 1, increment 3): the month's visits of one contract,
  * each row's amount read from the server's own calculation, the live server
  * preview while the form is edited, the vigência gate anticipated in the UI
- * (the server still decides: E4), the >12 h confirmation and the delete
- * rules of the web — all against the same endpoints the panel uses.
+ * (the server still decides: E4), the >12 h confirmation, the
+ * future-date confirmation and the delete rules of the web — all
+ * against the same endpoints the panel uses.
  */
 @HiltViewModel
 class EntriesViewModel @Inject constructor(
@@ -316,7 +318,7 @@ class EntriesViewModel @Inject constructor(
 
     fun cancelForm() {
         previewJob?.cancel()
-        _uiState.update { it.copy(form = null, pendingLongVisit = null) }
+        _uiState.update { it.copy(form = null, pendingLongVisit = null, pendingFutureVisit = null) }
     }
 
     fun updateDraft(draft: EntryDraft) {
@@ -396,16 +398,41 @@ class EntriesViewModel @Inject constructor(
             _uiState.update { it.copy(pendingLongVisit = longVisit) }
             return
         }
-        doSave()
+        askFutureVisitOrSave()
     }
 
     fun confirmLongVisitSave() {
         _uiState.update { it.copy(pendingLongVisit = null) }
-        doSave()
+        askFutureVisitOrSave()
     }
 
     fun dismissLongVisit() {
         _uiState.update { it.copy(pendingLongVisit = null) }
+    }
+
+    /**
+     * The future-date gate (auditoria 2026-12, B5), chained after the
+     * long-visit one in the web's order: a visit dated after today is
+     * confirmed by name before anything is sent, and cancelling sends
+     * nothing. The API is untouched — it keeps accepting the date.
+     */
+    private fun askFutureVisitOrSave() {
+        val form = _uiState.value.form ?: return
+        val futureVisit = EntryFormLogic.futureVisitMessage(form.draft, form.editing)
+        if (futureVisit != null) {
+            _uiState.update { it.copy(pendingFutureVisit = futureVisit) }
+            return
+        }
+        doSave()
+    }
+
+    fun confirmFutureVisitSave() {
+        _uiState.update { it.copy(pendingFutureVisit = null) }
+        doSave()
+    }
+
+    fun dismissFutureVisit() {
+        _uiState.update { it.copy(pendingFutureVisit = null) }
     }
 
     private fun doSave() {
