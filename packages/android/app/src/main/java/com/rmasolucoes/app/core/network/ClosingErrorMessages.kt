@@ -77,7 +77,7 @@ object ClosingErrorMessages {
             "closing_busy" -> serverMessage
                 ?: "Fechamento ocupado. Tente novamente."
             "invalid_payment_term" ->
-                "O prazo de pagamento do contrato está inválido. Corrija o contrato na web e tente novamente."
+                "O prazo de pagamento do contrato está inválido. Corrija o contrato em Clientes › Contrato › Editar e tente novamente."
             "pdf_generation_failed" -> body.detail?.takeIf { it.isNotBlank() } ?: serverMessage
                 ?: "Não foi possível gerar o PDF do fechamento. O fechamento continua salvo; tente novamente."
             "invalid_request" -> "Confira os campos informados e tente novamente."
@@ -171,7 +171,7 @@ object ClosingAlerts {
             )
             "client_cnpj_required", "client_cnpj_invalid" -> content(
                 "CNPJ do cliente incompleto",
-                "Complete ou corrija o CNPJ do cliente (na web) antes de registrar o pagamento.",
+                "Complete ou corrija o CNPJ do cliente em Clientes › Editar cliente antes de registrar o pagamento.",
             )
             "pdf_generation_failed" -> content(
                 "PDF não gerado",

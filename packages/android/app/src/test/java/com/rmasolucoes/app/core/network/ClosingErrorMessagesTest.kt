@@ -81,4 +81,16 @@ class ClosingErrorMessagesTest {
         assertEquals("11.222.333/0001-81", ClosingErrorMessages.formatCnpj("11.222.333/0001-81"))
         assertEquals("123", ClosingErrorMessages.formatCnpj("123"))
     }
+
+    @Test
+    fun gatesPointToTheAndroidRoutesNotTheWeb() {
+        val term = ClosingErrorMessages.forError(ClosingErrorBody(error = "invalid_payment_term"))
+        assertTrue(term.contains("Clientes › Contrato › Editar"))
+        assertTrue(!term.contains("na web"))
+        val cnpj = ClosingAlerts.alert(
+            ClosingApiException(409, ClosingErrorBody(error = "client_cnpj_required")),
+        )
+        assertTrue(cnpj.body.contains("Clientes › Editar cliente"))
+        assertTrue(!cnpj.body.contains("na web"))
+    }
 }

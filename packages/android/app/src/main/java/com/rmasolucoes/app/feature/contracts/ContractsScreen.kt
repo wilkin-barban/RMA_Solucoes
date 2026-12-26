@@ -57,6 +57,7 @@ import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.ClaraFilterChip
+import java.time.LocalDate
 /**
  * Contratos, vigências e equipamentos (Fase 2, increment 2) — since the
  * organization remediation (21/12/2026) this module lives inside the
@@ -337,7 +338,7 @@ private fun IntegratedContractCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val todayIso = java.time.LocalDate.now().toString()
+            val todayIso = LocalDate.now(BrFormat.OPERATOR_ZONE).toString()
             val currentRate = RateFormLogic.rateCoveringDate(rates, todayIso)
                 ?: rates.filter { it.effectiveFrom <= todayIso }.maxByOrNull { it.effectiveFrom }
                 ?: rates.minByOrNull { it.effectiveFrom }

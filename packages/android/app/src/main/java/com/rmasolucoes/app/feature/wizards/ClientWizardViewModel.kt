@@ -4,6 +4,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.AlertContent
 import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.AuthErrorMessages
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 data class ClientWizardUiState(
@@ -51,7 +53,7 @@ data class ClientWizardUiState(
     companion object {
         /** The web wizard's blank vigência: today's start and its usual prices. */
         fun defaultRateForm(): RateFormState = RateFormState(
-            effectiveFrom = TextFieldValue(EntryFormLogic.formatDateBr(java.time.LocalDate.now().toString())),
+            effectiveFrom = TextFieldValue(EntryFormLogic.formatDateBr(LocalDate.now(BrFormat.OPERATOR_ZONE).toString())),
             normal = TextFieldValue("200,00"),
             extra = TextFieldValue("286,00"),
             special = TextFieldValue("330,00"),

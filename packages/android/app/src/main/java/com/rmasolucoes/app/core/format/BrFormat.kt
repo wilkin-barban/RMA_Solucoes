@@ -3,6 +3,7 @@ package com.rmasolucoes.app.core.format
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -72,6 +73,13 @@ object BrFormat {
         val time = Instant.ofEpochMilli(epochMs).atZone(zone).toLocalTime()
         return "%02d:%02d".format(time.hour, time.minute)
     }
+
+    private val CACHED_AT_FORMATTER: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("dd/MM 'às' HH:mm")
+
+    /** "26/12 às 21:47" label of a cached snapshot, in the operator's timezone. */
+    fun cachedAtLabel(epochMs: Long, zone: ZoneId = OPERATOR_ZONE): String =
+        CACHED_AT_FORMATTER.withZone(zone).format(Instant.ofEpochMilli(epochMs))
 
     /** First name only, for the greeting ("Ronaldo" from "Ronaldo Mendes"). */
     fun firstName(fullName: String): String =

@@ -3,6 +3,7 @@ package com.rmasolucoes.app.feature.contracts
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.AlertContent
 import com.rmasolucoes.app.core.network.ClientDto
 import com.rmasolucoes.app.core.network.ContractAlerts
@@ -24,9 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.time.LocalDate
 import javax.inject.Inject
 
 /** The two sections of the screen: the selected client's contracts, or its equipments. */
@@ -138,7 +137,7 @@ class ContractsViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 val load = clientsRepository.load()
-                val cachedLabel = load.cachedAtEpochMs?.let { cachedLabel(it) }
+                val cachedLabel = load.cachedAtEpochMs?.let { BrFormat.cachedAtLabel(it) }
                 val selected = _uiState.value.selectedClientId
                     ?.takeIf { id -> load.clients.any { client -> client.id == id } }
                     ?: load.clients.firstOrNull()?.id
@@ -427,7 +426,7 @@ class ContractsViewModel @Inject constructor(
 
     fun openNewRate() {
         if (_uiState.value.ratesContract == null) return
-        val todayBr = EntryFormLogic.formatDateBr(java.time.LocalDate.now().toString())
+        val todayBr = EntryFormLogic.formatDateBr(LocalDate.now(BrFormat.OPERATOR_ZONE).toString())
         _uiState.update {
             it.copy(
                 rateForm = RateFormState(
@@ -791,11 +790,6 @@ class ContractsViewModel @Inject constructor(
     fun dismissListAlert() {
         _uiState.update { it.copy(listAlert = null) }
     }
-
-    private fun cachedLabel(epochMs: Long): String =
-        DateTimeFormatter.ofPattern("dd/MM 'às' HH:mm")
-            .withZone(ZoneId.systemDefault())
-            .format(Instant.ofEpochMilli(epochMs))
 
     private fun messageOf(error: Exception): String =
         error.message?.takeIf { it.isNotBlank() } ?: "Algo não saiu como esperado. Tente novamente."
