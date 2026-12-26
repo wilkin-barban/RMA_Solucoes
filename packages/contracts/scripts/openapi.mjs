@@ -398,13 +398,14 @@ const document = {
     post: {
       operationId: 'createEquipment',
       summary: 'Create an equipment for a client',
-      description: 'category is free text and defaults to other. Validation failures answer 400 invalid_request with the Zod issues; an unknown client answers 404 not_found.',
+      description: 'category is free text and defaults to other. Validation failures answer 400 invalid_request with the Zod issues; an unknown client answers 404 not_found; an exact name already used by another equipment of the same client answers 409 equipment_name_duplicated.',
       requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'clientId'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, clientId: { type: 'string', format: 'uuid' }, category: { type: 'string', maxLength: 80 } } } } } },
       responses: {
         201: { description: 'Created equipment', content: { 'application/json': { schema: { $ref: '#/components/schemas/EquipmentView' } } } },
         400: { description: 'invalid_request with the Zod issues' },
         401: { description: 'unauthorized' },
-        404: { description: 'not_found: the client does not exist' }
+        404: { description: 'not_found: the client does not exist' },
+        409: { description: 'equipment_name_duplicated: the client already has an equipment with this name' }
       }
     }
   },
@@ -413,14 +414,14 @@ const document = {
     put: {
       operationId: 'updateEquipment',
       summary: 'Update an equipment',
-      description: 'Moving an equipment that already has visits to a different client is refused with 409 equipment_has_entries; a name or category change is always allowed. Validation failures answer 400 invalid_request with the Zod issues.',
+      description: 'Moving an equipment that already has visits to a different client is refused with 409 equipment_has_entries; a name that another equipment of the target client already uses is refused with 409 equipment_name_duplicated; a category change is always allowed. Validation failures answer 400 invalid_request with the Zod issues.',
       requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'clientId'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, clientId: { type: 'string', format: 'uuid' }, category: { type: 'string', maxLength: 80 } } } } } },
       responses: {
         200: { description: 'Updated equipment', content: { 'application/json': { schema: { $ref: '#/components/schemas/EquipmentView' } } } },
         400: { description: 'invalid_request with the Zod issues' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found' },
-        409: { description: 'equipment_has_entries: the equipment has visits and cannot change client' }
+        409: { description: 'equipment_has_entries or equipment_name_duplicated' }
       }
     },
     delete: {

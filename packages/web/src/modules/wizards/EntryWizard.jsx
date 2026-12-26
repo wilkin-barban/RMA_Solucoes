@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, parameterError } from '../../api.js';
-import { brl, dateReading, equalWindowRefusal, hours, isAcceptedDate, longVisitConfirmation, neutralDateForMonth, settleDateInput } from '../../format.js';
+import { brl, dateReading, equalWindowRefusal, futureVisitConfirmation, hours, isAcceptedDate, longVisitConfirmation, neutralDateForMonth, settleDateInput } from '../../format.js';
 import WizardDialog from '../../components/WizardDialog.jsx';
 import { contractTypeLabel } from '../parameters/contractLabel.js';
 import { seedEntryAmount } from '../Entries.jsx';
@@ -74,6 +74,9 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
     // name, and cancelling sends nothing. Busy keeps the wizard itself from closing meanwhile.
     const longVisit = longVisitConfirmation(form);
     if (longVisit && !await dialog.confirm(longVisit, 'Atendimento longo')) { setBusy(false); return; }
+    // B5 (auditoria 2026-12): the same future-date confirmation as the module form.
+    const futureVisit = futureVisitConfirmation(form);
+    if (futureVisit && !await dialog.confirm(futureVisit, 'Data no futuro')) { setBusy(false); return; }
     try { const saved = await api.createEntry(payload); seedEntryAmount(saved?.id, saved?.amountCents); shared.selectScope(clientId, contractId); shared.setMonth(form.date.slice(0, 7)); shared.refreshData(); onSuccess('Lançamento cadastrado com sucesso.'); }
     catch (problem) { setError(parameterError(problem)); }
     finally { setBusy(false); }

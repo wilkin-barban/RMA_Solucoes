@@ -49,7 +49,10 @@ test('filters, empty state, row actions and payment labels', async () => {
     assert.ok(view.container.querySelector('button') && calls[0].startsWith('/api/history'));
     await act(async () => { [...view.container.querySelectorAll('button')].find(b => b.textContent === 'Abrir mês').click(); });
     assert.deepEqual(view.opened[0], ['c1', 'ct1', '2026-09']);
-    assert.ok(view.container.querySelector('a[href="/api/closings/cl1/pdf"]'));
+    const pdfButton = [...view.container.querySelectorAll('button')].find(b => b.textContent.includes('Baixar PDF interno'));
+    assert.ok(pdfButton, 'B6: the internal PDF is a real button');
+    assert.equal(pdfButton.dataset.supportTarget, 'history-pdf');
+    assert.equal(view.container.querySelector('a[href^="/api/closings"]'), null, 'B6: no anchor points at the authenticated PDF route');
     assert.match(decodeURIComponent(view.container.querySelector('a[href^="https://wa.me/"]').href), /Total 01h00 · R\$/);
   } finally { await view.close(); globalThis.fetch = original; }
   const empty = await render(async () => response([]));

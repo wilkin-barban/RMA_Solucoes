@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { api, closedMonthMessage, parameterError } from '../api.js';
 import { buildPhotoPreview } from '../photoPreview.js';
 import { VisitCalculation } from './Overview.jsx';
-import { brl, brlInput, dateBR, dateReading, equalWindowRefusal, holidayNames, hours, isAcceptedDate, longVisitConfirmation, monthLabel, neutralDateForMonth, parseBrlCents, settleCostInput, settleDateInput, visitDays, visitDaysReading } from '../format.js';
+import { brl, brlInput, dateBR, dateReading, equalWindowRefusal, futureVisitConfirmation, holidayNames, hours, isAcceptedDate, longVisitConfirmation, monthLabel, neutralDateForMonth, parseBrlCents, settleCostInput, settleDateInput, visitDays, visitDaysReading } from '../format.js';
 import BrMoneyField from '../components/BrMoneyField.jsx';
 import Scope from '../components/Scope.jsx';
 import BrDateField, { BrTimeField } from '../components/BrDateField.jsx';
@@ -253,6 +253,11 @@ export default function Entries({ shared }) {
     // A date the guard would refuse is not calculated: the preview never answers for a date the
     // form cannot keep, and it returns as soon as the operator's date is accepted again.
     if (pristine || !contractId || !isAcceptedDate(form.date)) { setPreview(null); setPreviewError(''); return; }
+    // B4 (auditoria 2026-12): on a fixed-monthly contract the preview waits for the
+    // charge treatment. Asking without it only bought the API's
+    // charge_treatment_required refusal, painted as an error beside a form the
+    // operator has not finished; the save keeps its own inline demand below.
+    if (fixed && !form.chargeTreatment) { setPreview(null); setPreviewError(''); return; }
     // An absence is always zero, so its preview needs no round trip and no clock window.
     if (form.attendance === 'ABSENCE') { setPreview(absencePreview); setPreviewError(''); return; }
     if (!form.start || !form.end) { setPreview(null); setPreviewError(''); return; }
@@ -286,6 +291,10 @@ export default function Entries({ shared }) {
     // before anything is sent; cancelling sends nothing (auditoria 17/12, H6).
     const longVisit = longVisitConfirmation(form, editing);
     if (longVisit && !await dialog.confirm(longVisit, 'Atendimento longo')) return;
+    // B5 (auditoria 2026-12): a future date is confirmed by name, like the long
+    // visit; cancelling sends nothing and the API keeps accepting the date.
+    const futureVisit = futureVisitConfirmation(form, editing);
+    if (futureVisit && !await dialog.confirm(futureVisit, 'Data no futuro')) return;
     const startedScope = `${contractId}:${month}`;
     const wasEditing = Boolean(editing);
     const savedDate = form.date;

@@ -210,6 +210,12 @@ export function registerResources(app, { db }) {
       const parsed = equipmentInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
       if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(parsed.data.clientId)) return missing(reply);
+      // B3 (auditoria 2026-12): two equipments with the same name under one client
+      // make the entry form's machine choice a guess, so the exact duplicate is
+      // refused here and named in the panel; another client may reuse the name.
+      if (db.prepare('SELECT 1 FROM equipments WHERE client_id = ? AND name = ?').get(parsed.data.clientId, parsed.data.name)) {
+        return reply.code(409).send({ error: 'equipment_name_duplicated', message: 'Já existe um equipamento com este nome neste cliente. Equipamentos com o mesmo nome confundem a escolha da máquina nos lançamentos; escolha um nome diferente.' });
+      }
       const record = { id: randomUUID(), ...parsed.data };
       db.prepare('INSERT INTO equipments (id, client_id, name, category, created_at) VALUES (?, ?, ?, ?, ?)').run(record.id, record.clientId, record.name, record.category, now());
       return reply.code(201).send(record);
@@ -243,6 +249,11 @@ export function registerResources(app, { db }) {
       if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(parsed.data.clientId)) return missing(reply);
       if (current.client_id !== parsed.data.clientId && db.prepare('SELECT 1 FROM entry_equipments WHERE equipment_id = ? LIMIT 1').get(params.data.id)) {
         return reply.code(409).send({ error: 'equipment_has_entries', message: 'Este equipamento possui lançamentos vinculados e não pode ser movido para outro cliente. O histórico das visitas precisa ser preservado.' });
+      }
+      // B3: the rename (or a move into a client that already uses the name) meets
+      // the same duplicate rule; the equipment itself is excluded from the check.
+      if (db.prepare('SELECT 1 FROM equipments WHERE client_id = ? AND name = ? AND id <> ?').get(parsed.data.clientId, parsed.data.name, params.data.id)) {
+        return reply.code(409).send({ error: 'equipment_name_duplicated', message: 'Já existe um equipamento com este nome neste cliente. Equipamentos com o mesmo nome confundem a escolha da máquina nos lançamentos; escolha um nome diferente.' });
       }
       const result = db.prepare('UPDATE equipments SET client_id = ?, name = ?, category = ? WHERE id = ?').run(parsed.data.clientId, parsed.data.name, parsed.data.category, params.data.id);
       return result.changes ? { id: params.data.id, ...parsed.data } : missing(reply);

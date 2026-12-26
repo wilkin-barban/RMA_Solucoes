@@ -31,10 +31,12 @@ export default function History({ shared }) {
     api.history({ ...query, client: filters.client.trim() }).then(result => { if (alive) setRows(sortByPaidAtDesc(result)); }).catch(() => { if (alive) setError(true); });
     return () => { alive = false; };
   }, [filters, attempt]);
-  async function download(event, row) {
-    event.preventDefault();
-    // Validated like every other closing PDF, revoked late, with the same
-    // single feedback panel and synchronous lock as the rest of the panel.
+  async function download(row) {
+    // B6 (auditoria 2026-12): a real button, never an anchor. The href it used
+    // to carry answered 401 without the Authorization header, so a Ctrl+click
+    // or a middle click landed on the raw refusal; the click handler was the
+    // only path that worked. Validated like every other closing PDF, revoked
+    // late, with the same single feedback panel and synchronous lock.
     await pdfSave.run(async () => {
       await downloadPdf({ request: () => api.closingPdf(row.closingId), filename: `fechamento-${row.month}.pdf` });
       return `PDF baixado: fechamento-${row.month}.pdf.`;
@@ -60,7 +62,7 @@ export default function History({ shared }) {
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{row.clientName} · {monthLabel(row.month)}</h2><span aria-label={row.paymentStatus === 'paid' ? 'Pagamento pago' : 'Pagamento pendente'} className={`status ${row.paymentStatus === 'paid' ? 'status-PAID' : 'status-SENT'}`}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="7" stroke="currentColor" /><path d={row.paymentStatus === 'paid' ? 'M4 8l3 3 5-6' : 'M8 4v5M8 12v1'} stroke="currentColor" strokeWidth="1.5" /></svg>{row.paymentStatus === 'paid' ? 'Pago' : 'Pendente'}</span></div>
         <p className="mt-1 text-xs text-muted">CNPJ: {cnpj(row.clientCnpj)} · {contractTypeLabel(row)}</p>
         <dl className="history-facts mt-3 text-sm"><div><dt>Total calculado</dt><dd>{money(row.calculatedTotalCents)}</dd></div><div><dt>Fatura externa</dt><dd>{row.invoiceNumber || '—'} · {money(row.invoiceTotalCents)}</dd></div><div><dt>Vencimento</dt><dd>{date(row.dueDate)}</dd></div><div><dt>Pago em</dt><dd>{date(row.paidAt)}</dd></div></dl>
-        <div className="mt-4 actions-row actions-row-start"><button data-support-target="history-open-month" type="button" className="btn btn-primary" onClick={() => shared.openHistoryClosing(row.clientId, row.contractId, row.month)}>Abrir mês</button>{row.internalPdfAvailable && <a data-support-target="history-pdf" className="btn" href={`/api/closings/${encodeURIComponent(row.closingId)}/pdf`} onClick={event => download(event, row)}>{pdfSave.busy ? <><Spinner />Gerando PDF…</> : 'Baixar PDF interno'}</a>}<a data-support-target="history-whatsapp" className="btn btn-whatsapp" href={`https://wa.me/?text=${encodeURIComponent(`Fechamento ${monthLabel(row.month)} · ${row.clientName}\nTotal ${row.totalMinutes == null ? '—' : hours(row.totalMinutes)} · ${money(row.calculatedTotalCents)}`)}`} target="_blank" rel="noreferrer">Resumo para WhatsApp</a><button data-support-target="history-client" type="button" className="btn" onClick={() => setFilters({ ...blank, clientId: row.clientId, clientLabel: row.clientName })}>Histórico do cliente</button></div>
+        <div className="mt-4 actions-row actions-row-start"><button data-support-target="history-open-month" type="button" className="btn btn-primary" onClick={() => shared.openHistoryClosing(row.clientId, row.contractId, row.month)}>Abrir mês</button>{row.internalPdfAvailable && <button data-support-target="history-pdf" type="button" className="btn" onClick={() => download(row)}>{pdfSave.busy ? <><Spinner />Gerando PDF…</> : 'Baixar PDF interno'}</button>}<a data-support-target="history-whatsapp" className="btn btn-whatsapp" href={`https://wa.me/?text=${encodeURIComponent(`Fechamento ${monthLabel(row.month)} · ${row.clientName}\nTotal ${row.totalMinutes == null ? '—' : hours(row.totalMinutes)} · ${money(row.calculatedTotalCents)}`)}`} target="_blank" rel="noreferrer">Resumo para WhatsApp</a><button data-support-target="history-client" type="button" className="btn" onClick={() => setFilters({ ...blank, clientId: row.clientId, clientLabel: row.clientName })}>Histórico do cliente</button></div>
       </article>)}</div>}
     </>}
   </section>;

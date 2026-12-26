@@ -22,17 +22,22 @@ export default function Login({ onSuccess, notice = '', onCancel = null, compact
   const [code, setCode] = useState('');
   const [recovery, setRecovery] = useState(false);
   const [error, setError] = useErrorState();
+  // B2 (auditoria 2026-12): a refused credential is a fact of this form, so it is
+  // read beside the fields that produced it; the blocking dialog stays for the
+  // failures that are not the operator's typing (network, server, session).
+  const [inlineError, setInlineError] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setInlineError('');
     try {
       const session = await api.login(email, password);
       if (session.mfaRequired) { setMfaToken(session.mfaToken); setPassword(''); }
       else complete(session);
     } catch (problem) {
-      setError(problem?.status === 401 ? 'Credenciais inválidas. Verifique e tente novamente.' : parameterError(problem));
+      if (problem?.status === 401) setInlineError('Credenciais inválidas. Verifique e tente novamente.');
+      else setError(parameterError(problem));
     } finally { setBusy(false); }
   }
 
@@ -44,11 +49,16 @@ export default function Login({ onSuccess, notice = '', onCancel = null, compact
 
   async function submitMfa(event) {
     event.preventDefault();
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setInlineError('');
     try { complete(await (recovery ? api.loginRecovery({ mfaToken, code }) : api.loginMfa({ mfaToken, code }))); }
-    catch (problem) { setError(problem?.payload?.error === 'invalid_mfa_code' ? 'Código de verificação inválido. Confira o aplicativo autenticador.' : parameterError(problem)); }
+    catch (problem) {
+      if (problem?.payload?.error === 'invalid_mfa_code') setInlineError('Código de verificação inválido. Confira o aplicativo autenticador.');
+      else setError(parameterError(problem));
+    }
     finally { setBusy(false); }
   }
+
+  const inlineAlert = inlineError ? <p className="inline-message inline-message--danger mb-4" role="alert">{inlineError}</p> : null;
 
   return <Shell compact={compact}>
     <form onSubmit={mfaToken ? submitMfa : submit} className="panel w-full max-w-sm p-6" aria-labelledby="login-title">
@@ -60,19 +70,21 @@ export default function Login({ onSuccess, notice = '', onCancel = null, compact
       {mfaToken ? <>
         <p className="mb-4 text-sm leading-relaxed text-soft">{recovery ? 'Digite um código de recuperação não utilizado.' : 'Digite o código de 6 dígitos do seu aplicativo autenticador.'}</p>
         <label className="mb-4 block text-xs font-medium text-soft">{recovery ? 'Código de recuperação' : 'Código de verificação'}
-          <input className="field mt-1 tabular" inputMode={recovery ? 'text' : 'numeric'} autoComplete="one-time-code" maxLength={recovery ? 14 : 6} required autoFocus value={code} onChange={event => setCode(recovery ? event.target.value.toUpperCase() : event.target.value.replace(/\D/g, '').slice(0, 6))} />
+          <input id="login-code" name="code" className="field mt-1 tabular" inputMode={recovery ? 'text' : 'numeric'} autoComplete="one-time-code" maxLength={recovery ? 14 : 6} required autoFocus value={code} onChange={event => setCode(recovery ? event.target.value.toUpperCase() : event.target.value.replace(/\D/g, '').slice(0, 6))} />
         </label>
+        {inlineAlert}
         <button data-support-explain="login-confirm" className="btn btn-primary w-full" type="submit" disabled={busy || !code}>{busy ? 'Verificando…' : 'Confirmar código'}</button>
-        <button data-support-explain={recovery?'login-app-code':'login-recovery-code'} className="mt-3 w-full text-xs text-muted underline" type="button" onClick={() => { setRecovery(!recovery); setCode(''); setError(''); }}>{recovery ? 'Usar código do aplicativo' : 'Usar código de recuperação'}</button>
-        <button data-support-explain="login-back" className="mt-3 w-full text-xs text-muted underline" type="button" onClick={() => { setMfaToken(''); setCode(''); }}>Voltar ao login</button>
+        <button data-support-explain={recovery?'login-app-code':'login-recovery-code'} className="mt-3 w-full text-xs text-muted underline" type="button" onClick={() => { setRecovery(!recovery); setCode(''); setError(''); setInlineError(''); }}>{recovery ? 'Usar código do aplicativo' : 'Usar código de recuperação'}</button>
+        <button data-support-explain="login-back" className="mt-3 w-full text-xs text-muted underline" type="button" onClick={() => { setMfaToken(''); setCode(''); setError(''); setInlineError(''); }}>Voltar ao login</button>
       </> : <>
         <label className="mb-3 block text-xs font-medium text-soft">E-mail
-          <input className="field mt-1" type="email" autoComplete="username" required autoFocus={compact} value={email} onChange={event => setEmail(event.target.value)} />
+          <input id="login-email" name="email" className="field mt-1" type="email" autoComplete="username" required autoFocus value={email} onChange={event => setEmail(event.target.value)} />
         </label>
         <label className="mb-4 block text-xs font-medium text-soft">Senha
-          <input className="field mt-1" type="password" autoComplete="current-password" required minLength={8} value={password} onChange={event => setPassword(event.target.value)} />
+          <input id="login-password" name="password" className="field mt-1" type="password" autoComplete="current-password" required minLength={8} value={password} onChange={event => setPassword(event.target.value)} />
         </label>
         <label className="mb-3 flex items-start gap-2 text-xs text-soft"><input type="checkbox" className="mt-0.5" checked={remember} onChange={event => setRemember(event.target.checked)} /><span><strong>Lembrar sessão neste dispositivo</strong><small className="mt-0.5 block text-muted">O e-mail e a sessão serão lembrados. A senha não é armazenada.</small></span></label>
+        {inlineAlert}
         <button data-support-explain="login-enter" className="btn btn-primary w-full" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
       </>}
       {onCancel && <button data-support-explain="global-cancel" className="mt-3 w-full text-xs text-muted underline" type="button" onClick={onCancel}>Agora não</button>}

@@ -530,6 +530,7 @@ export function parameterError(problem) {
     const detail = typeof problem.payload.detail === 'string' ? problem.payload.detail.trim() : '';
     return [problem.payload.message.trim(), detail].filter(Boolean).join(' ');
   }
+  if (code === 'equipment_name_duplicated' && typeof problem?.payload?.message === 'string' && problem.payload.message.trim()) return problem.payload.message.trim();
   if (code === 'duplicate_visit' && typeof problem?.payload?.message === 'string' && problem.payload.message.trim()) {
     const detail = typeof problem.payload.detail === 'string' ? problem.payload.detail.trim() : '';
     return [problem.payload.message.trim(), detail].filter(Boolean).join(' ');
