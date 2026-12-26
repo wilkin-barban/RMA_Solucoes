@@ -317,12 +317,19 @@ export function registerClosings(app, { db }) {
         if (total == null) return { error: 'invalid_closing_snapshot', status: 409 };
         const dueDate = parsed.data.dueDate ?? db.prepare("SELECT date(?, '+' || ? || ' days') AS value").get(parsed.data.issuedAt, row.payment_term_days).value;
         if (!dueDate) return { error: 'invalid_payment_term', status: 400 };
+        const differenceCents = parsed.data.totalCents - total;
+        // A save that changes nothing is a no-op, not a correction: re-registering the exact
+        // invoice already on the closing must not rewrite the row nor plant a false
+        // INVOICE_CORRECTED in the history. The effective due date is compared, so an omitted
+        // dueDate only counts as unchanged when the derived date is the stored one.
+        if (row.invoice_number === parsed.data.number && row.invoice_total_cents === parsed.data.totalCents && row.invoice_issued_at === parsed.data.issuedAt && row.due_date === dueDate) {
+          return { invoiceNumber: parsed.data.number, invoiceTotalCents: parsed.data.totalCents, invoiceIssuedAt: parsed.data.issuedAt, dueDate, differenceCents, matchesTotal: differenceCents === 0 };
+        }
         const timestamp = now();
         db.prepare('UPDATE monthly_closings SET invoice_number = ?, invoice_total_cents = ?, invoice_issued_at = ?, due_date = ?, updated_at = ? WHERE id = ?')
           .run(parsed.data.number, parsed.data.totalCents, parsed.data.issuedAt, dueDate, timestamp, row.id);
         db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
           .run(randomUUID(), row.id, row.invoice_number == null ? 'INVOICE_REGISTERED' : 'INVOICE_CORRECTED', row.state, row.state, request.user.sub, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
-        const differenceCents = parsed.data.totalCents - total;
         return { invoiceNumber: parsed.data.number, invoiceTotalCents: parsed.data.totalCents, invoiceIssuedAt: parsed.data.issuedAt, dueDate, differenceCents, matchesTotal: differenceCents === 0 };
       });
       if (outcome.body) return reply.code(outcome.status).send(outcome.body);

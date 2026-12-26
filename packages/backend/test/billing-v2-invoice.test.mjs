@@ -88,3 +88,34 @@ test('a differing invoice blocks marking billed until it matches the assessed to
     assert.equal((await app.inject({ method: 'GET', url: `/api/closings/${id}`, headers })).json().state, 'BILLED');
   } finally { await app.close(); }
 });
+
+test('re-registering the identical invoice is a no-op: same answer, no event, no row rewrite', async () => {
+  const { app, headers, db, contractId } = await setup();
+  try {
+    await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, start: '08:00', end: '09:00' }) });
+    const id = (await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } })).json().id;
+    assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'SENT' } })).statusCode, 200);
+    const url = `/api/closings/${id}/invoice`;
+    const payload = { number: 'NF-1', totalCents: 20000, issuedAt: '2026-09-30' };
+    const first = await app.inject({ method: 'PUT', url, headers, payload });
+    assert.equal(first.statusCode, 200);
+    const state = () => ({ row: db.prepare('SELECT * FROM monthly_closings WHERE id = ?').get(id), events: db.prepare('SELECT * FROM closing_events WHERE closing_id = ? ORDER BY rowid').all(id) });
+    const before = state();
+    // The identical payload again (dueDate omitted, so the derived date is the stored one):
+    // the answer is the same and nothing is written, not even updated_at.
+    const again = await app.inject({ method: 'PUT', url, headers, payload });
+    assert.equal(again.statusCode, 200);
+    assert.deepEqual(again.json(), first.json());
+    assert.deepEqual(state(), before, 'an identical save must not rewrite the row or add an event');
+    // Spelling out the stored due date is still the identical invoice.
+    const spelled = await app.inject({ method: 'PUT', url, headers, payload: { ...payload, dueDate: first.json().dueDate } });
+    assert.equal(spelled.statusCode, 200);
+    assert.deepEqual(state(), before, 'the stored due date spelled out is still a no-op');
+    // A real change still corrects and records exactly one correction event.
+    const changed = await app.inject({ method: 'PUT', url, headers, payload: { ...payload, dueDate: '2026-12-25' } });
+    assert.equal(changed.statusCode, 200);
+    assert.equal(changed.json().dueDate, '2026-12-25');
+    const actions = state().events.filter(e => e.action.startsWith('INVOICE_')).map(e => e.action);
+    assert.deepEqual(actions, ['INVOICE_REGISTERED', 'INVOICE_CORRECTED']);
+  } finally { await app.close(); }
+});
