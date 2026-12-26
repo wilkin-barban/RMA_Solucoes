@@ -22,6 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.rmasolucoes.app.core.network.AlertContent
@@ -73,6 +76,9 @@ fun AppAlertDialog(
         if (onDismiss != null) onDismiss()
     }
     AlertDialog(
+        // Same live-region contract as the alert card (B-A5): the window's
+        // content is announced politely when it appears.
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         onDismissRequest = dismiss,
         confirmButton = {
             Button(onClick = dismiss) { Text(AppAlertDialogSpec.CONFIRM_LABEL) }

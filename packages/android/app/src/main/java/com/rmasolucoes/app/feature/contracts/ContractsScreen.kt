@@ -38,7 +38,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
+import com.rmasolucoes.app.ui.theme.ClaraSuccess
+import com.rmasolucoes.app.ui.theme.ClaraSuccessContainer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -307,7 +308,7 @@ private fun IntegratedContractCard(
                     modifier = Modifier
                         .background(
                             color = if (contract.active) {
-                                Color(0xFFE2F2E6)
+                                ClaraSuccessContainer
                             } else {
                                 MaterialTheme.colorScheme.surfaceVariant
                             },
@@ -320,7 +321,7 @@ private fun IntegratedContractCard(
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = if (contract.active) {
-                            Color(0xFF1F7A33)
+                            ClaraSuccess
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
