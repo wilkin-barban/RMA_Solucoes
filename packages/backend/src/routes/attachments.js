@@ -9,6 +9,14 @@ const idParam = z.object({ id: z.uuid() });
 const attachmentParam = z.object({ id: z.uuid(), attachmentId: z.uuid() });
 const safeName = name => String(name).replace(/[^\w.\-]+/g, '_').slice(-80);
 
+// Attachments are evidence of the entry's month, so they freeze with it: once the month
+// leaves DRAFT its snapshot is the record, and adding or removing evidence afterwards
+// would silently diverge from it. Same rule as entries, parts and part photos; reads
+// stay open, because consulting the evidence of a closed month is normal operation.
+const monthClosed = (db, contractId, date) => Boolean(db.prepare(
+  `SELECT 1 FROM monthly_closings WHERE contract_id = ? AND month = ? AND state != 'DRAFT'`
+).get(contractId, String(date).slice(0, 7)));
+
 export function registerAttachments(app, { db, config }) {
   app.register(async api => {
     api.addHook('onRequest', app.authenticate);
@@ -16,8 +24,9 @@ export function registerAttachments(app, { db, config }) {
     api.post('/entries/:id/attachments', async (request, reply) => {
       const params = idParam.safeParse(request.params);
       if (!params.success) return reply.code(400).send({ error: 'invalid_request', issues: params.error.issues });
-      const entry = db.prepare('SELECT id FROM service_entries WHERE id = ?').get(params.data.id);
+      const entry = db.prepare('SELECT id, contract_id, date FROM service_entries WHERE id = ?').get(params.data.id);
       if (!entry) return reply.code(404).send({ error: 'not_found' });
+      if (monthClosed(db, entry.contract_id, entry.date)) return reply.code(409).send({ error: 'closing_closed' });
       const file = await request.file({ limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
       if (!file) return reply.code(400).send({ error: 'file_required' });
       const extension = allowed[file.mimetype];
@@ -47,6 +56,8 @@ export function registerAttachments(app, { db, config }) {
       if (!params.success) return reply.code(400).send({ error: 'invalid_request', issues: params.error.issues });
       const row = db.prepare('SELECT * FROM entry_attachments WHERE id = ? AND entry_id = ?').get(params.data.attachmentId, params.data.id);
       if (!row) return reply.code(404).send({ error: 'not_found' });
+      const entry = db.prepare('SELECT contract_id, date FROM service_entries WHERE id = ?').get(row.entry_id);
+      if (entry && monthClosed(db, entry.contract_id, entry.date)) return reply.code(409).send({ error: 'closing_closed' });
       await rm(row.stored_path, { force: true });
       db.prepare('DELETE FROM entry_attachments WHERE id = ?').run(row.id);
       return reply.code(204).send();
