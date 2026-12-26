@@ -51,6 +51,8 @@ data class ClosingMonthData(
     val totalMinutes: Int = 0,
     val partsTotalCents: Long = 0,
     val parts: List<SummaryPartItem> = emptyList(),
+    /** The month's visits (id + day), so each part can be read under its own visit. */
+    val visits: List<SummaryVisitRef> = emptyList(),
     val visitsCount: Int = 0,
     val includedVisits: Int = 0,
     val includedUsed: Int = 0,
@@ -60,6 +62,19 @@ data class ClosingMonthData(
     val fixedFeeCents: Long? = null,
     /** The month's closing with its payments and events; null while none was generated. */
     val closing: ClosingDetailDto? = null,
+)
+
+/** One visit of the month summary: its identity and its day. */
+@Serializable
+data class SummaryVisitRef(
+    val id: String,
+    val date: String? = null,
+)
+
+/** The parts changed in one visit, grouped under that visit's day (null when unresolved). */
+data class PartVisitGroup(
+    val date: String?,
+    val parts: List<SummaryPartItem>,
 )
 
 /** A month load: fresh from the server, or the cached snapshot. */
@@ -441,6 +456,36 @@ object ClosingLogic {
             dueDate = draft.dueBr.takeIf { it.isNotBlank() }
                 ?.let { EntryFormLogic.parseDateBr(it) },
         )
+    }
+
+    /**
+     * The month's parts grouped under the day of the visit each was changed in, crossed by
+     * entry id — the reading the web's Fechamento breakdown gives, so the Resumo do mês names
+     * when each part entered the month instead of listing the parts loose. Groups follow the
+     * visit order of the month; a part whose visit is not in the month (an older snapshot)
+     * keeps a last, dateless group instead of being dropped or given an invented day.
+     */
+    fun partsByVisit(parts: List<SummaryPartItem>, visits: List<SummaryVisitRef>): List<PartVisitGroup> {
+        val dateById = visits.mapNotNull { visit -> visit.date?.let { visit.id to it } }.toMap()
+        val orderById = visits.withIndex().associate { (index, visit) -> visit.id to index }
+        val grouped = parts.groupBy { part -> part.entryId?.let { dateById[it] } }
+        return grouped.entries
+            .sortedWith { left, right ->
+                val a = left.key
+                val b = right.key
+                when {
+                    a == null && b == null -> 0
+                    a == null -> 1
+                    b == null -> -1
+                    else -> a.compareTo(b)
+                }
+            }
+            .map { (date, groupParts) ->
+                PartVisitGroup(
+                    date = date,
+                    parts = groupParts.sortedBy { part -> part.entryId?.let { orderById[it] } ?: Int.MAX_VALUE },
+                )
+            }
     }
 
     /**

@@ -537,8 +537,21 @@ private fun MonthBreakdown(data: ClosingMonthData) {
             if (data.parts.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Text("Peças do mês", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                data.parts.forEach { part ->
-                    DetailLine(part.name, BrFormat.brl(part.costCents))
+                // Each part reads under the day of the visit it was changed in, crossed by
+                // entry id, instead of a loose list: the operator sees when each part entered
+                // the month, the same reading the web breakdown gives.
+                ClosingLogic.partsByVisit(data.parts, data.visits).forEach { group ->
+                    group.date?.let { date ->
+                        Text(
+                            "Visita de ${EntryFormLogic.formatDateBr(date)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    group.parts.forEach { part ->
+                        DetailLine(part.name, BrFormat.brl(part.costCents))
+                    }
                 }
                 DetailLine("Total de peças", BrFormat.brl(data.partsTotalCents))
             }

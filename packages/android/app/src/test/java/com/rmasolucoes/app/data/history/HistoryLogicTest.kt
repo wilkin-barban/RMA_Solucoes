@@ -1,5 +1,6 @@
 package com.rmasolucoes.app.data.history
 
+import com.rmasolucoes.app.core.network.HistoryPartDto
 import com.rmasolucoes.app.core.network.HistoryRowDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -23,6 +24,7 @@ class HistoryLogicTest {
         calculatedTotalCents: Long? = 219_000,
         clientName: String = "Mercado Bom Dia",
         month: String = "2026-12",
+        parts: List<HistoryPartDto> = emptyList(),
     ) = HistoryRowDto(
         contractId = "ct-1",
         clientId = "cl-1",
@@ -38,6 +40,7 @@ class HistoryLogicTest {
         paymentStatus = paymentStatus,
         paidAt = paidAt,
         internalPdfAvailable = true,
+        parts = parts,
     )
 
     @Test
@@ -120,6 +123,36 @@ class HistoryLogicTest {
         assertEquals(
             "Fechamento 12/2026 · Mercado Bom Dia\nTotal — · —",
             HistoryLogic.whatsAppSummary(row("x", totalMinutes = null, calculatedTotalCents = null)),
+        )
+    }
+
+    @Test
+    fun whatsAppSummaryItemizesEachPartWithTheDayOfItsVisit() {
+        val summary = HistoryLogic.whatsAppSummary(
+            row(
+                "x",
+                parts = listOf(
+                    HistoryPartDto("Correia", 8_550, "2026-12-03"),
+                    HistoryPartDto("Resistência", 15_000, "2026-12-10"),
+                    HistoryPartDto("Peça antiga", 100, null),
+                ),
+            ),
+        )
+        assertEquals(
+            "Fechamento 12/2026 · Mercado Bom Dia\n" +
+                "Total 07h30 · R$ 2.190,00\n" +
+                "Peça Correia — R$ 85,50 (visita de 03/12)\n" +
+                "Peça Resistência — R$ 150,00 (visita de 10/12)\n" +
+                "Peça Peça antiga — R$ 1,00",
+            summary,
+        )
+    }
+
+    @Test
+    fun whatsAppSummaryWithoutPartsKeepsItsTwoLines() {
+        assertEquals(
+            "Fechamento 12/2026 · Mercado Bom Dia\nTotal 07h30 · R$ 2.190,00",
+            HistoryLogic.whatsAppSummary(row("x")),
         )
     }
 }

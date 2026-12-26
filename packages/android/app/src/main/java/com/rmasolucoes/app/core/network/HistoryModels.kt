@@ -36,4 +36,15 @@ data class HistoryRowDto(
     val pixReference: String? = null,
     /** A frozen total exists, so the server can generate the internal PDF. */
     val internalPdfAvailable: Boolean = false,
+    /** The frozen month's parts, each with the date of the visit it was changed in. */
+    val parts: List<HistoryPartDto> = emptyList(),
+)
+
+/** One part of a history row's frozen month, crossed with its visit's date by the server. */
+@Serializable
+data class HistoryPartDto(
+    val name: String,
+    val costCents: Long? = null,
+    /** ISO date of the visit the part belongs to; null when the snapshot cannot resolve it. */
+    val date: String? = null,
 )
