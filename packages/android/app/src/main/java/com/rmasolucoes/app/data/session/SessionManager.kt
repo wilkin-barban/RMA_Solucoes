@@ -56,6 +56,7 @@ class SessionManager @Inject constructor(
     @DeviceName private val deviceName: String,
     private val biometricGate: BiometricGate = BiometricGate.AlwaysEnabled,
     private val tokenBridge: SessionTokenBridge = SessionTokenBridge(),
+    private val sessionCleanup: SessionCleanup = SessionCleanup.None,
 ) {
 
     init {
@@ -157,6 +158,7 @@ class SessionManager @Inject constructor(
         } catch (error: ApiException) {
             store.clear()
             _state.value = SessionState.SignedOut
+            clearBusinessData()
             error.userMessage
         } catch (error: NetworkException) {
             error.userMessage
@@ -195,7 +197,12 @@ class SessionManager @Inject constructor(
         }
     }
 
-    /** Ends the session on the server (best effort) and on this device. */
+    /**
+     * Ends the session on the server (best effort) and on this device.
+     * Every deliberate session end funnels through here — the Minha Conta
+     * sign-out, a password change, an MFA change — so the business caches
+     * are emptied here, once (audit M-A1).
+     */
     suspend fun logout() {
         val stored = (_state.value as? SessionState.Active)?.session ?: store.load()
         if (stored != null) {
@@ -203,6 +210,17 @@ class SessionManager @Inject constructor(
         }
         store.clear()
         _state.value = SessionState.SignedOut
+        clearBusinessData()
+    }
+
+    /**
+     * The session is over, however it ended: the business caches and the
+     * posted notifications leave with it (audit M-A1). Best effort by
+     * construction — a cache that fails to clear must never keep the
+     * operator signed in against the server's word or their own tap.
+     */
+    private suspend fun clearBusinessData() {
+        runCatching { sessionCleanup.clearBusinessData() }
     }
 
     /**
@@ -217,6 +235,7 @@ class SessionManager @Inject constructor(
         }
         store.clear()
         _state.value = SessionState.SignedOut
+        clearBusinessData()
     }
 
     /**
@@ -266,6 +285,7 @@ class SessionManager @Inject constructor(
         } catch (error: ApiException) {
             store.clear()
             _state.value = SessionState.SignedOut
+            clearBusinessData()
             throw error
         }
     }

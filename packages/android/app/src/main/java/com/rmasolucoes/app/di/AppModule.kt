@@ -34,6 +34,7 @@ import com.rmasolucoes.app.data.inbox.DataStoreNotificationPermissionStore
 import com.rmasolucoes.app.data.inbox.DataStoreNotificationSeenStore
 import com.rmasolucoes.app.data.inbox.InboxCacheStore
 import com.rmasolucoes.app.data.inbox.InboxNotificationPoster
+import com.rmasolucoes.app.data.inbox.PostedNotificationCanceller
 import com.rmasolucoes.app.data.inbox.NotificationPermissionStore
 import com.rmasolucoes.app.data.inbox.NotificationSeenStore
 import com.rmasolucoes.app.data.session.BiometricGate
@@ -45,6 +46,8 @@ import com.rmasolucoes.app.data.parts.LocalQueuedPhotoFiles
 import com.rmasolucoes.app.data.parts.PartsCacheStore
 import com.rmasolucoes.app.data.parts.PhotoQueueStore
 import com.rmasolucoes.app.data.parts.QueuedPhotoFiles
+import com.rmasolucoes.app.data.session.DefaultSessionCleanup
+import com.rmasolucoes.app.data.session.SessionCleanup
 import com.rmasolucoes.app.data.session.SessionStore
 import java.io.File
 import dagger.Module
@@ -348,6 +351,22 @@ object AppModule {
     fun provideInboxNotificationPoster(
         notifier: AndroidInboxNotifier,
     ): InboxNotificationPoster = notifier
+
+    @Provides
+    @Singleton
+    fun providePostedNotificationCanceller(
+        notifier: AndroidInboxNotifier,
+    ): PostedNotificationCanceller = notifier
+
+    /**
+     * The session-end cleanup of audit M-A1: [DefaultSessionCleanup] is
+     * built by Hilt from the cache stores already provided above; this
+     * binding hands it to the session layer as the [SessionCleanup] it
+     * invokes on every way out.
+     */
+    @Provides
+    @Singleton
+    fun provideSessionCleanup(impl: DefaultSessionCleanup): SessionCleanup = impl
 
     @Provides
     @Singleton
