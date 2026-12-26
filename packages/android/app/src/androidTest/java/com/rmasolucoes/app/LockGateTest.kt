@@ -1,6 +1,7 @@
 package com.rmasolucoes.app
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -42,6 +43,12 @@ class LockGateTest {
                 )
             }
         }
+        // Same cold-emulator guard as CreateFabTest: wait for the
+        // composition to register before the first assertion.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Bem-vindo de volta")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Bem-vindo de volta").assertIsDisplayed()
         composeRule.onNodeWithText("Desbloquear com biometria")
             .assertIsDisplayed()
@@ -65,6 +72,10 @@ class LockGateTest {
                     onUsePassword = {},
                 )
             }
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Não foi possível desbloquear")
+                .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Não foi possível desbloquear").assertIsDisplayed()
     }
