@@ -10,10 +10,33 @@ documentación del repositorio va en español, como el resto del proyecto.
 - **Stack:** Kotlin + Jetpack Compose (Material 3), MVVM, Hilt,
   Retrofit/OkHttp con kotlinx.serialization, DataStore, sesión cifrada con
   clave en el Android Keystore y desbloqueo biométrico.
-- **Paquete:** `com.rmasolucoes.app` · **versionCode 1 · versionName 0.1.0**
+- **Paquete:** `com.rmasolucoes.app` · **versionCode 12 · versionName 1.2.6**
   (el `versionCode` es el número que compara `GET /api/app/latest-release`).
 
-## Estado: Fase 1 completa — incremento 7, actualización con descarga
+## Estado
+
+**Versión vigente: 1.2.6 (versionCode 12)**, publicada el 26/12/2026 y
+servida por `GET /api/app/latest-release`. La app alcanzó la **paridad
+completa con el panel web** (la Fase 2 sumó Contratos, Histórico, Lixeira,
+Parâmetros y Minha Conta a los módulos de la Fase 1), salvo la mascota
+flotante y el chat de IA de Suporte, que quedan solo en la web por decisión
+expresa de Wilkin. La secuencia completa de versiones —qué trajo cada
+una— vive en el comentario de `app/build.gradle.kts`, junto a
+`versionCode`/`versionName`, que son la fuente de verdad.
+
+La **CI** (job `android` de `.github/workflows/ci.yml`) compila la app en
+cada push y cada PR: corre los tests JVM (`testDebugUnitTest`: 59
+ficheros, 400 tests), el lint de Android y la verificación de que la
+versión del APK construido coincide con la declarada; un set acotado de
+tests instrumentados (la puerta de login, el bloqueo de la app y el botón
+universal de crear) corre en un emulador dentro del mismo job.
+
+Lo que sigue es el **registro histórico de desarrollo** de la Fase 1
+(incrementos 1–7, de la 0.1.0 a la 1.0.0), conservado como constancia del
+proyecto; las fases y releases posteriores viven en el ODD y en el
+historial de PR.
+
+### Fase 1 completa — incremento 7, actualización con descarga
 
 Incluye el proyecto completo y navegable (Início, Lançamentos, Fechamento y
 Mais en el grafo final) y el **login real contra el backend**:
@@ -386,7 +409,14 @@ cd packages/android
 ./gradlew testDebugUnitTest   # lógica de sesión y login en JVM
 ./gradlew assembleDebug       # APK de depuración en app/build/outputs/apk/debug/
 ./gradlew assembleRelease     # APK de release (firmado si la clave local existe)
+./gradlew lintDebug           # lint de Android (informe en app/build/reports/)
+./gradlew connectedDebugAndroidTest  # instrumentados (login, bloqueo, FAB) en el emulador conectado
 ```
+
+El job `android` de CI corre en cada push y PR `testDebugUnitTest`,
+`assembleDebug`, `lintDebug` y los instrumentados
+(`connectedDebugAndroidTest`, sobre un emulador API 34 del runner),
+además de la verificación de versión del APK.
 
 ### Firma de release
 
@@ -424,4 +454,5 @@ prueba primero en el emulador y después se publica en el servidor con la
 herramienta de la Fase 0.4 (`publish-app-release`), con sus notas de versión
 en pt-BR — sin notas, la versión no se anuncia. La primera release publicada
 es la **1.0.0 (versionCode 3)**, del 19/12/2026, con la autorización expresa
-de Wilkin tras la re-auditoría APTA.
+de Wilkin tras la re-auditoría APTA. La última publicada es la **1.2.6
+(versionCode 12)**, del 26/12/2026.
