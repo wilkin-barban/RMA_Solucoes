@@ -117,8 +117,8 @@ test('the client CNPJ is masked in the A4 document, keeping only the branch suff
 
 test('every part is listed with its name and value, and the parts total still closes the breakdown', async () => {
   const parts = [
-    { id: 'p1', name: 'Correia Teste QA', costCents: 8550 },
-    { id: 'p2', name: 'Resistência Teste QA', costCents: 15000 }
+    { id: 'p1', entryId: 'v2', name: 'Correia Teste QA', costCents: 8550 },
+    { id: 'p2', entryId: 'v1', name: 'Resistência Teste QA', costCents: 15000 }
   ];
   const output = await pdf.buildClosingPdf({ ...options, clientCnpj: '11222333000181', summary: { ...summary, parts, partsTotalCents: 23550 } });
   const text = pdfText(output);
@@ -127,6 +127,20 @@ test('every part is listed with its name and value, and the parts total still cl
   assert.match(text, /Resistência Teste QA/);
   assert.match(text, /R\$\s*150,00/);
   assert.match(text, /Peças[\s\S]{0,80}R\$\s*235,50/);
+  // Each part's row also names the day of the visit it was changed in: v2 is 10/01, v1 is 03/01,
+  // and the three cells of a row are emitted in sequence (name, visit day, value).
+  assert.match(text, /Correia Teste QA[\s\S]{0,30}10\/01\/2026[\s\S]{0,30}R\$\s*85,50/);
+  assert.match(text, /Resistência Teste QA[\s\S]{0,30}03\/01\/2026[\s\S]{0,30}R\$\s*150,00/);
+});
+
+test('the invoice model crosses each part with the date of its visit and invents none', () => {
+  const model = pdf.invoiceModel({ ...summary, partsTotalCents: 23650, parts: [
+    { id: 'p1', entryId: 'v2', name: 'Correia Teste QA', costCents: 8550 },
+    { id: 'p2', entryId: 'v1', name: 'Resistência Teste QA', costCents: 15000 },
+    { id: 'p3', entryId: 'visita-sumida', name: 'Peça antiga', costCents: 100 },
+    { id: 'p4', name: 'Peça legada', costCents: 50 }
+  ] }, options);
+  assert.deepEqual(model.parts.map(part => part.date), ['2026-01-10', '2026-01-03', null, null]);
 });
 
 test('a closing without parts lists none and keeps no empty parts heading', async () => {

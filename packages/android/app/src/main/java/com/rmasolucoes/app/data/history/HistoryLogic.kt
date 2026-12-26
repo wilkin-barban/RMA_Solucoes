@@ -110,14 +110,31 @@ object HistoryLogic {
         return if (parts.size == 2) "${parts[1]}/${parts[0]}" else monthKey
     }
 
+    /** "05/12" from an ISO date, the day a WhatsApp part line names. */
+    fun dayMonth(iso: String?): String? {
+        val day = iso?.take(10) ?: return null
+        val parts = day.split("-")
+        return if (parts.size == 3) "${parts[2]}/${parts[1]}" else null
+    }
+
     /**
-     * The web's «Resumo para WhatsApp» text, character for character:
-     * the month in MM/AAAA, the worked time and the calculated total,
-     * with "—" wherever the server has no value.
+     * The «Resumo para WhatsApp» text: the month in MM/AAAA, the worked time
+     * and the calculated total, with "—" wherever the server has no value.
+     * Below them, each of the month's parts is named with its own value and
+     * the day of the visit it was changed in — the same itemized reading the
+     * Fechamento summary gives — in this text's compact style: one line per
+     * part, and no part lines at all when the month had none. A part whose
+     * day the snapshot could not resolve keeps its line without the day.
      */
     fun whatsAppSummary(row: HistoryRowDto): String {
         val total = row.totalMinutes?.let { hoursLabel(it) } ?: "—"
         val money = row.calculatedTotalCents?.let { BrFormat.brl(it) } ?: "—"
-        return "Fechamento ${monthShort(row.month)} · ${row.clientName}\nTotal $total · $money"
+        val lines = mutableListOf("Fechamento ${monthShort(row.month)} · ${row.clientName}", "Total $total · $money")
+        row.parts.forEach { part ->
+            val value = part.costCents?.let { BrFormat.brl(it) } ?: "—"
+            val day = dayMonth(part.date)?.let { " (visita de $it)" } ?: ""
+            lines += "Peça ${part.name} — $value$day"
+        }
+        return lines.joinToString("\n")
     }
 }

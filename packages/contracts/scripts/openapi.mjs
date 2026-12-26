@@ -1520,9 +1520,9 @@ const document = {
       ]
     },
     HistoryRow: {
-      description: 'One row of the closing history archive. calculatedTotalCents and totalMinutes come from the frozen snapshot and are null for drafts; internalPdfAvailable is true exactly when a frozen total exists.',
+      description: 'One row of the closing history archive. calculatedTotalCents and totalMinutes come from the frozen snapshot and are null for drafts; internalPdfAvailable is true exactly when a frozen total exists. parts itemizes the frozen snapshot parts, each crossed with the date of the visit it was changed in (null when the snapshot cannot resolve it); drafts and rows without a snapshot answer an empty list.',
       type: 'object',
-      required: ['contractId', 'clientId', 'clientName', 'clientCnpj', 'contractType', 'billingMode', 'month', 'closingId', 'state', 'calculatedTotalCents', 'totalMinutes', 'invoiceNumber', 'invoiceTotalCents', 'invoiceIssuedAt', 'dueDate', 'paymentStatus', 'paidAt', 'pixReference', 'internalPdfAvailable'],
+      required: ['contractId', 'clientId', 'clientName', 'clientCnpj', 'contractType', 'billingMode', 'month', 'closingId', 'state', 'calculatedTotalCents', 'totalMinutes', 'invoiceNumber', 'invoiceTotalCents', 'invoiceIssuedAt', 'dueDate', 'paymentStatus', 'paidAt', 'pixReference', 'internalPdfAvailable', 'parts'],
       properties: {
         contractId: { type: 'string', format: 'uuid' }, clientId: { type: 'string', format: 'uuid' },
         clientName: { type: 'string' }, clientCnpj: { type: ['string', 'null'] },
@@ -1539,7 +1539,8 @@ const document = {
         paymentStatus: { type: 'string', enum: ['pending', 'paid'] },
         paidAt: { type: ['string', 'null'], format: 'date-time' },
         pixReference: { type: ['string', 'null'] },
-        internalPdfAvailable: { type: 'boolean' }
+        internalPdfAvailable: { type: 'boolean' },
+        parts: { type: 'array', items: { type: 'object', required: ['name', 'costCents', 'date'], properties: { name: { type: 'string' }, costCents: { type: ['integer', 'null'], minimum: 0 }, date: { type: ['string', 'null'], format: 'date' } } } }
       }
     },
     NotificationItem: {

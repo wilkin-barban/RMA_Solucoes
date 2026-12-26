@@ -48,6 +48,8 @@ data class SummaryTotalsDto(
 @Serializable
 data class SummaryEntryRefDto(
     val id: String,
+    /** The visit's day (ISO), so the month's parts can be read under their visit. */
+    val date: String? = null,
 )
 
 /** One part of the month in the summary: its name and the server's cost. */

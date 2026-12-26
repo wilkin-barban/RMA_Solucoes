@@ -159,6 +159,7 @@ class ClosingsRepository @Inject constructor(
             totalMinutes = summary.totals.totalMinutes,
             partsTotalCents = summary.partsTotalCents,
             parts = summary.parts.map { SummaryPartItem.from(it) },
+            visits = summary.entries.map { SummaryVisitRef(it.id, it.date) },
             visitsCount = summary.entries.size,
             includedVisits = summary.breakdown?.includedVisits ?: 0,
             includedUsed = summary.breakdown?.includedUsed ?: 0,

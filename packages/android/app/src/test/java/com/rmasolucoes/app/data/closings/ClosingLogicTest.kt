@@ -425,4 +425,33 @@ class ClosingLogicTest {
         assertEquals("Manual", ClosingLogic.paymentSourceLabel("MANUAL"))
         assertEquals("Legado com baixa registrada", ClosingLogic.paymentSourceLabel("LEGACY_PAID"))
     }
+
+    @Test
+    fun partsGroupUnderTheDayOfTheirVisit() {
+        val visits = listOf(
+            SummaryVisitRef("e1", "2026-12-02"),
+            SummaryVisitRef("e2", "2026-12-09"),
+        )
+        val parts = listOf(
+            SummaryPartItem("p1", "Correia", 8_550, entryId = "e2"),
+            SummaryPartItem("p2", "Resistência do forno", 12_000, entryId = "e1"),
+            SummaryPartItem("p3", "Peça antiga", 100, entryId = "visita-sumida"),
+        )
+        val groups = ClosingLogic.partsByVisit(parts, visits)
+        // Groups follow the month's visit days; the unresolved part keeps a last, dateless group.
+        assertEquals(listOf("2026-12-02", "2026-12-09", null), groups.map { it.date })
+        assertEquals(listOf("Resistência do forno"), groups[0].parts.map { it.name })
+        assertEquals(listOf("Correia"), groups[1].parts.map { it.name })
+        assertEquals(listOf("Peça antiga"), groups[2].parts.map { it.name })
+    }
+
+    @Test
+    fun partsByVisitKeepsEveryPartAndHandlesEmptyMonths() {
+        assertTrue(ClosingLogic.partsByVisit(emptyList(), emptyList()).isEmpty())
+        val orphan = listOf(SummaryPartItem("p1", "Correia", 8_550, entryId = "e1"))
+        val groups = ClosingLogic.partsByVisit(orphan, emptyList())
+        assertEquals(1, groups.size)
+        assertNull(groups[0].date)
+        assertEquals(orphan, groups[0].parts)
+    }
 }

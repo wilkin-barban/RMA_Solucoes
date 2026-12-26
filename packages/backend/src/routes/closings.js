@@ -47,6 +47,23 @@ const frozenValue = (row, key) => {
   catch { return null; }
 };
 const frozenTotal = row => frozenValue(row, 'amountCents');
+// The frozen snapshot also carries the month's parts and its visits: a history row names each part
+// with the date of the visit it was changed in, crossed by entry id, so an archive reader (and the
+// WhatsApp summary built from the row) sees which day each part entered the month. Drafts and rows
+// without a snapshot have no frozen parts to name and answer an empty list, never a live guess.
+const frozenParts = row => {
+  if (row.state === 'DRAFT' || !row.snapshot_json) return [];
+  try {
+    const snapshot = JSON.parse(row.snapshot_json);
+    const visits = snapshot?.breakdown?.visits ?? snapshot?.entries ?? [];
+    const dates = new Map(visits.filter(visit => visit?.id && visit?.date).map(visit => [visit.id, visit.date]));
+    return (Array.isArray(snapshot?.parts) ? snapshot.parts : []).map(part => ({
+      name: String(part?.name ?? ''),
+      costCents: Number.isSafeInteger(part?.costCents) ? part.costCents : null,
+      date: dates.get(part?.entryId) ?? null
+    }));
+  } catch { return []; }
+};
 // The external invoice is evidence of what was issued outside the system, so a differing
 // total may be recorded for correction. A smaller invoice must never advance the closing,
 // though: billing or paying it would silently write off money still owed. A larger invoice
@@ -157,7 +174,8 @@ export function registerClosings(app, { db }) {
           invoiceNumber: row.invoice_number ?? null, invoiceTotalCents: row.invoice_total_cents ?? null,
           invoiceIssuedAt: row.invoice_issued_at ?? null, dueDate: row.due_date ?? null,
           paymentStatus: paid ? 'paid' : 'pending', paidAt: paid ? row.paid_at ?? null : null,
-          pixReference: paid ? row.pix_reference ?? null : null, internalPdfAvailable: total !== null };
+          pixReference: paid ? row.pix_reference ?? null : null, internalPdfAvailable: total !== null,
+          parts: frozenParts(row) };
       });
     });
 

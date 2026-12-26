@@ -13,7 +13,7 @@ import { contractTypeLabel } from './parameters/contractLabel.js';
 const metrics = [['Normal', 'normalMinutes'], ['Extra', 'extraMinutes'], ['Especial', 'specialMinutes']];
 const bands = [['Normal', 'normalMinutes', 'normalRateCents'], ['Extra', 'extraMinutes', 'extraRateCents'], ['Especial', 'specialMinutes', 'specialRateCents']];
 
-export function VisitCalculation({ visit, modality }) {
+export function VisitCalculation({ visit, modality, parts = [] }) {
   // The same inclusion reads differently per modality: a retainer uses a quota of included visits,
   // while a fixed contract includes the visit in its monthly fee and calls the rest extra.
   const fixed = modality === 'FIXED_MONTHLY';
@@ -30,6 +30,7 @@ export function VisitCalculation({ visit, modality }) {
       {visit.included && <p className="visit-note">Visita incluída: os minutos são informativos, sem cobrança adicional.</p>}
       <p className="visit-value">Valor da visita: <strong className="tabular">{brl(visit.amountCents)}</strong></p>
     </> : <p className="visit-note">{visit.included ? (fixed ? 'Sem tarifa adicional: esta visita está incluída na mensalidade.' : 'Sem tarifa adicional: esta visita está incluída no abono.') : 'Nenhuma vigência aplicada a esta visita.'}</p>}
+    {parts.length > 0 && <ul className="visit-parts">{parts.map(part => <li key={part.id ?? `${part.entryId}-${part.name}`}><span>Peça: {part.name}</span><strong className="tabular">{brl(part.costCents)}</strong></li>)}</ul>}
   </div>;
 }
 
@@ -55,6 +56,16 @@ export function BillingBreakdown({ breakdown, total, state, hasClosing = true, o
     const weighted = excessVisits.reduce((sum, visit) => sum + (visit.schedule ? Number(visit[`${key}Minutes`] ?? 0) * Number(visit.schedule[rate] ?? 0) : 0), 0);
     return Math.floor((weighted + 30) / 60);
   };
+  // The month's parts ride in the summary crossed by entry id, the same cross Lançamentos makes:
+  // each visit shows the parts changed in it, under its own value, instead of leaving them only in
+  // the aggregated «Peças do mês» line below. A part whose visit is not in the list keeps no line.
+  const partsByEntry = new Map();
+  for (const part of breakdown?.parts ?? []) {
+    if (!part?.entryId) continue;
+    const list = partsByEntry.get(part.entryId) ?? [];
+    list.push(part);
+    partsByEntry.set(part.entryId, list);
+  }
   const reconciles = lineTotal === Number(total ?? 0);
   // A faixa label means the same word but not the same thing in every modality: a fixed contract
   // sums every minute and values only the extras, a retainer values the included minutes too, and
@@ -115,7 +126,7 @@ export function BillingBreakdown({ breakdown, total, state, hasClosing = true, o
           </div>}
           <div className="billing-section">
             <h3>Visitas do mês</h3>
-            {breakdown.visits?.length ? <ul className="billing-visits">{breakdown.visits.map(visit => <li key={visit.id}><VisitCalculation visit={visit} modality={breakdown.modality} /></li>)}</ul> : <p className="billing-note">Nenhuma visita no mês.</p>}
+            {breakdown.visits?.length ? <ul className="billing-visits">{breakdown.visits.map(visit => <li key={visit.id}><VisitCalculation visit={visit} modality={breakdown.modality} parts={partsByEntry.get(visit.id) ?? []} /></li>)}</ul> : <p className="billing-note">Nenhuma visita no mês.</p>}
           </div>
           <div className="billing-section">
             <h3>Fechamento das linhas</h3>
@@ -255,7 +266,7 @@ export default function Overview({ shared }) {
             </article>
           </div>
           <p className="mb-4 text-sm leading-relaxed text-soft">Horas de faixas (líquidas) descontam refeições; horas registradas (brutas) são o tempo antes desse desconto. As faixas podem incluir visitas sem cobrança adicional e não incluem visitas sem vigência.</p>
-          <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents }} total={summary.totals.amountCents} state={summary.hasClosing === false ? null : summary.state} hasClosing={summary.hasClosing !== false} onOpenEntries={() => shared.openModule('entries')} open={overviewBreakdownOpen} onOpenChange={setOverviewBreakdownOpen} />
+          <BillingBreakdown breakdown={{ ...summary.breakdown, partsTotalCents: summary.partsTotalCents, parts: summary.parts }} total={summary.totals.amountCents} state={summary.hasClosing === false ? null : summary.state} hasClosing={summary.hasClosing !== false} onOpenEntries={() => shared.openModule('entries')} open={overviewBreakdownOpen} onOpenChange={setOverviewBreakdownOpen} />
           {summary.totals.totalMinutes === 0 && (summary.breakdown?.workedMinutes ?? 0) > 0 && (
             <p className="mb-4 rounded-lg border border-line px-4 py-3 text-xs text-muted">
               Sem vigência aplicada: {hours(summary.breakdown.workedMinutes)} registradas não entram nas faixas porque não há tarifa para classificá-las. Cadastre uma vigência em Parâmetros para ver a divisão normal/extra/especial.

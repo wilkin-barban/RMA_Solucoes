@@ -65,6 +65,9 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
       ['Especial', visit.specialMinutes, visit.schedule.specialRateCents]
     ].map(([name, minutes, rate]) => { const text = rateLabel(minutes, rate); return text ? `${name} ${text}` : null; }).filter(Boolean).join(' · ') : ''
   }));
+  // Each part names the visit it was changed in: the summary's visits carry the dates, keyed by
+  // the same entry id the parts already reference, in the live summary and in the frozen snapshot.
+  const visitDates = new Map(visits.filter(visit => visit?.id && visit?.date).map(visit => [visit.id, visit.date]));
   const fee = breakdown?.retainerFeeCents;
   const notes = ['A vigência é selecionada pela data de início de cada visita.', 'Arredondamento por visita: meio centavo para cima. As faixas são agregadas antes do arredondamento e podem diferir da soma das visitas.'];
   if (summary.partsTotalCents) notes.push('O total inclui os custos das peças registradas no período.');
@@ -118,7 +121,9 @@ export function invoiceModel(summary, { clientName, closing = {} }) {
     // H33: the parts are listed one by one, from the same frozen snapshot the totals come from, so a
     // closed month keeps the items it was closed with. An amount is only printed when it is a stored
     // integer number of cents; anything else is named as unavailable instead of being invented.
-    parts: (summary.parts ?? []).map(part => ({ name: partName(part.name), costCents: Number.isSafeInteger(part.costCents) ? part.costCents : null })),
+    // Each part also carries the date of the visit it belongs to, crossed by entry id, so the reader
+    // sees which day the part was changed; a part whose visit is not in the summary keeps no date.
+    parts: (summary.parts ?? []).map(part => ({ name: partName(part.name), costCents: Number.isSafeInteger(part.costCents) ? part.costCents : null, date: visitDates.get(part.entryId) ?? null })),
     bands: bandRows,
     retainerFeeCents: modality === 'RETAINER_WITH_INCLUDED_VISITS' ? fee : null,
     includedVisits, visitRows, includedQuota: retainer ? breakdown?.includedVisits ?? null : null,
@@ -310,17 +315,20 @@ export function buildClosingPdf({ clientName, clientCnpj, closing, summary }) {
   if (model.partsTotalCents) breakdownRow(['Peças', '', '', BRL(model.partsTotalCents)]);
   breakdownRow(['Total a faturar', '', '', BRL(model.totalCents)], { total: true });
 
-  // H33: the client reads what each part cost, not only the parts total.
+  // H33: the client reads what each part cost, not only the parts total. Each part also names the
+  // day of the visit it was changed in, crossed from the same summary, so the section answers when
+  // each part entered the month, not only what it cost.
   if (model.parts.length) {
     section('Peças');
     const partRow = table([
-      { x: left, width: width - 112, align: 'left', label: 'Peça' },
+      { x: left, width: width - 182, align: 'left', label: 'Peça' },
+      { x: right - 182, width: 70, align: 'left', label: 'Visita' },
       moneyColumn
     ]);
     for (const part of model.parts) {
       font('Helvetica', 9.5, SLATE);
-      const nameHeight = doc.heightOfString(part.name, { width: width - 112 - pad });
-      partRow([part.name, part.costCents == null ? 'não disponível' : BRL(part.costCents)],
+      const nameHeight = doc.heightOfString(part.name, { width: width - 182 - pad });
+      partRow([part.name, part.date ? dateBR(part.date) : '—', part.costCents == null ? 'não disponível' : BRL(part.costCents)],
         nameHeight > doc.currentLineHeight(true) ? { heights: [nameHeight] } : {});
     }
   } else if (!model.partsTotalCents) { doc.y += 5; line('Peças: nenhuma peça registrada no período.', { gap: 2 }); }
