@@ -62,6 +62,16 @@ test('missing schedule errors retain the actionable detail returned by the API',
   assert.match(quotaShift, /Cadastre uma vigência/);
 });
 
+test('duplicate visit errors name the existing visit returned by the API', () => {
+  const duplicate = parameterError({ payload: { error: 'duplicate_visit', message: 'Já existe uma visita com a mesma data, o mesmo horário e o mesmo tipo: 14/09/2026, das 09:00 às 10:00.', detail: 'Edite a visita existente em vez de criar outra.' } });
+  assert.match(duplicate, /14\/09\/2026/);
+  assert.match(duplicate, /09:00/);
+  assert.match(duplicate, /edite a visita existente/i);
+  const fallback = parameterError({ payload: { error: 'duplicate_visit' } });
+  assert.match(fallback, /mesma data, o mesmo horário e o mesmo tipo/);
+  assert.doesNotMatch(fallback, /Não foi possível concluir a operação/);
+});
+
 test('billing errors explain the cause and action', () => {
   for (const code of ['missing_rate_schedule', 'closed_month_immutable', 'coverage_gap', 'duplicate_effective_from', 'last_rate_schedule', 'client_trashed']) {
     const message = parameterError({ payload: { error: code } });

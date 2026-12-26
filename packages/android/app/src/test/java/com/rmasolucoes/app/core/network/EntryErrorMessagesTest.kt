@@ -47,6 +47,19 @@ class EntryErrorMessagesTest {
     }
 
     @Test
+    fun duplicateVisitQuotesTheServerMessageAndNamesTheVisit() {
+        val message = EntryErrorMessages.forError(
+            "duplicate_visit",
+            "Já existe uma visita com a mesma data, o mesmo horário e o mesmo tipo: 14/09/2026, das 09:00 às 10:00.",
+            null,
+        )
+        assertTrue(message.contains("14/09/2026"))
+        assertTrue(message.contains("09:00"))
+        val fallback = EntryErrorMessages.forError("duplicate_visit")
+        assertTrue(fallback.contains("mesma data, o mesmo horário e o mesmo tipo"))
+    }
+
+    @Test
     fun unknownCodesFallBackToTheSharedCatalogue() {
         assertEquals(AuthErrorMessages.UNKNOWN, EntryErrorMessages.forError("something_new"))
         assertEquals(

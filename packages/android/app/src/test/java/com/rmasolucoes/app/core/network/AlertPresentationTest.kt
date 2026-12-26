@@ -68,6 +68,14 @@ class AlertPresentationTest {
         )
         assertEquals("Outra visita ficaria sem vigência", quota.title)
         assertTrue(quota.body.contains("10/12/2026"))
+
+        val duplicate = EntryAlerts.alert(
+            "duplicate_visit",
+            "Já existe uma visita com a mesma data, o mesmo horário e o mesmo tipo: 14/09/2026, das 09:00 às 10:00.",
+            null,
+        )
+        assertEquals("Visita repetida", duplicate.title)
+        assertTrue(duplicate.body.contains("14/09/2026"))
     }
 
     @Test

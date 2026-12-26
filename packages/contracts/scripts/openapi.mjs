@@ -602,7 +602,7 @@ const document = {
     post: {
       operationId: 'createEntry',
       summary: 'Create a service entry (lançamento)',
-      description: 'The save calculates the visit inside its own transaction before persisting: a chargeable visit on a date no rate schedule covers is rejected with 409 missing_rate_schedule and nothing is stored, while an included, unbilled (sem cobrança) or absent visit on such a date is stored at R$ 0,00. The answer carries the calculated amountCents so the caller never re-reads the row to price it. Repeating a create with an already stored clientUuid answers 200 with idempotent true and the stored entry. A month that already left DRAFT refuses the write (409 closed_month_immutable); a retainer save that would push an earlier visit out of the included quota without a covering schedule answers 409 quota_shift_requires_rate. chargeTreatment is required on FIXED_MONTHLY contracts and refused elsewhere; a holiday flag on a date that is not a registered holiday answers 400 invalid_holiday; equipment of another client answers 400 equipment_client_mismatch.',
+      description: 'The save calculates the visit inside its own transaction before persisting: a chargeable visit on a date no rate schedule covers is rejected with 409 missing_rate_schedule and nothing is stored, while an included, unbilled (sem cobrança) or absent visit on such a date is stored at R$ 0,00. The answer carries the calculated amountCents so the caller never re-reads the row to price it. Repeating a create with an already stored clientUuid answers 200 with idempotent true and the stored entry. A month that already left DRAFT refuses the write (409 closed_month_immutable); a retainer save that would push an earlier visit out of the included quota without a covering schedule answers 409 quota_shift_requires_rate. An exact repetition of a stored visit — same contract, date, start, end and attendance type — is refused with 409 duplicate_visit naming the visit that already exists; two services on the same day with their own schedules stay allowed. chargeTreatment is required on FIXED_MONTHLY contracts and refused elsewhere; a holiday flag on a date that is not a registered holiday answers 400 invalid_holiday; equipment of another client answers 400 equipment_client_mismatch.',
       requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/EntrySaveInput' } } } },
       responses: {
         201: { description: 'Created entry with its calculated amount', content: { 'application/json': { schema: { $ref: '#/components/schemas/EntrySaveResult' } } } },
@@ -610,7 +610,7 @@ const document = {
         400: { description: 'invalid_request, invalid_holiday, duplicate_equipment, charge_treatment_not_supported, charge_treatment_required or equipment_client_mismatch' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found: the contract does not exist' },
-        409: { description: 'closed_month_immutable, quota_shift_requires_rate or missing_rate_schedule' }
+        409: { description: 'closed_month_immutable, quota_shift_requires_rate, duplicate_visit or missing_rate_schedule' }
       }
     }
   },
@@ -645,14 +645,14 @@ const document = {
     put: {
       operationId: 'updateEntry',
       summary: 'Update a service entry',
-      description: 'Same validation and in-transaction calculation as create: moving the visit to a date no schedule covers is rejected with 409 missing_rate_schedule and the stored entry is left untouched. The answer carries the recalculated amountCents. A month that already left DRAFT refuses the write (409 closed_month_immutable).',
+      description: 'Same validation and in-transaction calculation as create: moving the visit to a date no schedule covers is rejected with 409 missing_rate_schedule and the stored entry is left untouched. An edit that would land the visit exactly on another visit of the same contract (same date, start, end and attendance type) is refused with 409 duplicate_visit; saving a visit with its own unchanged slot is not a duplicate of itself. The answer carries the recalculated amountCents. A month that already left DRAFT refuses the write (409 closed_month_immutable).',
       requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/EntrySaveInput' } } } },
       responses: {
         200: { description: 'Updated entry with its recalculated amount', content: { 'application/json': { schema: { $ref: '#/components/schemas/EntrySaveResult' } } } },
         400: { description: 'invalid_request, invalid_holiday, duplicate_equipment, charge_treatment_not_supported, charge_treatment_required or equipment_client_mismatch' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found' },
-        409: { description: 'closed_month_immutable, quota_shift_requires_rate or missing_rate_schedule' }
+        409: { description: 'closed_month_immutable, quota_shift_requires_rate, duplicate_visit or missing_rate_schedule' }
       }
     },
     delete: {

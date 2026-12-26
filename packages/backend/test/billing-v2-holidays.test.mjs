@@ -54,7 +54,10 @@ test('legacy manual holidays and idempotent retries remain safe when the calenda
     const afterMove = await app.inject({ method:'GET', url:`/api/entries/${old.json().id}/calculation`, headers });
     assert.equal(afterMove.json().normalMinutes,60);
     await app.inject({ method:'POST', url:'/api/holidays', headers, payload:{ date:'2027-04-21', name:'Tiradentes', scope:'national' } });
-    const otherPayload = entryPayload({ contractId, date:'2027-04-21', start:'08:00', end:'09:00', holiday:false });
+    // Its own slot, distinct from the moved visit above (08:00-09:00): an exact
+    // repetition of that visit is now refused as duplicate_visit, and this test
+    // only needs a second stored visit of its own to mark as legacy.
+    const otherPayload = entryPayload({ contractId, date:'2027-04-21', start:'10:00', end:'11:00', holiday:false });
     const other = await app.inject({ method:'POST', url:'/api/entries', headers, payload:otherPayload });
     db.prepare('UPDATE service_entries SET holiday_legacy=1 WHERE id=?').run(other.json().id);
     const newlyMarked = await app.inject({ method:'PUT', url:`/api/entries/${other.json().id}`, headers, payload:{ ...otherPayload, holiday:true } });
