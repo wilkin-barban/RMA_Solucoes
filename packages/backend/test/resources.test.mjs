@@ -731,6 +731,26 @@ test('equipment with visit history cannot move to another client', async () => {
   } finally { await app.close(); }
 });
 
+test('B3: an exact equipment name duplicate under one client is refused, on create and on rename', async () => {
+  const { app, headers, clientId, equipmentId } = await setup();
+  try {
+    const duplicate = await app.inject({ method: 'POST', url: '/api/equipments', headers, payload: { clientId, name: 'Forno Ramalhos' } });
+    assert.equal(duplicate.statusCode, 409);
+    assert.equal(duplicate.json().error, 'equipment_name_duplicated');
+    assert.match(duplicate.json().message, /Já existe um equipamento com este nome/);
+    const other = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Outro cliente', cnpj: '11222333000181' } });
+    assert.equal(other.statusCode, 201);
+    assert.equal((await app.inject({ method: 'POST', url: '/api/equipments', headers, payload: { clientId: other.json().id, name: 'Forno Ramalhos' } })).statusCode, 201, 'the same name under another client is fine');
+    const second = await app.inject({ method: 'POST', url: '/api/equipments', headers, payload: { clientId, name: 'Máquina de gelo' } });
+    assert.equal(second.statusCode, 201);
+    const renamed = await app.inject({ method: 'PUT', url: `/api/equipments/${second.json().id}`, headers, payload: { clientId, name: 'Forno Ramalhos' } });
+    assert.equal(renamed.statusCode, 409);
+    assert.equal(renamed.json().error, 'equipment_name_duplicated');
+    const kept = await app.inject({ method: 'PUT', url: `/api/equipments/${equipmentId}`, headers, payload: { clientId, name: 'Forno Ramalhos', category: 'flow' } });
+    assert.equal(kept.statusCode, 200, 'keeping its own name is not a duplicate');
+  } finally { await app.close(); }
+});
+
 test('scoped list queries reject invalid ids instead of returning every record', async () => {
   const { app, headers } = await setup();
   try {

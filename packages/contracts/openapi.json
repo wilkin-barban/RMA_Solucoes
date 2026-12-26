@@ -1503,7 +1503,7 @@
       "post": {
         "operationId": "createEquipment",
         "summary": "Create an equipment for a client",
-        "description": "category is free text and defaults to other. Validation failures answer 400 invalid_request with the Zod issues; an unknown client answers 404 not_found.",
+        "description": "category is free text and defaults to other. Validation failures answer 400 invalid_request with the Zod issues; an unknown client answers 404 not_found; an exact name already used by another equipment of the same client answers 409 equipment_name_duplicated.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1553,6 +1553,9 @@
           },
           "404": {
             "description": "not_found: the client does not exist"
+          },
+          "409": {
+            "description": "equipment_name_duplicated: the client already has an equipment with this name"
           }
         }
       }
@@ -1572,7 +1575,7 @@
       "put": {
         "operationId": "updateEquipment",
         "summary": "Update an equipment",
-        "description": "Moving an equipment that already has visits to a different client is refused with 409 equipment_has_entries; a name or category change is always allowed. Validation failures answer 400 invalid_request with the Zod issues.",
+        "description": "Moving an equipment that already has visits to a different client is refused with 409 equipment_has_entries; a name that another equipment of the target client already uses is refused with 409 equipment_name_duplicated; a category change is always allowed. Validation failures answer 400 invalid_request with the Zod issues.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1624,7 +1627,7 @@
             "description": "not_found"
           },
           "409": {
-            "description": "equipment_has_entries: the equipment has visits and cannot change client"
+            "description": "equipment_has_entries or equipment_name_duplicated"
           }
         }
       },

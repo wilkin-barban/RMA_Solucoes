@@ -89,6 +89,10 @@ export default function Equipment({ shared }) {
   const [detailError, setDetailError] = useState('');
   const [editForm, setEditForm] = useState(null);
   const [editNotice, setEditNotice] = useState('');
+  // B3 (auditoria 2026-12): create/edit refusals (above all the duplicate-name
+  // 409) read inline beside their own form; load and delete keep the modal.
+  const [createError, setCreateError] = useState('');
+  const [editError, setEditError] = useState('');
   const [error, setError] = useErrorState();
   const dialog = useDialog();
   const loadToken = useRef(0);
@@ -125,25 +129,25 @@ export default function Equipment({ shared }) {
 
   async function create(event) {
     event.preventDefault();
-    setError('');
+    setError(''); setCreateError('');
     try {
       const created = await api.createEquipment({ clientId, name, category });
       setName(''); await load(); refreshScope(); refreshData?.();
       if (created?.id) setSelectedId(created.id);
-    } catch (problem) { setError(parameterError(problem)); }
+    } catch (problem) { setCreateError(parameterError(problem)); }
   }
 
   async function update(event) {
     event.preventDefault();
     if (!selectedId || !editForm) return;
-    setError('');
+    setError(''); setEditError('');
     try {
       const updated = await api.updateEquipment(selectedId, { clientId, name: editForm.name, category: editForm.category });
       setDetail(previous => previous ? { ...previous, ...updated } : previous);
       setEditForm({ name: updated.name, category: updated.category });
       setEditNotice('Equipamento atualizado.');
       await load();
-    } catch (problem) { setError(parameterError(problem)); }
+    } catch (problem) { setEditError(parameterError(problem)); }
   }
 
   async function remove(item) {
@@ -161,7 +165,7 @@ export default function Equipment({ shared }) {
   function select(item) {
     setSelectedId(item.id);
     setEditForm({ name: item.name, category: item.category });
-    setEditNotice('');
+    setEditNotice(''); setEditError('');
   }
 
   function resetEdit() {
@@ -245,13 +249,14 @@ export default function Equipment({ shared }) {
           <p className="mt-1 text-xs text-muted">A máquina fica disponível para seleção nos lançamentos deste cliente.</p>
         </div>
         <div className="equipment-form-fields">
-          <label className="text-xs text-muted">Máquina<input className="field mt-1" required maxLength="200" placeholder="Ex.: Forno Turbo 1" value={name} onChange={event => setName(event.target.value)} /></label>
+          <label className="text-xs text-muted">Máquina<input className="field mt-1" required maxLength="200" placeholder="Ex.: Forno Turbo 1" value={name} onChange={event => { setCreateError(''); setName(event.target.value); }} /></label>
           <label className="text-xs text-muted">Categoria<select className="field mt-1" value={category} onChange={event => setCategory(event.target.value)}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
           <span className="grid gap-1">
             <button data-support-target="equipment-add" className="btn btn-primary" type="submit" disabled={!name.trim()} aria-describedby={!name.trim() ? 'equipment-add-reason' : undefined}>Adicionar à frota</button>
             {!name.trim() && <span id="equipment-add-reason" className="text-xs text-muted">Informe o nome da máquina para adicionar à frota.</span>}
           </span>
         </div>
+        {createError && <p className="inline-message inline-message--danger" role="alert">{createError}</p>}
       </form>
 
       {selected && <section className="panel equipment-detail mb-4" aria-labelledby="equipment-detail-title">
@@ -272,9 +277,10 @@ export default function Equipment({ shared }) {
           <form id="equipment-edit-form" onSubmit={update} className="equipment-detail-section">
             <div className="equipment-section-head"><h3>Identificação</h3><span>Nome e categoria</span></div>
             <div className="equipment-edit-fields">
-              <label className="text-xs text-muted">Nome<input className="field mt-1" required maxLength="200" value={editForm?.name ?? ''} onChange={event => { setEditNotice(''); setEditForm(previous => ({ ...previous, name: event.target.value })); }} /></label>
-              <label className="text-xs text-muted">Categoria<select className="field mt-1" value={editForm?.category ?? selected.category} onChange={event => { setEditNotice(''); setEditForm(previous => ({ ...previous, category: event.target.value })); }}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+              <label className="text-xs text-muted">Nome<input className="field mt-1" required maxLength="200" value={editForm?.name ?? ''} onChange={event => { setEditNotice(''); setEditError(''); setEditForm(previous => ({ ...previous, name: event.target.value })); }} /></label>
+              <label className="text-xs text-muted">Categoria<select className="field mt-1" value={editForm?.category ?? selected.category} onChange={event => { setEditNotice(''); setEditError(''); setEditForm(previous => ({ ...previous, category: event.target.value })); }}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
             </div>
+            {editError && <p className="inline-message inline-message--danger" role="alert">{editError}</p>}
           </form>
 
           <div className="equipment-detail-section equipment-history">
