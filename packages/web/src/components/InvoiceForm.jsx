@@ -57,6 +57,26 @@ export default function InvoiceForm({ closing, onSaved, differenceMessageId }) {
   const [dueDate, setDueDate] = useState(closing?.dueDate ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // What the fields are compared against: the invoice registered on the closing, replaced by
+  // the exact server answer after a successful save in this instance. The parents key this
+  // form by closing, number and total only, so a dates-only correction keeps the instance
+  // mounted; this snapshot, not the remount, is what disables the button again after saving.
+  const [savedSnapshot, setSavedSnapshot] = useState(null);
+  const registered = savedSnapshot ?? (hasInvoice ? {
+    number: closing.invoiceNumber,
+    totalCents: Math.round(closing.invoiceTotalCents),
+    issuedAt: closing.invoiceIssuedAt ?? '',
+    dueDate: closing.dueDate ?? '',
+  } : null);
+  // An unparseable total counts as a change, so the button stays available and the submit
+  // keeps reporting the format error exactly as before. Without a registered invoice the
+  // form is always submittable, as it was.
+  const typedTotalCents = parseBrlCents(settleCostInput(total));
+  const dirty = !registered
+    || number.trim() !== registered.number
+    || typedTotalCents !== registered.totalCents
+    || issuedAt !== registered.issuedAt
+    || dueDate !== registered.dueDate;
   const inFlight = useRef(false);
   // A response is only useful for the instance that started it: once this form unmounts
   // (scope change, reopen, reload) its result must never reach the parent closing.
@@ -93,6 +113,11 @@ export default function InvoiceForm({ closing, onSaved, differenceMessageId }) {
     try {
       const saved = await api.registerInvoice(closingId, { number: number.trim(), totalCents, issuedAt, ...(dueDate ? { dueDate } : {}) });
       if (!mounted.current || token !== generation.current) return;
+      // The saved values are the new comparison baseline: the button disables again at once,
+      // and the due date field shows the effective date the server stored (it derives one
+      // from the contract term when the field is left empty).
+      setSavedSnapshot({ number: saved.invoiceNumber, totalCents: saved.invoiceTotalCents, issuedAt: saved.invoiceIssuedAt, dueDate: saved.dueDate ?? '' });
+      setDueDate(saved.dueDate ?? '');
       // Report the exact closing this request was opened for; the parent rejects it if the
       // closing was replaced by a scope change, reopen or reload in the meantime.
       onSaved?.(closing, saved);
@@ -110,7 +135,7 @@ export default function InvoiceForm({ closing, onSaved, differenceMessageId }) {
   return (
     <section aria-labelledby="invoice-section-title">
       <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-line-soft pb-2">
-        <h2 id="invoice-section-title" className="text-sm font-semibold text-text">Fatura externa</h2>
+        <h2 id="invoice-section-title" className="text-sm font-semibold text-text">Fatura externa da Receita Federal</h2>
         <span className="text-xs text-muted">Emitida fora do sistema</span>
       </div>
       {hasInvoice
@@ -140,7 +165,7 @@ export default function InvoiceForm({ closing, onSaved, differenceMessageId }) {
                 <input id="invoice-issued-at" className="field mt-1" type="date" required value={issuedAt} onChange={event => setIssuedAt(event.target.value)} />
               </label>
               <BrDateField id="invoice-due-date" label="Vencimento (opcional)" value={dueDate} required={false} onChange={setDueDate} />
-              <button data-support-target="closing-save-invoice" className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy}><BusyLabel busy={busy} busyText="Salvando…">Salvar fatura</BusyLabel></button>
+              <button data-support-target="closing-save-invoice" className="btn btn-primary text-xs sm:col-span-2 sm:justify-self-start" type="submit" disabled={busy || !dirty}><BusyLabel busy={busy} busyText="Salvando…">Salvar fatura</BusyLabel></button>
               {error && <p className="sm:col-span-2 inline-message inline-message--danger" role="alert">{error}</p>}
             </form>}
     </section>
