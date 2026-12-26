@@ -118,3 +118,41 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin 26353463455a5ceb222ab303cf7aa727da571d2b
           timeout --kill-after=5s 120s bash scripts/test-api-upstream-isolated.sh --isolated-test-daemon
+
+  # Android (auditoria 2026-12, B7): the app's 59 Kotlin unit tests used to run
+  # only by hand on a workstation, so a red suite — or a version bump forgotten
+  # in build.gradle.kts — reached the release flow unnoticed. This job compiles
+  # the app, runs the unit tests and builds the debug APK on every push and PR,
+  # and checks that the version the APK carries is the one build.gradle.kts
+  # declares. Comparing against the published latest-release belongs to the
+  # release flow, not to CI, and stays out on purpose.
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v7
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests and debug APK
+        working-directory: packages/android
+        run: ./gradlew testDebugUnitTest assembleDebug
+      - name: The APK version matches build.gradle.kts
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle_file=packages/android/app/build.gradle.kts
+          declared_name=$(grep -oP 'versionName\s*=\s*"\K[^"]+' "$gradle_file")
+          declared_code=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' "$gradle_file")
+          aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
+          badging=$("$aapt" dump badging packages/android/app/build/outputs/apk/debug/app-debug.apk)
+          apk_name=$(grep -oP "versionName='\K[^']+" <<<"$badging")
+          apk_code=$(grep -oP "versionCode='\K[^']+" <<<"$badging")
+          echo "build.gradle.kts: $declared_name ($declared_code) - APK: $apk_name ($apk_code)"
+          test "$declared_name" = "$apk_name" && test "$declared_code" = "$apk_code"
