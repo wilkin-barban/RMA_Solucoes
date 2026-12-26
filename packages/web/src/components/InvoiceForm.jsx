@@ -12,7 +12,13 @@ import { BusyLabel } from './SaveFeedback.jsx';
 // write off money still owed. A larger invoice is the official document and the amount to
 // collect, so it warns and lets the closing advance.
 export function InvoiceDifferenceMessage({ closing, id, className = 'mt-1', correctInModule = false }) {
-  if (!closing || closing.state === 'DRAFT' || closing.differenceCents == null) return null;
+  if (!closing || closing.state === 'DRAFT') return null;
+  // Billing requires the registered external invoice (server rule, mirrored from Android):
+  // in SENT without one, this panel is the visible reason the advance stays disabled.
+  if (closing.state === 'SENT' && (!closing.invoiceNumber || closing.invoiceTotalCents == null)) {
+    return <p id={id} className={`${className} inline-message inline-message--danger`} role="alert">Registre a fatura externa antes de marcar o fechamento como faturado.</p>;
+  }
+  if (closing.differenceCents == null) return null;
   // The API returns the difference against the frozen snapshot total, so the snapshot
   // total is recovered from the invoice instead of recalculating the month here.
   const frozenCents = closing.invoiceTotalCents != null ? closing.invoiceTotalCents - closing.differenceCents : null;

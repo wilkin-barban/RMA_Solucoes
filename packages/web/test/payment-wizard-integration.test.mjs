@@ -404,6 +404,22 @@ test('the draft and sent steps keep their transition actions without the payment
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 
+test('the sent step without an external invoice blocks billing and shows why', async () => {
+  const original = globalThis.fetch;
+  const sent = { ...baseClosing, state: 'SENT', invoiceNumber: null, invoiceTotalCents: null, invoiceIssuedAt: null, dueDate: null, differenceCents: null, matchesTotal: null };
+  const server = wizardServer({ closings: [sent], detail: { ...baseDetail, ...sent } });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderWizard(scope());
+  try {
+    await reachClosingStep(container);
+    const next = nextButton(container);
+    assert.equal(next.disabled, true, 'billing stays blocked until the external invoice is registered');
+    assert.equal(next.getAttribute('aria-describedby'), 'wizard-invoice-difference');
+    assert.equal(container.querySelector('#wizard-invoice-difference')?.textContent, 'Registre a fatura externa antes de marcar o fechamento como faturado.');
+    assert.deepEqual(server.writes(), [], 'no transition is attempted while billing is blocked');
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
 test('a client without a complete CNPJ sends the operator to Parameters before paying', async () => {
   const original = globalThis.fetch;
   const server = wizardServer();

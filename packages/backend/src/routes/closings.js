@@ -217,6 +217,11 @@ export function registerClosings(app, { db }) {
         if (parsed.data.to === 'PAID') return { status: 409, body: { error: 'payment_validation_required', message: 'Registre o pagamento pelo endpoint de pagamento do fechamento.', paymentEndpoint: `/api/closings/${row.id}/payment` } };
         const summary = summarizeMonth(db, row.contract_id, row.month);
         if (parsed.data.to === 'BILLED') {
+          // Billing requires the registered external invoice (product rule, Wilkin 25/12/2026):
+          // without it there is no official document to bill against. This mirrors the
+          // payment endpoint's own invoice_required guard below; the below-total check
+          // still applies once an invoice exists.
+          if (!row.invoice_number || row.invoice_total_cents == null) return { status: 409, body: { error: 'invoice_required', message: 'Registre a fatura externa antes de marcar o fechamento como faturado.' } };
           const mismatch = invoiceBelowTotal(row.invoice_total_cents, summary.totals.amountCents);
           if (mismatch) return { status: 409, body: mismatch };
         }

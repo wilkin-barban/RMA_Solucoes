@@ -184,9 +184,11 @@ export default function ClosingWizard({ shared, onClose, onSuccess }) {
   // While the payment form owns this closing the dialog is busy for every exit: Cancelar and
   // Voltar are disabled, Escape and the backdrop are ignored, and no next action is offered.
   const blocked = busy || paymentLocked;
-  // Only a smaller external invoice blocks billing, exactly like the backend and the closing
-  // module: a larger one is the official document and the amount to collect (reauditoria 17/12).
-  const billingBlocked = closing?.state === 'SENT' && closing?.differenceCents != null && closing.differenceCents < 0;
+  // Billing is blocked in SENT while there is no registered external invoice, or while the
+  // registered one is smaller than the assessed total, exactly like the backend and the
+  // closing module: a larger one is the official document and the amount to collect
+  // (reauditoria 17/12).
+  const billingBlocked = closing?.state === 'SENT' && (!closing?.invoiceNumber || closing?.invoiceTotalCents == null || (closing?.differenceCents != null && closing.differenceCents < 0));
   const canAdvance = !(step === 3 && closing && !transitions[closing.state]) && !paymentLocked;
   const detailReady = Boolean(closing) && detail?.id === closing.id;
   return <WizardDialog title="Fechamento assistido" subtitle="Confira o mês e execute a próxima ação disponível." step={step} busy={blocked} error={error} onClose={onClose} onBack={back} onNext={canAdvance ? next : undefined} nextDisabled={(step === 2 && !result) || (step === 3 && billingBlocked)} nextDescribedBy={step === 3 && billingBlocked ? 'wizard-invoice-difference' : undefined} nextLabel={step === 3 ? closing ? transitions[closing.state]?.[1] : 'Criar rascunho' : undefined}>

@@ -119,3 +119,20 @@ test('re-registering the identical invoice is a no-op: same answer, no event, no
     assert.deepEqual(actions, ['INVOICE_REGISTERED', 'INVOICE_CORRECTED']);
   } finally { await app.close(); }
 });
+
+test('billing requires the registered external invoice: SENT without one is refused and stays SENT', async () => {
+  const { app, headers, contractId } = await setup();
+  try {
+    await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, start: '08:00', end: '09:00' }) });
+    const id = (await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } })).json().id;
+    assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'SENT' } })).statusCode, 200);
+    const refused = await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'BILLED' } });
+    assert.equal(refused.statusCode, 409);
+    assert.equal(refused.json().error, 'invoice_required');
+    assert.equal(refused.json().message, 'Registre a fatura externa antes de marcar o fechamento como faturado.');
+    assert.equal((await app.inject({ method: 'GET', url: `/api/closings/${id}`, headers })).json().state, 'SENT', 'the closing stays SENT');
+    assert.equal((await app.inject({ method: 'PUT', url: `/api/closings/${id}/invoice`, headers, payload: { number: 'NF-1', totalCents: 20000, issuedAt: '2026-09-30' } })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'BILLED' } })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'GET', url: `/api/closings/${id}`, headers })).json().state, 'BILLED');
+  } finally { await app.close(); }
+});

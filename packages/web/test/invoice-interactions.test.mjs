@@ -591,7 +591,9 @@ test('invoice submit ignores a duplicate activation while the request is in flig
 
 test('the invoice panel keeps the existing advance and reopen controls working', async () => {
   const original = globalThis.fetch;
-  const sent = { ...withoutInvoice, state: 'SENT' };
+  // Legal path since 25/12/2026: billing requires the registered invoice, so the closing
+  // under test carries one (baseClosing) in SENT.
+  const sent = { ...baseClosing, state: 'SENT' };
   const server = closingFetch({
     closings: [sent],
     detail: { ...baseDetail, ...sent },
@@ -617,6 +619,20 @@ test('the invoice panel keeps the existing advance and reopen controls working',
     await settle();
     const reopen = server.calls.find(call => call.url === '/api/closings/closing-1/reopen');
     assert.deepEqual(reopen.body, { reason: 'Corrigir horas' });
+  } finally { globalThis.fetch = original; await unmount(container, root); }
+});
+
+test('a SENT closing without an external invoice cannot advance to billed and shows why', async () => {
+  const original = globalThis.fetch;
+  const sent = { ...withoutInvoice, state: 'SENT' };
+  const server = closingFetch({ closings: [sent], detail: { ...baseDetail, ...sent } });
+  globalThis.fetch = server.fetchStub;
+  const { container, root } = await renderClosing(sharedScope());
+  try {
+    const advance = buttonByText(container, 'Marcar como faturado');
+    assert.equal(advance.disabled, true, 'billing stays blocked until the external invoice is registered');
+    assert.equal(advance.getAttribute('aria-describedby'), 'closing-invoice-difference');
+    assert.equal(container.querySelector('#closing-invoice-difference')?.textContent, 'Registre a fatura externa antes de marcar o fechamento como faturado.');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });
 
