@@ -1,10 +1,10 @@
 # Guia da Central Noturna
 
-**Manual de operação da RMA Soluções: clientes, contratos, tarifas, equipamentos, lançamentos, peças e fotos, fechamento, pagamento, histórico, suporte e mascote.**
+**Manual de operação da RMA Soluções: clientes, contratos, tarifas, equipamentos, lançamentos, peças e fotos, fechamento, pagamento, histórico, suporte, mascote e o aplicativo Android.**
 
-**Versão 2.0 · 17 de dezembro de 2026**
+**Versão 2.1 · 25 de dezembro de 2026**
 
-> **Sobre as imagens:** todas as capturas são do painel atual, feitas numa instância de demonstração com dados fictícios marcados como "(demo)" — inclusive Minha conta, o formulário do mensal fixo, a confirmação de visita longa, a foto ampliada, o bloqueio de fatura menor e a mascote. As imagens antigas, de antes do módulo Suporte e da mascote, foram retiradas para não ensinar uma tela que já não existe.
+> **Sobre as imagens:** todas as capturas são das telas atuais — do painel web e do aplicativo Android (capítulo 15) —, feitas numa instância de demonstração com dados fictícios: os clientes **Mercado Bom Dia** e **Padaria Aurora** e os valores que aparecem nas telas são os exemplos usados em todo o guia. As imagens antigas, de antes do módulo Suporte e da mascote, foram retiradas para não ensinar uma tela que já não existe.
 
 ## Como usar este guia
 
@@ -47,6 +47,8 @@ Se você procura um botão, use esta tabela. Se está aprendendo o trabalho, sig
 5. Na **Visão geral**, com os mesmos seletores, confira horas e total.
 
 Se faltar uma informação, não invente um número para passar adiante.
+
+Quem trabalha no local do atendimento pode fazer o mesmo trabalho no **aplicativo Android** (capítulo 15): a conta é a mesma, os dados são os mesmos e o que é salvo num aparece no outro.
 
 # Capítulo 1 — Entrar na plataforma
 
@@ -168,6 +170,8 @@ Confira **cliente, contrato e mês** antes de digitar. Preencha data, tipo, iní
 
 A lista do mês mostra cada visita com data, máquina, tipo, horário e valor, e as ações **Peças**, **Editar** e excluir. Dois lançamentos no mesmo dia podem: cada visita tem o seu horário e é calculada separadamente. Se o técnico não parou para almoçar, não marque almoço. Lance a visita no mesmo dia, com o horário real — nem cobrando tempo que não existiu, nem inventando horas que não foram registradas.
 
+**A conta do mês fica debaixo do total.** Quando o mês tem peças ou mensalidade/abono, uma linha logo abaixo do total do mês mostra de onde ele vem, parte por parte: **Mensalidade** (ou **Abono**) **+ Visitas + Peças**, cada uma com o seu valor. E a visita que tem peça mostra, debaixo do valor dela, a anotação **+ peças R$ …**: o valor da visita continua sendo só as horas dela — a peça entra no total do mês, e é essa anotação que liga uma coisa à outra. Se a soma das visitas da lista ficar menor que o total do mês, confira essa linha antes de procurar erro: quase sempre a diferença é uma peça. Vale igual no painel e no aplicativo.
+
 ## 5.1 Como a hora é classificada
 
 | Dia | Horas |
@@ -214,6 +218,8 @@ O caminho, passo a passo: **1)** associe a máquina ao lançamento — sem ela, 
 
 Para subir, use **Adicionar foto Antes** ou **Adicionar foto Depois** e escolha o arquivo: o contador sobe e a miniatura aparece no quadro. Para apagar só uma foto, use o **Excluir** dela; as outras não mudam.
 
+No **aplicativo Android** (capítulo 15), a foto pode ser tirada na hora, com a câmera do próprio aplicativo, sem sair dele: toque em **Adicionar** no lado (Antes ou Depois), abra a câmera, toque em **Tirar foto** e confira a foto grande — **Usar foto** guarda e **Tirar outra** repete. A foto tirada entra no mesmo quadro e conta no mesmo limite de 5 por lado; também dá para escolher uma foto que já está no celular, e o aplicativo pergunta se ela é do Antes ou do Depois. Se a permissão da câmera for negada, o aplicativo avisa e a escolha pela galeria continua funcionando.
+
 Cada peça aceita até **5 fotos de Antes e 5 de Depois**, em JPEG ou PNG de até **10 MB** cada. O sistema confere o conteúdo real do arquivo: PDF renomeado para .jpg é recusado.
 
 **A foto amplia:** use **Ampliar** para ver a foto grande e **Baixar foto** para guardar o arquivo. Excluir uma foto apaga também o arquivo, de vez.
@@ -234,9 +240,9 @@ Criar o rascunho **não** congela o mês. O rascunho é vivo: corrigir uma visit
 
 O **PDF do rascunho** também é vivo e traz a faixa "Documento de conferência — não é fatura definitiva". Se você corrigir o mês depois de gerar o PDF, o arquivo antigo fica desatualizado: gere de novo.
 
-## 7.2 Enviar, fatura externa e a regra da diferença
+## 7.2 Enviar, a Fatura externa da Receita Federal e a regra da diferença
 
-Ao enviar para conferência, o mês congela e libera o registro da fatura externa — o documento oficial emitido fora do sistema. Informe número, total, emissão e, se quiser, o **vencimento** (opcional).
+Ao enviar para conferência, o mês congela e libera o registro da **Fatura externa da Receita Federal** — a fatura oficial do mês, emitida na Receita Federal, fora do sistema. Informe número, total, emissão e, se quiser, o **vencimento** (opcional).
 
 - **Fatura igual:** pode marcar como faturado.
 - **Fatura menor que o apurado:** fica registrada como evidência, mas **bloqueia** marcar como faturado e pagar, enquanto faltar valor a cobrar. O painel mostra um único aviso claro com a diferença.
@@ -246,7 +252,7 @@ Existe **um só** registro de fatura por mês: não há "fatura complementar". C
 
 **Ordem certa para corrigir a fatura:** em **Enviado** ou **Faturado**, corrija direto na tela. Em **Pago**, primeiro reabra com motivo, envie de novo para conferência e só então corrija — em rascunho, o sistema não aceita fatura.
 
-É possível marcar como faturado sem fatura registrada, mas o **pagamento fica bloqueado** até a fatura existir e não ser menor que o apurado.
+**Sem a fatura salva, o Marcar como faturado fica bloqueado.** O fechamento é um ciclo, e um passo depende do anterior: primeiro salva-se a **Fatura externa da Receita Federal** — e ela não pode ser menor que o apurado —; só então o **Marcar como faturado** libera; e só depois do faturado é que se registra o **pagamento**.
 
 ![Fatura menor que o apurado, dados demo: um único aviso com a diferença e Marcar como faturado bloqueado](assets/13-fatura-menor.png)
 
@@ -274,6 +280,8 @@ Podem aparecer **dois totais**: o **Total a faturar** em destaque é o total **c
 O pagamento é manual, integral e igual ao total da fatura externa: valor recebido, CNPJ do pagador igual ao do cliente e referência PIX nunca usada. Sem CNPJ do cliente, sem fatura, ou com fatura menor que o apurado, o pagamento é bloqueado.
 
 O dinheiro acontece fora do sistema, no banco; os três dados são o que faz o registro servir de comprovante. Valor igual ao total da fatura evita dar como pago o que o cliente ainda deve — não há pagamento parcial nem arredondado. CNPJ do pagador igual ao do cliente garante que o dinheiro veio de quem devia. Referência PIX única impede contabilizar o mesmo comprovante duas vezes. Se o cliente pagou valor diferente, resolva a fatura antes de registrar o pagamento. O PDF interno é opcional: serve de conferência e de resumo para enviar, não é nota fiscal.
+
+Hoje esse registro é sempre manual, como descrito acima. Há um plano de automatizá-lo, com o sistema lendo a fatura e o comprovante — está no **Apêndice D**, como desenvolvimento futuro, ainda sem data. Enquanto ele não chega, o caminho é este capítulo.
 
 ## 7.6 Reabrir com motivo
 
@@ -377,7 +385,7 @@ Nas sessões abertas, **Encerrar** desconecta aquela sessão na hora; na sessão
 
 ![Módulo Suporte atual, com a mascote no canto](assets/07-soporte.png)
 
-Em **Suporte** ficam: **Suporte técnico** (e-mail e página profissional de quem fez o sistema), **Guia da Central Noturna** (este guia em PDF — o arquivo é o da **versão instalada** no painel, não uma busca automática da "mais nova"), **Aplicativo Android** (o cartão mostra a versão mais nova do aplicativo para celular e o botão para baixar e instalar; enquanto a primeira versão não é publicada, ele avisa que ela está em preparação) e **Mascote** (mostrar, esconder e dar nome). Quem administra o painel vê ainda cartões de configuração do ajudante inteligente; quem só opera não precisa mexer neles.
+Em **Suporte** ficam: **Suporte técnico** (e-mail e página profissional de quem fez o sistema), **Guia da Central Noturna** (este guia em PDF — o arquivo é o da **versão instalada** no painel, não uma busca automática da "mais nova"), **Aplicativo Android** (o cartão mostra a versão mais nova do aplicativo para celular e o botão para baixar e instalar; o capítulo 15 explica como o aplicativo funciona) e **Mascote** (mostrar, esconder e dar nome). Quem administra o painel vê ainda cartões de configuração do ajudante inteligente; quem só opera não precisa mexer neles.
 
 ## O que a mascote faz — e os limites
 
@@ -441,6 +449,10 @@ Chame uma pessoa quando não conseguir entrar, um erro se repetir, um total não
 
 **A foto amplia?** Sim: **Ampliar** e **Baixar foto**. Até 5 por lado, JPEG/PNG de até 10 MB. As fotos não vão no PDF do fechamento.
 
+**Existe aplicativo para celular?** Sim: o aplicativo Android (capítulo 15) faz o mesmo trabalho do painel, com a mesma conta e os mesmos dados. Só a mascote e a conversa do Suporte ficam no painel web.
+
+**A foto da peça pode ser tirada na hora?** No aplicativo, sim: **Adicionar**, câmera, **Tirar foto** e **Usar foto** (capítulos 6 e 15). No painel aberto no navegador do celular, depende do aparelho e do navegador.
+
 **Esqueci de cadastrar o feriado e marquei a caixa Feriado.** A caixa não cria feriado: cadastre a data em Parâmetros primeiro. Ativar ou desativar feriado recalcula meses abertos.
 
 **Início igual ao fim registra 24 horas?** Não: cobra 0 minutos e não avisa. Use os horários reais.
@@ -466,21 +478,108 @@ Chame uma pessoa quando não conseguir entrar, um erro se repetir, um total não
 | **Abono** | Valor mensal com visitas incluídas; incluída se lança como Cobrado. |
 | **Mensal fixo** | Mensalidade cobre as visitas comuns; Cobrado + Extra cobra à parte. |
 | **Rascunho** | Mês vivo, ainda corrigível; congela no envio. |
-| **Fatura externa** | Documento oficial emitido fora do sistema, registrado como referência. |
+| **Fatura externa da Receita Federal** | A fatura oficial do mês, emitida na Receita Federal, fora do sistema; registra-se no fechamento. |
 | **Vigência** | Preços e pausas do contrato a partir de uma data. |
 | **Divergência** | Diferença entre a fatura externa e o total apurado. |
+
+# Capítulo 15 — O aplicativo Android
+
+**Menu: aplicativo Central Noturna, na tela do celular.**
+
+Além do painel no navegador, a Central Noturna tem um **aplicativo para celular Android**. É a mesma conta e são os mesmos dados: o que você salva no aplicativo aparece no painel, e o que salva no painel aparece no aplicativo. Dá para fazer no aplicativo o mesmo trabalho dos outros capítulos — clientes, contratos e vigências, equipamentos, lançamentos, peças e fotos, fechamento, histórico, lixeira, feriados e a sua conta. A versão atual do aplicativo é a **1.2.5**.
+
+Este capítulo não repete as regras: elas são as mesmas dos capítulos de cada assunto, e aqui ele mostra **as telas do celular**, com exemplos nos clientes deste guia — o **Mercado Bom Dia** (abono) e a **Padaria Aurora** (por hora).
+
+## 15.1 Baixar e atualizar
+
+Para instalar pela primeira vez, abra o painel no computador, entre em **Suporte** e use o cartão **Aplicativo Android**: ele mostra a versão mais nova e o botão para baixar e instalar.
+
+Quando sai uma versão nova, o aplicativo avisa sozinho: um cartão **Atualização disponível** aparece no **Início** e em **Minha conta**. Toque em **Baixar atualização** — a versão nova baixa em segundo plano — e, quando o cartão disser que está pronta, toque em **Instalar**. Atualizar não apaga nada: a sessão e os dados continuam.
+
+Este guia também está dentro do aplicativo: em **Minha conta**, o cartão **Guia de primeiros passos** tem o botão **Baixar guia (PDF)** — a captura está na seção 15.2.
+
+## 15.2 Entrar: a sessão e a biometria
+
+A entrada é com o mesmo e-mail e a mesma senha do painel. A diferença é a sessão: no aplicativo ela **não tem o limite de 8 horas do painel** (capítulo 1) e o aplicativo só pede a senha de novo se a senha ou o e-mail da conta forem trocados. No uso normal, você abre o aplicativo e já está dentro.
+
+Ao abrir, o aplicativo pode pedir o desbloqueio com a **biometria do aparelho** — a impressão digital ou o rosto que o celular já conhece. É esta tela:
+
+![Tela de entrada do aplicativo: a sessão guardada pede o desbloqueio com a biometria; abaixo, o botão para entrar com e-mail e senha.](assets/15-android-entrada.png)
+
+A biometria só abre a sessão que já está guardada; ela não substitui a senha. Se a biometria falhar ou não estiver cadastrada no aparelho, toque em **Entrar com e-mail e senha** e preencha o formulário — o mesmo do painel:
+
+![Formulário de entrada do aplicativo, com o mesmo e-mail e a mesma senha do painel web.](assets/16-android-login.png)
+
+Quem liga e desliga a biometria é você, em **Mais → Minha conta**: a chave **Desbloqueio por biometria** fica na mesma tela das suas sessões, da troca de senha e do cartão **Sobre o app**, que mostra a versão instalada — na captura, a **1.2.5**. O restante de Minha conta funciona como no painel (capítulo 12).
+
+![Minha conta no aplicativo: as sessões, a chave da biometria, a versão instalada e o cartão do guia em PDF.](assets/25-android-conta.png)
+
+## 15.3 As telas do aplicativo
+
+A barra de baixo tem quatro destinos: **Início**, **Lançamentos**, **Fechamento** e **Mais**. Em quase todas as telas, o botão redondo **(+)**, no canto de baixo, cria o item daquela tela — uma visita, um cliente, uma peça.
+
+**Início** é a primeira tela: o total apurado do mês, as pendências que pedem atenção e os seus clientes com o total de cada um. Na captura, dezembro soma **R$ 5.361,00** nos dois clientes — é o mesmo número que o painel mostra, porque os dados são os mesmos.
+
+![Tela inicial do aplicativo: o total do mês, uma pendência do Mercado Bom Dia e os clientes com os totais.](assets/17-android-inicio.png)
+
+**Lançamentos** mostra as visitas do mês do cliente e do contrato escolhidos no topo da tela, com os botões **‹ Anterior** e **Próximo ›** para trocar de mês. O cartão roxo traz o **Total do mês** e, logo abaixo do total, a **linha da composição**: de onde o total sai.
+
+![Lançamentos do Mercado Bom Dia em dezembro: o total do mês e a linha da composição logo abaixo.](assets/18-android-lancamentos.png)
+
+**Exemplo — conferir a conta do mês sem abrir o painel.** Na captura, o Mercado Bom Dia fechou dezembro com **R$ 1.640,00**, e a linha da composição explica o total: **Abono R$ 800,00 · Visitas R$ 720,00 · Peças R$ 120,00**. A visita de 2 de dezembro aparece com **incluída** e **R$ 0,00** — ela usou a cota do abono — e com o acréscimo **+ Peças R$ 120,00** da peça trocada nela; o botão **Peças** da visita abre as fotos dela (seção 15.5). Como a cota, as visitas excedentes e as peças entram na conta é a regra do capítulo 8: aqui, basta ler a linha. Repare também no aviso no topo: o mês já foi **enviado para conferência** (capítulo 7), por isso a tela não deixa alterar as visitas.
+
+**Exemplo — registrar uma visita.** Com o cliente, o contrato e o mês na tela, toque no botão **(+)** : o formulário **Novo atendimento** já abre nesse cliente e nesse contrato. Preencha a data, o tipo da visita, o início e o fim, as pausas e as máquinas atendidas. Antes de salvar, confira a faixa **Como este total foi calculado — prévia da visita**, no fim do formulário: ela mostra as horas por faixa e o valor enquanto você preenche. Na captura, a visita da Padaria Aurora cai no dia 1º de janeiro, feriado, e a prévia mostra as 9 horas na faixa **Especial** — as faixas e os tipos de visita são os dos capítulos 5 e 6.
+
+![Formulário de visita do aplicativo, já aberto na Padaria Aurora, com a prévia do cálculo no fim da tela.](assets/19-android-nova-visita.png)
+
+**A ficha do cliente** fica em **Mais → Clientes → nome do cliente**. É nela que moram os contratos do cliente — com o botão **Vigências** de cada um — e os equipamentos dele. Cadastrar e editar seguem os capítulos 3 e 4; a tela do celular só muda o caminho.
+
+![Ficha do Mercado Bom Dia no aplicativo: o contrato de abono, as vigências e os equipamentos, com o botão redondo (+).](assets/20-android-ficha-cliente.png)
+
+**Fechamento** reúne o mês em trabalho: o **Total apurado**, a situação e o **Resumo do mês** — horas, abono, visitas incluídas e excedentes e as peças, item a item. Na captura, o resumo do Mercado em dezembro confere com a linha da composição de Lançamentos: são os mesmos **R$ 1.640,00** vistos de outro jeito. Enviar, registrar a fatura externa e marcar o pagamento são os passos do capítulo 7.
+
+![Fechamento do Mercado Bom Dia em dezembro: o total apurado, a situação (Enviado) e o resumo do mês.](assets/21-android-fechamento.png)
+
+Em **Mais** ficam também **Histórico** (capítulo 9), **Lixeira** (capítulo 11) e **Feriados** (capítulo 6), com as mesmas regras do painel.
+
+## 15.4 Quando algo dá errado: a janela de aviso
+
+Quando um salvamento não dá certo ou uma ação não pode ser feita, o motivo aparece numa **janela no meio da tela**, com o que aconteceu e o que fazer. Leia e toque em **Entendi** para fechar; algumas janelas têm **Ver detalhes**, quando há mais informação para mostrar. A janela aparece onde você está olhando: não é preciso rolar a tela até o topo para encontrar o aviso.
+
+**Exemplo.** Na Padaria Aurora, a visita de 5 de janeiro tem a peça **Resistência do forno** lançada nela. Ao tentar **Excluir** essa visita, o aplicativo mostra a janela da captura: **Este lançamento possui peças vinculadas e não foi excluído.** A visita continua lá — para excluí-la, seria preciso excluir a peça antes (capítulo 6).
+
+![A janela de aviso do aplicativo: excluir a visita com peças é recusado, e o motivo aparece no meio da tela.](assets/24-android-erro.png)
+
+Os erros de preenchimento continuam **debaixo do campo** que precisa de correção — por exemplo, um CNPJ que já existe. Nada mudou nas regras: mudou só onde o aviso aparece.
+
+## 15.5 Fotos das peças com a câmera
+
+A tela **Peças** de uma visita — botão **Peças** no cartão da visita, em Lançamentos — mostra cada peça com o nome, a máquina, o valor e os quadros **Antes** e **Depois** com as fotos. Na captura, a peça da visita de 5 de janeiro da Padaria Aurora, com uma foto de cada lado:
+
+![Tela de peças da visita: a Resistência do forno, com as fotos do Antes e do Depois.](assets/22-android-pecas.png)
+
+Para fotografar sem sair do aplicativo, toque no botão **(+)** desta tela e escolha **Foto de antes** ou **Foto de depois**: a câmera do próprio aplicativo abre, com os botões **Tirar foto** e **Cancelar**. Na primeira vez, o celular pede a permissão da câmera — é só permitir. Também dá para mandar uma foto que já está no celular, em **Foto da galeria**. Conferir a foto grande, **Usar foto** ou **Tirar outra**, o limite de 5 fotos por lado e o que acontece ao excluir uma foto são os mesmos do painel: estão no capítulo 10.
+
+## 15.6 O que o aplicativo não tem
+
+Duas coisas ficam **só no painel web**:
+
+- A **mascote flutuante** e a conversa dela (capítulo 13).
+- O módulo **Suporte** com o chat do ajudante.
+
+O resto — inclusive este guia em PDF, em **Minha conta** — está no aplicativo.
 
 # Apêndice A — No celular
 
 ![Painel atual no celular, menu horizontal](assets/08-movil.png)
 
-No celular o menu é **horizontal**, no topo, e as telas viram uma coluna; tabelas largas rolam para o lado. Ao adicionar foto, o celular pode oferecer a câmera ou os arquivos — isso depende do aparelho e do navegador, não é garantido pelo painel. Se a mascote cobrir um botão, arraste-a para outro canto.
+Este apêndice é sobre o **painel web aberto no navegador do celular**. Para trabalhar no celular, prefira o **aplicativo Android** (capítulo 15), feito para essa tela. No navegador, o menu é **horizontal**, no topo, e as telas viram uma coluna; tabelas largas rolam para o lado. Ao adicionar foto, o celular pode oferecer a câmera ou os arquivos — isso depende do aparelho e do navegador, não é garantido pelo painel. Se a mascote cobrir um botão, arraste-a para outro canto.
 
 # Apêndice B — O que já está no painel e o que está pendente
 
 Versões antigas deste guia listavam como "futuro" coisas que **já existem**: estados do fechamento em português, contrato mensal fixo, busca e filtros do Histórico, calendário inicial de feriados oficiais, pausas configuráveis na vigência, CNPJ alfanumérico, foto ampliada, PDF com logo e o módulo Suporte com a mascote. Tudo isso está descrito nos capítulos, como funciona hoje.
 
-Pendências reais, sem promessa de data: o comportamento de visita com início igual ao fim (hoje cobra 0 minutos — capítulo 5.2) e um teto de custo para o modo livre da mascote (hoje não configurado — capítulo 13). Quando algo mudar, o capítulo correspondente será reescrito e a versão deste guia, atualizada.
+Pendências reais, sem promessa de data: o comportamento de visita com início igual ao fim (hoje cobra 0 minutos — capítulo 5.2), um teto de custo para o modo livre da mascote (hoje não configurado — capítulo 13) e a leitura automática da fatura e do comprovante de pagamento para fechar o mês sem digitação (Apêndice D — ainda em definição com o cliente). Quando algo mudar, o capítulo correspondente será reescrito e a versão deste guia, atualizada.
 
 # Apêndice C — Contato e "se algo der errado"
 
@@ -497,4 +596,18 @@ O canal do painel é o cartão **Suporte técnico**, em Suporte: e-mail de Wilki
 | Foto recusada | JPEG/PNG de verdade, até 10 MB. |
 | Total não bate | Cliente, contrato e mês; depois tipo da visita, cota do abono, tratamento do mensal fixo, pausas, feriado e peças. |
 
-*Guia da Central Noturna · Versão 2.0 · 17 de dezembro de 2026. Todas as capturas são do painel atual, com dados demo.*
+# Apêndice D — Desenvolvimento futuro: fatura e pagamento automáticos
+
+> **Leia com atenção:** nada neste apêndice está funcionando hoje. É um desenvolvimento **planejado**, descrito aqui para o cliente saber o que está sendo preparado. Enquanto ele não for implantado, o trabalho continua exatamente como nos capítulos 7 e 14, com o registro manual da fatura e do pagamento.
+
+Hoje, o fechamento pede digitação em duas pontas: os dados da fatura externa (número, total e datas) e os dados do pagamento (valor, CNPJ do pagador e referência PIX). O plano é o sistema **ler os documentos** e preencher essas duas etapas sozinho:
+
+1. A fatura oficial continua sendo emitida fora do sistema, na **Receita Federal**, como é hoje.
+2. Em vez de digitar os dados da fatura, o operador vai **enviar ou importar o PDF dela** no fechamento do mês.
+3. Quando o cliente pagar, o operador vai **enviar ou importar o PDF do comprovante de pagamento do banco**.
+4. O sistema vai **ler os dois PDFs com a ajuda da inteligência artificial já configurada** no sistema (a mesma tecnologia do ajudante do Suporte) e preencher sozinho: número, total e datas da fatura; valor recebido, CNPJ do pagador e referência do pagamento.
+5. Antes de fechar, o sistema confere as **mesmas regras de hoje**: a fatura não pode ser menor que o total apurado (7.2); o valor pago precisa ser o total da fatura; o CNPJ do pagador precisa ser o do cliente; e a referência PIX não pode ter sido usada antes. Conferindo tudo, o mês é marcado como faturado e pago **sem digitação**. Se alguma coisa não conferir, o sistema **avisa e espera** a conferência manual, como acontece hoje com a fatura divergente: nada é fechado sozinho com dado divergente.
+
+**Em que pé está:** o desenho está pronto, mas a implantação está **aguardando a definição, junto com o cliente, de como ele quer que esse fluxo funcione** — por onde os PDFs vão chegar, quem envia cada documento e o que conferir antes de o mês fechar. Sem essa definição combinada, **não há data prometida**. Quando a novidade for implantada e testada, os capítulos 7 e 14 serão reescritos e a versão deste guia, atualizada.
+
+*Guia da Central Noturna · Versão 2.1 · 25 de dezembro de 2026. Todas as capturas são do painel atual, com dados demo.*
