@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { verifyPassword } from '../auth.js';
 import { createCandidateStore, createProviderBuckets, deepSeek, decryptKey, encryptKey, guideContent, guidesByLanguage, masterKey, masterKeyState } from '../services/support.js';
-import { DEFAULT_MASTER, buildAskMessages, parseProviderAnswer, classifyIntent, helpAction, hasPersonalData, hasSecretMention, helpModule, helpTopic } from '../services/support-ask.js';
+import { DEFAULT_MASTER, buildAskMessages, parseProviderAnswer, classifyIntent, helpAction, hasPersonalData, hasSecretMention, helpModule, helpTopic, localAskRoute } from '../services/support-ask.js';
 import { auditContext } from '../services/request-context.js';
 
 const guide = new URL('../../../../docs/central-noturna-guia-primeiros-passos.pdf', import.meta.url);
@@ -417,6 +417,10 @@ export function registerSupport(app,{db,config,fetcher}) {
         en:{privacy:'Remove customer data from the question (full name, e-mail, phone or document). Free mode does not send it to the provider.',scope:'I can only help with Central Noturna: pending items for the selected contract, the next step or the module tutorial. For anything else, contact support.',select:'Select a customer, contract and month so I can check pending items.',pending:list=>`Pending items in the selected scope: ${list.join('; ')}.`,nextStep:step=>`Next step from the panel: ${step}.`,clear:'The selected scope has no pending items.',act:a=>({create:'To create:',review:'To review:',send:'To send:',invoice:'To invoice:'})[a]??'',paid:'The month is paid: there are no pending items.',secret:'For your safety, never share passwords, codes or tokens in this chat. Contact technical support through an official channel.',unavailable:'Free mode needs the configured provider. Use the module tutorial.',clarify:'I could not confirm that answer now. Rephrase the question or open the module tutorial.',help:text=>`Module guidance: ${text}`,greeting:'Hello! I can help with pending items for the selected contract, the next step or the module tutorial.'}
       }[language];
       if(hasPersonalData(text))return {source:'local',reason:'privacy',answer:local.privacy};
+      const localRoute=localAskRoute(module,text)?.kind;
+      if(localRoute==='cnpj')return {source:'local',reason:'guide',answer:'O CNPJ identifica a empresa no cadastro e vincula o cliente ao contrato e à emissão de notas. É uma explicação geral, não uma consulta ao cadastro.'};
+      if(localRoute==='guide')return {source:'local',reason:'guide',answer:guideContent[module]};
+      if(['privacy','clarify','scope'].includes(localRoute))return {source:'local',reason:localRoute,answer:local[localRoute]};
       const intent=classifyIntent(text);
       if(intent==='other')return {source:'local',reason:'scope',answer:local.scope};
       // R8-OBS-16: a greeting is answered locally with a single rate-limit bucket; it
