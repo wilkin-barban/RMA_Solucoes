@@ -20,7 +20,14 @@ export function buildApp({ config = loadConfig(), db, audit, supportFetch = glob
   const database = db ?? openDatabase(config.databasePath);
   // The body limit must cover the largest upload the API accepts (a 10 MB part photo plus its
   // multipart envelope). A smaller global limit silently overrides the route-level one.
-  const app = Fastify({ logger: config.production ? { redact: ['req.headers.authorization', 'req.headers.cookie'] } : false, bodyLimit: 12 * 1024 * 1024 });
+  // trustProxy trusts only the internal networks, never the world: the API is reachable
+  // solely through the web container's nginx, itself reached only through the public
+  // edge proxy (portfolio-nginx), and both append the peer address they observed to
+  // X-Forwarded-For. Walking the header from the right, every hop inside our own Docker
+  // networks is private and trusted, and the walk stops at the first public address —
+  // the client address the edge itself appended. Entries a client forged further left
+  // are never reached, so a spoofed X-Forwarded-For cannot mint a fresh IP identity.
+  const app = Fastify({ logger: config.production ? { redact: ['req.headers.authorization', 'req.headers.cookie'] } : false, bodyLimit: 12 * 1024 * 1024, trustProxy: config.trustProxy });
   app.setErrorHandler((error, request, reply) => {
     const statusCode = error.statusCode ?? 500;
     const exposed = statusCode < 500 || error.exposeDetail === true;
