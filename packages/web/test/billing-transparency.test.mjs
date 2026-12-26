@@ -82,7 +82,7 @@ test('billing errors explain the cause and action', () => {
 
 test('category legend names every bar color and its meaning', () => {
   const html = renderToStaticMarkup(React.createElement(module.exports.CategoryLegend, { totals: { normalMinutes: 90, extraMinutes: 20, specialMinutes: 10, totalMinutes: 120 } }));
-  for (const text of ['Normal', 'Extra', 'Especial', 'faixa diurna padrão', 'faixa estendida', 'noturno avançado, domingos e feriados', '#4C8FB0', '#E86F1A', '#8ED9B6', '75%', '16.7%', '8.3%']) assert.ok(html.includes(text), text);
+  for (const text of ['Normal', 'Extra', 'Especial', 'faixa diurna padrão', 'faixa estendida', 'noturno avançado, domingos e feriados', 'var(--color-band-normal)', 'var(--color-accent)', 'var(--color-success)', '75%', '16.7%', '8.3%']) assert.ok(html.includes(text), text);
 });
 
 test('status guide explains every closing state and marks the current one', () => {

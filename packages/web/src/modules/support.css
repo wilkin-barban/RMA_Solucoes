@@ -56,16 +56,16 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.support-launcher{transition:none}}
 .support-launcher:active{cursor:grabbing}
 .support-launcher:focus-visible{outline:2px solid var(--color-accent-soft);outline-offset:3px}
-.support-flyout{position:fixed;display:flex;flex-direction:column;overflow:hidden;padding:0;background:var(--color-card-deep);border:1px solid var(--color-line-soft);border-radius:.85rem;box-shadow:0 12px 32px #0008}
+.support-flyout{position:fixed;display:flex;flex-direction:column;overflow:hidden;padding:0;background:var(--color-card-deep);border:1px solid var(--color-line-soft);border-radius:.85rem;box-shadow:var(--shadow-pop)}
 .support-chat-head{display:flex;gap:.5rem;align-items:center;padding:.6rem .7rem;border-bottom:1px solid var(--color-line-soft)}
 .support-chat-head .support-mascot-art{width:2rem;height:2rem;flex:none}
 .support-chat-head h2{flex:1;min-width:0;margin:0;font-size:.88rem}
-.support-chat-head .btn{padding:.3rem .55rem;font-size:.75rem}
-.support-greeting{margin:.6rem .7rem 0;font-size:.75rem;line-height:1.4;color:var(--color-muted)}
+.support-chat-head .btn{padding:.3rem .55rem;font-size:var(--text-xs)}
+.support-greeting{margin:.6rem .7rem 0;font-size:var(--text-xs);line-height:1.4;color:var(--color-muted)}
 
 .support-mascot-art{position:relative;display:inline-block;vertical-align:middle;width:100%;height:100%;pointer-events:none}
 .support-mascot-motion,.support-mascot-pose{position:absolute;inset:0}
-.support-mascot-motion{filter:drop-shadow(0 2px 3px #0007);transform-origin:50% 55%}
+.support-mascot-motion{filter:drop-shadow(0 2px 3px rgba(0,0,0,.47));transform-origin:50% 55%}
 .support-mascot-pose{display:block;width:100%;height:100%;overflow:hidden}
 .support-mascot-pose[data-mirror="true"]{transform:scaleX(-1)}
 .support-mascot-wave,.support-mascot-pleased{opacity:0}
@@ -117,11 +117,11 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-nudge{position:fixed;z-index:16;width:min(17rem,calc(100vw - 2rem));max-height:calc(100dvh - 1rem);overflow-y:auto;display:grid;gap:.5rem;background:var(--color-card-deep);border-left:3px solid var(--color-accent);box-shadow:var(--shadow-pop);padding:.7rem;font-size:.85rem}
 .support-nudge-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
 .support-nudge-head .btn{flex:none}
-.support-nudge .btn{font-size:.8rem}
+.support-nudge .btn{font-size:var(--text-xs)}
 .support-radar-items{display:grid;gap:.35rem;margin:.15rem 0;list-style:none;padding:0}
 .support-radar-items .btn{text-align:left;width:100%}
 .support-radar-items small{opacity:.85}
-.support-radar-more{margin:.1rem 0 0;font-size:.8rem;color:var(--color-muted)}
+.support-radar-more{margin:.1rem 0 0;font-size:var(--text-xs);color:var(--color-muted)}
 [data-support-marked="true"]{outline:3px solid var(--color-accent-soft)!important;outline-offset:4px;scroll-margin:1rem}
 .support-guide-status{position:fixed;left:50%;transform:translateX(-50%);bottom:max(.75rem,env(safe-area-inset-bottom));width:max-content;max-width:min(32rem,calc(100vw - 7rem));padding:.6rem .85rem;color:var(--color-text);background:var(--color-card-deep);border:1px solid var(--color-accent-soft);border-radius:.7rem;pointer-events:none;font-size:.82rem}
 .support-report{margin:.5rem 0;resize:vertical}
@@ -134,7 +134,7 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-message-group{display:flex;flex-direction:column;gap:.3rem}
 .support-message{max-width:88%;padding:.42rem .6rem;border-radius:.8rem;overflow-wrap:anywhere;white-space:pre-wrap;font-size:.82rem;line-height:1.35;animation:support-message-in .18s ease-out}
 .support-message p{margin:0}
-.support-message time{display:block;margin-top:.18rem;font-size:.75rem;color:var(--color-muted);text-align:right}
+.support-message time{display:block;margin-top:.18rem;font-size:var(--text-xs);color:var(--color-muted);text-align:right}
 .support-message--user{align-self:flex-end;background:var(--color-chat-user);color:var(--color-text);border-bottom-right-radius:.2rem}
 .support-message--mascot{align-self:flex-start;background:var(--color-chat-mascot);border-bottom-left-radius:.2rem;display:grid;grid-template-columns:auto 1fr;gap:.4rem;align-items:start}
 .support-message--mascot time{text-align:left}
@@ -160,7 +160,7 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-command-wrap{position:relative;display:flex;flex:none}
 /* R8-OBS-13: in-flow menu, never covering the greeting/transcript. */
 .support-command-menu{display:grid;gap:.15rem;padding:.3rem;border:1px solid var(--color-line-strong);border-radius:.6rem;background:var(--color-field-deep)}
-.support-command-menu button{padding:.5rem .6rem;border:0;border-radius:.4rem;background:transparent;color:var(--color-text);font:inherit;font-size:.8rem;text-align:left}
+.support-command-menu button{padding:.5rem .6rem;border:0;border-radius:.4rem;background:transparent;color:var(--color-text);font:inherit;font-size:var(--text-xs);text-align:left}
 .support-command-menu button:hover,.support-command-menu button:focus-visible{background:var(--color-chat-mascot)}
 .support-privacy{display:block;margin-top:.35rem;padding:.55rem .7rem;border:1px solid var(--color-warn-line);border-radius:8px;background:var(--color-warn-bg);color:var(--color-warn);font-size:.8125rem;line-height:1.5}
 /* Footer note of the mascot chat: it sits after the composer, outside the
@@ -200,17 +200,17 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 
 .support-origin{display:inline-block;color:var(--color-soft);font-size:.8125rem;font-weight:600}
 
-.support-tutorial{position:fixed;left:max(1rem,env(safe-area-inset-left));bottom:max(5.2rem,env(safe-area-inset-bottom));width:min(24rem,calc(100vw - 2rem));max-height:min(60vh,30rem);overflow-y:auto;z-index:40;display:grid;gap:.5rem;padding:.9rem;background:var(--color-card-deep);box-shadow:0 6px 26px #0009}
+.support-tutorial{position:fixed;left:max(1rem,env(safe-area-inset-left));bottom:max(5.2rem,env(safe-area-inset-bottom));width:min(24rem,calc(100vw - 2rem));max-height:min(60vh,30rem);overflow-y:auto;z-index:40;display:grid;gap:.5rem;padding:.9rem;background:var(--color-card-deep);box-shadow:0 6px 26px rgba(0,0,0,.6)}
 .support-tutorial-head{display:flex;align-items:center;gap:.4rem;cursor:grab;touch-action:none;user-select:none}
 .support-tutorial-head:active{cursor:grabbing}
 .support-tutorial-grip{display:grid;place-items:center;color:var(--color-muted)}
-.support-tutorial-step{margin:0;font-size:.7rem;letter-spacing:.04em;text-transform:uppercase;color:var(--color-muted)}
+.support-tutorial-step{margin:0;font-size:var(--text-xs);letter-spacing:.04em;text-transform:uppercase;color:var(--color-muted)}
 .support-tutorial h3{margin:0;font-size:.95rem}
 .support-tutorial p{margin:0;font-size:.875rem;line-height:1.5}
 .support-tutorial-notice{position:fixed;left:max(1rem,env(safe-area-inset-left));bottom:max(1.6rem,env(safe-area-inset-bottom));margin:0;padding:.5rem .7rem;background:var(--color-card-hover);border-left:3px solid var(--color-accent);font-size:.875rem;line-height:1.5;z-index:41}
 .support-prompt-trial{margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--line)}
 .support-prompt-trial.is-approved{border-color:var(--color-success-line);background:rgba(47,125,79,.08)}
-.support-prompt-trial.is-rejected{border-color:#a33;background:rgba(170,51,51,.08)}
+.support-prompt-trial.is-rejected{border-color:var(--color-danger-line);background:rgba(170,51,51,.08)}
 .support-prompt-trial.is-rejected p{opacity:.72;font-style:italic}
 .support-prompt-trial small{display:block;margin-top:6px}
 
@@ -221,7 +221,7 @@ body:has([aria-modal="true"]) .rma-mascot{visibility:hidden;pointer-events:none}
 .support-prompt .support-actions{display:flex;flex-wrap:wrap;gap:.5rem}
 
 /* Idle repertoire: one short act at a time, inside the launcher box. */
-.support-mascot-idle-prop{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1;filter:drop-shadow(0 1px 1.5px #000c)}
+.support-mascot-idle-prop{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.8))}
 /* Acts enter and leave through the neutral pose, never by a hard cut: the
    pose and its prop fade/settle in (phase 'enter', IDLE_ENTER_MS in
    support-mascot-idle.mjs), and the whole act is re-rendered as an exit

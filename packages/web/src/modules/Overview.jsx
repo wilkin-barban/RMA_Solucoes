@@ -165,9 +165,9 @@ export function VisitCounts({ entries, state, hasClosing = true }) {
 export function CategoryLegend({ totals }) {
   return <ul className="category-legend" aria-label="Legenda das cores da participação por categoria">
     {[
-      ['Normal', '#4C8FB0', totals.normalMinutes, 'faixa diurna padrão'],
-      ['Extra', '#E86F1A', totals.extraMinutes, 'faixa estendida'],
-      ['Especial', '#8ED9B6', totals.specialMinutes, 'noturno avançado, domingos e feriados']
+      ['Normal', 'var(--color-band-normal)', totals.normalMinutes, 'faixa diurna padrão'],
+      ['Extra', 'var(--color-accent)', totals.extraMinutes, 'faixa estendida'],
+      ['Especial', 'var(--color-success)', totals.specialMinutes, 'noturno avançado, domingos e feriados']
     ].map(([label, color, minutes, meaning]) => <li key={label}>
       <span className="category-swatch" style={{ backgroundColor: color }} aria-hidden="true" />
       <span><strong>{label}</strong><small>{hours(minutes)} · {share(minutes, totals.totalMinutes)}% · {meaning}</small></span>
