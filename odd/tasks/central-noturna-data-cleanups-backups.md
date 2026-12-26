@@ -57,8 +57,18 @@ Nota histórica: esa misma noche Wilkin creó probando un cliente propio nuevo. 
 
 La comprobación independiente posterior al último borrado repitió clientes, integridad y claves foráneas en la base real. Producción quedó con API y web `healthy`, `/api/health` correcto y `/app/` 200.
 
+## Respaldo automático, cifrado y offsite (desde el 26/12/2026)
+
+- **Job:** `scripts/backup-rma.sh` (instalado en `~/.local/share/rma-backup/`, lanzador `~/.local/bin/rma-backup.sh`), cron diario de wilkin a las **03:37 -03**. Cada corrida crea un snapshot en línea del volumen `rma-data` con `scripts/backup-snapshot.cjs` (API de backup de SQLite, sin detener la API; integridad y FK verificados dentro del propio snapshot), copia completa de `data/photos` y de los snapshots de papelera, y `manifiesto.json` con conteos y SHA-256 (esquema `rma.volume-backup/v1`, con conciliación de referencias `stored_path`).
+- **Cifrado:** el conjunto se empaqueta y se cifra con GPG para una clave pública dedicada («RMA Solucoes respaldo automatico», RSA 3072, solo cifrado, sin caducidad ni frase de paso). La VPS guarda **solo la clave pública** (keyring propio del job): no puede descifrar. La clave privada vive únicamente en la PC Ubuntu (keyring de wilkin, con copia exportada en `~/archivo-seguro/rma-backup-key.asc`, permisos 600).
+- **Destinos:** local, `~/archivo-seguro/rma-backups-auto/` en la VPS, y **offsite**, `~/archivo-seguro/rma-backups-auto/` en la PC Ubuntu, por el enlace SSH/WireGuard ya autorizado. La corrida verifica que el tamaño remoto coincide con el local.
+- **Retención (ambos destinos):** todo conjunto de ≤7 días y, entre los de 8–35 días, el más reciente de cada semana ISO (≈7 diarios + 4 semanales); el conjunto más nuevo nunca se borra. Probada el 26/12/2026 con ficheros señuelo fechados: borró exactamente los que debían caer, en ambos destinos.
+- **Fallo visible:** cada corrida escribe `ESTADO.txt` en el directorio local de respaldos (`resultado: OK|FALLO`, conjunto y detalle); el log queda en `~/.local/share/rma-backup/backup.log`. La primera corrida del job ejercitó el camino de fallo (permiso del staging) y el marcador lo registró antes de corregirse el job.
+- **Ensayo de restauración (26/12/2026, ejecutado):** se tomó la copia **offsite** del conjunto `rma-20261226T180330Z`, se descifró en la Ubuntu y se verificó con `scripts/verify-restore.py`: integridad `ok`, 0 violaciones FK, 28 tablas y 891 filas idénticas al manifiesto, 6/6 fotos con SHA-256 correcto y apertura como imagen, y 6 referencias sin ningún archivo ausente. Contra producción viva en ese momento, la única diferencia fue `equipments` +3 (actividad posterior al instante del respaldo). El conjunto en claro se eliminó de la Ubuntu al terminar; quedan solo los conjuntos cifrados. Procedimiento repetible: descifrar en la Ubuntu → extraer → `verify-restore.py <dir>` → comparar conteos → borrar el claro.
+
 ## Dónde viven los backups
 
+- **Respaldos automáticos:** conjuntos `rma-*.tar.gpg` en `~/archivo-seguro/rma-backups-auto/` (VPS) y en la PC Ubuntu (offsite), con su `ESTADO.txt`; ver la sección anterior.
 - **Backups de limpieza:** directorios `pre-qa-cleanup-*` dentro de `/app/data/backups/` en el volumen Docker `rma-data`.
 - **Backups previos a despliegues recientes:** archivos `pre-deploy-*.db` en el mismo directorio; para el ciclo final constan `20261217T232836Z`, `20261218T004143Z` y `20261218T140545Z`.
 - **Snapshots antiguos:** no forman parte de ninguna limpieza ejecutada y siguen sujetos a decisión separada.
@@ -70,8 +80,11 @@ La comprobación independiente posterior al último borrado repitió clientes, i
 - **T2 | S2 | permanente** — Ningún borrado futuro sin restauración aislada probada antes de ejecutar.
 - **T3 | S6 | pendiente de decisión** — No podar snapshots/backups antiguos sin inventario y autorización separada.
 
+- **T4 | S2 | hecho** — Respaldo automático diario cifrado y offsite con ensayo de restauración ejecutado y documentado (26/12/2026); el ensayo se repite cuando cambie el mecanismo.
+
 ## Log
 
 - **L1:** La limpieza del 18/12 demuestra por qué el alcance debe leerse literalmente: el cliente propio de Wilkin no era QA y no se borró hasta que él lo nombró en una segunda decisión.
 - **L2:** Los manifiestos de los tres paquetes contienen inventario, huellas de preservados y resultado; son la evidencia primaria de estas operaciones.
 - **L3:** El panel final no es una base vacía: conserva íntegros los dos ejemplos reales/documentados que la guía usa para enseñar el sistema.
+- **L4:** El respaldo automático cierra el hueco A2 de la auditoría 2026-12 (T1 de `audit-remediation-2026-12.md`): hasta el 26/12/2026 solo había respaldos manuales previos a despliegues y limpiezas, sin programación ni copia fuera de la VPS. La primera corrida del job falló por permisos del staging y `ESTADO.txt` lo registró como FALLO antes de que nadie mirara el log: el mecanismo de fallo visible quedó probado por el propio tropiezo.
