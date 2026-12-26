@@ -10,6 +10,13 @@ export function registerTrash(app, { db, config }) {
   // operation could not be completed. Entry and closing children cascade from their parent.
   const purgeContract = id => {
     db.prepare('DELETE FROM notifications WHERE contract_id = ?').run(id);
+    // The per-user mailbox (user_notifications) points at the contract and at its
+    // closings with plain foreign keys, so its rows die first too: leaving them
+    // aborted the purge, and nulling the reference would keep a notice whose
+    // navigation target no longer exists.
+    db.prepare('DELETE FROM user_notifications WHERE contract_id = ?').run(id);
+    db.prepare(`DELETE FROM user_notifications WHERE closing_id IN
+      (SELECT id FROM monthly_closings WHERE contract_id = ?)`).run(id);
     // Parts (and their photos) reference entries without cascade, so they
     // die before the entries or the purge aborts on the foreign key.
     db.prepare(`DELETE FROM part_photos WHERE part_id IN
@@ -24,6 +31,9 @@ export function registerTrash(app, { db, config }) {
   // A client cannot outlive its equipment, parts or notifications either.
   const purgeClientRows = id => {
     db.prepare('DELETE FROM notifications WHERE client_id = ?').run(id);
+    // Mailbox notices addressed to the client die with it, for the same reason
+    // as in purgeContract; its contracts' notices are handled there.
+    db.prepare('DELETE FROM user_notifications WHERE client_id = ?').run(id);
     db.prepare('DELETE FROM part_photos WHERE part_id IN (SELECT id FROM parts WHERE client_id = ?)').run(id);
     db.prepare('DELETE FROM parts WHERE client_id = ?').run(id);
     db.prepare('DELETE FROM equipments WHERE client_id = ?').run(id);
