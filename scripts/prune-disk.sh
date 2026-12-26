@@ -51,6 +51,17 @@
 # successes), 1 when enumeration, revalidation execution or deletion failed for
 # at least one image, 2 on bad usage or a refused scope/retention override.
 # A failing `docker system df` is reported but never fatal.
+#
+# Wall time is part of the contract: deploy.sh runs this report under a fixed
+# 30s timeout right after a build, when the daemon is at its slowest, and a
+# report killed there is lost entirely. The enumeration therefore runs its
+# per-image inspects through a bounded parallel pool (results reassembled in
+# list order, with byte-identical messages) and the host-wide
+# `docker system df` snapshot starts in the background and is printed after
+# the enumeration, so the two overlap instead of adding up. The visible
+# report is unchanged: same sections in the same order, same messages, same
+# exit status, and the apply path (serial revalidation, one candidate at a
+# time) is untouched.
 set -uo pipefail
 
 # fd 3 is the trace channel: it survives the `2>&1` used inside command
@@ -69,6 +80,11 @@ KEEP_TAGGED="$FIXED_KEEP_TAGGED"
 APPLY=0
 VERBOSE=0
 DF_TIMEOUT=20
+# Bounded pool for the enumeration inspects (see the enumeration block): the
+# daemon charges a few hundred milliseconds of latency per CLI call on this
+# host, so inspecting serially costs ~0.3s per attributed image while a small
+# pool carries the same daemon work in a fraction of the wall time.
+INSPECT_JOBS=8
 
 usage() {
   cat <<'EOF'
@@ -205,10 +221,45 @@ label_value() {
 
 # ---------------------------------------------------------------------------
 # Host-wide disk snapshot. Informational only: a failure cannot fail this run.
-report_disk() {
-  local out
+#
+# The snapshot is the single most expensive call in this report on a loaded
+# daemon (it sizes every image, container, volume and build-cache entry on
+# the host), so it is started in the background here and only printed by
+# report_disk, once the enumeration has had the chance to overlap with it.
+# Its section still appears ahead of every other line of the report, exactly
+# where it has always been. Results travel through files, never a pipe a
+# surviving descendant could hold open (the same reasoning deploy.sh applies
+# to this report as a whole). If the private directory cannot be created,
+# report_disk falls back to running the snapshot inline at print time and
+# the enumeration falls back to serial inspects: today's behaviour.
+WORK_DIR=""
+DF_PID=""
+DF_EMITTED=0
+
+report_disk_start() {
   if ((VERBOSE)); then printf '+ docker system df\n' >&3; fi
-  if out="$(with_timeout docker system df 2>&1)"; then
+  WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/rma-prune-disk.XXXXXX" 2>/dev/null)" || WORK_DIR=""
+  [[ -n "$WORK_DIR" ]] || return 0
+  trap 'rm -rf -- "$WORK_DIR"' EXIT
+  ( with_timeout docker system df >"$WORK_DIR/df.out" 2>&1; printf '%s' "$?" >"$WORK_DIR/df.status" ) &
+  DF_PID=$!
+}
+
+report_disk() {
+  ((DF_EMITTED)) && return 0
+  DF_EMITTED=1
+  local out status
+  if [[ -n "$DF_PID" ]]; then
+    wait "$DF_PID" || true
+    out="$(cat "$WORK_DIR/df.out" 2>/dev/null)"
+    status="$(cat "$WORK_DIR/df.status" 2>/dev/null)"
+    if [[ "$status" == "0" ]]; then
+      printf 'prune-disk: host-wide disk usage (docker system df; not RMA-specific)\n'
+      while IFS= read -r line; do printf '  %s\n' "$line"; done <<<"$out"
+    else
+      warn "docker system df failed; host-wide totals unknown, continuing: $(tr '\n' ' ' <<<"$out")"
+    fi
+  elif out="$(with_timeout docker system df 2>&1)"; then
     printf 'prune-disk: host-wide disk usage (docker system df; not RMA-specific)\n'
     while IFS= read -r line; do printf '  %s\n' "$line"; done <<<"$out"
   else
@@ -216,7 +267,7 @@ report_disk() {
   fi
 }
 
-report_disk
+report_disk_start
 
 # ---------------------------------------------------------------------------
 # Enumerate every image that carries the exact project label. Anything without
@@ -224,6 +275,7 @@ report_disk
 listing="$(docker_cmd image ls -q --filter "label=${PROJECT_LABEL}=${PROJECT}" 2>&1)"
 listing_status=$?
 if ((listing_status != 0)); then
+  report_disk
   warn "could not list images for ${PROJECT_LABEL}=${PROJECT}: $(tr '\n' ' ' <<<"$listing")"
   exit 1
 fi
@@ -250,6 +302,7 @@ else
 fi
 
 if ((${#LABELED[@]} == 0)); then
+  report_disk
   note "no attributed dangling images for ${PROJECT_LABEL}=${PROJECT}; nothing to do"
   note "no tagged images for the tracked repositories (${REPOS[*]})"
   if ((ALL_DANGLING > 0)); then
@@ -262,17 +315,78 @@ fi
 # Inspect one image at a time: one uninspectable image must not hide the rest,
 # and every failure stays attributable to the image id it belongs to. The call is
 # never made with an empty argument list.
+#
+# The inspects run through a bounded pool of INSPECT_JOBS workers, each one
+# writing its image's combined output and exit status to its own slot files;
+# the results are then reassembled in list order, so the plan, the failure
+# messages and their order are exactly the serial ones. Only the wall time
+# changes: each docker CLI call carries a few hundred milliseconds of daemon
+# latency on this host, which is what used to push this report past the
+# deploy's timeout once the attributed set grew. The failure warnings are
+# printed after report_disk emits the host-wide snapshot, keeping the
+# report's sections in their usual order. Without a work directory the
+# enumeration is the original serial loop.
 INSPECT_FMT=$'{{.Id}}\t{{.Created}}\t{{.RepoTags}}\t{{json .Config.Labels}}'
+
+inspect_slot() {
+  local slot="$1" candidate_id="$2" record status
+  if record="$(docker_cmd image inspect --format "$INSPECT_FMT" "$candidate_id" 2>&1)"; then
+    status=0
+  else
+    status=$?
+  fi
+  printf '%s' "$record" >"$WORK_DIR/enum.$slot.out"
+  printf '%s' "$status" >"$WORK_DIR/enum.$slot.status"
+}
+
 inspect_out=""
 enumeration_failures=0
-for candidate_id in "${LABELED[@]}"; do
-  if record="$(docker_cmd image inspect --format "$INSPECT_FMT" "$candidate_id" 2>&1)"; then
-    inspect_out+="$record"$'\n'
-  else
-    warn "could not inspect ${candidate_id}: $(tr '\n' ' ' <<<"$record")"
-    enumeration_failures=$((enumeration_failures + 1))
+declare -a ENUM_FAILURE_MSGS=()
+if [[ -n "$WORK_DIR" ]]; then
+  slot=0
+  running=0
+  declare -a ENUM_PIDS=()
+  for candidate_id in "${LABELED[@]}"; do
+    inspect_slot "$slot" "$candidate_id" &
+    ENUM_PIDS+=("$!")
+    slot=$((slot + 1))
+    running=$((running + 1))
+    if ((running >= INSPECT_JOBS)); then
+      wait -n || true
+      running=$((running - 1))
+    fi
+  done
+  if ((${#ENUM_PIDS[@]})); then
+    wait "${ENUM_PIDS[@]}" || true
   fi
-done
+  slot=0
+  for candidate_id in "${LABELED[@]}"; do
+    record="$(cat "$WORK_DIR/enum.$slot.out" 2>/dev/null)"
+    if [[ "$(cat "$WORK_DIR/enum.$slot.status" 2>/dev/null)" == "0" ]]; then
+      inspect_out+="$record"$'\n'
+    else
+      ENUM_FAILURE_MSGS+=("could not inspect ${candidate_id}: $(tr '\n' ' ' <<<"$record")")
+      enumeration_failures=$((enumeration_failures + 1))
+    fi
+    slot=$((slot + 1))
+  done
+else
+  for candidate_id in "${LABELED[@]}"; do
+    if record="$(docker_cmd image inspect --format "$INSPECT_FMT" "$candidate_id" 2>&1)"; then
+      inspect_out+="$record"$'\n'
+    else
+      ENUM_FAILURE_MSGS+=("could not inspect ${candidate_id}: $(tr '\n' ' ' <<<"$record")")
+      enumeration_failures=$((enumeration_failures + 1))
+    fi
+  done
+fi
+
+report_disk
+if ((${#ENUM_FAILURE_MSGS[@]})); then
+  for failure_msg in "${ENUM_FAILURE_MSGS[@]}"; do
+    warn "$failure_msg"
+  done
+fi
 if ((enumeration_failures > 0)); then
   warn "enumeration failed for ${enumeration_failures} of ${#LABELED[@]} attributed image(s); the rest is planned normally and the exit status will be nonzero"
 fi
