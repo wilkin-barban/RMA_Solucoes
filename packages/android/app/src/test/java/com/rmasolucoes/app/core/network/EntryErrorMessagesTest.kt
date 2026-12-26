@@ -60,6 +60,25 @@ class EntryErrorMessagesTest {
     }
 
     @Test
+    fun attachmentRefusalsReadAsTheirOwnReasons() {
+        // The month freeze on attachment writes (backend PR #127): the
+        // operator reads the reopen instruction, never a generic failure.
+        val closed = EntryErrorMessages.forError("closing_closed")
+        assertEquals(
+            "O mês não está em rascunho. Reabra o fechamento para adicionar ou excluir anexos deste lançamento.",
+            closed,
+        )
+        assertTrue(
+            EntryErrorMessages.forError("unsupported_media_type")
+                .contains("imagem JPEG ou PNG"),
+        )
+        assertTrue(
+            EntryErrorMessages.forError("file_required")
+                .contains("Nenhum arquivo foi enviado"),
+        )
+    }
+
+    @Test
     fun unknownCodesFallBackToTheSharedCatalogue() {
         assertEquals(AuthErrorMessages.UNKNOWN, EntryErrorMessages.forError("something_new"))
         assertEquals(

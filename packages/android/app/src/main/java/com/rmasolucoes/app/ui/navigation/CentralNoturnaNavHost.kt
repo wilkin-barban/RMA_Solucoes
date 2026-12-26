@@ -49,6 +49,7 @@ import com.rmasolucoes.app.feature.home.DashboardScreen
 import com.rmasolucoes.app.feature.inbox.InboxScreen
 import com.rmasolucoes.app.feature.mais.MaisScreen
 import com.rmasolucoes.app.feature.parts.PartsScreen
+import com.rmasolucoes.app.feature.attachments.AttachmentsScreen
 import com.rmasolucoes.app.feature.trash.TrashScreen
 import com.rmasolucoes.app.feature.parametros.ParametrosScreen
 import com.rmasolucoes.app.feature.wizards.ClientWizardScreen
@@ -100,6 +101,10 @@ const val ROUTE_ASSISTENTE_FECHAMENTO: String = "assistente/fechamento"
 /** Peças of one entry, reached from its Lançamentos row. */
 const val ROUTE_PARTS: String =
     "pecas/{entryId}/{clientId}/{entryDate}/{monthClosed}/{readOnly}"
+
+/** Anexos of one entry, reached from its Lançamentos row. */
+const val ROUTE_ANEXOS: String =
+    "anexos/{entryId}/{entryDate}/{monthClosed}/{readOnly}"
 
 /** Lançamentos with an optional notice-centre deep link (contract + month). */
 const val ROUTE_LANCAMENTOS_ARGS: String =
@@ -367,6 +372,11 @@ private fun SignedInShell(
                             "pecas/${item.entry.id}/$clientId/${item.entry.date}/$monthClosed/$readOnly",
                         )
                     },
+                    onOpenAttachments = { item, monthClosed, readOnly ->
+                        navController.navigate(
+                            "anexos/${item.entry.id}/${item.entry.date}/$monthClosed/$readOnly",
+                        )
+                    },
                 )
             }
             composable(
@@ -380,6 +390,17 @@ private fun SignedInShell(
                 ),
             ) {
                 PartsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(
+                route = ROUTE_ANEXOS,
+                arguments = listOf(
+                    navArgument("entryId") { type = NavType.StringType },
+                    navArgument("entryDate") { type = NavType.StringType },
+                    navArgument("monthClosed") { type = NavType.BoolType },
+                    navArgument("readOnly") { type = NavType.BoolType },
+                ),
+            ) {
+                AttachmentsScreen(onBack = { navController.popBackStack() })
             }
             composable(
                 route = ROUTE_FECHAMENTO_ARGS,

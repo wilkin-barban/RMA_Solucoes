@@ -88,6 +88,8 @@ import kotlinx.coroutines.delay
 fun EntriesScreen(
     onOpenParts: (item: EntryListItem, clientId: String, monthClosed: Boolean, readOnly: Boolean) -> Unit =
         { _, _, _, _ -> },
+    onOpenAttachments: (item: EntryListItem, monthClosed: Boolean, readOnly: Boolean) -> Unit =
+        { _, _, _ -> },
     onOpenEntryWizard: (contractId: String, month: String) -> Unit = { _, _ -> },
     deepLinkContractId: String? = null,
     deepLinkMonth: String? = null,
@@ -136,7 +138,7 @@ fun EntriesScreen(
                 OutlinedButton(onClick = viewModel::load) { Text("Tentar novamente") }
             }
 
-            else -> EntriesListContent(state, viewModel, onOpenParts, vigenteDesde)
+            else -> EntriesListContent(state, viewModel, onOpenParts, onOpenAttachments, vigenteDesde)
         }
 
         if (state.form == null && state.monthData != null && !state.readOnlyOffline) {
@@ -209,6 +211,7 @@ private fun EntriesListContent(
     state: EntriesUiState,
     viewModel: EntriesViewModel,
     onOpenParts: (item: EntryListItem, clientId: String, monthClosed: Boolean, readOnly: Boolean) -> Unit,
+    onOpenAttachments: (item: EntryListItem, monthClosed: Boolean, readOnly: Boolean) -> Unit,
     vigenteDesde: String? = null,
 ) {
     val data = state.monthData
@@ -399,6 +402,9 @@ private fun EntriesListContent(
                         onOpenParts = {
                             onOpenParts(item, data.clientId, state.monthClosed, state.readOnlyOffline)
                         },
+                        onOpenAttachments = {
+                            onOpenAttachments(item, state.monthClosed, state.readOnlyOffline)
+                        },
                     )
                     Spacer(Modifier.height(10.dp))
                 }
@@ -418,6 +424,7 @@ private fun EntryRow(
     onDelete: () -> Unit,
     onRetryCalculation: () -> Unit,
     onOpenParts: () -> Unit,
+    onOpenAttachments: () -> Unit,
 ) {
     val entry = item.entry
     Card(
@@ -485,12 +492,14 @@ private fun EntryRow(
                 )
             }
 
-            // Peças is reachable in every state (a closed month still
-            // shows its parts and photos, read-only); writing stays gated.
+            // Peças and Anexos are reachable in every state (a closed
+            // month still shows its parts, photos and attachments,
+            // read-only); writing stays gated.
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                CardActionButton(onClick = onOpenAttachments) { Text("Anexos") }
                 CardActionButton(onClick = onOpenParts) { Text("Peças") }
                 if (writable) {
                     CardActionButton(onClick = onEdit) { Text("Editar") }

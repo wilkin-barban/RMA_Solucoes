@@ -21,6 +21,12 @@ object EntryErrorMessages {
                 ?: "Já existe uma visita com a mesma data, o mesmo horário e o mesmo tipo. Confira a lista de lançamentos do mês: se foi um lançamento repetido, edite a visita existente."
             "closed_month_immutable" ->
                 "Este mês está fechado e não permite alterar lançamentos. Nenhuma alteração foi realizada: o mês continua fechado."
+            "closing_closed" ->
+                "O mês não está em rascunho. Reabra o fechamento para adicionar ou excluir anexos deste lançamento."
+            "unsupported_media_type" ->
+                "Anexo inválido. Escolha uma imagem JPEG ou PNG válida."
+            "file_required" ->
+                "Nenhum arquivo foi enviado. Escolha uma imagem e tente novamente."
             "entry_has_parts" ->
                 "Este lançamento possui peças vinculadas e não foi excluído. Abra Peças neste lançamento, exclua as peças e tente excluir o lançamento novamente."
             "invalid_holiday" ->

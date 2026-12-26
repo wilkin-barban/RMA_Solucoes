@@ -162,6 +162,39 @@ interface RmaApi {
         @Path("id") entryId: String,
     )
 
+    @GET("api/entries/{id}")
+    suspend fun entry(
+        @Header("Authorization") authorization: String,
+        @Path("id") entryId: String,
+    ): EntryDto
+
+    // -- Anexos de lançamento (auditoria Android 2026-12, Fase 6): as imagens
+    // que são a evidência da visita. O backend só aceita JPEG/PNG de até
+    // 2 MB e congela altas e baixas com o mês (409 closing_closed).
+
+    @Multipart
+    @POST("api/entries/{id}/attachments")
+    suspend fun uploadEntryAttachment(
+        @Header("Authorization") authorization: String,
+        @Path("id") entryId: String,
+        @Part file: MultipartBody.Part,
+    ): EntryAttachmentDto
+
+    @Streaming
+    @GET("api/entries/{id}/attachments/{attachmentId}")
+    suspend fun entryAttachmentBytes(
+        @Header("Authorization") authorization: String,
+        @Path("id") entryId: String,
+        @Path("attachmentId") attachmentId: String,
+    ): ResponseBody
+
+    @DELETE("api/entries/{id}/attachments/{attachmentId}")
+    suspend fun deleteEntryAttachment(
+        @Header("Authorization") authorization: String,
+        @Path("id") entryId: String,
+        @Path("attachmentId") attachmentId: String,
+    )
+
     // -- Contratos, vigencias e equipamentos: gestao (Fase 2, incremento 2) --
 
     @GET("api/contracts")
