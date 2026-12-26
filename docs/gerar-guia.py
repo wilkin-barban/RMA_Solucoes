@@ -50,7 +50,7 @@ class Doc(BaseDocTemplate):
 
 def footer(c, d):
     c.saveState(); c.setFont("Helvetica", 8); c.setFillColor(GREY)
-    c.drawString(18*mm, 12*mm, "Guia da Central Noturna · Versão 2.0 · 17/12/2026")
+    c.drawString(18*mm, 12*mm, "Guia da Central Noturna · Versão 2.1 · 25/12/2026")
     c.drawRightString(A4[0]-18*mm, 12*mm, str(d.page))
     c.setStrokeColor(ORANGE); c.setLineWidth(1.2)
     c.line(18*mm, A4[1]-14*mm, A4[0]-18*mm, A4[1]-14*mm); c.restoreState()
@@ -110,7 +110,7 @@ def build():
                        ParagraphStyle("toc2", fontName="Helvetica", fontSize=9.5, leading=13, leftIndent=12)]
     story[4:4] = [Paragraph("Sumário", S["h1"]), toc, PageBreak()]
     doc = Doc(OUT, pagesize=A4, leftMargin=18*mm, rightMargin=18*mm, topMargin=19*mm, bottomMargin=16*mm,
-              title="Guia da Central Noturna — Versão 2.0 (17/12/2026)", author="RMA Soluções")
+              title="Guia da Central Noturna — Versão 2.1 (25/12/2026)", author="RMA Soluções")
     doc.addPageTemplates([PageTemplate(id="p", frames=[Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height)], onPage=footer)])
     doc.multiBuild(story)
     print(OUT)
