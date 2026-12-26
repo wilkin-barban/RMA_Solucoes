@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, parameterError } from '../../api.js';
-import { brl, dateReading, futureVisitConfirmation, hours, isAcceptedDate, longVisitConfirmation, neutralDateForMonth, settleDateInput } from '../../format.js';
+import { brl, dateReading, equalWindowRefusal, futureVisitConfirmation, hours, isAcceptedDate, longVisitConfirmation, neutralDateForMonth, settleDateInput } from '../../format.js';
 import WizardDialog from '../../components/WizardDialog.jsx';
 import { contractTypeLabel } from '../parameters/contractLabel.js';
 import { seedEntryAmount } from '../Entries.jsx';
@@ -66,6 +66,7 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
     }
     if (step === 2 && (!/^\d{4}-\d{2}-\d{2}$/.test(form.date) || (form.attendance !== 'ABSENCE' && (!form.start || !form.end)))) return setError('Informe a data e os horários do atendimento.');
     if (step === 2 && fixed && !form.chargeTreatment) return setError('Selecione se o atendimento está incluído na mensalidade ou é extra.');
+    if (step === 2 && equalWindowRefusal(form)) return setError(equalWindowRefusal(form));
     if (step < 3) { setStep(step + 1); return; }
     if (!validScope || !equipment || preview?.signature !== signature) return setError('Aguarde uma prévia atualizada antes de salvar.');
     setBusy(true);

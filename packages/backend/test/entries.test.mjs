@@ -428,3 +428,52 @@ test('an exact repetition of a visit is refused with duplicate_visit, on create 
     assert.equal(itself.statusCode, 200, itself.body);
   } finally { await app.close(); }
 });
+
+test('a visit whose end equals its start is refused with equal_start_end, on create, preview and edit', async () => {
+  const { app, headers, db, contractId } = await setup();
+  try {
+    // The settled semantics (auditoria 2026-12, B9): an overnight visit is real
+    // — end before start crosses midnight — but a window that starts and ends
+    // at the same time is a typing slip, not a 24-hour shift and not a
+    // zero-length one; the calculation used to read it as 0 minutes while
+    // workedMinutes read 1440, two answers for one visit. The write is refused.
+    const equal = { contractId, date: '2026-09-14', start: '08:00', end: '08:00' };
+    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload(equal) });
+    assert.equal(created.statusCode, 409, created.body);
+    assert.equal(created.json().error, 'equal_start_end');
+    assert.match(created.json().message, /08:00/);
+    assert.match(created.json().detail, /meia-noite/);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM service_entries WHERE contract_id = ?').get(contractId).n, 0, 'nothing was stored');
+
+    // The preview refuses the same window, so the panel never calculates it.
+    const preview = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: entryPayload(equal) });
+    assert.equal(preview.statusCode, 409, preview.body);
+    assert.equal(preview.json().error, 'equal_start_end');
+
+    // A charged visit is not the only one with a window: sem cobrança igual.
+    const unbilled = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ ...equal, attendance: 'UNBILLED_SERVICE' }) });
+    assert.equal(unbilled.statusCode, 409, unbilled.body);
+    assert.equal(unbilled.json().error, 'equal_start_end');
+
+    // Editing a stored visit onto equal times is refused and leaves it untouched.
+    const stored = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-14', start: '09:00', end: '10:00' }) });
+    assert.equal(stored.statusCode, 201, stored.body);
+    const edited = await app.inject({ method: 'PUT', url: `/api/entries/${stored.json().id}`, headers, payload: entryPayload({ contractId, clientUuid: stored.json().clientUuid, date: '2026-09-14', start: '09:00', end: '09:00' }) });
+    assert.equal(edited.statusCode, 409, edited.body);
+    assert.equal(edited.json().error, 'equal_start_end');
+    const after = await app.inject({ method: 'GET', url: `/api/entries/${stored.json().id}`, headers });
+    assert.equal(after.json().end, '10:00', 'the refused edit left the stored visit untouched');
+
+    // An absence has no clock window to settle, so the rule does not reach it.
+    const absence = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-16', attendance: 'ABSENCE', start: undefined, end: undefined }) });
+    assert.equal(absence.statusCode, 201, absence.body);
+
+    // The legitimate night shift keeps working: 22:00 → 02:00 crosses midnight
+    // and calculates its real 240 minutes, in the total and in worked minutes.
+    const night = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-15', start: '22:00', end: '02:00' }) });
+    assert.equal(night.statusCode, 201, night.body);
+    const calculation = await app.inject({ method: 'GET', url: `/api/entries/${night.json().id}/calculation`, headers });
+    assert.equal(calculation.json().totalMinutes, 240);
+    assert.equal(calculation.json().workedMinutes, 240);
+  } finally { await app.close(); }
+});

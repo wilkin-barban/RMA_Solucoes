@@ -4,6 +4,7 @@ import { mkdir, open, readFile, realpath, rm, stat, writeFile } from 'node:fs/pr
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { auditContext } from '../services/request-context.js';
+import { removeStoredFiles } from '../services/stored-files.js';
 
 const now = () => new Date().toISOString();
 const idParam = z.object({ id: z.uuid() });
@@ -224,11 +225,14 @@ export function registerParts(app, { db, config }) {
         if (!current) return { status: 404, body: { error: 'not_found' } };
         const entry = entryContext(db, current.entry_id);
         if (monthClosed(db, entry.contract_id, entry.date)) return { status: 409, body: { error: 'closing_closed' } };
+        // The photo rows cascade with the part; their files are collected now
+        // and removed after the commit (services/stored-files.js).
+        const files = db.prepare('SELECT stored_path FROM part_photos WHERE part_id = ?').all(params.data.id).map(row => row.stored_path);
         db.prepare('DELETE FROM parts WHERE id = ?').run(params.data.id);
         audit(db, request, 'part.deleted', params.data.id);
-        return { status: 204 };
+        return { status: 204, files };
       }).immediate();
-      if (outcome.status === 204) return reply.code(204).send();
+      if (outcome.status === 204) { await removeStoredFiles(request.log, outcome.files); return reply.code(204).send(); }
       return reply.code(outcome.status).send(outcome.body);
     });
 

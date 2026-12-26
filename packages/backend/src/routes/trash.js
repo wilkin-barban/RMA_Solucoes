@@ -3,6 +3,7 @@ import { unlinkSync } from 'node:fs';
 import { z } from 'zod';
 import { backupDatabase } from '../services/backup.js';
 import { auditContext } from '../services/request-context.js';
+import { removeStoredFiles } from '../services/stored-files.js';
 
 export function registerTrash(app, { db, config }) {
   // Every row that points at a contract dies with it, deepest first: a leftover notification
@@ -10,6 +11,13 @@ export function registerTrash(app, { db, config }) {
   // operation could not be completed. Entry and closing children cascade from their parent.
   const purgeContract = id => {
     db.prepare('DELETE FROM notifications WHERE contract_id = ?').run(id);
+    // The per-user mailbox (user_notifications) points at the contract and at its
+    // closings with plain foreign keys, so its rows die first too: leaving them
+    // aborted the purge, and nulling the reference would keep a notice whose
+    // navigation target no longer exists.
+    db.prepare('DELETE FROM user_notifications WHERE contract_id = ?').run(id);
+    db.prepare(`DELETE FROM user_notifications WHERE closing_id IN
+      (SELECT id FROM monthly_closings WHERE contract_id = ?)`).run(id);
     // Parts (and their photos) reference entries without cascade, so they
     // die before the entries or the purge aborts on the foreign key.
     db.prepare(`DELETE FROM part_photos WHERE part_id IN
@@ -24,6 +32,9 @@ export function registerTrash(app, { db, config }) {
   // A client cannot outlive its equipment, parts or notifications either.
   const purgeClientRows = id => {
     db.prepare('DELETE FROM notifications WHERE client_id = ?').run(id);
+    // Mailbox notices addressed to the client die with it, for the same reason
+    // as in purgeContract; its contracts' notices are handled there.
+    db.prepare('DELETE FROM user_notifications WHERE client_id = ?').run(id);
     db.prepare('DELETE FROM part_photos WHERE part_id IN (SELECT id FROM parts WHERE client_id = ?)').run(id);
     db.prepare('DELETE FROM parts WHERE client_id = ?').run(id);
     db.prepare('DELETE FROM equipments WHERE client_id = ?').run(id);
@@ -57,6 +68,7 @@ export function registerTrash(app, { db, config }) {
         const externalRevision = db.pragma('data_version', { simple: true });
         const backup = await backupDatabase(db, config.backupDir ?? '/app/data/backups');
         let result;
+        let purgedFiles = [];
         try {
           result = db.transaction(() => {
             if (revision !== db.prepare('SELECT total_changes() AS changes').get().changes || externalRevision !== db.pragma('data_version', { simple: true })) return 'retry';
@@ -68,6 +80,24 @@ export function registerTrash(app, { db, config }) {
               ? db.prepare(`SELECT c.id FROM contracts c JOIN clients cl ON cl.id = c.client_id
                   WHERE c.deleted_at IS NOT NULL AND cl.deleted_at IS NOT NULL`).all()
               : db.prepare('SELECT id FROM contracts WHERE deleted_at IS NOT NULL').all();
+            // The stored files of everything this purge deletes: the rows go
+            // inside the transaction, the files right after it commits
+            // (services/stored-files.js). They are collected before any
+            // delete, because afterwards the paths are gone with their rows.
+            const contractIds = contracts.map(row => row.id);
+            const clientIds = clients.map(row => row.id);
+            if (contractIds.length) {
+              const marks = contractIds.map(() => '?').join(',');
+              purgedFiles.push(...db.prepare(`SELECT ph.stored_path FROM part_photos ph JOIN parts p ON p.id = ph.part_id
+                WHERE p.entry_id IN (SELECT id FROM service_entries WHERE contract_id IN (${marks}))`).all(...contractIds).map(row => row.stored_path));
+              purgedFiles.push(...db.prepare(`SELECT a.stored_path FROM entry_attachments a JOIN service_entries e ON e.id = a.entry_id
+                WHERE e.contract_id IN (${marks})`).all(...contractIds).map(row => row.stored_path));
+            }
+            if (clientIds.length) {
+              const marks = clientIds.map(() => '?').join(',');
+              purgedFiles.push(...db.prepare(`SELECT ph.stored_path FROM part_photos ph JOIN parts p ON p.id = ph.part_id
+                WHERE p.client_id IN (${marks})`).all(...clientIds).map(row => row.stored_path));
+            }
             const audit = db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
             const { clientOrigin, correlationId } = auditContext(request);
             const time = new Date().toISOString();
@@ -90,6 +120,7 @@ export function registerTrash(app, { db, config }) {
         }
         if (result === 'retry') { try { unlinkSync(backup); } catch { /* snapshot already gone */ } continue; }
         if (!result) return reply.code(409).send({ error: 'purge_blocked' });
+        await removeStoredFiles(request.log, purgedFiles);
         return { removed: result, backup };
       }
       return reply.code(503).send({ error: 'backup_stale' });
