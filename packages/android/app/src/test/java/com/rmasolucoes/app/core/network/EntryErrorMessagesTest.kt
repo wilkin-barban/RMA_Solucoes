@@ -67,4 +67,15 @@ class EntryErrorMessagesTest {
             EntryErrorMessages.forError("invalid_request"),
         )
     }
+
+    @Test
+    fun fallbacksPointToTheAndroidVigenciasRoute() {
+        val missing = EntryErrorMessages.forError("missing_rate_schedule")
+        assertTrue(missing.contains("Clientes › Contrato › Vigências"))
+        assertTrue(!missing.contains("Parâmetros"))
+        val quota = EntryErrorMessages.forError("quota_shift_requires_rate")
+        assertTrue(quota.contains("Clientes › Contrato › Vigências"))
+        assertTrue(!quota.contains("Parâmetros"))
+        assertTrue(!quota.contains("Histórico de tarifas"))
+    }
 }
