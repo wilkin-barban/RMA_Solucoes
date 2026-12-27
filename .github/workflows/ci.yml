@@ -119,12 +119,16 @@ jobs:
           git fetch --no-tags --depth=1 origin 26353463455a5ceb222ab303cf7aa727da571d2b
           timeout --kill-after=5s 120s bash scripts/test-api-upstream-isolated.sh --isolated-test-daemon
 
-  # Android (auditoria 2026-12, B7): the app's 59 Kotlin unit tests used to run
-  # only by hand on a workstation, so a red suite — or a version bump forgotten
-  # in build.gradle.kts — reached the release flow unnoticed. This job compiles
-  # the app, runs the unit tests and builds the debug APK on every push and PR,
-  # and checks that the version the APK carries is the one build.gradle.kts
-  # declares. Comparing against the published latest-release belongs to the
+  # Android (auditoria 2026-12, B7 + B-A8): the app's 59 Kotlin unit tests used
+  # to run only by hand on a workstation, so a red suite — or a version bump
+  # forgotten in build.gradle.kts — reached the release flow unnoticed. This
+  # job compiles the app, runs the unit tests, Android lint and the debug APK
+  # build on every push and PR, checks that the version the APK carries is the
+  # one build.gradle.kts declares, and runs the first instrumented tests on an
+  # emulator: a bounded set (sign-in gate on a fresh install, the app lock and
+  # the universal create button) against a single API level (34, the target
+  # SDK), with the AVD snapshot cached between runs to keep the job's time
+  # bounded. Comparing against the published latest-release belongs to the
   # release flow, not to CI, and stays out on purpose.
   android:
     runs-on: ubuntu-latest
@@ -143,6 +147,21 @@ jobs:
       - name: Unit tests and debug APK
         working-directory: packages/android
         run: ./gradlew testDebugUnitTest assembleDebug
+      # Lint (B-A8): the debug variant only — the release variant adds no
+      # sources, just signing and the (disabled) minify. Version-freshness
+      # checks are disabled in build.gradle.kts and the one known NewApi
+      # item is baselined there, so a red here is a new, real finding.
+      - name: Android lint
+        working-directory: packages/android
+        run: ./gradlew lintDebug
+      - name: Upload lint report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report
+          path: packages/android/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 7
       - name: The APK version matches build.gradle.kts
         shell: bash
         run: |
@@ -156,3 +175,53 @@ jobs:
           apk_code=$(grep -oP "versionCode='\K[^']+" <<<"$badging")
           echo "build.gradle.kts: $declared_name ($declared_code) - APK: $apk_name ($apk_code)"
           test "$declared_name" = "$apk_name" && test "$declared_code" = "$apk_code"
+      # Instrumented tests (B-A8): one API level (34 = targetSdk), x86_64
+      # google_apis image, software GPU — the smallest surface that still
+      # exercises the real gates. The AVD snapshot is cached so later runs
+      # boot from it instead of a cold AVD creation; the first (uncached)
+      # run pays the snapshot generation once.
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Cache the API 34 AVD
+        id: avd-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api34-v1
+      - name: Create the AVD snapshot for caching
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "AVD snapshot generated for caching."
+      - name: Instrumented tests (sign-in gate, app lock, create button)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          working-directory: packages/android
+          script: ./gradlew connectedDebugAndroidTest
+      - name: Upload instrumented test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-instrumented-reports
+          path: |
+            packages/android/app/build/reports/androidTests/
+            packages/android/app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+          retention-days: 7
