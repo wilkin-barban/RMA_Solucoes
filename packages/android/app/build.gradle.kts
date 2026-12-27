@@ -80,12 +80,13 @@ android {
         // 10 = 1.2.4 (desglose de piezas en Lançamentos: línea de composición junto al total del mes — Visitas · Peças, con la cuota delante en Mensal fixo/Abono — y anotación «+ Peças» en la tarjeta de la visita que lleva la pieza; la cuenta del mes cuadra a la vista: Total = Cuota + Visitas + Peças).
         // 11 = 1.2.5 (errores emergentes: los errores de guardado y de acción que quedaban como tarjeta fuera de vista — formularios de Contratos, cliente y su asistente, los tres de Fechamento, el asistente de fechamento, el paso 3 del asistente de visita y los errores de acción en listas largas, más los avisos de Conta y Parâmetros — pasan a ventana emergente con el patrón de Histórico: título, causa y corrección, botón único «Entendi» y fondo degradado; los errores en línea bajo el campo no cambian).
         // 12 = 1.2.6 (la fatura externa se identifica como «Fatura externa da Receita Federal» en el título del formulario, la tarjeta del fechamento y la etiqueta del Histórico, espejo del renombre web del PR #109; y «Salvar fatura» queda deshabilitado mientras el borrador coincide con la fatura registrada — número, total por valor, emisión y vencimiento — y se habilita al primer cambio real, la pieza 1 del PR #109 en versión Kotlin).
-        versionCode = 12
-        versionName = "1.2.6"
+        // 13 = 1.2.7 (cierre del programa de remediación de la auditoría Android de diciembre de 2026: contraste y accesibilidad, limpieza de sesión y notificaciones privadas, espera real ante el bloqueo 429, gate biométrico corregido, duplicado de equipo en línea, confirmación de fecha futura, textos y fuso del operador, mostrar/ocultar contraseña y anexos de visita).
+        versionCode = 13
+        versionName = "1.2.7"
 
         buildConfigField("String", "API_BASE_URL", "\"$declaredApiBaseUrl\"")
-        buildConfigField("String", "APP_VERSION_NAME", "\"1.2.6\"")
-        buildConfigField("int", "APP_VERSION_CODE", "12")
+        buildConfigField("String", "APP_VERSION_NAME", "\"1.2.7\"")
+        buildConfigField("int", "APP_VERSION_CODE", "13")
     }
 
     signingConfigs {
