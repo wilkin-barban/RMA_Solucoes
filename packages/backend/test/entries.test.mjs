@@ -387,6 +387,26 @@ test('deleting an entry with parts names the blocker instead of a generic 500', 
   } finally { await app.close(); }
 });
 
+test('deleting an entry with attachments names the blocker instead of cascading evidence away', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    assert.equal(created.statusCode, 201);
+    const attachmentId = randomUUID();
+    const time = new Date().toISOString();
+    db.prepare('INSERT INTO entry_attachments (id, entry_id, filename, content_type, stored_path, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(attachmentId, created.json().id, 'evidencia.png', 'image/png', '/tmp/rma-inexistente.png', time);
+    const blocked = await app.inject({ method: 'DELETE', url: `/api/entries/${created.json().id}`, headers });
+    assert.equal(blocked.statusCode, 409, blocked.body);
+    assert.equal(blocked.json().error, 'entry_has_attachments');
+    assert.equal(blocked.json().attachments, 1);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM service_entries WHERE id = ?').get(created.json().id).n, 1, 'nothing was deleted');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM entry_attachments WHERE id = ?').get(attachmentId).n, 1, 'the attachment row survives');
+    db.prepare('DELETE FROM entry_attachments WHERE id = ?').run(attachmentId);
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/entries/${created.json().id}`, headers })).statusCode, 204);
+  } finally { await app.close(); }
+});
+
 test('an exact repetition of a visit is refused with duplicate_visit, on create and on edit', async () => {
   const { app, headers, db, contractId } = await setup();
   try {

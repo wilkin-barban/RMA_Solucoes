@@ -9,6 +9,10 @@ import { setup, entryPayload, config } from './helpers.mjs';
 // removed the database rows but left the stored files on disk, contradicting the
 // guide ("apagadas de vez") and leaking client evidence into the volume forever.
 // Only the single-photo and single-attachment deletes removed their file.
+// Since the server guard of 27/12/2026 an entry that still has attachments
+// cannot be deleted at all (409 entry_has_attachments), so entry deletion no
+// longer cascades attachment files: that cleanup now happens on the single
+// attachment delete (and, wholesale, on the trash purge below).
 
 const jpeg = (label = 'foto') => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from(`jpeg-${label}`), Buffer.from([0xff, 0xd9])]);
 const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -61,13 +65,17 @@ test('deleting a part removes its photo files and its directory', async () => {
   } finally { await ctx.app.close(); }
 });
 
-test('deleting an entry removes its attachment files and its directory', async () => {
+test('an entry with attachments refuses deletion; deleting the attachment removes its file', async () => {
   const ctx = await setup();
   try {
     const { entryId, storedPath } = await entryWithAttachment(ctx);
-    assert.equal((await ctx.app.inject({ method: 'DELETE', url: `/api/entries/${entryId}`, headers: ctx.headers })).statusCode, 204);
-    assert.equal(existsSync(storedPath), false, 'the attachment file dies with its entry');
-    assert.equal(existsSync(dirname(storedPath)), false, 'the empty entry directory goes too');
+    const blocked = await ctx.app.inject({ method: 'DELETE', url: `/api/entries/${entryId}`, headers: ctx.headers });
+    assert.equal(blocked.statusCode, 409, blocked.body);
+    assert.equal(blocked.json().error, 'entry_has_attachments');
+    assert.ok(existsSync(storedPath), 'the refused delete leaves the file in place');
+    const attachmentId = ctx.db.prepare('SELECT id FROM entry_attachments WHERE entry_id = ?').get(entryId).id;
+    assert.equal((await ctx.app.inject({ method: 'DELETE', url: `/api/entries/${entryId}/attachments/${attachmentId}`, headers: ctx.headers })).statusCode, 204);
+    assert.equal(existsSync(storedPath), false, 'the attachment file dies with its attachment');
   } finally { await ctx.app.close(); }
 });
 

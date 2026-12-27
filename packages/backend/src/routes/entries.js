@@ -4,7 +4,6 @@ import { serviceEntrySchema } from '@rma/contracts';
 import { calculateEntry, resolveSchedule } from '../services/calculation.js';
 import { recordMissingScheduleNotice } from '../services/notification-inbox.js';
 import { auditContext } from '../services/request-context.js';
-import { removeStoredFiles } from '../services/stored-files.js';
 
 const now = () => new Date().toISOString();
 const idParam = z.object({ id: z.uuid() });
@@ -262,11 +261,14 @@ export function registerEntries(app, { db }) {
       // message (QA 1512, 16/12/2026). Name the blocker and the way out.
       const parts = db.prepare('SELECT count(*) AS n FROM parts WHERE entry_id = ?').get(params.data.id).n;
       if (parts > 0) return reply.code(409).send({ error: 'entry_has_parts', parts });
-      // The attachment rows cascade with the entry; their files are removed
-      // once the row is gone (services/stored-files.js).
-      const files = db.prepare('SELECT stored_path FROM entry_attachments WHERE entry_id = ?').all(params.data.id).map(row => row.stored_path);
+      // Attachments are managed only in the Android app: letting the entry go
+      // would cascade and silently destroy evidence no other client can
+      // restore or manage. Name the blocker and the way out, like parts above.
+      const attachments = db.prepare('SELECT count(*) AS n FROM entry_attachments WHERE entry_id = ?').get(params.data.id).n;
+      if (attachments > 0) return reply.code(409).send({ error: 'entry_has_attachments', attachments });
+      // With parts and attachments both refused above, no stored file can
+      // belong to the entry anymore, so nothing remains to clean from disk.
       db.prepare('DELETE FROM service_entries WHERE id = ?').run(params.data.id);
-      await removeStoredFiles(request.log, files);
       return reply.code(204).send();
     });
   }, { prefix: '/api' });
