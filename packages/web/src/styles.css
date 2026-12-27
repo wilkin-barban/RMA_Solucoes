@@ -594,6 +594,8 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
 .part-card-title { font-weight: 600; }
 .part-card-meta { font-size: var(--text-xs); color: var(--color-muted); margin-top: .15rem; }
 .part-card-note { font-size: .8125rem; line-height: 1.5; color: var(--color-soft); margin-top: .25rem; overflow-wrap: anywhere; }
+.entry-attachments-note { font-size: var(--text-xs); line-height: 1.5; color: var(--color-soft); margin: 0; }
+.entry-attachments-grid { margin-top: .25rem; }
 @media (max-width: 640px) {
   .part-card-head { flex-direction: column; align-items: stretch; }
   .part-card-head .actions-row { justify-content: flex-start; }
