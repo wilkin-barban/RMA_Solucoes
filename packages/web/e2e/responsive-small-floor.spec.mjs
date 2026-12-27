@@ -35,7 +35,7 @@ test('nenhum <small> abaixo do piso de 13px a 390px (login, resumo)', async ({ p
   // Resumo só rende as bandas (com <small>) com dados no mês: cliente,
   // contrato, vigência e um lançamento no mês corrente.
   const token = await tokenOf(request);
-  const client = await post(request, '/clients', { name: 'ZZZ Piso Small', cnpj: '11222333002125' }, token);
+  const client = await post(request, '/clients', { name: 'ZZZ Piso Small', cnpj: '11222333009138' }, token);
   const contract = await post(request, '/contracts', { clientId: client.id, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' }, token);
   await post(request, `/contracts/${contract.id}/rates`, { effectiveFrom: '2020-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 }, token);
   await post(request, '/entries', { clientUuid: randomUUID(), contractId: contract.id, date: `${month}-05`, attendance: 'BILLED', start: '08:00', end: '09:00', equipmentIds: [], materials: [] }, token);

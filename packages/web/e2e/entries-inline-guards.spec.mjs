@@ -29,7 +29,7 @@ async function login(page) {
 
 test('guardas do lançamento falam inline ao salvar pelo botão, sem validação nativa', async ({ page, request }) => {
   const token = await tokenOf(request);
-  const client = await post(request, '/clients', { name: 'ZZZ Guardas Inline', cnpj: '11222333002206' }, token);
+  const client = await post(request, '/clients', { name: 'ZZZ Guardas Inline', cnpj: '11222333009219' }, token);
   const contract = await post(request, '/contracts', { clientId: client.id, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'FIXED_MONTHLY', monthlyFeeCents: 150000 }, token);
   await post(request, `/contracts/${contract.id}/rates`, { effectiveFrom: '2020-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 }, token);
 
