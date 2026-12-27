@@ -82,9 +82,16 @@ export function nudgePlacement([x,y], viewport, size={width:272,height:150}) {
   // Grow toward the free side: right-half mascots open leftwards (right edges
   // aligned), left-half mascots open rightwards from their own left edge.
   const preferred=anchorX+launcher/2>=left+width/2?anchorX+launcher-bubbleWidth:anchorX;
+  // The placed panel also gets the exact room left under its top: `size` is
+  // an estimate, and when the real content outgrows it (a longer radar, a
+  // taller type floor) the panel used to keep growing past the bottom edge
+  // — 848.9px measured against an 844px viewport once the <small> floor of
+  // R1 made the radar lines taller (verificación 27/12/2026). With this
+  // maxHeight the box fits by construction and the panel scrolls inside.
+  const maxHeight=Math.max(1,top+height-margin-bubbleTop);
   return {
     left:clamp(preferred,left+margin,Math.max(left+margin,left+width-margin-bubbleWidth)),
-    top:bubbleTop,width:bubbleWidth,
+    top:bubbleTop,width:bubbleWidth,maxHeight,
     direction:fitsAbove?'above':'below'
   };
 }
