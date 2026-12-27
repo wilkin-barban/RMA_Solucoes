@@ -304,7 +304,7 @@ class EntriesViewModel @Inject constructor(
                             equipmentsError = AlertContent(
                                 title = "Equipamentos não carregados",
                                 body = "Não foi possível carregar os equipamentos deste cliente.",
-                                detail = "Você pode salvar a visita sem equipamento e vincular depois na web.",
+                                detail = "Você pode salvar a visita sem equipamento e vincular depois, editando a visita.",
                             ),
                         ),
                     )

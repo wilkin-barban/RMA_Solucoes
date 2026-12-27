@@ -319,8 +319,8 @@ object EntryFormLogic {
         preservedMaterials = entry.materials,
     )
 
-    /** A blank draft for a month: today when it falls inside it, its first day otherwise (web H4). */
-    fun blankDraft(month: String, today: LocalDate = LocalDate.now()): EntryDraft {
+    /** A blank draft for a month: the operator's today when it falls inside it, its first day otherwise (web H4). */
+    fun blankDraft(month: String, today: LocalDate = LocalDate.now(BrFormat.OPERATOR_ZONE)): EntryDraft {
         val yearMonth = YearMonth.parse(month)
         val date = if (YearMonth.from(today) == yearMonth) today else yearMonth.atDay(1)
         return EntryDraft(dateBr = formatDateBr(date.toString()))
