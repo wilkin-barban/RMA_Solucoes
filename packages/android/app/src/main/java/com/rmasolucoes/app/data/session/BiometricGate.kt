@@ -17,20 +17,38 @@ interface BiometricGate {
     suspend fun isEnabled(): Boolean
     suspend fun setEnabled(enabled: Boolean)
 
+    /**
+     * Whether this device can actually authenticate with strong
+     * biometrics right now — hardware present and at least one biometric
+     * enrolled. The gate only exists where it can be passed (audit M-A2):
+     * an enabled switch on a device without usable biometrics must not
+     * lock the operator behind a prompt that can never succeed.
+     */
+    fun isAvailable(): Boolean
+
     /** The pre-increment-6 behaviour, also the default in JVM tests. */
     object AlwaysEnabled : BiometricGate {
         override suspend fun isEnabled(): Boolean = true
         override suspend fun setEnabled(enabled: Boolean) = Unit
+        override fun isAvailable(): Boolean = true
     }
 }
 
 /** The preference lives beside the (encrypted) session in the same store. */
 class DataStoreBiometricGate(
     private val dataStore: DataStore<Preferences>,
+    /**
+     * The platform availability check, injected so the gate stays
+     * JVM-testable; production passes the `BiometricManager` answer and
+     * the default keeps plain constructions permissive.
+     */
+    private val strongBiometricsAvailable: () -> Boolean = { true },
 ) : BiometricGate {
 
     override suspend fun isEnabled(): Boolean =
         dataStore.data.first()[KEY_ENABLED] ?: true
+
+    override fun isAvailable(): Boolean = strongBiometricsAvailable()
 
     override suspend fun setEnabled(enabled: Boolean) {
         dataStore.edit { prefs -> prefs[KEY_ENABLED] = enabled }

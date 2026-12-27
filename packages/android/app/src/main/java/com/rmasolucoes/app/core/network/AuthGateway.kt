@@ -56,7 +56,12 @@ class RetrofitAuthGateway(
         try {
             return block()
         } catch (error: HttpException) {
-            throw ApiException(error.code(), error.response()?.errorBody()?.code(json))
+            throw ApiException(
+                error.code(),
+                error.response()?.errorBody()?.code(json),
+                retryAfterSec = error.response()?.headers()?.get("Retry-After")
+                    ?.let(::parseRetryAfterSec),
+            )
         } catch (error: IOException) {
             throw NetworkException(error)
         }
@@ -64,6 +69,28 @@ class RetrofitAuthGateway(
 
     private fun ResponseBody.code(json: Json): String? =
         runCatching { json.decodeFromString<ApiErrorBody>(string()).error }.getOrNull()
+}
+
+/**
+ * `Retry-After` as whole seconds (audit M2, Android side): the
+ * delta-seconds form the backend limiter sends, or an HTTP-date read
+ * against [nowEpochMs]. Any other shape counts as absent — the generic
+ * wait sentence then applies, never a made-up number.
+ */
+internal fun parseRetryAfterSec(
+    header: String?,
+    nowEpochMs: Long = System.currentTimeMillis(),
+): Long? {
+    val value = header?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    value.toLongOrNull()?.let { return it.coerceAtLeast(0) }
+    return runCatching {
+        val date = java.time.ZonedDateTime.parse(
+            value,
+            java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
+        )
+        val deltaSec = (date.toInstant().toEpochMilli() - nowEpochMs + 999) / 1000
+        deltaSec.coerceAtLeast(0)
+    }.getOrNull()
 }
 
 /** Turns a successful auth response into the session to persist. */
