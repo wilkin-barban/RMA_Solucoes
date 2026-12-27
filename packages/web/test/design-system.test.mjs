@@ -95,3 +95,11 @@ test('inline messages are readable panels, never bare coloured text', async () =
   }
   assert.ok(panels >= 50, `inline-message used across modules (${panels})`);
 });
+
+test('the 13px floor also binds <small>, which the UA stylesheet shrinks', () => {
+  // R1 (verificación 27/12/2026): without a global rule the browser renders
+  // <small> at smaller than its parent — 10.4px measured live under a 13px
+  // parent. The computed sizes are measured in a real browser by
+  // e2e/responsive-small-floor.spec.mjs; this keeps the rule from vanishing.
+  assert.match(styles, /\nsmall \{ font-size: var\(--text-xs\); \}/);
+});

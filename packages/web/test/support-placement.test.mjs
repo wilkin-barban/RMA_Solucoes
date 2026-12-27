@@ -79,3 +79,16 @@ test('the speech bubble uses its real CSS width and grows toward the free side',
  const narrow=nudgePlacement(defaultLauncherPosition({width:500,height:959}),{left:0,top:0,width:500,height:959});
  assert.ok(narrow.left>=8&&narrow.left+narrow.width<=492,'bubble stays inside a 500px viewport');
 });
+
+test('the placed bubble always leaves its box inside the viewport, whatever the content height', () => {
+  // The radar panel outgrew its 320px size estimate once the type floor
+  // made its lines taller: placed from the estimate, its real box ended at
+  // 848.9px in an 844px viewport (reauditoria N1, verificación 27/12/2026).
+  // The returned maxHeight is the room actually left under the placed top.
+  const viewport = { left: 0, top: 0, width: 390, height: 844 };
+  for (const size of [undefined, { width: 272, height: 320 }, { width: 272, height: 900 }]) {
+    const placed = nudgePlacement(defaultLauncherPosition(viewport), viewport, size);
+    assert.ok(placed.maxHeight > 0, 'there is always room under the top');
+    assert.ok(placed.top + placed.maxHeight <= viewport.height - 8, `top ${placed.top} + maxHeight ${placed.maxHeight} fits the viewport`);
+  }
+});

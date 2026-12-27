@@ -112,3 +112,18 @@ test('o chat normal fica local e /livre usa o provedor com fallback', async ({ p
   await expect(page.locator('.support-privacy')).toHaveCount(1, { timeout: 10000 });
   await expect(page.getByText(/Orientação do módulo/)).toBeVisible();
 });
+
+test('R1: nenhum <small> de Suporte abaixo do piso de 13px a 390px', async ({ page }) => {
+  // Verificación 27/12/2026, residual R1 (M4 parcial): los <small> de
+  // Suporte (prompt de la mascota, «Modelo: …» de la configuración) se
+  // medían a 12.8px por el font-size: smaller del UA. Viven en tarjetas de
+  // administrador, por eso se miden en esta config y no en la general;
+  // login y resumen se miden en responsive-small-floor.spec.mjs.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.getByRole('button', { name: 'Suporte', exact: true }).click();
+  await expect(page.locator('.support-prompt small').first()).toBeAttached();
+  const sizes = await page.evaluate(() => [...document.querySelectorAll('small')].map(element => parseFloat(getComputedStyle(element).fontSize)));
+  expect(sizes.length, `suporte: ${sizes.length} <small>`).toBeGreaterThan(0);
+  expect(Math.min(...sizes), `suporte: tamanhos ${sizes.join(', ')}`).toBeGreaterThanOrEqual(13);
+});

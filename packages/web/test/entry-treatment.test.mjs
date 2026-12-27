@@ -49,3 +49,16 @@ test('fixed entry requires an explicit treatment and sends each selected treatme
 test('editing a fixed entry preserves treatment unless explicitly changed', async () => {
   await withScreen([entry], async (node, calls) => { await click(button(node, 'Editar')); assert.equal(treatment(node).value, 'INCLUDED'); await submit(node); assert.equal(calls.filter(call => call.method === 'PUT').at(-1)?.body.chargeTreatment, 'INCLUDED'); await click(button(node, 'Editar')); await change(treatment(node), 'EXTRA'); await submit(node); const writes = calls.filter(call => call.method === 'PUT'); assert.equal(writes.length, 2); assert.equal(writes[1].body.chargeTreatment, 'EXTRA'); });
 });
+
+test('the entry form carries no native required: the submit guards are the only validation', async () => {
+  // R2 (verificación 27/12/2026): a native `required` makes the browser
+  // intercept the submit before the guards run, hiding their inline
+  // messages behind the native bubble. The treatment select had it, and
+  // the date/time fields rendered it by component default. The real-button
+  // path is covered in a browser by e2e/entries-inline-guards.spec.mjs.
+  await withScreen([], async node => {
+    assert.equal(treatment(node).required, false, 'treatment select has no native required');
+    assert.equal(node.querySelector('#entry-date').required, false, 'date field has no native required');
+    for (const time of node.querySelectorAll('input[placeholder="HH:MM"]')) assert.equal(time.required, false, 'time fields have no native required');
+  });
+});

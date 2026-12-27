@@ -422,17 +422,22 @@ export default function Entries({ shared }) {
         <div className="panel p-4">
           <h2 className="mb-3 text-sm font-semibold" data-support-target={editing ? undefined : "entries-new"}>{editing ? 'Editar atendimento' : 'Novo atendimento'} · {clientName}</h2>
           {monthClosed && <p className="mb-3 inline-message inline-message--warn" role="status">{ENTRIES_CLOSED}</p>}
+          {/* R2 (verificación 27/12/2026, residual de B4): no native `required`
+              in this form — browser validation intercepted the submit before
+              the guards in submit() could speak, hiding their inline messages
+              (treatment, date, start/end) behind the native bubble. The
+              guards are the only validation here. */}
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
             <fieldset className="contents" disabled={monthClosed || !month}>
-            <BrDateField id="entry-date" label="Data" value={form.date} onChange={updateDate} onBlur={settleDate} />
+            <BrDateField id="entry-date" label="Data" required={false} value={form.date} onChange={updateDate} onBlur={settleDate} />
             <div className="sm:col-span-2 inline-message inline-message--warn" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
             <label className="text-xs text-muted">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
               <option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option>
             </select></label>
-            {fixed && <label className="text-xs text-muted">Tratamento da cobrança<select className="field mt-1" required value={form.chargeTreatment} onChange={event => update('chargeTreatment', event.target.value)}><option value="">Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
+            {fixed && <label className="text-xs text-muted">Tratamento da cobrança<select className="field mt-1" value={form.chargeTreatment} onChange={event => update('chargeTreatment', event.target.value)}><option value="">Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
             {form.attendance !== 'ABSENCE' && <>
-              <BrTimeField label="Início" value={form.start} onChange={next => update('start', next)} />
-              <BrTimeField label="Fim" value={form.end} onChange={next => update('end', next)} />
+              <BrTimeField label="Início" required={false} value={form.start} onChange={next => update('start', next)} />
+              <BrTimeField label="Fim" required={false} value={form.end} onChange={next => update('end', next)} />
             </>}
             <fieldset className="sm:col-span-2">
               <legend className="mb-1 text-xs text-muted">Pausas e feriado</legend>
