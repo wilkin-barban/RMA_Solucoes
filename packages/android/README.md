@@ -10,12 +10,12 @@ documentación del repositorio va en español, como el resto del proyecto.
 - **Stack:** Kotlin + Jetpack Compose (Material 3), MVVM, Hilt,
   Retrofit/OkHttp con kotlinx.serialization, DataStore, sesión cifrada con
   clave en el Android Keystore y desbloqueo biométrico.
-- **Paquete:** `com.rmasolucoes.app` · **versionCode 13 · versionName 1.2.7**
+- **Paquete:** `com.rmasolucoes.app` · **versionCode 14 · versionName 1.2.8**
   (el `versionCode` es el número que compara `GET /api/app/latest-release`).
 
 ## Estado
 
-**Versión vigente: 1.2.7 (versionCode 13)**, publicada el 26/12/2026 y
+**Versión vigente: 1.2.8 (versionCode 14)**, publicada el 27/12/2026 y
 servida por `GET /api/app/latest-release`. La app alcanzó la **paridad
 completa con el panel web** (la Fase 2 sumó Contratos, Histórico, Lixeira,
 Parâmetros y Minha Conta a los módulos de la Fase 1), salvo la mascota
@@ -454,5 +454,5 @@ prueba primero en el emulador y después se publica en el servidor con la
 herramienta de la Fase 0.4 (`publish-app-release`), con sus notas de versión
 en pt-BR — sin notas, la versión no se anuncia. La primera release publicada
 es la **1.0.0 (versionCode 3)**, del 19/12/2026, con la autorización expresa
-de Wilkin tras la re-auditoría APTA. La última publicada es la **1.2.7
-(versionCode 13)**, del 26/12/2026.
+de Wilkin tras la re-auditoría APTA. La última publicada es la **1.2.8
+(versionCode 14)**, del 27/12/2026.
