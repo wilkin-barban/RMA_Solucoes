@@ -93,6 +93,11 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
+/* R1 (verificación 27/12/2026, residual de M4): the UA stylesheet shrinks
+   <small> on its own (font-size: smaller) — 10.4px measured live on login
+   and overview, 12.8px on Suporte — below the 13px floor that every
+   declared size already respects. The floor binds the element too. */
+small { font-size: var(--text-xs); }
 /* Visible scrollbars are part of the panel chrome: overlay-only bars made
    every module look unscrollable. The app shell owns the viewport, the module
    area scrolls, and internal lists/tables/dialogs/chat use the same bar. */
