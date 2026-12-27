@@ -67,11 +67,14 @@ test('R9-H13: rate vigência times are a single HH:MM field, no duplicated readi
 test('R9-H13: visit times are a single HH:MM field, no duplicated reading', () => {
   const shared = { clients: [{ id: 'c', name: 'Cliente' }], contracts: [{ id: 't', clientId: 'c' }], clientId: 'c', contractId: 't', month: '2026-12', visibleContracts: [] };
   const html = renderToStaticMarkup(React.createElement(Entries, { shared }));
+  // R2 (verificación 27/12/2026): the entry form renders no native `required`
+  // any more — its submit guards own the refusal — so the readings below are
+  // matched without it. Parameters and the wizard keep theirs.
   // The visit date reads itself in day/month/year, like every other typed date (H05).
-  const date = /<input id="entry-date" class="field mt-1 tabular" type="text" inputMode="numeric" autoComplete="off" placeholder="DD\/MM\/AAAA" required="" value="(?<br>\d{2}\/\d{2}\/\d{4})"\/>/.exec(html);
+  const date = /<input id="entry-date" class="field mt-1 tabular" type="text" inputMode="numeric" autoComplete="off" placeholder="DD\/MM\/AAAA" value="(?<br>\d{2}\/\d{2}\/\d{4})"\/>/.exec(html);
   assert.ok(date, 'the visit date field carries its own pt-BR reading');
   for (const time of ['08:00', '17:00']) {
-    assert.match(html, /placeholder="HH:MM" required="" value="08:00"/, '08:00 is the field value itself');
+    assert.match(html, /placeholder="HH:MM" value="08:00"/, '08:00 is the field value itself');
   }
   assert.doesNotMatch(html, /Leitura pt-BR|type="time"/, 'no duplicated reading or native time control remains');
 });
