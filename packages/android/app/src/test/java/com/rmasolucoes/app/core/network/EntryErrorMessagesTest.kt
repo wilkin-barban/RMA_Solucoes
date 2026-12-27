@@ -38,6 +38,7 @@ class EntryErrorMessagesTest {
     @Test
     fun deleteBlockerAndQuotaShiftReadActionably() {
         assertTrue(EntryErrorMessages.forError("entry_has_parts").contains("peças vinculadas"))
+        assertTrue(EntryErrorMessages.forError("entry_has_attachments").contains("anexos vinculados"))
         val quota = EntryErrorMessages.forError(
             "quota_shift_requires_rate",
             "A visita de 10/12/2026 passaria a ser excedente e não há vigência que cubra essa data.",

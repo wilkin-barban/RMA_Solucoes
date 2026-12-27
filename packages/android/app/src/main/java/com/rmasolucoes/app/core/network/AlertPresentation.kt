@@ -135,6 +135,11 @@ object EntryAlerts {
                 "Este lançamento tem peças vinculadas. Exclua as peças e tente de novo.",
             )
 
+            "entry_has_attachments" -> content(
+                "Há anexos vinculados",
+                "Este lançamento tem anexos vinculados. Exclua os anexos e tente de novo.",
+            )
+
             "invalid_holiday" -> content(
                 "Feriado não cadastrado",
                 "O dia marcado como feriado não está no calendário de feriados.",
