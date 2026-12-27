@@ -851,3 +851,44 @@ test('a vigência never stores an end earlier than its own start', async () => {
     assert.equal((await app.inject({ method: 'GET', url: `/api/contracts/${contract.id}/rates`, headers })).json().find(rate => rate.id === closed.id).effectiveTo, '2026-11-30');
   } finally { await app.close(); }
 });
+
+test('equipment names are unique per client trimmed and case-insensitively, and stored trimmed', async () => {
+  const { app, headers, clientId } = await setup();
+  try {
+    const post = (client, name) => app.inject({ method: 'POST', url: '/api/equipments', headers, payload: { clientId: client, name } });
+
+    assert.equal((await post(clientId, 'Freezer Horizontal 1')).statusCode, 201);
+    // The exact duplicate of always stays refused.
+    const exact = await post(clientId, 'Freezer Horizontal 1');
+    assert.equal(exact.statusCode, 409);
+    assert.equal(exact.json().error, 'equipment_name_duplicated');
+    // The re-verification's bypass: same name padded with spaces.
+    const padded = await post(clientId, '  freezer horizontal 1  ');
+    assert.equal(padded.statusCode, 409);
+    assert.equal(padded.json().error, 'equipment_name_duplicated');
+    // And the same name shouted in capitals.
+    const shouted = await post(clientId, 'FREEZER HORIZONTAL 1');
+    assert.equal(shouted.statusCode, 409);
+    assert.equal(shouted.json().error, 'equipment_name_duplicated');
+    // A legitimately different name still creates.
+    assert.equal((await post(clientId, 'Freezer Horizontal 2')).statusCode, 201);
+    // The stored name is the trimmed one.
+    const trimmed = await post(clientId, '  Geladeira Expositora  ');
+    assert.equal(trimmed.statusCode, 201);
+    assert.equal(trimmed.json().name, 'Geladeira Expositora');
+    // Another client may reuse the name.
+    const other = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Mercado Outro', cnpj: '11222333000181' } });
+    assert.equal(other.statusCode, 201);
+    assert.equal((await post(other.json().id, 'freezer horizontal 1')).statusCode, 201);
+    // A rename into a sibling's folded name is refused too; its own folded
+    // name (a pure re-case) is not a duplicate of itself.
+    const list = (await app.inject({ method: 'GET', url: `/api/equipments?clientId=${clientId}`, headers })).json();
+    const geladeira = list.find(row => row.name === 'Geladeira Expositora');
+    const clash = await app.inject({ method: 'PUT', url: `/api/equipments/${geladeira.id}`, headers, payload: { clientId, name: ' freezer horizontal 2 ' } });
+    assert.equal(clash.statusCode, 409);
+    assert.equal(clash.json().error, 'equipment_name_duplicated');
+    const recase = await app.inject({ method: 'PUT', url: `/api/equipments/${geladeira.id}`, headers, payload: { clientId, name: 'GELADEIRA EXPOSITORA' } });
+    assert.equal(recase.statusCode, 200);
+    assert.equal(recase.json().name, 'GELADEIRA EXPOSITORA');
+  } finally { await app.close(); }
+});

@@ -49,3 +49,20 @@ val ClaraDangerAccent = Color(0xFFD04343)
 /** The camera screen's own stage: pure black behind the preview, white over it. */
 val ClaraCameraBackdrop = Color(0xFF000000)
 val ClaraCameraForeground = Color(0xFFFFFFFF)
+
+/**
+ * The foreground over the indigo→violet gradient heroes (dashboard, month
+ * total, closing total): pure white, also at 85% for the secondary lines
+ * and 28% for the composition divider. Both stops of the gradient are
+ * pinned against it by ThemeContrastTest (residual B-R2 of the 1.2.7
+ * re-verification: these were loose Color.White literals).
+ */
+val ClaraOnGradient = Color(0xFFFFFFFF)
+
+/**
+ * The content over the solid indigo primary (the create FAB and its
+ * mini-buttons, the selected context chip): pure white, the same value
+ * the scheme exposes as onPrimary, pinned against ClaraIndigo by
+ * ThemeContrastTest and ContextChipSpecTest.
+ */
+val ClaraOnPrimary = Color(0xFFFFFFFF)

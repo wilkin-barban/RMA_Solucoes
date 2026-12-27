@@ -46,7 +46,9 @@ import com.rmasolucoes.app.data.parts.LocalQueuedPhotoFiles
 import com.rmasolucoes.app.data.parts.PartsCacheStore
 import com.rmasolucoes.app.data.parts.PhotoQueueStore
 import com.rmasolucoes.app.data.parts.QueuedPhotoFiles
+import com.rmasolucoes.app.data.session.BusinessCacheFiles
 import com.rmasolucoes.app.data.session.DefaultSessionCleanup
+import com.rmasolucoes.app.data.session.LocalBusinessCacheFiles
 import com.rmasolucoes.app.data.session.SessionCleanup
 import com.rmasolucoes.app.data.session.SessionStore
 import java.io.File
@@ -297,6 +299,17 @@ object AppModule {
     fun provideQueuedPhotoFiles(
         @ApplicationContext context: Context,
     ): QueuedPhotoFiles = LocalQueuedPhotoFiles(File(context.filesDir, "photo_queue"))
+
+    /**
+     * The business files the screens cache for the system viewers (closing
+     * PDFs, downloaded attachments): [DefaultSessionCleanup] purges them
+     * when a session ends (residual R-Android-1).
+     */
+    @Provides
+    @Singleton
+    fun provideBusinessCacheFiles(
+        @ApplicationContext context: Context,
+    ): BusinessCacheFiles = LocalBusinessCacheFiles(context.cacheDir)
 
     @Provides
     @Singleton

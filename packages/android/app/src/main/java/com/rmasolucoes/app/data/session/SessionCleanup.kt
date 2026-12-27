@@ -30,6 +30,13 @@ import javax.inject.Singleton
  * either and survive on purpose: the biometric-gate choice, the
  * notification-permission flag and the app-update state describe this
  * device, not the operator who just left.
+ *
+ * The stores are only half of what a session leaves behind: the screens
+ * also write business files under `cacheDir` for the system viewers —
+ * closing PDFs and downloaded visit attachments — and those are purged
+ * through [BusinessCacheFiles] (residual R-Android-1 of the 1.2.7
+ * re-verification: the DataStore purge alone left the last attachment
+ * photo and the last closing PDF readable after sign-out).
  */
 interface SessionCleanup {
 
@@ -65,6 +72,7 @@ class DefaultSessionCleanup @Inject constructor(
     private val inboxCache: InboxCacheStore,
     private val notificationSeen: NotificationSeenStore,
     private val postedNotifications: PostedNotificationCanceller,
+    private val cacheFiles: BusinessCacheFiles,
 ) : SessionCleanup {
 
     override suspend fun clearBusinessData() {
@@ -84,5 +92,6 @@ class DefaultSessionCleanup @Inject constructor(
             photoQueue.save(emptyList())
         }
         runCatching { postedNotifications.cancelAll() }
+        runCatching { cacheFiles.purge() }
     }
 }

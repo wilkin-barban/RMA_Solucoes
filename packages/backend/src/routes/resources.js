@@ -9,6 +9,15 @@ const idParam = z.object({ id: z.uuid() });
 const now = () => new Date().toISOString();
 const clientInput = z.strictObject({ name: z.string().min(1).max(200).regex(/\S/) });
 const equipmentInput = clientInput.extend({ clientId: z.uuid(), category: z.string().min(1).max(40).default('other') });
+// B3 follow-up (re-verification of Android 1.2.7, 2026-12-27): the duplicate
+// rule compares the trimmed, case-folded name, and the name is STORED
+// trimmed. The exact-match check let "  freezer horizontal 1  " create a
+// second equipment next to "Freezer Horizontal 1": edge spaces are never
+// part of a name, and keeping them is what made the duplicate invisible in
+// the panel. The fold is done in JS, not SQL, so accented capitals fold too
+// (SQLite lower() is ASCII-only). A legacy row stored untrimmed still
+// blocks a new one: both sides are folded before comparing.
+const equipmentNameKey = name => name.trim().toLowerCase();
 // CNPJ alfanumérico (IN RFB 2.229/2024, Anexo XV): as 12 primeiras posições
 // aceitam dígitos e letras maiúsculas e os dois dígitos verificadores são
 // numéricos. O valor de cada posição é o código ASCII menos 48 ('0'=0 …
@@ -211,12 +220,15 @@ export function registerResources(app, { db }) {
       if (!parsed.success) return bad(reply, parsed.error.issues);
       if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(parsed.data.clientId)) return missing(reply);
       // B3 (auditoria 2026-12): two equipments with the same name under one client
-      // make the entry form's machine choice a guess, so the exact duplicate is
+      // make the entry form's machine choice a guess, so the duplicate is
       // refused here and named in the panel; another client may reuse the name.
-      if (db.prepare('SELECT 1 FROM equipments WHERE client_id = ? AND name = ?').get(parsed.data.clientId, parsed.data.name)) {
+      const name = parsed.data.name.trim();
+      const taken = db.prepare('SELECT name FROM equipments WHERE client_id = ?').all(parsed.data.clientId)
+        .some(row => equipmentNameKey(row.name) === equipmentNameKey(name));
+      if (taken) {
         return reply.code(409).send({ error: 'equipment_name_duplicated', message: 'Já existe um equipamento com este nome neste cliente. Equipamentos com o mesmo nome confundem a escolha da máquina nos lançamentos; escolha um nome diferente.' });
       }
-      const record = { id: randomUUID(), ...parsed.data };
+      const record = { id: randomUUID(), ...parsed.data, name };
       db.prepare('INSERT INTO equipments (id, client_id, name, category, created_at) VALUES (?, ?, ?, ?, ?)').run(record.id, record.clientId, record.name, record.category, now());
       return reply.code(201).send(record);
     });
@@ -251,12 +263,16 @@ export function registerResources(app, { db }) {
         return reply.code(409).send({ error: 'equipment_has_entries', message: 'Este equipamento possui lançamentos vinculados e não pode ser movido para outro cliente. O histórico das visitas precisa ser preservado.' });
       }
       // B3: the rename (or a move into a client that already uses the name) meets
-      // the same duplicate rule; the equipment itself is excluded from the check.
-      if (db.prepare('SELECT 1 FROM equipments WHERE client_id = ? AND name = ? AND id <> ?').get(parsed.data.clientId, parsed.data.name, params.data.id)) {
+      // the same duplicate rule — trimmed and case-folded, like the create;
+      // the equipment itself is excluded from the check.
+      const name = parsed.data.name.trim();
+      const taken = db.prepare('SELECT name FROM equipments WHERE client_id = ? AND id <> ?').all(parsed.data.clientId, params.data.id)
+        .some(row => equipmentNameKey(row.name) === equipmentNameKey(name));
+      if (taken) {
         return reply.code(409).send({ error: 'equipment_name_duplicated', message: 'Já existe um equipamento com este nome neste cliente. Equipamentos com o mesmo nome confundem a escolha da máquina nos lançamentos; escolha um nome diferente.' });
       }
-      const result = db.prepare('UPDATE equipments SET client_id = ?, name = ?, category = ? WHERE id = ?').run(parsed.data.clientId, parsed.data.name, parsed.data.category, params.data.id);
-      return result.changes ? { id: params.data.id, ...parsed.data } : missing(reply);
+      const result = db.prepare('UPDATE equipments SET client_id = ?, name = ?, category = ? WHERE id = ?').run(parsed.data.clientId, name, parsed.data.category, params.data.id);
+      return result.changes ? { id: params.data.id, ...parsed.data, name } : missing(reply);
     });
     api.delete('/equipments/:id', async (request, reply) => {
       const params = idParam.safeParse(request.params);

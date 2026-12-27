@@ -60,6 +60,7 @@ import com.rmasolucoes.app.core.update.UpdateStatus
 import androidx.compose.ui.platform.LocalContext
 import com.rmasolucoes.app.ui.theme.ClaraDangerAccent
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
+import com.rmasolucoes.app.ui.theme.ClaraOnGradient
 import com.rmasolucoes.app.ui.theme.ClaraViolet
 
 /**
@@ -189,20 +190,20 @@ fun DashboardScreen(
                             Text(
                                 text = "Total apurado em ${BrFormat.monthName(data.monthKey)}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = ClaraOnGradient.copy(alpha = 0.85f),
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = BrFormat.brl(data.totalCents),
                                 style = MaterialTheme.typography.headlineLarge,
-                                color = Color.White,
+                                color = ClaraOnGradient,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = "${data.visitsCount} ${if (data.visitsCount == 1) "visita" else "visitas"} · " +
                                     "${data.activeClients} ${if (data.activeClients == 1) "cliente ativo" else "clientes ativos"}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = ClaraOnGradient.copy(alpha = 0.85f),
                             )
                         }
                     }

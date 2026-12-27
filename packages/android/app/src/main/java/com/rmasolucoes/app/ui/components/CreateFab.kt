@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
+import com.rmasolucoes.app.ui.theme.ClaraSurface
+import com.rmasolucoes.app.ui.theme.ClaraOnPrimary
 import com.rmasolucoes.app.ui.theme.ClaraInk
 
 /** One real create action a screen offers through the round button. */
@@ -70,6 +72,9 @@ fun CreateFab(
             Box(
                 Modifier
                     .fillMaxSize()
+                    // A neutral scrim over the whole screen while the
+                    // menu is open: deliberately not a theme surface
+                    // (declared in the B-R2 tokenization pass).
                     .background(Color.Black.copy(alpha = 0.35f))
                     .clickable { expanded = false },
             )
@@ -101,7 +106,7 @@ fun CreateFab(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = Color.White,
+                                color = ClaraSurface,
                                 shadowElevation = 3.dp,
                             ) {
                                 Text(
@@ -125,7 +130,7 @@ fun CreateFab(
                                 },
                                 shape = CircleShape,
                                 containerColor = ClaraIndigo,
-                                contentColor = Color.White,
+                                contentColor = ClaraOnPrimary,
                                 modifier = Modifier.clearAndSetSemantics {},
                             ) {
                                 Icon(action.icon, contentDescription = null)
@@ -138,7 +143,7 @@ fun CreateFab(
                 onClick = { expanded = !expanded },
                 shape = CircleShape,
                 containerColor = ClaraIndigo,
-                contentColor = Color.White,
+                contentColor = ClaraOnPrimary,
             ) {
                 val rotation by animateFloatAsState(
                     targetValue = if (expanded) 45f else 0f,

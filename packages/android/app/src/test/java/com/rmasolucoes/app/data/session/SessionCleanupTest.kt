@@ -131,6 +131,15 @@ class SessionCleanupTest {
         override fun cancelAll() { cancelCalls++ }
     }
 
+    private class FakeCacheFiles : BusinessCacheFiles {
+        var purgeCalls = 0
+        var failOnPurge = false
+        override fun purge() {
+            purgeCalls++
+            if (failOnPurge) throw IllegalStateException("cache unavailable")
+        }
+    }
+
     private class Fixture {
         val dashboard = FakeDashboardCache()
         val entries = FakeEntriesCache()
@@ -145,6 +154,7 @@ class SessionCleanupTest {
         val photoQueue = FakePhotoQueue()
         val photoFiles = FakePhotoFiles()
         val canceller = FakeCanceller()
+        val cacheFiles = FakeCacheFiles()
 
         val caches: List<FakeCache> =
             listOf(dashboard, entries, closings, clients, history, trash, holidays, parts, inbox, seen)
@@ -163,6 +173,7 @@ class SessionCleanupTest {
             inboxCache = inbox,
             notificationSeen = seen,
             postedNotifications = canceller,
+            cacheFiles = cacheFiles,
         )
     }
 
@@ -183,6 +194,7 @@ class SessionCleanupTest {
         assertTrue(f.photoQueue.queue.isEmpty())
         assertEquals(listOf("p1", "p2"), f.photoFiles.deletedIds)
         assertEquals(1, f.canceller.cancelCalls)
+        assertEquals(1, f.cacheFiles.purgeCalls)
     }
 
     @Test
@@ -198,5 +210,18 @@ class SessionCleanupTest {
         f.caches.filter { it !== f.clients }.forEach { assertFalse(it.hasData) }
         assertTrue(f.photoQueue.queue.isEmpty())
         assertEquals(1, f.canceller.cancelCalls)
+        assertEquals(1, f.cacheFiles.purgeCalls)
+    }
+
+    @Test
+    fun `a failing cache purge does not keep the stores`() = runTest {
+        val f = Fixture()
+        f.cacheFiles.failOnPurge = true
+
+        f.cleanup().clearBusinessData()
+
+        f.caches.forEach { cache -> assertFalse(cache.hasData) }
+        assertEquals(1, f.canceller.cancelCalls)
+        assertEquals(1, f.cacheFiles.purgeCalls)
     }
 }

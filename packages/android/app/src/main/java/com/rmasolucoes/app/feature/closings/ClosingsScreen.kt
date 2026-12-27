@@ -72,6 +72,7 @@ import com.rmasolucoes.app.ui.components.CreateFab
 import com.rmasolucoes.app.ui.components.MonthNavRow
 import com.rmasolucoes.app.ui.components.SingleContractBand
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
+import com.rmasolucoes.app.ui.theme.ClaraOnGradient
 import com.rmasolucoes.app.ui.theme.ClaraViolet
 import kotlinx.coroutines.delay
 import java.io.File
@@ -391,12 +392,12 @@ private fun ClosingsContent(
                 Column {
                     Text(
                         if (data.closing == null || data.closing.state == "DRAFT") "Total apurado (prévia)" else "Total apurado",
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = ClaraOnGradient.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
                         BrFormat.brl(data.totalCents),
-                        color = Color.White,
+                        color = ClaraOnGradient,
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.ExtraBold,
                     )
@@ -405,7 +406,7 @@ private fun ClosingsContent(
                         append(" · ${data.contractLabel}")
                         append(" · Situação: ${ClosingLogic.stateLabel(data.closing?.state)}")
                     }
-                    Text(detail, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                    Text(detail, color = ClaraOnGradient.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
@@ -517,12 +518,23 @@ private fun MonthBreakdown(data: ClosingMonthData) {
             if (data.totalMinutes > 0) {
                 DetailLine("Horas trabalhadas", EntryFormLogic.durationLabel(data.totalMinutes))
                 if (data.specialMinutes > 0 || data.extraMinutes > 0) {
-                    DetailLine(
+                    // The band breakdown does not fit the label-value row:
+                    // as one long value ("Normal 3:00 · Extra 6:00 ·
+                    // Especial 4:00") it squeezed against its label and
+                    // broke the card's grid on a real phone (Wilkin's
+                    // screenshot, 27/12/2026). The label takes its own
+                    // line and each band becomes a row of the same grid —
+                    // which also lets the three values read as the sum
+                    // they are against «Horas trabalhadas».
+                    Text(
                         "Faixas",
-                        "Normal ${EntryFormLogic.durationLabel(data.normalMinutes)} · " +
-                            "Extra ${EntryFormLogic.durationLabel(data.extraMinutes)} · " +
-                            "Especial ${EntryFormLogic.durationLabel(data.specialMinutes)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
+                    DetailLine("Normal", EntryFormLogic.durationLabel(data.normalMinutes))
+                    DetailLine("Extra", EntryFormLogic.durationLabel(data.extraMinutes))
+                    DetailLine("Especial", EntryFormLogic.durationLabel(data.specialMinutes))
                 }
             }
             if (data.fixedMonthly) {
@@ -875,7 +887,17 @@ private fun DetailLine(label: String, value: String) {
             .padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // The label takes the room that is left and wraps inside it: a
+        // long part name must not crush its value against the right edge
+        // (the same grid the «Faixas» row broke before its split above).
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+        )
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
 }
