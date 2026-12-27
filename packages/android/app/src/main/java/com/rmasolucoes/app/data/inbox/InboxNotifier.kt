@@ -27,6 +27,16 @@ interface InboxNotificationPoster {
 }
 
 /**
+ * Cancels every system notification this app has posted. Session-end
+ * hygiene (audit M-A1): a posted notice belongs to the session that
+ * received it, so when that session ends the shade must not keep showing
+ * it to whoever holds the phone next.
+ */
+interface PostedNotificationCanceller {
+    fun cancelAll()
+}
+
+/**
  * The Android side of the notice centre's notifications (plan §4, decision
  * 4A — no quiet-hours window): the «Avisos importantes» channel is the only
  * one that sounds and vibrates, and only the alert level uses it; reminders
@@ -37,7 +47,7 @@ interface InboxNotificationPoster {
 @Singleton
 class AndroidInboxNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
-) : InboxNotificationPoster {
+) : InboxNotificationPoster, PostedNotificationCanceller {
 
     override fun post(post: NotificationPost): Boolean {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
@@ -85,6 +95,10 @@ class AndroidInboxNotifier @Inject constructor(
         return true
     }
 
+    override fun cancelAll() {
+        NotificationManagerCompat.from(context).cancelAll()
+    }
+
     private fun build(
         channelId: String,
         title: String,
@@ -110,12 +124,28 @@ class AndroidInboxNotifier @Inject constructor(
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+            // The lock screen shows only the generic public version
+            // (audit M-A1): a notice title or message is business data
+            // and belongs inside the app, behind the device lock.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion(channelId, alerting))
             .setCategory(if (alerting) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
             .setPriority(
                 if (alerting) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_LOW,
             )
             .build()
     }
+
+    /** What an unlocked-eye view of the lock screen may read: no titles, no messages. */
+    private fun publicVersion(
+        channelId: String,
+        alerting: Boolean,
+    ): android.app.Notification =
+        NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(if (alerting) R.drawable.ic_stat_alert else R.drawable.ic_stat_info)
+            .setContentTitle("Central Noturna")
+            .setContentText("Você tem novos avisos. Abra o aplicativo para vê-los.")
+            .build()
 
     private fun ensureChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
