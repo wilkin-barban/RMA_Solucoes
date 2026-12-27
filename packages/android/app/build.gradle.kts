@@ -83,6 +83,8 @@ android {
         versionCode = 12
         versionName = "1.2.6"
 
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
         buildConfigField("String", "API_BASE_URL", "\"$declaredApiBaseUrl\"")
         buildConfigField("String", "APP_VERSION_NAME", "\"1.2.6\"")
         buildConfigField("int", "APP_VERSION_CODE", "12")
@@ -129,6 +131,23 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    lint {
+        // Version-freshness checks are noise for this project: every
+        // dependency is pinned in the version catalog and upgrades are
+        // deliberate, release-scoped changes (the JS side of the repo gates
+        // on `npm audit`, not on "a newer version exists"). Disabling them
+        // keeps the lint report readable: what remains is real signal.
+        disable += "GradleDependency"
+        disable += "AndroidGradlePluginVersion"
+        // One known issue, baselined on purpose (see lint-baseline.xml):
+        // themes.xml sets android:windowLightNavigationBar, an API 27
+        // attribute, with minSdk 26; on API 26 the platform ignores it, so
+        // the only cost is cosmetic (no light navigation bar there). Its
+        // real fix (a values-v27 split) is its own change, flagged in the
+        // Fase 5 PR (B-A8) instead of being mixed into the lint adoption.
+        baseline = file("lint-baseline.xml")
+    }
 }
 
 dependencies {
@@ -172,4 +191,11 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    // Instrumented tests (Fase 5, B-A8): the bounded CI set — sign-in gate,
+    // app lock and the universal create button — under src/androidTest.
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
