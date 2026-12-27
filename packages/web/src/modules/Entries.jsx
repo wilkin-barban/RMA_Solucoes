@@ -115,6 +115,7 @@ export default function Entries({ shared }) {
   const [equipmentTouched, setEquipmentTouched] = useState(false);
   const [editing, setEditing] = useState(null);
   const [selectedEntry, setSelectedEntry] = useState(null);
+  const [selectedAttachments, setSelectedAttachments] = useState(null);
   useEffect(() => () => shared.setSupportEntry?.(null), [contractId, month]);
   const [revision, setRevision] = useState(0);
   const summaryStatus = currentSummary && currentSummary.revision === revision && currentSummary.entries === entries
@@ -156,6 +157,7 @@ export default function Entries({ shared }) {
       loadToken.current += 1;
       setEntries(null); setSummaryLoad(null); setEquipmentLoad({ clientId: '', items: [], status: 'loading' }); setError(''); save.setFeedback(null); setPristine(false);
       setSelectedEntry(null);
+      setSelectedAttachments(null);
       setEditing(null); setEquipmentTouched(false);
       setDateNotice(''); setPreview(null); setPreviewError(''); setHolidayCalendar({ date: '', holidays: [], error: false });
       const fresh = blankFor(month); lastAcceptedDate.current = fresh.date; setForm(fresh);
@@ -163,6 +165,7 @@ export default function Entries({ shared }) {
     }
     setEntries(null); setError(''); save.setFeedback(null); setPristine(false); setEquipmentTouched(false);
     setSelectedEntry(null);
+    setSelectedAttachments(null);
     setEditing(null);
     setDateNotice(''); setPreview(null); setPreviewError(''); setHolidayCalendar({ date: '', holidays: [], error: false });
     // Client, contract or month changed: the whole dependent draft goes, date and holiday warning
@@ -396,6 +399,13 @@ export default function Entries({ shared }) {
       await dialog.notify(`Não é possível excluir este lançamento: há ${linkedParts} peça(s) vinculada(s). Exclua as peças primeiro (botão Peças) e tente novamente.`, 'Lançamento com peças vinculadas');
       return;
     }
+    // Attachments are managed in Android only: deleting the visit from the web would cascade
+    // and silently remove evidence the web cannot restore or manage, so it is refused here.
+    const linkedAttachments = entry.attachments?.length ?? 0;
+    if (linkedAttachments) {
+      await dialog.notify(`Não é possível excluir este lançamento pela web: há ${linkedAttachments} anexo(s) vinculado(s). Exclua os anexos no aplicativo Android e tente novamente.`, 'Lançamento com anexos');
+      return;
+    }
     if (!await dialog.confirm(`Excluir o lançamento de ${dateBR(entry.date)}?`, 'Excluir lançamento')) return;
     setError('');
     try {
@@ -499,9 +509,10 @@ export default function Entries({ shared }) {
                       <td data-label="Tipo">{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
                       <td data-label="Horário" className="tabular entry-window">{entry.start && entry.end ? `${entry.start}–${entry.end}` : '—'}{entry.start && entry.end && <EntryDays date={entry.date} start={entry.start} end={entry.end} holidays={holidaysByDate} />}</td>
                       <td data-label="Valor" className="num"><EntryAmount id={entry.id} refreshKey={revision} /><EntryPartsLine summary={summaryStatus === 'ready' ? summary : null} entryId={entry.id} /></td>
-                      <td data-label="Ações" className="actions-cell"><div className="actions-row"><button data-support-target={selectedEntry===entry.id?'entries-close-parts':'entries-parts'} className="btn text-xs" type="button" onClick={() => { const selected = selectedEntry === entry.id ? null : entry.id; setSelectedEntry(selected); shared.setSupportEntry?.(selected); }} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button data-support-target="entries-edit" className="btn text-xs" type="button" onClick={() => { shared.setSupportEntry?.(entry.id); startEdit(entry); }} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button data-support-target="entries-remove" className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
+                      <td data-label="Ações" className="actions-cell"><div className="actions-row">{Boolean(entry.attachments?.length) && <button data-support-target="entries-attachments" className="btn text-xs" type="button" onClick={() => { const selected = selectedAttachments === entry.id ? null : entry.id; setSelectedAttachments(selected); if (selected) { setSelectedEntry(null); shared.setSupportEntry?.(null); } }} aria-expanded={selectedAttachments === entry.id} aria-label={selectedAttachments === entry.id ? `Fechar anexos do lançamento de ${dateBR(entry.date)}` : `Anexos do lançamento de ${dateBR(entry.date)} (${entry.attachments.length})`}>{selectedAttachments === entry.id ? 'Fechar anexos' : `Anexos (${entry.attachments.length})`}</button>}<button data-support-target={selectedEntry===entry.id?'entries-close-parts':'entries-parts'} className="btn text-xs" type="button" onClick={() => { const selected = selectedEntry === entry.id ? null : entry.id; setSelectedEntry(selected); if (selected) setSelectedAttachments(null); shared.setSupportEntry?.(selected); }} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button data-support-target="entries-edit" className="btn text-xs" type="button" onClick={() => { shared.setSupportEntry?.(entry.id); startEdit(entry); }} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button data-support-target="entries-remove" className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
                     </tr>
                     {selectedEntry === entry.id && <tr className="entries-parts-row"><td colSpan={5}><PartsPanel key={`${contractId}:${month}:${selectedEntry}`} entry={entry} equipments={equipments} contractId={contractId} month={month} onChanged={() => { load(); shared.refreshData?.(); }} reportIssue={shared.recordSupportIssue} onEditEntry={() => startEdit(entry)} /></td></tr>}
+                    {selectedAttachments === entry.id && <tr className="entries-parts-row entry-attachments-row"><td colSpan={5}><EntryAttachmentsPanel key={`${contractId}:${month}:${selectedAttachments}`} entry={entry} /></td></tr>}
                     </Fragment>
                   ))}
                 </tbody>
@@ -613,6 +624,46 @@ export function EntryAmount({ id, refreshKey }) {
   return <span className="tabular">
     {state.amount == null ? '…' : brl(state.amount)}
   </span>;
+}
+
+function EntryAttachmentsPanel({ entry }) {
+  const panelRef = useRef(null);
+  useEffect(() => { panelRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [entry.id]);
+  const attachments = entry.attachments ?? [];
+  return <section ref={panelRef} className="parts-panel entry-attachments-panel" aria-label={`Anexos do lançamento de ${dateBR(entry.date)}`}>
+    <header className="parts-panel-head"><h3 className="font-semibold">Anexos · {dateBR(entry.date)}</h3><span className="text-xs text-muted">{attachments.length} anexo(s)</span></header>
+    <p className="entry-attachments-note">Somente leitura. Os anexos são enviados e gerenciados pelo aplicativo Android; aqui você só consulta e baixa as imagens.</p>
+    {attachments.length === 0 ? <p className="mt-2 text-xs">Nenhum anexo neste lançamento.</p> : <ul className="photo-grid entry-attachments-grid">
+      {attachments.map((attachment, index) => <li key={attachment.id} className="photo-item">
+        <EntryAttachmentThumbnail entryId={entry.id} attachment={attachment} label={`Anexo ${index + 1}`} />
+      </li>)}
+    </ul>}
+  </section>;
+}
+
+function EntryAttachmentThumbnail({ entryId, attachment, label, previewTimeoutMs }) {
+  const [url, setUrl] = useState('');
+  const [thumb, setThumb] = useState('');
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true, objectUrl;
+    setError(false); setUrl(''); setThumb('');
+    api.entryAttachment(entryId, attachment.id).then(response => response.blob()).then(async blob => {
+      if (!active) return;
+      const declared = String(blob.type || attachment.contentType || '');
+      if (declared && !declared.startsWith('image/')) throw new Error('not_an_image');
+      const preview = await buildPhotoPreview(blob, { timeoutMs: previewTimeoutMs });
+      if (!active) return;
+      objectUrl = URL.createObjectURL(blob);
+      setThumb(preview);
+      setUrl(objectUrl);
+    }).catch(() => { if (active) setError(true); });
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [entryId, attachment.id, attachment.contentType, attempt, previewTimeoutMs]);
+  if (error) return <span className="photo-thumb-placeholder" role="status">Não foi possível carregar o anexo. <button data-support-target="entries-retry-photo" type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button></span>;
+  const downloadName = attachment.filename || `${attachment.id}${attachment.contentType === 'image/png' ? '.png' : '.jpg'}`;
+  return <PhotoViewer label={label} url={url} thumbnailUrl={thumb} thumbnailClassName="photo-thumb" triggerClassName="photo-trigger" placeholderClassName="photo-thumb-placeholder" downloadName={downloadName} />;
 }
 
 export function PartsPanel({ entry, equipments, contractId, month, onChanged, onEditEntry, reportIssue }) {
@@ -841,7 +892,7 @@ export function PhotoThumbnail({ partId, photo, previewTimeoutMs, reportIssue })
 
 /** The one enlarged-photo viewer. The parts panel and the equipment history open the same dialog,
  * so the evidence is read the same way wherever it is found. */
-export function PhotoViewer({ label, url, thumbnailUrl, thumbnailClassName, triggerClassName, placeholderClassName, note }) {
+export function PhotoViewer({ label, url, thumbnailUrl, thumbnailClassName, triggerClassName, placeholderClassName, note, downloadName }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null), closeButton = useRef(null);
   useEffect(() => {
@@ -866,7 +917,7 @@ export function PhotoViewer({ label, url, thumbnailUrl, thumbnailClassName, trig
     </button>
     {open && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label={label} onClick={event => { if (event.target === event.currentTarget) setOpen(false); }}>
       <div className="photo-lightbox-actions">
-        <a data-support-explain="entries-photo-download" className="btn photo-lightbox-download" href={url} download={`${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`}>Baixar foto</a>
+        <a data-support-explain="entries-photo-download" className="btn photo-lightbox-download" href={url} download={downloadName || `${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`}>Baixar foto</a>
         <button data-support-explain="entries-photo-close" ref={closeButton} type="button" className="btn photo-lightbox-close" onClick={() => setOpen(false)}>Fechar</button>
       </div>
       <img src={url} alt={label} />

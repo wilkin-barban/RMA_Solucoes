@@ -72,6 +72,7 @@ const expected = {
   'entries-new': 'ready', 'entries-save': 'ready',
   'entries-cancel': 'missing', // Editing a visit exposes this control.
   'entries-parts': 'ready', // The unselected second visit still offers Peças.
+  'entries-attachments': 'missing', // A visit with Android-managed attachments exposes the read-only section.
   'entries-edit': 'ready', // The selected row disambiguates its edit button.
   'entries-remove': 'ambiguous', // Destructive buttons repeat and selection does not disambiguate them.
   'entries-recalculate': 'missing', // A failed calculation exposes retry.
@@ -98,7 +99,7 @@ const expected = {
 const wording = {
   'scope-client': /cliente/i, 'scope-contract': /contrato/i, 'scope-month': /mês/i,
   'global-help': /ajuda/i, 'entries-new': /novo atendimento/i, 'entries-save': /salvar lançamento/i,
-  'entries-parts': /peças/i, 'entries-edit': /editar/i, 'entries-add-part': /adicionar peça/i,
+  'entries-parts': /peças/i, 'entries-attachments': /anexos/i, 'entries-edit': /editar/i, 'entries-add-part': /adicionar peça/i,
   'entries-edit-part': /editar peça/i, 'entries-remove-part': /excluir peça/i,
   'entries-part-machine': /máquina/i, 'entries-photo': /ampliar foto/i, 'entries-close-parts': /fechar peças/i
 };
