@@ -6,6 +6,7 @@ import com.rmasolucoes.app.core.network.ClientDto
 import com.rmasolucoes.app.core.network.ContractDto
 import com.rmasolucoes.app.core.network.DashboardGateway
 import com.rmasolucoes.app.core.network.EntriesGateway
+import com.rmasolucoes.app.core.network.EntryAttachmentDto
 import com.rmasolucoes.app.core.network.EntryApiException
 import com.rmasolucoes.app.core.network.EntryCalculationDto
 import com.rmasolucoes.app.core.network.EntryDto
@@ -131,6 +132,19 @@ class EntriesRepositoryTest {
             gate()
             return listOf(EquipmentDto("eq-1", clientId, "Forno Turbo"))
         }
+
+        override suspend fun entry(accessToken: String, entryId: String): EntryDto =
+            throw UnsupportedOperationException()
+
+        override suspend fun uploadAttachment(accessToken: String, entryId: String, bytes: ByteArray): EntryAttachmentDto =
+            throw UnsupportedOperationException()
+
+        override suspend fun attachmentBytes(accessToken: String, entryId: String, attachmentId: String): ByteArray =
+            throw UnsupportedOperationException()
+
+        override suspend fun deleteAttachment(accessToken: String, entryId: String, attachmentId: String) {
+            gate()
+        }
     }
 
     private class FakeCache : EntriesCacheStore {
@@ -166,7 +180,7 @@ class EntriesRepositoryTest {
 
     private val contract = ContractDto("ct-1", "cl-1", "HOURLY_FROM_FIRST_VISIT", "VARIABLE")
 
-    private fun entry(id: String, date: String = "2026-12-02") = EntryDto(
+    private fun entryRow(id: String, date: String = "2026-12-02") = EntryDto(
         id = id, clientUuid = "u-$id", contractId = "ct-1", date = date,
         attendance = "BILLED", start = "22:00", end = "02:00", equipmentIds = listOf("eq-1"),
     )
@@ -174,7 +188,7 @@ class EntriesRepositoryTest {
     @Test
     fun rowsCarryTheServerCalculationAndTheSummaryTotal() = runTest {
         val entries = FakeEntriesGateway().apply {
-            this.entries = listOf(entry("e1"), entry("e2", "2026-12-03"))
+            this.entries = listOf(entryRow("e1"), entryRow("e2", "2026-12-03"))
             amounts = mapOf("e1" to 88_000, "e2" to 61_000)
         }
         val load = repository(entries, FakeDashboardGateway(), FakeCache())
@@ -193,7 +207,7 @@ class EntriesRepositoryTest {
         // The V2 case: the 06/12 visit charges R$ 700,00 of time and
         // carries the R$ 99,90 part the month total already includes.
         val entries = FakeEntriesGateway().apply {
-            this.entries = listOf(entry("e1"), entry("e2", "2026-12-03"), entry("e3", "2026-12-06"))
+            this.entries = listOf(entryRow("e1"), entryRow("e2", "2026-12-03"), entryRow("e3", "2026-12-06"))
             amounts = mapOf("e1" to 88_000, "e2" to 61_000, "e3" to 70_000)
         }
         val dashboard = FakeDashboardGateway().apply {
@@ -221,7 +235,7 @@ class EntriesRepositoryTest {
     @Test
     fun theSummaryBreakdownFeesReachTheMonth() = runTest {
         val entries = FakeEntriesGateway().apply {
-            this.entries = listOf(entry("e1"))
+            this.entries = listOf(entryRow("e1"))
             amounts = mapOf("e1" to 30_000)
         }
         val dashboard = FakeDashboardGateway().apply {
@@ -242,7 +256,7 @@ class EntriesRepositoryTest {
     @Test
     fun aRowWhoseCalculationIsRefusedKeepsItsReasonForTheRetry() = runTest {
         val entries = FakeEntriesGateway().apply {
-            this.entries = listOf(entry("e1"))
+            this.entries = listOf(entryRow("e1"))
             calcFailures = setOf("e1")
         }
         val load = repository(entries, FakeDashboardGateway(), FakeCache())
@@ -264,7 +278,7 @@ class EntriesRepositoryTest {
         val saved = repo.create(input)
         assertEquals(88_000L, saved.amountCents)
 
-        entries.entries = listOf(entry("e-new", "2026-12-05"))
+        entries.entries = listOf(entryRow("e-new", "2026-12-05"))
         entries.calcFailures = setOf("e-new")
         val load = repo.loadMonth(contract, "Mercado Bom Dia", "2026-12")
         val item = load.data.items.single()
@@ -274,7 +288,7 @@ class EntriesRepositoryTest {
 
     @Test
     fun networkFailureServesTheCachedMonthMarkedWithItsTime() = runTest {
-        val entries = FakeEntriesGateway().apply { this.entries = listOf(entry("e1")) }
+        val entries = FakeEntriesGateway().apply { this.entries = listOf(entryRow("e1")) }
         val dashboard = FakeDashboardGateway()
         val cache = FakeCache()
         val repo = repository(entries, dashboard, cache)
@@ -289,7 +303,7 @@ class EntriesRepositoryTest {
 
     @Test
     fun anAuthFailureIsNeverMaskedByTheCache() = runTest {
-        val entries = FakeEntriesGateway().apply { this.entries = listOf(entry("e1")) }
+        val entries = FakeEntriesGateway().apply { this.entries = listOf(entryRow("e1")) }
         val dashboard = FakeDashboardGateway()
         val cache = FakeCache()
         val repo = repository(entries, dashboard, cache)
