@@ -2,7 +2,7 @@
 
 **Manual de operação da RMA Soluções: clientes, contratos, tarifas, equipamentos, lançamentos, peças, fotos e anexos, fechamento, pagamento, histórico, suporte, mascote e o aplicativo Android.**
 
-**Versão 2.3 · 27 de dezembro de 2026**
+**Versão 2.4 · 27 de dezembro de 2026**
 
 > **Sobre as imagens:** todas as capturas são das telas atuais — do painel web e do aplicativo Android (capítulo 15) —, feitas numa instância de demonstração com dados fictícios: os clientes **Mercado Bom Dia** e **Padaria Aurora** e os valores que aparecem nas telas são os exemplos usados em todo o guia. As imagens antigas, de antes do módulo Suporte e da mascote, foram retiradas para não ensinar uma tela que já não existe.
 
@@ -486,7 +486,7 @@ Chame uma pessoa quando não conseguir entrar, um erro se repetir, um total não
 
 **Menu: aplicativo Central Noturna, na tela do celular.**
 
-Além do painel no navegador, a Central Noturna tem um **aplicativo para celular Android**. É a mesma conta e são os mesmos dados: o que você salva no aplicativo aparece no painel, e o que salva no painel aparece no aplicativo. Dá para fazer no aplicativo o mesmo trabalho dos outros capítulos — clientes, contratos e vigências, equipamentos, lançamentos, peças e fotos, anexos das visitas, fechamento, histórico, lixeira, feriados e a sua conta. A versão atual do aplicativo é a **1.2.7**.
+Além do painel no navegador, a Central Noturna tem um **aplicativo para celular Android**. É a mesma conta e são os mesmos dados: o que você salva no aplicativo aparece no painel, e o que salva no painel aparece no aplicativo. Dá para fazer no aplicativo o mesmo trabalho dos outros capítulos — clientes, contratos e vigências, equipamentos, lançamentos, peças e fotos, anexos das visitas, fechamento, histórico, lixeira, feriados e a sua conta. A versão atual do aplicativo é a **1.2.8**.
 
 Este capítulo não repete as regras: elas são as mesmas dos capítulos de cada assunto, e aqui ele mostra **as telas do celular**, com exemplos nos clientes deste guia — o **Mercado Bom Dia** (abono) e a **Padaria Aurora** (por hora).
 
@@ -512,7 +512,7 @@ A biometria só abre a sessão que já está guardada; ela não substitui a senh
 
 ![Formulário de entrada do aplicativo, com o mesmo e-mail e a mesma senha do painel web.](assets/16-android-login.png)
 
-Quem liga e desliga a biometria é você, em **Mais → Minha conta**: a chave **Desbloqueio por biometria** fica na mesma tela das suas sessões, da troca de senha e do cartão **Sobre o app**, que mostra a versão instalada — hoje, a **1.2.7**. O restante de Minha conta funciona como no painel (capítulo 12).
+Quem liga e desliga a biometria é você, em **Mais → Minha conta**: a chave **Desbloqueio por biometria** fica na mesma tela das suas sessões, da troca de senha e do cartão **Sobre o app**, que mostra a versão instalada — hoje, a **1.2.8**. O restante de Minha conta funciona como no painel (capítulo 12).
 
 ![Minha conta no aplicativo: as sessões, a chave da biometria, a versão instalada e o cartão do guia em PDF.](assets/25-android-conta.png)
 
@@ -579,7 +579,7 @@ Vale imagem **JPEG ou PNG, de até 2 MB** cada uma. Cada anexo aparece na lista 
 
 ![Anexos de uma visita de dezembro, mês já enviado: o aviso de mês fechado no topo e nenhum botão de adicionar ou excluir.](assets/27-android-anexos-mes-fechado.png)
 
-No **painel web**, os anexos aparecem em modo **somente leitura**: o botão **Anexos** da linha da visita, em **Lançamentos**, abre as miniaturas; clique em uma para ampliar e baixar a imagem. O painel web não adiciona nem exclui anexos — isso continua exclusivo do aplicativo Android. Por isso, ao tentar excluir no painel web uma visita que tem anexos, o aviso explica que os anexos precisam ser excluídos primeiro no aplicativo Android.
+No **painel web**, os anexos aparecem em modo **somente leitura**: o botão **Anexos** da linha da visita, em **Lançamentos**, abre as miniaturas; clique em uma para ampliar e baixar a imagem. O painel web não adiciona nem exclui anexos — isso continua exclusivo do aplicativo Android. Por isso, ao tentar excluir uma visita que tem anexos — no painel web ou no aplicativo —, o aviso explica que os anexos precisam ser excluídos primeiro no aplicativo Android. A proteção vale no sistema inteiro: enquanto a visita tiver anexos, ela não é excluída em nenhuma tela.
 
 ## 15.7 O que o aplicativo não tem
 
