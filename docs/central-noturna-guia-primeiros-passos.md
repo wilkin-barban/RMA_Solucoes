@@ -1,8 +1,8 @@
 # Guia da Central Noturna
 
-**Manual de operação da RMA Soluções: clientes, contratos, tarifas, equipamentos, lançamentos, peças e fotos, fechamento, pagamento, histórico, suporte, mascote e o aplicativo Android.**
+**Manual de operação da RMA Soluções: clientes, contratos, tarifas, equipamentos, lançamentos, peças, fotos e anexos, fechamento, pagamento, histórico, suporte, mascote e o aplicativo Android.**
 
-**Versão 2.1 · 25 de dezembro de 2026**
+**Versão 2.2 · 27 de dezembro de 2026**
 
 > **Sobre as imagens:** todas as capturas são das telas atuais — do painel web e do aplicativo Android (capítulo 15) —, feitas numa instância de demonstração com dados fictícios: os clientes **Mercado Bom Dia** e **Padaria Aurora** e os valores que aparecem nas telas são os exemplos usados em todo o guia. As imagens antigas, de antes do módulo Suporte e da mascote, foram retiradas para não ensinar uma tela que já não existe.
 
@@ -190,7 +190,7 @@ Se o tempo entre entrada e saída passar de **12 horas brutas** (antes de descon
 
 ![Janela Atendimento longo, dados demo: 20 horas brutas, com Cancelar e Confirmar](assets/11-atendimento-longo.png)
 
-> **Início igual ao fim não é visita de 24 horas.** Com os dois horários iguais, o sistema cobra 0 minutos e não mostra o aviso de visita longa. Não use horários iguais para registrar um dia inteiro: se a visita foi longa de verdade, registre os horários reais e, se não couber, fale com o suporte técnico.
+> **Início igual ao fim não salva.** Com os dois horários iguais, o sistema recusa a visita e avisa que o início e o fim são o mesmo horário: não é uma visita de 24 horas nem uma visita de 0 minutos. Se a visita foi longa de verdade, registre os horários reais — a visita pode atravessar a meia-noite, com o fim no dia seguinte — e, se não couber, fale com o suporte técnico.
 
 ## 5.3 Os três tipos
 
@@ -455,7 +455,7 @@ Chame uma pessoa quando não conseguir entrar, um erro se repetir, um total não
 
 **Esqueci de cadastrar o feriado e marquei a caixa Feriado.** A caixa não cria feriado: cadastre a data em Parâmetros primeiro. Ativar ou desativar feriado recalcula meses abertos.
 
-**Início igual ao fim registra 24 horas?** Não: cobra 0 minutos e não avisa. Use os horários reais.
+**Início igual ao fim registra 24 horas?** Não: o sistema recusa a visita e não salva. Use os horários reais.
 
 **O PDF tem dois totais. Qual vale?** O destaque é o calculado; a fatura externa, em linha separada, é o oficial a cobrar.
 
@@ -486,7 +486,7 @@ Chame uma pessoa quando não conseguir entrar, um erro se repetir, um total não
 
 **Menu: aplicativo Central Noturna, na tela do celular.**
 
-Além do painel no navegador, a Central Noturna tem um **aplicativo para celular Android**. É a mesma conta e são os mesmos dados: o que você salva no aplicativo aparece no painel, e o que salva no painel aparece no aplicativo. Dá para fazer no aplicativo o mesmo trabalho dos outros capítulos — clientes, contratos e vigências, equipamentos, lançamentos, peças e fotos, fechamento, histórico, lixeira, feriados e a sua conta. A versão atual do aplicativo é a **1.2.6**.
+Além do painel no navegador, a Central Noturna tem um **aplicativo para celular Android**. É a mesma conta e são os mesmos dados: o que você salva no aplicativo aparece no painel, e o que salva no painel aparece no aplicativo. Dá para fazer no aplicativo o mesmo trabalho dos outros capítulos — clientes, contratos e vigências, equipamentos, lançamentos, peças e fotos, anexos das visitas, fechamento, histórico, lixeira, feriados e a sua conta. A versão atual do aplicativo é a **1.2.7**.
 
 Este capítulo não repete as regras: elas são as mesmas dos capítulos de cada assunto, e aqui ele mostra **as telas do celular**, com exemplos nos clientes deste guia — o **Mercado Bom Dia** (abono) e a **Padaria Aurora** (por hora).
 
@@ -506,11 +506,13 @@ Ao abrir, o aplicativo pode pedir o desbloqueio com a **biometria do aparelho** 
 
 ![Tela de entrada do aplicativo: a sessão guardada pede o desbloqueio com a biometria; abaixo, o botão para entrar com e-mail e senha.](assets/15-android-entrada.png)
 
-A biometria só abre a sessão que já está guardada; ela não substitui a senha. Se a biometria falhar ou não estiver cadastrada no aparelho, toque em **Entrar com e-mail e senha** e preencha o formulário — o mesmo do painel:
+Se o aparelho **não tem biometria cadastrada** — nem impressão digital, nem rosto —, esta tela nem aparece: o aplicativo abre direto a sessão guardada, sem pedir nada.
+
+A biometria só abre a sessão que já está guardada; ela não substitui a senha. Se a biometria falhar, toque em **Entrar com e-mail e senha** e preencha o formulário — o mesmo do painel:
 
 ![Formulário de entrada do aplicativo, com o mesmo e-mail e a mesma senha do painel web.](assets/16-android-login.png)
 
-Quem liga e desliga a biometria é você, em **Mais → Minha conta**: a chave **Desbloqueio por biometria** fica na mesma tela das suas sessões, da troca de senha e do cartão **Sobre o app**, que mostra a versão instalada — hoje, a **1.2.6** (a captura a seguir é da 1.2.5; a tela é a mesma). O restante de Minha conta funciona como no painel (capítulo 12).
+Quem liga e desliga a biometria é você, em **Mais → Minha conta**: a chave **Desbloqueio por biometria** fica na mesma tela das suas sessões, da troca de senha e do cartão **Sobre o app**, que mostra a versão instalada — hoje, a **1.2.7**. O restante de Minha conta funciona como no painel (capítulo 12).
 
 ![Minha conta no aplicativo: as sessões, a chave da biometria, a versão instalada e o cartão do guia em PDF.](assets/25-android-conta.png)
 
@@ -526,7 +528,7 @@ A barra de baixo tem quatro destinos: **Início**, **Lançamentos**, **Fechament
 
 ![Lançamentos do Mercado Bom Dia em dezembro: o total do mês e a linha da composição logo abaixo.](assets/18-android-lancamentos.png)
 
-**Exemplo — conferir a conta do mês sem abrir o painel.** Na captura, o Mercado Bom Dia fechou dezembro com **R$ 1.640,00**, e a linha da composição explica o total: **Abono R$ 800,00 · Visitas R$ 720,00 · Peças R$ 120,00**. A visita de 2 de dezembro aparece com **incluída** e **R$ 0,00** — ela usou a cota do abono — e com o acréscimo **+ Peças R$ 120,00** da peça trocada nela; o botão **Peças** da visita abre as fotos dela (seção 15.5). Como a cota, as visitas excedentes e as peças entram na conta é a regra do capítulo 8: aqui, basta ler a linha. Repare também no aviso no topo: o mês já foi **enviado para conferência** (capítulo 7), por isso a tela não deixa alterar as visitas.
+**Exemplo — conferir a conta do mês sem abrir o painel.** Na captura, o Mercado Bom Dia fechou dezembro com **R$ 1.640,00**, e a linha da composição explica o total: **Abono R$ 800,00 · Visitas R$ 720,00 · Peças R$ 120,00**. A visita de 2 de dezembro aparece com **incluída** e **R$ 0,00** — ela usou a cota do abono — e com o acréscimo **+ Peças R$ 120,00** da peça trocada nela; o botão **Peças** da visita abre as fotos dela (seção 15.5), e o botão **Anexos**, ao lado dele, guarda as imagens de evidência da visita (seção 15.6). Como a cota, as visitas excedentes e as peças entram na conta é a regra do capítulo 8: aqui, basta ler a linha. Repare também no aviso no topo: o mês já foi **enviado para conferência** (capítulo 7), por isso a tela não deixa alterar as visitas.
 
 **Exemplo — registrar uma visita.** Com o cliente, o contrato e o mês na tela, toque no botão **(+)** : o formulário **Novo atendimento** já abre nesse cliente e nesse contrato. Preencha a data, o tipo da visita, o início e o fim, as pausas e as máquinas atendidas. Antes de salvar, confira a faixa **Como este total foi calculado — prévia da visita**, no fim do formulário: ela mostra as horas por faixa e o valor enquanto você preenche. Na captura, a visita da Padaria Aurora cai no dia 1º de janeiro, feriado, e a prévia mostra as 9 horas na faixa **Especial** — as faixas e os tipos de visita são os dos capítulos 5 e 6.
 
@@ -560,7 +562,26 @@ A tela **Peças** de uma visita — botão **Peças** no cartão da visita, em L
 
 Para fotografar sem sair do aplicativo, toque no botão **(+)** desta tela e escolha **Foto de antes** ou **Foto de depois**: a câmera do próprio aplicativo abre, com os botões **Tirar foto** e **Cancelar**. Na primeira vez, o celular pede a permissão da câmera — é só permitir. Também dá para mandar uma foto que já está no celular, em **Foto da galeria**. Conferir a foto grande, **Usar foto** ou **Tirar outra**, o limite de 5 fotos por lado e o que acontece ao excluir uma foto são os mesmos do painel: estão no capítulo 10.
 
-## 15.6 O que o aplicativo não tem
+## 15.6 Anexos da visita
+
+Além das fotos das peças, a visita pode guardar **anexos**: imagens soltas que servem de evidência daquele atendimento — o local como foi encontrado, o equipamento antes do serviço, um documento da visita. Eles ficam no botão **Anexos** do cartão da visita, em **Lançamentos**, ao lado do botão **Peças**. A diferença para a seção 15.5: as fotos de Antes e Depois são de **uma peça**; os anexos são da **visita inteira**.
+
+Para adicionar, abra os **Anexos** da visita e use um dos botões de **Adicionar anexo**:
+
+- **Câmera**: a câmera do próprio aplicativo abre para fotografar na hora. Na primeira vez, o celular pede a permissão da câmera — é só permitir.
+- **Galeria**: escolhe uma imagem que já está no celular.
+
+Vale imagem **JPEG ou PNG, de até 2 MB** cada uma. Cada anexo aparece na lista com a miniatura e o nome: toque nele para ver grande — na janela que abre, **Abrir em outro app** abre a imagem com outro aplicativo do celular — e toque no ícone da **lixeira**, na lista, para excluir; o aplicativo pede a confirmação antes de apagar.
+
+![Tela de anexos da visita de 5 de janeiro da Padaria Aurora: os botões Câmera e Galeria e o anexo já guardado, com a miniatura, o nome e os botões de abrir e excluir.](assets/26-android-anexos.png)
+
+**Mês fechado não aceita anexo novo.** Quando o mês da visita sai do rascunho (capítulo 7), a tela de anexos mostra o aviso **Este mês está fechado e não permite alterar anexos** e os botões de adicionar e excluir somem: os anexos que já estão lá continuam visíveis para consultar, mas nada entra nem sai. Para voltar a mexer nos anexos de um mês assim, primeiro reabra o fechamento (capítulo 7.6).
+
+![Anexos de uma visita de dezembro, mês já enviado: o aviso de mês fechado no topo e nenhum botão de adicionar ou excluir.](assets/27-android-anexos-mes-fechado.png)
+
+Por enquanto, os anexos só aparecem **no aplicativo**: o painel web ainda não tem esta tela.
+
+## 15.7 O que o aplicativo não tem
 
 Duas coisas ficam **só no painel web**:
 
@@ -579,7 +600,7 @@ Este apêndice é sobre o **painel web aberto no navegador do celular**. Para tr
 
 Versões antigas deste guia listavam como "futuro" coisas que **já existem**: estados do fechamento em português, contrato mensal fixo, busca e filtros do Histórico, calendário inicial de feriados oficiais, pausas configuráveis na vigência, CNPJ alfanumérico, foto ampliada, PDF com logo e o módulo Suporte com a mascote. Tudo isso está descrito nos capítulos, como funciona hoje.
 
-Pendências reais, sem promessa de data: o comportamento de visita com início igual ao fim (hoje cobra 0 minutos — capítulo 5.2), um teto de custo para o modo livre da mascote (hoje não configurado — capítulo 13) e a leitura automática da fatura e do comprovante de pagamento para fechar o mês sem digitação (Apêndice D — ainda em definição com o cliente). Quando algo mudar, o capítulo correspondente será reescrito e a versão deste guia, atualizada.
+Pendências reais, sem promessa de data: um teto de custo para o modo livre da mascote (hoje não configurado — capítulo 13) e a leitura automática da fatura e do comprovante de pagamento para fechar o mês sem digitação (Apêndice D — ainda em definição com o cliente). Quando algo mudar, o capítulo correspondente será reescrito e a versão deste guia, atualizada.
 
 # Apêndice C — Contato e "se algo der errado"
 
@@ -610,4 +631,4 @@ Hoje, o fechamento pede digitação em duas pontas: os dados da fatura externa (
 
 **Em que pé está:** o desenho está pronto, mas a implantação está **aguardando a definição, junto com o cliente, de como ele quer que esse fluxo funcione** — por onde os PDFs vão chegar, quem envia cada documento e o que conferir antes de o mês fechar. Sem essa definição combinada, **não há data prometida**. Quando a novidade for implantada e testada, os capítulos 7 e 14 serão reescritos e a versão deste guia, atualizada.
 
-*Guia da Central Noturna · Versão 2.1 · 25 de dezembro de 2026. Todas as capturas são do painel atual, com dados demo.*
+*Guia da Central Noturna · Versão 2.2 · 27 de dezembro de 2026. Todas as capturas são do painel atual, com dados demo.*
