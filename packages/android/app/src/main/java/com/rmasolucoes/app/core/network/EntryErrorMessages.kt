@@ -29,6 +29,8 @@ object EntryErrorMessages {
                 "Nenhum arquivo foi enviado. Escolha uma imagem e tente novamente."
             "entry_has_parts" ->
                 "Este lançamento possui peças vinculadas e não foi excluído. Abra Peças neste lançamento, exclua as peças e tente excluir o lançamento novamente."
+            "entry_has_attachments" ->
+                "Este lançamento possui anexos vinculados e não foi excluído. Abra Anexos neste lançamento, exclua os anexos e tente excluir o lançamento novamente."
             "invalid_holiday" ->
                 "O dia marcado como feriado não está no calendário de feriados. Confira a data ou desmarque a opção Feriado e tente novamente."
             "invalid_visit_times" -> detail?.takeIf { it.isNotBlank() }

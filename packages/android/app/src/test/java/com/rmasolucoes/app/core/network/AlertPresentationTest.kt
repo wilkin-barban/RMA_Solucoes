@@ -61,6 +61,11 @@ class AlertPresentationTest {
         assertTrue(parts.body.length < 100)
         assertTrue(parts.detail!!.contains("Abra Peças neste lançamento"))
 
+        val attachments = EntryAlerts.alert("entry_has_attachments")
+        assertEquals("Há anexos vinculados", attachments.title)
+        assertTrue(attachments.body.length < 100)
+        assertTrue(attachments.detail!!.contains("Abra Anexos neste lançamento"))
+
         val quota = EntryAlerts.alert(
             "quota_shift_requires_rate",
             "A visita de 10/12/2026 passaria a ser excedente e não há vigência que cubra essa data.",
