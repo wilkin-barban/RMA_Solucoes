@@ -35,6 +35,7 @@ import com.rmasolucoes.app.feature.contracts.ContractRateViewModel
 import com.rmasolucoes.app.feature.entries.EntriesViewModel
 import com.rmasolucoes.app.feature.entries.EntryEquipmentsPreview
 import com.rmasolucoes.app.feature.entries.EntryVisitFields
+import com.rmasolucoes.app.feature.entries.FutureVisitDialog
 import com.rmasolucoes.app.feature.entries.LongVisitDialog
 import com.rmasolucoes.app.ui.components.ContextChips
 import com.rmasolucoes.app.ui.components.MonthNavRow
@@ -167,6 +168,7 @@ fun EntryWizardScreen(
     }
 
     LongVisitDialog(state, viewModel)
+    FutureVisitDialog(state, viewModel)
 }
 
 @Composable

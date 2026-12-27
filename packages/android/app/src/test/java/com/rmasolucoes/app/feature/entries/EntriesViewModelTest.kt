@@ -33,6 +33,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -118,6 +121,42 @@ class EntriesViewModelTest {
         override suspend fun equipments(accessToken: String, clientId: String): List<EquipmentDto> = emptyList()
     }
 
+    /** A gateway that records saves instead of refusing them, for the save-flow gates. */
+    private class SaveFlowGateway : EntriesGateway {
+        var storedEntries: List<EntryDto> = emptyList()
+        var created: EntryInputDto? = null
+        var updatedId: String? = null
+        var updatedInput: EntryInputDto? = null
+
+        override suspend fun entries(accessToken: String, contractId: String, month: String): List<EntryDto> =
+            storedEntries
+        override suspend fun calculation(accessToken: String, entryId: String): EntryCalculationDto =
+            EntryCalculationDto()
+        override suspend fun preview(accessToken: String, input: EntryInputDto): EntryCalculationDto =
+            EntryCalculationDto()
+        override suspend fun create(accessToken: String, input: EntryInputDto): EntrySaveResultDto {
+            created = input
+            return result(input, "e-new")
+        }
+        override suspend fun update(accessToken: String, entryId: String, input: EntryInputDto): EntrySaveResultDto {
+            updatedId = entryId
+            updatedInput = input
+            return result(input, entryId)
+        }
+        override suspend fun delete(accessToken: String, entryId: String) {}
+        override suspend fun equipments(accessToken: String, clientId: String): List<EquipmentDto> = emptyList()
+
+        private fun result(input: EntryInputDto, id: String): EntrySaveResultDto = EntrySaveResultDto(
+            id = id,
+            clientUuid = input.clientUuid,
+            contractId = input.contractId,
+            date = input.date,
+            attendance = input.attendance,
+            start = input.start,
+            end = input.end,
+        )
+    }
+
     private class FakeEntriesCache : EntriesCacheStore {
         override suspend fun save(key: String, data: EntriesMonthData, savedAtEpochMs: Long) {}
         override suspend fun load(key: String): Pair<EntriesMonthData, Long>? = null
@@ -136,6 +175,95 @@ class EntriesViewModelTest {
         val session = SessionManager(FakeAuthGateway(), store, "Emulator")
         val entries = EntriesRepository(FakeEntriesGateway(), dashboard, session, FakeEntriesCache())
         return EntriesViewModel(entries, session)
+    }
+
+    private fun viewModel(entries: EntriesGateway, dashboard: FakeDashboardGateway): EntriesViewModel {
+        val store = FakeStore().apply {
+            saved = StoredSession(
+                accessToken = "access", refreshToken = "refresh",
+                accessExpiresAtEpochSec = Long.MAX_VALUE / 2,
+                userId = "u1", userName = "Ronaldo Mendes", userEmail = "op@example.com",
+                mfaEnabled = false, sessionExpiresAt = null,
+            )
+        }
+        val session = SessionManager(FakeAuthGateway(), store, "Emulator")
+        val repository = EntriesRepository(entries, dashboard, session, FakeEntriesCache())
+        return EntriesViewModel(repository, session)
+    }
+
+    @Test
+    fun `a future-dated visit asks before anything is sent and cancelling sends nothing`() = runTest(dispatcher) {
+        val gateway = SaveFlowGateway()
+        val vm = viewModel(gateway, FakeDashboardGateway())
+        vm.load()
+        advanceUntilIdle()
+        vm.startNew()
+        val draft = vm.uiState.value.form!!.draft
+        vm.updateDraft(draft.copy(dateBr = "05/01/2028"))
+        advanceUntilIdle()
+        vm.requestSave()
+        advanceUntilIdle()
+        val pending = vm.uiState.value.pendingFutureVisit
+        assertNotNull(pending)
+        assertTrue(pending!!.contains("está no futuro: 05/01/2028"))
+        assertNull(gateway.created)
+        vm.dismissFutureVisit()
+        assertNull(vm.uiState.value.pendingFutureVisit)
+        assertNull(gateway.created)
+        assertNotNull(vm.uiState.value.form)
+        // Asked again on the next attempt; confirming sends exactly that date.
+        vm.requestSave()
+        advanceUntilIdle()
+        assertNotNull(vm.uiState.value.pendingFutureVisit)
+        vm.confirmFutureVisitSave()
+        advanceUntilIdle()
+        assertEquals("2028-01-05", gateway.created?.date)
+        assertNull(vm.uiState.value.form)
+    }
+
+    @Test
+    fun `a long future visit passes both gates in the web order`() = runTest(dispatcher) {
+        val gateway = SaveFlowGateway()
+        val vm = viewModel(gateway, FakeDashboardGateway())
+        vm.load()
+        advanceUntilIdle()
+        vm.startNew()
+        val draft = vm.uiState.value.form!!.draft
+        vm.updateDraft(draft.copy(dateBr = "05/01/2028", start = "08:00", end = "21:00"))
+        advanceUntilIdle()
+        vm.requestSave()
+        advanceUntilIdle()
+        assertNotNull(vm.uiState.value.pendingLongVisit)
+        assertNull(vm.uiState.value.pendingFutureVisit)
+        assertNull(gateway.created)
+        vm.confirmLongVisitSave()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.pendingLongVisit)
+        assertNotNull(vm.uiState.value.pendingFutureVisit)
+        assertNull(gateway.created)
+        vm.confirmFutureVisitSave()
+        advanceUntilIdle()
+        assertEquals("2028-01-05", gateway.created?.date)
+    }
+
+    @Test
+    fun `editing a stored future visit without changing its date never asks`() = runTest(dispatcher) {
+        val stored = EntryDto(
+            id = "e1", clientUuid = "u1", contractId = "ct-1", date = "2028-01-05",
+            attendance = "BILLED", start = "08:00", end = "17:00",
+        )
+        val gateway = SaveFlowGateway().apply { storedEntries = listOf(stored) }
+        val vm = viewModel(gateway, FakeDashboardGateway())
+        vm.load()
+        advanceUntilIdle()
+        val item = vm.uiState.value.monthData!!.items.first()
+        vm.startEdit(item)
+        vm.requestSave()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.pendingFutureVisit)
+        assertNull(vm.uiState.value.pendingLongVisit)
+        assertEquals("e1", gateway.updatedId)
+        assertEquals("2028-01-05", gateway.updatedInput?.date)
     }
 
     @Test
