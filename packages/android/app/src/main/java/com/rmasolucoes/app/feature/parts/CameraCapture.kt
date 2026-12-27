@@ -34,7 +34,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import com.rmasolucoes.app.ui.theme.ClaraCameraBackdrop
+import com.rmasolucoes.app.ui.theme.ClaraCameraForeground
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -90,7 +91,7 @@ fun CameraCapture(
         return
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(ClaraCameraBackdrop)) {
         AndroidView(
             factory = { ctx ->
                 val previewView = PreviewView(ctx)
@@ -127,7 +128,7 @@ fun CameraCapture(
             if (failed) {
                 Text(
                     "Não foi possível abrir a câmera. Adicione a foto pela galeria.",
-                    color = Color.White,
+                    color = ClaraCameraForeground,
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(10.dp))
@@ -164,7 +165,7 @@ fun CameraCapture(
                 ) {
                     if (isCapturing) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = ClaraCameraForeground,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp),
                         )
@@ -191,7 +192,7 @@ private fun CameraReview(
             runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
         }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(ClaraCameraBackdrop)) {
         bitmap?.let {
             Image(
                 bitmap = it.asImageBitmap(),
