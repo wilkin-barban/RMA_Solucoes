@@ -82,8 +82,8 @@ class ThemeContrastTest {
         for (step in 0..20) {
             val t = step / 20f
             val stop = lerp(ClaraIndigo, ClaraViolet, t)
-            assertPair("white/gradient t=$t", Color.White, stop, 4.5)
-            assertPair("white85/gradient t=$t", over(Color.White, 0.85f, stop), stop, 4.5)
+            assertPair("white/gradient t=$t", ClaraOnGradient, stop, 4.5)
+            assertPair("white85/gradient t=$t", over(ClaraOnGradient, 0.85f, stop), stop, 4.5)
         }
     }
 
@@ -98,7 +98,7 @@ class ThemeContrastTest {
     fun `core pairs keep meeting AA`() {
         assertPair("ink/background", ClaraInk, ClaraBackground, 4.5)
         assertPair("ink/surface", ClaraInk, ClaraSurface, 4.5)
-        assertPair("white/indigo (primary buttons, FAB)", Color.White, ClaraIndigo, 4.5)
+        assertPair("white/indigo (primary buttons, FAB)", ClaraOnPrimary, ClaraIndigo, 4.5)
         assertPair("indigoDeep/lavender (onPrimaryContainer)", ClaraIndigoDeep, ClaraLavender, 4.5)
         assertPair("indigo/surface (INFO accent)", ClaraIndigo, ClaraSurface, 4.5)
     }

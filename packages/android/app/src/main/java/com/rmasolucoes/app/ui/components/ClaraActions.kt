@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rmasolucoes.app.ui.theme.ClaraBorder
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
+import com.rmasolucoes.app.ui.theme.ClaraOnPrimary
 import com.rmasolucoes.app.ui.theme.ClaraInk
 import com.rmasolucoes.app.ui.theme.ClaraSurface
 
@@ -61,7 +62,7 @@ import com.rmasolucoes.app.ui.theme.ClaraSurface
  */
 object ContextChipSpec {
     val selectedContainer: Color = ClaraIndigo
-    val selectedContent: Color = Color.White
+    val selectedContent: Color = ClaraOnPrimary
     val unselectedContainer: Color = ClaraSurface
     val unselectedContent: Color = ClaraInk
     val unselectedBorder: Color = ClaraBorder

@@ -74,6 +74,7 @@ import com.rmasolucoes.app.ui.components.MonthNavRow
 import com.rmasolucoes.app.ui.components.SingleContractBand
 import com.rmasolucoes.app.ui.components.ClaraFilterChip
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
+import com.rmasolucoes.app.ui.theme.ClaraOnGradient
 import com.rmasolucoes.app.ui.theme.ClaraViolet
 import kotlinx.coroutines.delay
 
@@ -342,10 +343,10 @@ private fun EntriesListContent(
                     .padding(20.dp),
             ) {
                 Column {
-                    Text("Total do mês", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                    Text("Total do mês", color = ClaraOnGradient.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
                     Text(
                         BrFormat.brl(data.totalCents),
-                        color = Color.White,
+                        color = ClaraOnGradient,
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.ExtraBold,
                     )
@@ -354,7 +355,7 @@ private fun EntriesListContent(
                         append(" · ${data.contractLabel}")
                         EntryFormLogic.closingStateLabel(data.closingState)?.let { append(" · Fechamento: $it") }
                     }
-                    Text(detail, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                    Text(detail, color = ClaraOnGradient.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
                     // The composition of the total (fee · visits · parts),
                     // from the summary: only when a card alone cannot
                     // explain the total (approved study, variant c).
@@ -364,12 +365,12 @@ private fun EntriesListContent(
                             Modifier
                                 .fillMaxWidth()
                                 .height(1.dp)
-                                .background(Color.White.copy(alpha = 0.28f)),
+                                .background(ClaraOnGradient.copy(alpha = 0.28f)),
                         )
                         Spacer(Modifier.height(11.dp))
                         Text(
                             composition,
-                            color = Color.White,
+                            color = ClaraOnGradient,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                         )

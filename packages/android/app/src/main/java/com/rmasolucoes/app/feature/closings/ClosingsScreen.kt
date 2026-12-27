@@ -72,6 +72,7 @@ import com.rmasolucoes.app.ui.components.CreateFab
 import com.rmasolucoes.app.ui.components.MonthNavRow
 import com.rmasolucoes.app.ui.components.SingleContractBand
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
+import com.rmasolucoes.app.ui.theme.ClaraOnGradient
 import com.rmasolucoes.app.ui.theme.ClaraViolet
 import kotlinx.coroutines.delay
 import java.io.File
@@ -391,12 +392,12 @@ private fun ClosingsContent(
                 Column {
                     Text(
                         if (data.closing == null || data.closing.state == "DRAFT") "Total apurado (prévia)" else "Total apurado",
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = ClaraOnGradient.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
                         BrFormat.brl(data.totalCents),
-                        color = Color.White,
+                        color = ClaraOnGradient,
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.ExtraBold,
                     )
@@ -405,7 +406,7 @@ private fun ClosingsContent(
                         append(" · ${data.contractLabel}")
                         append(" · Situação: ${ClosingLogic.stateLabel(data.closing?.state)}")
                     }
-                    Text(detail, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                    Text(detail, color = ClaraOnGradient.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
