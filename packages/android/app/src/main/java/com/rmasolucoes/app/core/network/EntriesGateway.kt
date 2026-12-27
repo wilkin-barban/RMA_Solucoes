@@ -1,6 +1,9 @@
 package com.rmasolucoes.app.core.network
 
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
 import retrofit2.HttpException
 import java.io.IOException
@@ -27,6 +30,17 @@ interface EntriesGateway {
 
     suspend fun delete(accessToken: String, entryId: String)
 
+    /** One entry read on its own: the only payload that carries its attachments. */
+    suspend fun entry(accessToken: String, entryId: String): EntryDto
+
+    /** Uploads one already-compressed JPEG image as an attachment of the entry. */
+    suspend fun uploadAttachment(accessToken: String, entryId: String, bytes: ByteArray): EntryAttachmentDto
+
+    /** The attachment's bytes, for the thumbnail and the viewer. */
+    suspend fun attachmentBytes(accessToken: String, entryId: String, attachmentId: String): ByteArray
+
+    suspend fun deleteAttachment(accessToken: String, entryId: String, attachmentId: String)
+
     suspend fun equipments(accessToken: String, clientId: String): List<EquipmentDto>
 }
 
@@ -52,6 +66,40 @@ class RetrofitEntriesGateway(
 
     override suspend fun delete(accessToken: String, entryId: String) {
         call { api.deleteEntry(bearer(accessToken), entryId) }
+    }
+
+    override suspend fun entry(accessToken: String, entryId: String): EntryDto =
+        call { api.entry(bearer(accessToken), entryId) }
+
+    override suspend fun uploadAttachment(
+        accessToken: String,
+        entryId: String,
+        bytes: ByteArray,
+    ): EntryAttachmentDto =
+        call {
+            val part = MultipartBody.Part.createFormData(
+                "file",
+                "anexo.jpg",
+                bytes.toRequestBody("image/jpeg".toMediaType()),
+            )
+            api.uploadEntryAttachment(bearer(accessToken), entryId, part)
+        }
+
+    override suspend fun attachmentBytes(
+        accessToken: String,
+        entryId: String,
+        attachmentId: String,
+    ): ByteArray =
+        // The endpoint is @Streaming: read the body on IO, never on the UI
+        // thread, exactly like the parts photo bytes.
+        call {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                api.entryAttachmentBytes(bearer(accessToken), entryId, attachmentId).bytes()
+            }
+        }
+
+    override suspend fun deleteAttachment(accessToken: String, entryId: String, attachmentId: String) {
+        call { api.deleteEntryAttachment(bearer(accessToken), entryId, attachmentId) }
     }
 
     override suspend fun equipments(accessToken: String, clientId: String): List<EquipmentDto> =

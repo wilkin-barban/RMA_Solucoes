@@ -1,6 +1,7 @@
 package com.rmasolucoes.app.feature.contracts
 
 import androidx.compose.ui.text.input.TextFieldValue
+import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.AuthGateway
 import com.rmasolucoes.app.core.network.AuthResponseDto
 import com.rmasolucoes.app.core.network.ClientDto
@@ -31,6 +32,7 @@ import com.rmasolucoes.app.data.contracts.ContractsRepository
 import com.rmasolucoes.app.data.dashboard.DashboardCacheStore
 import com.rmasolucoes.app.data.dashboard.DashboardData
 import com.rmasolucoes.app.data.dashboard.DashboardRepository
+import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.data.session.SessionManager
 import com.rmasolucoes.app.data.session.SessionStore
 import com.rmasolucoes.app.data.session.StoredSession
@@ -41,6 +43,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import java.time.LocalDate
+import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -309,5 +313,78 @@ class ContractsViewModelTest {
             "Não é possível excluir o contrato: existem fechamentos ou eventos de fechamento vinculados.",
             vm.uiState.value.listAlert?.body,
         )
+    }
+
+    @Test
+    fun `a new rate form opens on the operators today under a foreign device zone`() = runTest {
+        val originalZone = TimeZone.getDefault()
+        val operatorToday = LocalDate.now(BrFormat.OPERATOR_ZONE)
+        // UTC+14 and UTC-11 are 25 hours apart, so one of them always
+        // disagrees with São Paulo about today's date.
+        val foreign = listOf("Pacific/Kiritimati", "Pacific/Midway")
+            .map { java.time.ZoneId.of(it) }
+            .first { LocalDate.now(it) != operatorToday }
+        TimeZone.setDefault(TimeZone.getTimeZone(foreign))
+        try {
+            val gateway = FakeContractsGateway()
+            val vm = viewModel(gateway)
+            advanceUntilIdle()
+            val contract = vm.uiState.value.contracts.first()
+            vm.openRates(contract)
+            advanceUntilIdle()
+            vm.openNewRate()
+            val form = vm.uiState.value.rateForm
+            assertNotNull(form)
+            assertEquals(
+                EntryFormLogic.formatDateBr(operatorToday.toString()),
+                form!!.effectiveFrom.text,
+            )
+        } finally {
+            TimeZone.setDefault(originalZone)
+        }
+    }
+
+    @Test
+    fun `a duplicated equipment name lands on the name field, not on an alert`() = runTest {
+        val serverSentence = "Já existe um equipamento com este nome neste cliente. " +
+            "Equipamentos com o mesmo nome confundem a escolha da máquina nos lançamentos; " +
+            "escolha um nome diferente."
+        val gateway = FakeContractsGateway().apply {
+            failure = ContractApiException(409, "equipment_name_duplicated", serverSentence)
+        }
+        val vm = viewModel(gateway)
+        advanceUntilIdle()
+        vm.openNewEquipment()
+        vm.onEquipmentNameChange("Forno")
+        vm.saveEquipment()
+        advanceUntilIdle()
+        val form = vm.uiState.value.equipmentForm
+        assertNotNull(form)
+        assertEquals(serverSentence, form!!.nameError)
+        assertNull(form.alert)
+        assertEquals(false, form.isSaving)
+        // Typing retires the refusal from the field.
+        vm.onEquipmentNameChange("Forno industrial")
+        assertNull(vm.uiState.value.equipmentForm?.nameError)
+    }
+
+    @Test
+    fun `renaming an equipment to a sibling name also lands on the name field`() = runTest {
+        val gateway = FakeContractsGateway().apply {
+            failure = ContractApiException(409, "equipment_name_duplicated", "nome em uso")
+        }
+        val vm = viewModel(gateway)
+        advanceUntilIdle()
+        vm.openEditEquipment(vm.uiState.value.equipments.first())
+        vm.onEquipmentNameChange("Freezer")
+        vm.saveEquipment()
+        advanceUntilIdle()
+        val form = vm.uiState.value.equipmentForm
+        assertNotNull(form)
+        assertEquals("nome em uso", form!!.nameError)
+        assertNull(form.alert)
+        // The refusal is per client: switching the client retires it too.
+        vm.onEquipmentClientChange("c2")
+        assertNull(vm.uiState.value.equipmentForm?.nameError)
     }
 }

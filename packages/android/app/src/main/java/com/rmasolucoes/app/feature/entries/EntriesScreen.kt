@@ -88,6 +88,8 @@ import kotlinx.coroutines.delay
 fun EntriesScreen(
     onOpenParts: (item: EntryListItem, clientId: String, monthClosed: Boolean, readOnly: Boolean) -> Unit =
         { _, _, _, _ -> },
+    onOpenAttachments: (item: EntryListItem, monthClosed: Boolean, readOnly: Boolean) -> Unit =
+        { _, _, _ -> },
     onOpenEntryWizard: (contractId: String, month: String) -> Unit = { _, _ -> },
     deepLinkContractId: String? = null,
     deepLinkMonth: String? = null,
@@ -136,7 +138,7 @@ fun EntriesScreen(
                 OutlinedButton(onClick = viewModel::load) { Text("Tentar novamente") }
             }
 
-            else -> EntriesListContent(state, viewModel, onOpenParts, vigenteDesde)
+            else -> EntriesListContent(state, viewModel, onOpenParts, onOpenAttachments, vigenteDesde)
         }
 
         if (state.form == null && state.monthData != null && !state.readOnlyOffline) {
@@ -166,6 +168,7 @@ fun EntriesScreen(
     }
 
     LongVisitDialog(state, viewModel)
+    FutureVisitDialog(state, viewModel)
 
     state.pendingDelete?.let { item ->
         AlertDialog(
@@ -209,6 +212,7 @@ private fun EntriesListContent(
     state: EntriesUiState,
     viewModel: EntriesViewModel,
     onOpenParts: (item: EntryListItem, clientId: String, monthClosed: Boolean, readOnly: Boolean) -> Unit,
+    onOpenAttachments: (item: EntryListItem, monthClosed: Boolean, readOnly: Boolean) -> Unit,
     vigenteDesde: String? = null,
 ) {
     val data = state.monthData
@@ -399,6 +403,9 @@ private fun EntriesListContent(
                         onOpenParts = {
                             onOpenParts(item, data.clientId, state.monthClosed, state.readOnlyOffline)
                         },
+                        onOpenAttachments = {
+                            onOpenAttachments(item, state.monthClosed, state.readOnlyOffline)
+                        },
                     )
                     Spacer(Modifier.height(10.dp))
                 }
@@ -418,6 +425,7 @@ private fun EntryRow(
     onDelete: () -> Unit,
     onRetryCalculation: () -> Unit,
     onOpenParts: () -> Unit,
+    onOpenAttachments: () -> Unit,
 ) {
     val entry = item.entry
     Card(
@@ -485,12 +493,14 @@ private fun EntryRow(
                 )
             }
 
-            // Peças is reachable in every state (a closed month still
-            // shows its parts and photos, read-only); writing stays gated.
+            // Peças and Anexos are reachable in every state (a closed
+            // month still shows its parts, photos and attachments,
+            // read-only); writing stays gated.
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                CardActionButton(onClick = onOpenAttachments) { Text("Anexos") }
                 CardActionButton(onClick = onOpenParts) { Text("Peças") }
                 if (writable) {
                     CardActionButton(onClick = onEdit) { Text("Editar") }
@@ -960,6 +970,29 @@ internal fun LongVisitDialog(state: EntriesUiState, viewModel: EntriesViewModel)
             },
             dismissButton = {
                 TextButton(onClick = viewModel::dismissLongVisit) { Text("Cancelar") }
+            },
+        )
+    }
+}
+
+/**
+ * The future-date confirmation (auditoria 2026-12, B5), shared by the
+ * entry form and the entry wizard like [LongVisitDialog]: a lançamento
+ * records work already done, so a date after today is confirmed by name
+ * before anything is sent — the web's Data no futuro dialog, same words.
+ */
+@Composable
+internal fun FutureVisitDialog(state: EntriesUiState, viewModel: EntriesViewModel) {
+    state.pendingFutureVisit?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissFutureVisit,
+            title = { Text("Data no futuro") },
+            text = { Text(message) },
+            confirmButton = {
+                Button(onClick = viewModel::confirmFutureVisitSave) { Text("Salvar mesmo assim") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissFutureVisit) { Text("Cancelar") }
             },
         )
     }

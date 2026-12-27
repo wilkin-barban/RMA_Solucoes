@@ -27,6 +27,7 @@ object ContractAlerts {
         "last_rate_schedule" -> "A vigência não foi excluída"
         "closed_month_immutable" -> "Mês fechado"
         "equipment_has_entries" -> "O equipamento não foi alterado"
+        "equipment_name_duplicated" -> "O equipamento não foi salvo"
         "client_trashed" -> "O cliente está na lixeira"
         "invalid_request" -> "Confira os dados"
         "not_found" -> "Registro não encontrado"

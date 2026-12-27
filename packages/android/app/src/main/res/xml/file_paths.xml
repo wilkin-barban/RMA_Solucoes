@@ -9,4 +9,7 @@
     <!-- Guia de Suporte (Fase 2, increment 6): the downloaded guide PDF
          lives in the app's cache and is shared through the share sheet. -->
     <cache-path name="guia" path="guia/" />
+    <!-- Anexos de lançamento (auditoria Android 2026-12, Fase 6): o anexo
+         baixado vive no cache do app e é aberto no visualizador do sistema. -->
+    <cache-path name="anexos" path="anexos/" />
 </paths>

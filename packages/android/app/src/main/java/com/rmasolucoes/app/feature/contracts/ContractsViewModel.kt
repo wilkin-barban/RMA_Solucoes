@@ -3,10 +3,12 @@ package com.rmasolucoes.app.feature.contracts
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.AlertContent
 import com.rmasolucoes.app.core.network.ClientDto
 import com.rmasolucoes.app.core.network.ContractAlerts
 import com.rmasolucoes.app.core.network.ContractApiException
+import com.rmasolucoes.app.core.network.ContractErrorMessages
 import com.rmasolucoes.app.core.network.ContractDto
 import com.rmasolucoes.app.core.network.EquipmentInputDto
 import com.rmasolucoes.app.core.network.EquipmentListItemDto
@@ -24,9 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.time.LocalDate
 import javax.inject.Inject
 
 /** The two sections of the screen: the selected client's contracts, or its equipments. */
@@ -138,7 +138,7 @@ class ContractsViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 val load = clientsRepository.load()
-                val cachedLabel = load.cachedAtEpochMs?.let { cachedLabel(it) }
+                val cachedLabel = load.cachedAtEpochMs?.let { BrFormat.cachedAtLabel(it) }
                 val selected = _uiState.value.selectedClientId
                     ?.takeIf { id -> load.clients.any { client -> client.id == id } }
                     ?: load.clients.firstOrNull()?.id
@@ -427,7 +427,7 @@ class ContractsViewModel @Inject constructor(
 
     fun openNewRate() {
         if (_uiState.value.ratesContract == null) return
-        val todayBr = EntryFormLogic.formatDateBr(java.time.LocalDate.now().toString())
+        val todayBr = EntryFormLogic.formatDateBr(LocalDate.now(BrFormat.OPERATOR_ZONE).toString())
         _uiState.update {
             it.copy(
                 rateForm = RateFormState(
@@ -686,7 +686,9 @@ class ContractsViewModel @Inject constructor(
     }
 
     fun onEquipmentClientChange(clientId: String) {
-        updateEquipmentForm { it.copy(clientId = clientId) }
+        // The duplicated-name refusal is per client: switching the client
+        // retires it, like typing retires it from the name field.
+        updateEquipmentForm { it.copy(clientId = clientId, nameError = null) }
     }
 
     private fun updateEquipmentForm(transform: (EquipmentFormState) -> EquipmentFormState) {
@@ -719,12 +721,26 @@ class ContractsViewModel @Inject constructor(
                 _uiState.update { it.copy(equipmentForm = null, notice = "Equipamento salvo.") }
                 reloadAfterWrite()
             } catch (error: ContractApiException) {
-                showEquipmentFormAlert(ContractAlerts.alert(error.code, error.serverMessage))
+                if (error.code == "equipment_name_duplicated") {
+                    // M-A3 residual: a duplicated name is a field problem,
+                    // not a form-level refusal — it lands on the name field
+                    // itself, in the server sentence, like the web does.
+                    showEquipmentNameError(ContractErrorMessages.forError(error.code, error.serverMessage))
+                } else {
+                    showEquipmentFormAlert(ContractAlerts.alert(error.code, error.serverMessage))
+                }
             } catch (error: NetworkException) {
                 showEquipmentFormAlert(ContractAlerts.offline())
             } catch (error: Exception) {
                 showEquipmentFormAlert(ContractAlerts.alert(null, messageOf(error)))
             }
+        }
+    }
+
+    private fun showEquipmentNameError(message: String) {
+        _uiState.update { state ->
+            val form = state.equipmentForm ?: return@update state
+            state.copy(equipmentForm = form.copy(isSaving = false, nameError = message))
         }
     }
 
@@ -791,11 +807,6 @@ class ContractsViewModel @Inject constructor(
     fun dismissListAlert() {
         _uiState.update { it.copy(listAlert = null) }
     }
-
-    private fun cachedLabel(epochMs: Long): String =
-        DateTimeFormatter.ofPattern("dd/MM 'às' HH:mm")
-            .withZone(ZoneId.systemDefault())
-            .format(Instant.ofEpochMilli(epochMs))
 
     private fun messageOf(error: Exception): String =
         error.message?.takeIf { it.isNotBlank() } ?: "Algo não saiu como esperado. Tente novamente."

@@ -11,6 +11,28 @@ object AuthErrorMessages {
     const val UNKNOWN: String = "Não foi possível concluir agora. Tente novamente."
     const val SESSION_ENDED: String = "Sua sessão terminou. Entre novamente."
 
+    /**
+     * The 429 answer (audit M2, Android side): when the server says how
+     * long the wait is (`Retry-After`), the message states that wait
+     * instead of guessing «alguns minutos» — the backend limiter counts
+     * windows of up to fifteen minutes, and the operator deserves the
+     * real number. Without the header, the generic sentence stands.
+     */
+    fun forRateLimit(retryAfterSec: Long?): String {
+        val wait = retryAfterSec?.takeIf { it > 0 }?.let(::humanWait)
+            ?: return forCode("too_many_requests")
+        return "Muitas tentativas em pouco tempo. Aguarde $wait e tente novamente."
+    }
+
+    private fun humanWait(totalSec: Long): String = when {
+        totalSec == 1L -> "1 segundo"
+        totalSec < 60 -> "$totalSec segundos"
+        else -> {
+            val minutes = (totalSec + 59) / 60
+            if (minutes == 1L) "1 minuto" else "$minutes minutos"
+        }
+    }
+
     fun forCode(code: String?): String = when (code) {
         "invalid_credentials" -> "E-mail ou senha incorretos. Confira os dados e tente novamente."
         "invalid_mfa_code" -> "Código de verificação incorreto. Confira o código no seu aplicativo autenticador e tente novamente."
@@ -29,9 +51,16 @@ class ApiException(
     val code: String?,
     /** The server's own explanation, when it sends one worth showing verbatim. */
     val serverMessage: String? = null,
+    /** The `Retry-After` of a 429, in seconds, when the server sent one. */
+    val retryAfterSec: Long? = null,
 ) : Exception("HTTP $httpStatus ${code ?: ""}".trim()) {
 
-    val userMessage: String get() = AuthErrorMessages.forCode(code)
+    val userMessage: String
+        get() = if (httpStatus == 429) {
+            AuthErrorMessages.forRateLimit(retryAfterSec)
+        } else {
+            AuthErrorMessages.forCode(code)
+        }
 }
 
 /** The request never reached an answer (offline, DNS, timeout). */

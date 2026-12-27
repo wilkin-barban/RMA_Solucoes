@@ -14,13 +14,19 @@ object EntryErrorMessages {
         when (code) {
             "missing_rate_schedule" -> detail?.takeIf { it.isNotBlank() }
                 ?.let { "O cálculo não foi concluído. $it" }
-                ?: "O cálculo não foi concluído porque não há vigência de tarifas para a data da visita cobrada. Cadastre uma vigência em Parâmetros e tente novamente."
+                ?: "O cálculo não foi concluído porque não há vigência de tarifas para a data da visita cobrada. Cadastre uma vigência em Clientes › Contrato › Vigências e tente novamente."
             "quota_shift_requires_rate" -> serverMessage?.takeIf { it.isNotBlank() }
-                ?: "Esta visita faria outra visita do mês virar excedente e não há vigência que cubra a data dela. Cadastre uma vigência em Parâmetros › Histórico de tarifas ou registre a visita como serviço sem cobrança e tente novamente."
+                ?: "Esta visita faria outra visita do mês virar excedente e não há vigência que cubra a data dela. Cadastre uma vigência em Clientes › Contrato › Vigências ou registre a visita como serviço sem cobrança e tente novamente."
             "duplicate_visit" -> serverMessage?.takeIf { it.isNotBlank() }
                 ?: "Já existe uma visita com a mesma data, o mesmo horário e o mesmo tipo. Confira a lista de lançamentos do mês: se foi um lançamento repetido, edite a visita existente."
             "closed_month_immutable" ->
                 "Este mês está fechado e não permite alterar lançamentos. Nenhuma alteração foi realizada: o mês continua fechado."
+            "closing_closed" ->
+                "O mês não está em rascunho. Reabra o fechamento para adicionar ou excluir anexos deste lançamento."
+            "unsupported_media_type" ->
+                "Anexo inválido. Escolha uma imagem JPEG ou PNG válida."
+            "file_required" ->
+                "Nenhum arquivo foi enviado. Escolha uma imagem e tente novamente."
             "entry_has_parts" ->
                 "Este lançamento possui peças vinculadas e não foi excluído. Abra Peças neste lançamento, exclua as peças e tente excluir o lançamento novamente."
             "invalid_holiday" ->

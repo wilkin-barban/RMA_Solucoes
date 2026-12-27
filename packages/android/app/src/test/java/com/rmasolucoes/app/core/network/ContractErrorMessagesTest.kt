@@ -97,4 +97,19 @@ class ContractErrorMessagesTest {
         assertEquals("Este equipamento possui lançamentos.", same.body)
         assertNull("a body repeated as detail would show twice", same.detail)
     }
+
+    @Test
+    fun `a duplicated equipment name quotes the server, with its sentence as fallback`() {
+        val server = "Já existe um equipamento com este nome neste cliente. " +
+            "Equipamentos com o mesmo nome confundem a escolha da máquina nos lançamentos; " +
+            "escolha um nome diferente."
+        assertEquals(server, ContractErrorMessages.forError("equipment_name_duplicated", server))
+        assertEquals(server, ContractErrorMessages.forError("equipment_name_duplicated", null))
+        assertEquals(server, ContractErrorMessages.forError("equipment_name_duplicated", "  "))
+
+        val alert = ContractAlerts.alert("equipment_name_duplicated", null)
+        assertEquals("O equipamento não foi salvo", alert.title)
+        assertEquals(server, alert.body)
+        assertNull(alert.detail)
+    }
 }
