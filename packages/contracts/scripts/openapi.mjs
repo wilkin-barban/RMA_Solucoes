@@ -659,13 +659,13 @@ const document = {
     delete: {
       operationId: 'deleteEntry',
       summary: 'Delete a service entry',
-      description: 'Refused in a month that already left DRAFT (409 closed_month_immutable) and while the entry still has parts (409 entry_has_parts, with the parts count in the answer). Attachments of the entry are removed with it.',
+      description: 'Refused in a month that already left DRAFT (409 closed_month_immutable), while the entry still has parts (409 entry_has_parts, with the parts count in the answer) and while the entry still has attachments (409 entry_has_attachments, with the attachments count in the answer). Attachments are managed only in the Android app, so they must be removed there before the entry can be deleted.',
       responses: {
         204: { description: 'Entry deleted' },
         400: { description: 'invalid_request: the id is not a UUID' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found' },
-        409: { description: 'closed_month_immutable or entry_has_parts' }
+        409: { description: 'closed_month_immutable, entry_has_parts or entry_has_attachments' }
       }
     }
   },
