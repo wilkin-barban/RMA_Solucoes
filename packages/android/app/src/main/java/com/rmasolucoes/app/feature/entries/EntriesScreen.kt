@@ -417,6 +417,7 @@ private fun EntriesListContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EntryRow(
     item: EntryListItem,
