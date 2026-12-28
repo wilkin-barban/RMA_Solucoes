@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -438,6 +440,7 @@ private fun AttachmentThumb(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AttachmentViewer(
     attachment: EntryAttachmentDto,
@@ -497,8 +500,15 @@ private fun AttachmentViewer(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                Row(
+                // FlowRow, not Row: the three text buttons overflow the
+                // dialog card at phone width, and a plain Row squeezes
+                // the last one - «Fechar» wrapped into «Fec»/«har» (the
+                // same latent squeeze PR #150 fixed in the entry card
+                // actions). Wrapping keeps every button at its natural
+                // size, moving to a second line instead of compressing.
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     TextButton(onClick = onOpenExternal) { Text("Abrir em outro app") }
