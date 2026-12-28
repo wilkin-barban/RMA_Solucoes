@@ -497,8 +497,15 @@ private fun EntryRow(
             // Peças and Anexos are reachable in every state (a closed
             // month still shows its parts, photos and attachments,
             // read-only); writing stays gated.
-            Row(
+            // FlowRow, not Row: the four tonal buttons overflow the card
+            // at phone width, and a plain Row squeezes the last one —
+            // «Excluir» collapsed into a tall blank pill with its label
+            // clipped away (the same latent squeeze remediation round 2
+            // fixed in the form chips). Wrapping keeps every button at
+            // its natural size.
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 CardActionButton(onClick = onOpenAttachments) { Text("Anexos") }
