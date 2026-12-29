@@ -92,6 +92,8 @@ fun ClientsScreen(
                     form = state.form!!,
                     onNameChange = { viewModel.updateForm(name = it) },
                     onCnpjChange = { viewModel.updateForm(cnpj = it) },
+                    onEnderecoChange = { viewModel.updateForm(endereco = it) },
+                    onWhatsappChange = { viewModel.updateForm(whatsapp = it) },
                     onSave = { viewModel.save() },
                     onCancel = { viewModel.cancelForm() },
                     onTrash = { viewModel.requestTrash() },
@@ -255,6 +257,14 @@ private fun ClientRow(client: ClientDto, onClick: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Santa Clara D2: the WhatsApp line joins the card when present.
+                client.whatsapp?.takeIf { it.isNotBlank() }?.let { whatsapp ->
+                    Text(
+                        text = "WhatsApp $whatsapp",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -270,6 +280,8 @@ internal fun ClientForm(
     form: ClientFormState,
     onNameChange: (String) -> Unit,
     onCnpjChange: (String) -> Unit,
+    onEnderecoChange: (String) -> Unit,
+    onWhatsappChange: (String) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
     onTrash: () -> Unit,
@@ -301,6 +313,23 @@ internal fun ClientForm(
             onValueChange = onCnpjChange,
             error = form.cnpjError,
             enabled = !form.isSaving,
+        )
+        // Santa Clara D2: optional contact fields — no validation, blank is fine.
+        OutlinedTextField(
+            value = form.endereco,
+            onValueChange = onEnderecoChange,
+            label = { Text("Endereço do cliente (opcional)") },
+            singleLine = false,
+            enabled = !form.isSaving,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = form.whatsapp,
+            onValueChange = onWhatsappChange,
+            label = { Text("WhatsApp do cliente (opcional)") },
+            singleLine = true,
+            enabled = !form.isSaving,
+            modifier = Modifier.fillMaxWidth(),
         )
         Button(
             onClick = onSave,

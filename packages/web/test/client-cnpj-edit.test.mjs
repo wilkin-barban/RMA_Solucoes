@@ -125,7 +125,9 @@ test('editing a client prefills the stored CNPJ and saves a valid replacement', 
       submit(input.closest('form'));
       await tick();
     });
-    assert.deepEqual(putBodies(mounted.calls), [{ name: 'Cliente Existente', cnpj: '12.345.678/0001-95' }]);
+    // Santa Clara D2: the edit form always sends its contact fields' current text
+    // ('' here — the fixture client has none — which the server reads as cleared).
+    assert.deepEqual(putBodies(mounted.calls), [{ name: 'Cliente Existente', cnpj: '12.345.678/0001-95', endereco: '', whatsapp: '' }]);
   } finally {
     await mounted.cleanup();
   }
@@ -150,7 +152,7 @@ test('a legacy client without CNPJ can still save a name-only edit', async () =>
       submit(nameInput.closest('form'));
       await tick();
     });
-    assert.deepEqual(putBodies(mounted.calls), [{ name: 'Cliente Legado Renomeado' }]);
+    assert.deepEqual(putBodies(mounted.calls), [{ name: 'Cliente Legado Renomeado', endereco: '', whatsapp: '' }]);
   } finally {
     await mounted.cleanup();
   }
@@ -172,7 +174,7 @@ test('a legacy client without CNPJ can add a valid CNPJ', async () => {
       submit(input.closest('form'));
       await tick();
     });
-    assert.deepEqual(putBodies(mounted.calls), [{ name: 'Cliente Legado', cnpj: '12.345.678/0001-95' }]);
+    assert.deepEqual(putBodies(mounted.calls), [{ name: 'Cliente Legado', cnpj: '12.345.678/0001-95', endereco: '', whatsapp: '' }]);
   } finally {
     await mounted.cleanup();
   }

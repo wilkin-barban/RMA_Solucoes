@@ -61,21 +61,22 @@ class ClientsRepository @Inject constructor(
         }
     }
 
-    suspend fun create(name: String, cnpj: String): ClientDto {
+    suspend fun create(name: String, cnpj: String, endereco: String? = null, whatsapp: String? = null): ClientDto {
         val created = gateway.create(
             sessionManager.validAccessToken(),
-            ClientInputDto(name = name, cnpj = cnpj),
+            ClientInputDto(name = name, cnpj = cnpj, endereco = endereco, whatsapp = whatsapp),
         )
         refreshSnapshot()
         return created
     }
 
-    /** A null [cnpj] keeps the stored one (the server's `COALESCE`). */
-    suspend fun update(id: String, name: String, cnpj: String?): ClientDto {
+    /** A null [cnpj] keeps the stored one (the server's `COALESCE`); the D2 contact
+     *  fields follow the same rule — the form passes its current text ('' clears). */
+    suspend fun update(id: String, name: String, cnpj: String?, endereco: String? = null, whatsapp: String? = null): ClientDto {
         val updated = gateway.update(
             sessionManager.validAccessToken(),
             id,
-            ClientUpdateDto(name = name, cnpj = cnpj),
+            ClientUpdateDto(name = name, cnpj = cnpj, endereco = endereco, whatsapp = whatsapp),
         )
         refreshSnapshot()
         return updated

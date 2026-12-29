@@ -50,7 +50,7 @@ test('migration retains duplicate live CNPJs and protects new writes', () => {
     insert.run('b', 'Second', '11.222.333/0001-81', '2020');
     const before = db.prepare('SELECT * FROM clients ORDER BY id').all();
     migrate(db);
-    assert.deepEqual(db.prepare('SELECT * FROM clients ORDER BY id').all(), before.map(row => ({ ...row, deleted_by: null })));
+    assert.deepEqual(db.prepare('SELECT * FROM clients ORDER BY id').all(), before.map(row => ({ ...row, deleted_by: null, endereco: null, whatsapp: null })));
     assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='clients_live_cnpj_normalized_unique'").get(), undefined);
     assert.throws(() => insert.run('c', 'Third', '11222333000181', '2020'), /cnpj_already_used/);
   } finally { db.close(); }
@@ -69,7 +69,7 @@ test('migration retains spaced duplicates even when the older unique index exist
     insert.run('b', 'Second', ' 11.222.333/0001-81 ', '2020');
     const before = db.prepare('SELECT * FROM clients ORDER BY id').all();
     migrate(db);
-    assert.deepEqual(db.prepare('SELECT * FROM clients ORDER BY id').all(), before.map(row => ({ ...row, deleted_by: null })));
+    assert.deepEqual(db.prepare('SELECT * FROM clients ORDER BY id').all(), before.map(row => ({ ...row, deleted_by: null, endereco: null, whatsapp: null })));
     assert.throws(() => insert.run('c', 'Third', ' 11.222.333/0001-81 ', '2020'), /cnpj_already_used|UNIQUE/);
   } finally { db.close(); }
 });

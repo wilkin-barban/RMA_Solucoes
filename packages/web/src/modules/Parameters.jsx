@@ -33,6 +33,9 @@ export default function Parameters({ shared }) {
   const [editClientError, setEditClientError] = useState(null);
   const [clientName, setClientName] = useState('');
   const [clientCnpj, setClientCnpj] = useState('');
+  // Santa Clara D2: optional contact fields of the create form.
+  const [clientEndereco, setClientEndereco] = useState('');
+  const [clientWhatsapp, setClientWhatsapp] = useState('');
   const [creatingClient, setCreatingClient] = useState(false);
   const clientCreationInFlight = useRef(false);
   const [editingClient, setEditingClient] = useState(null);
@@ -198,7 +201,7 @@ export default function Parameters({ shared }) {
     setCreatingClient(true);
     const startedClientId = clientId;
     let created;
-    return scopeChanged(() => { setClientName(''); setClientCnpj(''); reload(); }, async () => { created = await api.createClient(name, cnpj); }, ' Confira o nome e o CNPJ. Se a conexão falhou, verifique a lista antes de tentar novamente.', message => setCreateClientError({ message }))
+    return scopeChanged(() => { setClientName(''); setClientCnpj(''); setClientEndereco(''); setClientWhatsapp(''); reload(); }, async () => { created = await api.createClient(name, cnpj, clientEndereco.trim() || undefined, clientWhatsapp.trim() || undefined); }, ' Confira o nome e o CNPJ. Se a conexão falhou, verifique a lista antes de tentar novamente.', message => setCreateClientError({ message }))
       .then(refreshed => {
         // The client just created is the one in focus (auditoria 17/12, H12), unless the operator
         // already chose another client while the create was in flight.
@@ -224,7 +227,7 @@ export default function Parameters({ shared }) {
       return;
     }
     setSavingClient(true);
-    return scopeChanged(() => { setEditingClient(null); reload(); }, () => api.updateClient(editingClient.id, name, cnpj || undefined), '', message => setEditClientError({ message }))
+    return scopeChanged(() => { setEditingClient(null); reload(); }, () => api.updateClient(editingClient.id, name, cnpj || undefined, editingClient.endereco, editingClient.whatsapp), '', message => setEditClientError({ message }))
       .finally(() => lifetime.current.run(() => setSavingClient(false)));
   };
 
@@ -390,15 +393,21 @@ export default function Parameters({ shared }) {
             editError={editClientError}
             newName={clientName}
             newCnpj={clientCnpj}
+            newEndereco={clientEndereco}
+            newWhatsapp={clientWhatsapp}
             onSelect={selectClient}
-            onStartEdit={client => { setEditClientError(null); setEditingClient({ id: client.id, name: client.name, cnpj: client.cnpj ?? '' }); }}
+            onStartEdit={client => { setEditClientError(null); setEditingClient({ id: client.id, name: client.name, cnpj: client.cnpj ?? '', endereco: client.endereco ?? '', whatsapp: client.whatsapp ?? '' }); }}
             onChangeName={name => { setEditClientError(null); setEditingClient({ ...editingClient, name }); }}
             onChangeCnpj={cnpj => { setEditClientError(null); setEditingClient({ ...editingClient, cnpj }); }}
+            onChangeEndereco={endereco => { setEditClientError(null); setEditingClient({ ...editingClient, endereco }); }}
+            onChangeWhatsapp={whatsapp => { setEditClientError(null); setEditingClient({ ...editingClient, whatsapp }); }}
             onSave={saveClient}
             onCancelEdit={() => { setEditClientError(null); setEditingClient(null); }}
             onDelete={deleteClient}
             onNewNameChange={name => { setCreateClientError(null); setClientName(name); }}
             onNewCnpjChange={cnpj => { setCreateClientError(null); setClientCnpj(cnpj); }}
+            onNewEnderecoChange={endereco => { setCreateClientError(null); setClientEndereco(endereco); }}
+            onNewWhatsappChange={whatsapp => { setCreateClientError(null); setClientWhatsapp(whatsapp); }}
             onCreate={createClient}
           />
         }

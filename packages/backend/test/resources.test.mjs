@@ -304,7 +304,7 @@ test('version 1 on-disk database retains legacy clients and duplicate rates on r
       await app.ready();
       const headers = { authorization: `Bearer ${app.jwt.sign({ sub: legacyUserId })}` };
       const clients = await app.inject({ method: 'GET', url: '/api/clients', headers });
-      assert.deepEqual(clients.json(), [{ id: clientId, name: 'Legacy client', cnpj: null }]);
+      assert.deepEqual(clients.json(), [{ id: clientId, name: 'Legacy client', cnpj: null, endereco: null, whatsapp: null }]);
       const rates = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/rates`, headers });
       assert.equal(rates.statusCode, 200);
       assert.equal(rates.json().length, 2);

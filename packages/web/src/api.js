@@ -756,8 +756,11 @@ export const api = {
   mfaDisable: body => request('/auth/mfa/disable', { method: 'POST', body }),
   clients: () => request('/clients'),
   checkClientCnpj: cnpj => request('/clients/cnpj-check', { method: 'POST', body: { cnpj } }),
-  createClient: (name, cnpj) => request('/clients', { method: 'POST', body: { name, cnpj } }),
-  updateClient: (id, name, cnpj) => request(`/clients/${id}`, { method: 'PUT', body: cnpj ? { name, cnpj } : { name } }),
+  // Santa Clara D2: the optional contact fields travel only when the caller knows
+  // them — create sends them when filled; update always sends the form's current
+  // text ('' clears on the server) but omits a field the loaded client never had.
+  createClient: (name, cnpj, endereco, whatsapp) => request('/clients', { method: 'POST', body: { name, cnpj, ...(endereco ? { endereco } : {}), ...(whatsapp ? { whatsapp } : {}) } }),
+  updateClient: (id, name, cnpj, endereco, whatsapp) => request(`/clients/${id}`, { method: 'PUT', body: { name, ...(cnpj ? { cnpj } : {}), ...(endereco !== undefined ? { endereco } : {}), ...(whatsapp !== undefined ? { whatsapp } : {}) } }),
   deleteClient: id => request(`/clients/${id}`, { method: 'DELETE' }),
   contracts: clientId => request(`/contracts${clientId ? `?clientId=${clientId}` : ''}`),
   createContract: body => request('/contracts', { method: 'POST', body }),

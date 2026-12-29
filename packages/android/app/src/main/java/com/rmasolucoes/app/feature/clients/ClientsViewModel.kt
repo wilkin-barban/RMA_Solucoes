@@ -30,6 +30,9 @@ data class ClientFormState(
     val cnpj: String = "",
     /** The stored CNPJ (normalized) when editing; null on create. */
     val storedCnpj: String? = null,
+    /** Santa Clara D2: optional contact fields, plain text as typed. */
+    val endereco: String = "",
+    val whatsapp: String = "",
     val nameError: String? = null,
     val cnpjError: String? = null,
     val alert: AlertContent? = null,
@@ -115,13 +118,15 @@ class ClientsViewModel @Inject constructor(
                     name = client.name,
                     cnpj = client.cnpj?.let { cnpj -> ClientFormLogic.formatCnpj(cnpj) } ?: "",
                     storedCnpj = client.cnpj?.let { cnpj -> ClientFormLogic.normalizeCnpj(cnpj) },
+                    endereco = client.endereco ?: "",
+                    whatsapp = client.whatsapp ?: "",
                 ),
                 notice = null,
             )
         }
     }
 
-    fun updateForm(name: String? = null, cnpj: String? = null) {
+    fun updateForm(name: String? = null, cnpj: String? = null, endereco: String? = null, whatsapp: String? = null) {
         _uiState.update { state ->
             val form = state.form ?: return@update state
             state.copy(
@@ -130,7 +135,9 @@ class ClientsViewModel @Inject constructor(
                     nameError = if (name != null) null else form.nameError,
                     cnpj = cnpj ?: form.cnpj,
                     cnpjError = if (cnpj != null) liveCnpjError(form, cnpj) else form.cnpjError,
-                    alert = if (name != null || cnpj != null) null else form.alert,
+                    endereco = endereco ?: form.endereco,
+                    whatsapp = whatsapp ?: form.whatsapp,
+                    alert = if (name != null || cnpj != null || endereco != null || whatsapp != null) null else form.alert,
                 ),
             )
         }
@@ -187,12 +194,14 @@ class ClientsViewModel @Inject constructor(
             _uiState.update { it.copy(form = form.copy(isSaving = true, alert = null)) }
             try {
                 if (creating) {
-                    repository.create(name, cnpj)
+                    repository.create(name, cnpj, form.endereco.trim().ifEmpty { null }, form.whatsapp.trim().ifEmpty { null })
                 } else {
                     // An untouched (or emptied) CNPJ field keeps the stored
                     // number: the update omits it, like the server's COALESCE.
+                    // The D2 contact fields always travel with their current
+                    // text: an emptied one clears on the server.
                     val cnpjToSend = cnpj.takeIf { it.isNotEmpty() && it != form.storedCnpj }
-                    repository.update(form.editingId, name, cnpjToSend)
+                    repository.update(form.editingId, name, cnpjToSend, form.endereco.trim(), form.whatsapp.trim())
                 }
                 _uiState.update { it.copy(form = null, notice = "Cliente salvo.") }
                 reloadAfterWrite()

@@ -33,6 +33,10 @@ data class ClientDto(
     val id: String,
     val name: String,
     val cnpj: String? = null,
+    // Santa Clara D2: optional contact fields. Defaults keep older payloads and
+    // older cached snapshots decoding unchanged.
+    val endereco: String? = null,
+    val whatsapp: String? = null,
 )
 
 @Serializable

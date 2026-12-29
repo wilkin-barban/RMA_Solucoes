@@ -97,6 +97,8 @@ Preencha **Nome do cliente** e **CNPJ** e clique em **Adicionar**. O cliente apa
 
 O CNPJ pode ser **alfanumérico**: 12 posições com letras e números, seguidas de 2 dígitos de controle. Pode digitar com ou sem pontos, barra e hífen; as letras são guardadas em maiúsculas. Se o painel recusar, confira se copiou o documento inteiro, sem trocar letra por número parecido.
 
+Se quiser, preencha também o **Endereço** e o **WhatsApp** do cliente. Os dois são **opcionais**: servem só para você ter o contato à mão na lista de clientes e na tela do cliente, e podem ficar em branco ou ser preenchidos depois, em **Editar**. Nada no sistema depende deles — sem endereço e sem WhatsApp o cliente funciona igual.
+
 ## 3.2 Contrato: os três modelos
 
 Na criação, escolha o modelo com calma:
