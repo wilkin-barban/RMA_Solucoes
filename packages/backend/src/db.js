@@ -37,6 +37,18 @@ CREATE TABLE mfa_recovery_codes (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   code_hash TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL, confirmed INTEGER NOT NULL DEFAULT 1, batch_id TEXT
 );
+CREATE TABLE device_keys (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  public_key TEXT NOT NULL, label TEXT, created_at TEXT NOT NULL, last_used_at TEXT, revoked_at TEXT,
+  UNIQUE (user_id, public_key)
+);
+CREATE INDEX device_keys_user ON device_keys(user_id);
+CREATE TABLE device_reset_challenges (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key_id TEXT NOT NULL REFERENCES device_keys(id) ON DELETE CASCADE,
+  nonce_hash TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX device_reset_challenges_user ON device_reset_challenges(user_id, key_id);
 CREATE TABLE rate_limits (scope TEXT NOT NULL, key_hash TEXT NOT NULL, window_start INTEGER NOT NULL, count INTEGER NOT NULL, expires_at INTEGER NOT NULL, PRIMARY KEY (scope, key_hash));
 CREATE INDEX rate_limits_expires_at ON rate_limits(expires_at);
 CREATE INDEX mfa_recovery_codes_user ON mfa_recovery_codes(user_id);
@@ -692,6 +704,25 @@ export function migrate(db) {
     const auditColumns = db.pragma('table_info(audit_events)').map(column => column.name);
     if (auditColumns.length && !auditColumns.includes('client_origin')) db.exec('ALTER TABLE audit_events ADD COLUMN client_origin TEXT');
     if (auditColumns.length && !auditColumns.includes('correlation_id')) db.exec('ALTER TABLE audit_events ADD COLUMN correlation_id TEXT');
+    // Recuperación de senha: audit rows state HOW a password was reset (the `via`:
+    // app_biometria, mfa_totp or mfa_recovery). Additive and nullable: events recorded
+    // before this build keep NULL and are never rewritten.
+    if (auditColumns.length && !auditColumns.includes('detail')) db.exec('ALTER TABLE audit_events ADD COLUMN detail TEXT');
+    // Recuperación de senha, vía A: public keys registered by the Android app (biometria)
+    // and the single-use, short-lived nonces a device must sign to reset the password.
+    // Only the SHA-256 hash of a nonce is stored, never the nonce itself. Purely additive.
+    db.exec(`CREATE TABLE IF NOT EXISTS device_keys (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      public_key TEXT NOT NULL, label TEXT, created_at TEXT NOT NULL, last_used_at TEXT, revoked_at TEXT,
+      UNIQUE (user_id, public_key)
+    );
+    CREATE INDEX IF NOT EXISTS device_keys_user ON device_keys(user_id);
+    CREATE TABLE IF NOT EXISTS device_reset_challenges (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      key_id TEXT NOT NULL REFERENCES device_keys(id) ON DELETE CASCADE,
+      nonce_hash TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS device_reset_challenges_user ON device_reset_challenges(user_id, key_id)`);
     const photoColumns = db.pragma('table_info(part_photos)').map(column => column.name);
     // H18: the duplicate rule compares the image itself, so the digest travels with the photo. The
     // column is additive and nullable: photos stored before it exist with no digest, and the upload

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes, randomUUID, scryptSync, timingSafeEqual, verify as verifySignature } from 'node:crypto';
 import { z } from 'zod';
 import { generateTotpSecret, otpauthUrl, verifyTotp } from './services/totp.js';
 import { auditContext, isClientOrigin } from './services/request-context.js';
@@ -23,6 +23,51 @@ const recoveryInputSchema = z.string().min(1).max(100);
 const mfaDisableSchema = z.strictObject({ password: z.string().min(1).max(200), code: recoveryInputSchema });
 const recoveryLoginSchema = z.strictObject({ mfaToken: z.string().min(1), code: recoveryInputSchema, client: clientOriginField, deviceName: deviceNameField });
 const refreshSchema = z.strictObject({ refreshToken: z.string().regex(/^[0-9a-f]{64}$/) });
+// Recuperación de senha (diseño cerrado, dos vías):
+//  A) clave de dispositivo: la app Android registra una clave pública EC P-256 y, para
+//     redefinir la senha desde Minha Conta, firma un desafío de un solo uso (ver
+//     DEVICE_RESET_PAYLOAD_VERSION más abajo, el formato exacto que firma la app).
+//  B) MFA como factor público: un código TOTP o un código de recuperación válido emite
+//     un JWT intermedio purpose 'password-reset' (10 min, ligado a auth_version y con la
+//     vía en el claim `via`) que el endpoint de reset canjea por la nueva senha.
+const deviceKeySchema = z.strictObject({ publicKey: z.string().min(1).max(2000), label: z.string().trim().min(1).max(120).optional() });
+const deviceKeyRevokeSchema = z.strictObject({ currentPassword: z.string().min(1).max(200) });
+const deviceChallengeSchema = z.strictObject({ keyId: z.string().min(1).max(200) });
+const deviceConfirmSchema = z.strictObject({
+  keyId: z.string().min(1).max(200), nonce: z.string().min(1).max(200), signature: z.string().min(1).max(2000),
+  newPassword: z.string().min(8).max(200), client: clientOriginField, deviceName: deviceNameField
+});
+const resetVerifySchema = z.strictObject({ email: z.email().max(200), code: recoveryInputSchema });
+const resetSchema = z.strictObject({ resetToken: z.string().min(1), newPassword: z.string().min(8).max(200), client: clientOriginField, deviceName: deviceNameField });
+
+// Formato EXACTO del payload que la app Android firma en la vía A (ES256). La cadena es:
+//   RMA-DEVICE-RESET-V1\n<user_id>\n<key_id>\n<nonce>\n<sha256_hex_minusculas(newPassword)>
+// codificada en UTF-8, SIN salto de línea final. El nonce es el texto tal cual lo devolvió
+// el endpoint de desafío (base64url). El hash de la nueva senha es SHA-256 en hexadecimal
+// minúsculo de los bytes UTF-8 de la senha. La firma es ECDSA con SHA-256
+// (SHA256withECDSA en Android), en formato ASN.1 DER, codificada en base64 estándar.
+export const DEVICE_RESET_PAYLOAD_VERSION = 'RMA-DEVICE-RESET-V1';
+export function deviceResetPayload({ userId, keyId, nonce, newPassword }) {
+  const passwordDigest = createHash('sha256').update(newPassword, 'utf8').digest('hex');
+  return [DEVICE_RESET_PAYLOAD_VERSION, userId, keyId, nonce, passwordDigest].join('\n');
+}
+// Acepta base64 estándar o base64url (Android usa el estándar; la tolerancia no debilita
+// la verificación, que se hace sobre los bytes decodificados).
+const decodeBase64 = value => Buffer.from(String(value).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+function parseDevicePublicKey(publicKey) {
+  try {
+    const key = createPublicKey({ key: decodeBase64(publicKey), format: 'der', type: 'spki' });
+    if (key.asymmetricKeyType !== 'ec') return null;
+    const curve = key.asymmetricKeyDetails?.namedCurve;
+    if (curve !== 'P-256' && curve !== 'prime256v1') return null;
+    return key;
+  } catch { return null; }
+}
+function verifyDeviceSignature(publicKey, payload, signature) {
+  try {
+    return verifySignature('sha256', Buffer.from(payload, 'utf8'), { key: parseDevicePublicKey(publicKey), dsaEncoding: 'der' }, decodeBase64(signature));
+  } catch { return false; }
+}
 const normalizeEmail = value => value.trim().toLowerCase();
 const now = () => new Date().toISOString();
 const hashToken = token => createHash('sha256').update(token).digest('hex');
@@ -173,6 +218,7 @@ export function registerAuth(app, { db, config, audit }) {
   const loginIpLimiter = createLimiter(db, 'login-ip', 30, 15 * 60_000);
   const mfaLimiter = createLimiter(db, 'mfa', 5, 15 * 60_000);
   const passwordLimiter = createLimiter(db, 'password', 5, 15 * 60_000);
+  const deviceResetLimiter = createLimiter(db, 'device-reset', 5, 15 * 60_000);
   const refreshIpLimiter = createLimiter(db, 'refresh-ip', 120, 60_000);
   const refreshUserLimiter = createLimiter(db, 'refresh-user', 60, 60_000);
   // One rotation is one immediate transaction: the write lock is taken before the row is read, so two
@@ -239,10 +285,26 @@ export function registerAuth(app, { db, config, audit }) {
     if (!retired) throw Object.assign(new Error('refresh token was not retired by this rotation'), { code: 'refresh_not_retired' });
     return { kind: 'rotated', user, refreshToken, sessionId, sessionStartedAt, clientOrigin: client.origin };
   }).immediate);
-  const recordAudit = (action, actorId = null, request = null) => {
+  const recordAudit = (action, actorId = null, request = null, detail = null) => {
     const { clientOrigin, correlationId } = auditContext(request);
-    try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), 'auth', actorId, action, actorId, now(), clientOrigin, correlationId); }
+    try { db.prepare('INSERT INTO audit_events (id, entity, entity_id, action, actor_id, created_at, client_origin, correlation_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), 'auth', actorId, action, actorId, now(), clientOrigin, correlationId, detail); }
     catch (problem) { app.log.warn({ err: problem, action }, 'audit event could not be recorded'); }
+  };
+  // EL BLOQUE DE RESET, compartido por las dos vías de recuperación: hash scrypt nuevo,
+  // auth_version+1 (invalida todo access token vivo, incluido cualquier JWT intermedio
+  // ligado a la versión anterior) y revokeFamily (revoca todos los refresh tokens).
+  // La auditoría es siempre auth.password_reset y la vía viaja en el detalle
+  // ('app_biometria' | 'mfa_totp' | 'mfa_recovery'). `extra` corre dentro de la misma
+  // transacción (p. ej. consumir el nonce y marcar last_used_at en la vía A).
+  const executePasswordReset = (user, newPassword, via, request, extra = null) => {
+    const hash = hashPassword(newPassword);
+    db.transaction(() => {
+      db.prepare('UPDATE users SET password_hash = ?, auth_version = auth_version + 1 WHERE id = ?').run(hash, user.id);
+      revokeFamily(db, user.id);
+      if (extra) extra();
+      recordAudit('auth.password_reset', user.id, request, via);
+    })();
+    return db.prepare('SELECT id, name, email, auth_version, mfa_enabled FROM users WHERE id = ?').get(user.id);
   };
   // Fase 0.2: the access token carries the session origin as an additive claim. Tokens issued
   // before this build have no claim and are read as web, which is what every one of them is.
@@ -543,6 +605,146 @@ export function registerAuth(app, { db, config, audit }) {
       })();
       passwordLimiter.reset(current.id);
       return { success: true };
+    });
+
+    // --- Recuperación de senha, vía A: clave de dispositivo (biometría Android) ---
+    const deviceResetRefused = (reply, request, userId = null) => {
+      recordAudit('auth.password_reset_failed', userId, request, 'app_biometria');
+      return reply.code(401).send({ error: 'invalid_device_reset', message: 'Não foi possível redefinir a senha com este dispositivo. Verifique e tente novamente.' });
+    };
+
+    auth.post('/device-keys', { preHandler: app.authenticate }, async (request, reply) => {
+      const parsed = deviceKeySchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
+      const user = db.prepare('SELECT id FROM users WHERE id = ?').get(request.user.sub);
+      if (!user) return reply.code(401).send({ error: 'unauthorized' });
+      if (!parseDevicePublicKey(parsed.data.publicKey)) return reply.code(400).send({ error: 'invalid_public_key', message: 'Chave pública inválida. Use uma chave EC P-256 (SPKI).' });
+      const publicKey = decodeBase64(parsed.data.publicKey).toString('base64');
+      const id = randomUUID();
+      try {
+        db.prepare('INSERT INTO device_keys (id, user_id, public_key, label, created_at) VALUES (?, ?, ?, ?, ?)').run(id, user.id, publicKey, parsed.data.label ?? null, now());
+      } catch (problem) {
+        if (String(problem.code).includes('SQLITE_CONSTRAINT')) return reply.code(409).send({ error: 'device_key_already_registered', message: 'Este dispositivo já está registrado.' });
+        throw problem;
+      }
+      recordAudit('auth.device_key_registered', user.id, request);
+      const row = db.prepare('SELECT id, label, created_at, last_used_at FROM device_keys WHERE id = ?').get(id);
+      return reply.code(201).send({ id: row.id, label: row.label, createdAt: row.created_at, lastUsedAt: row.last_used_at });
+    });
+
+    auth.get('/device-keys', { preHandler: app.authenticate }, async request => {
+      const rows = db.prepare('SELECT id, label, created_at, last_used_at FROM device_keys WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at, rowid').all(request.user.sub);
+      return { deviceKeys: rows.map(row => ({ id: row.id, label: row.label, createdAt: row.created_at, lastUsedAt: row.last_used_at })) };
+    });
+
+    auth.delete('/device-keys/:id', { preHandler: app.authenticate }, async (request, reply) => {
+      const parsed = deviceKeyRevokeSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
+      const user = db.prepare('SELECT id, password_hash FROM users WHERE id = ?').get(request.user.sub);
+      if (!user) return reply.code(401).send({ error: 'unauthorized' });
+      const attempt = passwordLimiter.hit(user.id);
+      if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitas tentativas de senha. Aguarde alguns minutos e tente novamente.');
+      if (!verifyPassword(parsed.data.currentPassword, user.password_hash)) return reply.code(400).send({ error: 'invalid_current_password' });
+      const keyId = typeof request.params.id === 'string' ? request.params.id : '';
+      const revoked = db.transaction(() => {
+        const changed = db.prepare('UPDATE device_keys SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL').run(now(), keyId, user.id).changes === 1;
+        if (changed) {
+          db.prepare('UPDATE device_reset_challenges SET used_at = ? WHERE key_id = ? AND used_at IS NULL').run(now(), keyId);
+          recordAudit('auth.device_key_revoked', user.id, request);
+        }
+        return changed;
+      })();
+      if (!revoked) return reply.code(404).send({ error: 'device_key_not_found', message: 'Dispositivo não encontrado.' });
+      passwordLimiter.reset(user.id);
+      return { success: true };
+    });
+
+    auth.post('/device-reset/challenge', { preHandler: app.authenticate }, async (request, reply) => {
+      const parsed = deviceChallengeSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
+      const key = db.prepare('SELECT id FROM device_keys WHERE id = ? AND user_id = ? AND revoked_at IS NULL').get(parsed.data.keyId, request.user.sub);
+      if (!key) return reply.code(404).send({ error: 'device_key_not_found', message: 'Dispositivo não encontrado.' });
+      const nonce = randomBytes(32).toString('base64url');
+      const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+      db.transaction(() => {
+        // Un solo desafío vivo por clave: emitir uno nuevo invalida los anteriores.
+        db.prepare('UPDATE device_reset_challenges SET used_at = ? WHERE user_id = ? AND key_id = ? AND used_at IS NULL').run(now(), request.user.sub, key.id);
+        db.prepare('INSERT INTO device_reset_challenges (id, user_id, key_id, nonce_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(randomUUID(), request.user.sub, key.id, hashToken(nonce), expiresAt, now());
+      })();
+      return { keyId: key.id, nonce, expiresAt };
+    });
+
+    auth.post('/device-reset/confirm', { preHandler: app.authenticate }, async (request, reply) => {
+      const parsed = deviceConfirmSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
+      const user = db.prepare('SELECT id, name, email, password_hash, auth_version, mfa_enabled FROM users WHERE id = ?').get(request.user.sub);
+      if (!user) return reply.code(401).send({ error: 'unauthorized' });
+      const attempt = deviceResetLimiter.hit(user.id);
+      if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitas tentativas. Aguarde alguns minutos e tente novamente.');
+      const key = db.prepare('SELECT id, public_key FROM device_keys WHERE id = ? AND user_id = ? AND revoked_at IS NULL').get(parsed.data.keyId, user.id);
+      if (!key) return deviceResetRefused(reply, request, user.id);
+      const challenge = db.prepare('SELECT id, expires_at, used_at FROM device_reset_challenges WHERE nonce_hash = ? AND user_id = ? AND key_id = ?')
+        .get(hashToken(parsed.data.nonce), user.id, key.id);
+      if (!challenge || challenge.used_at || challenge.expires_at <= now()) return deviceResetRefused(reply, request, user.id);
+      const payload = deviceResetPayload({ userId: user.id, keyId: key.id, nonce: parsed.data.nonce, newPassword: parsed.data.newPassword });
+      if (!verifyDeviceSignature(key.public_key, payload, parsed.data.signature)) return deviceResetRefused(reply, request, user.id);
+      if (verifyPassword(parsed.data.newPassword, user.password_hash)) return reply.code(409).send({ error: 'password_unchanged' });
+      const updated = executePasswordReset(user, parsed.data.newPassword, 'app_biometria', request, () => {
+        const consumed = db.prepare('UPDATE device_reset_challenges SET used_at = ? WHERE id = ? AND used_at IS NULL').run(now(), challenge.id).changes === 1;
+        if (!consumed) throw Object.assign(new Error('device reset challenge was already used'), { code: 'device_challenge_used' });
+        db.prepare('UPDATE device_keys SET last_used_at = ? WHERE id = ?').run(now(), key.id);
+      });
+      deviceResetLimiter.reset(user.id);
+      // La app queda dentro con una sesión nueva (origen android por defecto en esta vía).
+      return reply.send(issueTokens(updated, now(), randomUUID(), sessionClient({ client: parsed.data.client ?? 'android', deviceName: parsed.data.deviceName })));
+    });
+
+    // --- Recuperación de senha, vía B: MFA como factor de reset (público, web) ---
+    // Anti-enumeración: TODO fallo de este endpoint —cuenta inexistente, cuenta sin MFA,
+    // código erróneo— responde exactamente lo mismo (status, error y message), y el
+    // intento fallido se audita sin actor, para que ni la respuesta ni el registro
+    // filtren si la cuenta existe.
+    const resetVerifyRefused = (reply, request) => {
+      recordAudit('auth.password_reset_failed', null, request);
+      return reply.code(401).send({ error: 'invalid_reset_code', message: 'Código inválido. Verifique o código e tente novamente.' });
+    };
+
+    auth.post('/password-reset/verify', async (request, reply) => {
+      const parsed = resetVerifySchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+      const email = normalizeEmail(parsed.data.email);
+      const user = db.prepare('SELECT id, auth_version, mfa_enabled, mfa_secret FROM users WHERE lower(email) = ?').get(email);
+      const limitKey = user ? user.id : `reset:${email}`;
+      const attempt = mfaLimiter.hit(limitKey);
+      if (!attempt.allowed) return tooMany(reply, attempt.retryAfter, 'Muitos códigos inválidos. Aguarde alguns minutos e tente novamente.');
+      let via = null;
+      if (user && user.mfa_enabled === 1 && user.mfa_secret) {
+        if (/^\d{6}$/.test(parsed.data.code) && verifyTotp(user.mfa_secret, parsed.data.code)) via = 'mfa_totp';
+        else if (consumeRecoveryCode(db, user.id, parsed.data.code)) via = 'mfa_recovery';
+      }
+      if (!via) return resetVerifyRefused(reply, request);
+      if (via === 'mfa_recovery') recordAudit('auth.mfa_recovery_used', user.id, request, 'password_reset');
+      mfaLimiter.reset(limitKey);
+      // La vía viaja en el claim `via` del JWT intermedio: el endpoint de reset la lee de
+      // ahí para auditar auth.password_reset con el detalle correcto, sin estado extra.
+      const resetToken = app.jwt.sign({ sub: user.id, purpose: 'password-reset', ver: user.auth_version ?? 0, via }, { expiresIn: '10m' });
+      return reply.send({ resetToken });
+    });
+
+    auth.post('/password-reset', async (request, reply) => {
+      const parsed = resetSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+      const refused = () => reply.code(401).send({ error: 'invalid_reset_token', message: 'Este pedido de redefinição expirou ou é inválido. Comece novamente.' });
+      let challenge;
+      try { challenge = app.jwt.verify(parsed.data.resetToken); } catch { return refused(); }
+      if (challenge?.purpose !== 'password-reset' || !challenge.sub || !['mfa_totp', 'mfa_recovery'].includes(challenge.via)) return refused();
+      const user = db.prepare('SELECT id, name, email, password_hash, auth_version, mfa_enabled FROM users WHERE id = ?').get(challenge.sub);
+      if (!user || Number(challenge.ver ?? 0) !== Number(user.auth_version ?? 0)) return refused();
+      if (verifyPassword(parsed.data.newPassword, user.password_hash)) return reply.code(409).send({ error: 'password_unchanged' });
+      // El MFA NO se desactiva: solo cambia la senha y se revocan todas las sesiones.
+      const updated = executePasswordReset(user, parsed.data.newPassword, challenge.via, request);
+      return reply.send(issueTokens(updated, now(), randomUUID(), sessionClient(parsed.data)));
     });
 
     auth.post('/mfa/setup', { preHandler: app.authenticate }, async (request, reply) => {
