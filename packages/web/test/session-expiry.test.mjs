@@ -1429,7 +1429,7 @@ test('a transient scope refresh failure keeps the selected scope and the mounted
     await submit(container.querySelector('.client-create-form'));
     await settle(8);
 
-    const notice = buttonByText(container, 'Entendido');
+    const notice = buttonByText(container, 'Entendi');
     if (notice) await click(notice);
     assert.equal(container.querySelector('#client-edit-name')?.value, 'Padaria Central Editada', 'the unsaved edit form survives the failed refresh');
     assert.match(container.textContent, /Por hora/, 'the sidebar still names the selected contract');

@@ -178,7 +178,7 @@ local('*',[
  ['global-payment-exit','Sair mesmo assim','Encerra a sessão mesmo com um pagamento não confirmado. Ao voltar, verifique o histórico antes de repetir o registro.','salir con pago pendiente',note],
  ['global-retry-scope','Tentar atualizar clientes e contratos novamente','Repete a leitura dos clientes e contratos quando o painel apresenta um erro de carregamento.','reintentar cargar clientes|recargar contratos'],
  ['global-help-close','Fechar ajuda','Fecha a janela de ajuda sem modificar a tela de trabalho.','cerrar ayuda',note],
- ['global-help-understood','Entendido','Fecha a mensagem informativa; não executa a ação de um diálogo de confirmação.','entendido',note],
+ ['global-help-understood','Entendi','Fecha a mensagem informativa; não executa a ação de um diálogo de confirmação.','entendido',note],
  ['login-confirm','Confirmar código','Valida o código da autenticação em duas etapas. Nunca envie o código no chat.','confirmar código de acceso',note],
  ['login-app-code','Usar código do aplicativo','Volta a usar um código do aplicativo autenticador.','usar código de la aplicación',note],
  ['login-recovery-code','Usar código de recuperação','Usa a alternativa de recuperação quando o aplicativo está indisponível. Guarde os códigos em privado.','usar código de recuperación',note],
