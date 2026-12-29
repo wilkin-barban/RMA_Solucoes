@@ -4,6 +4,7 @@ import { brl, hours, monthLabel } from '../format.js';
 import { HelpButton } from '../components/HelpDialog.jsx';
 import { contractLabel, contractTypeLabel } from './parameters/contractLabel.js';
 import { sortByCompetenceDesc } from './historyOrder.js';
+import { summarizeClientHistory } from './clientTotals.js';
 import { downloadPdf } from '../pdfWindow.js';
 import { SaveFeedback, Spinner, useSaveAction } from '../components/SaveFeedback.jsx';
 
@@ -55,6 +56,12 @@ export default function History({ shared }) {
       <button data-support-target="history-clear" type="button" className="btn history-clear" onClick={() => setFilters(blank)}>Limpar filtros</button>
     </div>
     {filters.clientId && <p className="mb-3 inline-message inline-message--warn" role="status">Cliente filtrado: <strong>{filters.clientLabel || clientName(filters.clientId) || 'cliente selecionado'}</strong> <button data-support-target="history-client-filter" type="button" className="underline" onClick={() => setFilters(current => ({ ...current, clientId: '', clientLabel: '' }))}>Remover filtro</button></p>}
+    {filters.clientId && rows && rows.length > 0 && !filters.client.trim() && !filters.contractId && !filters.year && !filters.month && !filters.contractType && !filters.paymentStatus && (() => {
+      // Santa Clara Fase 3: with only the client filter on, the rows on screen are the client's
+      // whole archive, so the strip can read as the client's own accumulated totals.
+      const accumulated = summarizeClientHistory(rows);
+      return <p className="panel mb-3 p-3 text-sm" role="status">Acumulado do cliente: <strong>Total {money(accumulated.totalCents)}</strong> · <strong>Pago {money(accumulated.paidCents)}</strong> · <strong>Pendente {money(accumulated.pendingCents)}</strong></p>;
+    })()}
     {filters.year && !/^[1-9]\d{3}$/.test(filters.year) ? <p className="inline-message inline-message--danger" role="alert">Informe um ano com quatro dígitos.</p> : error ? <div className="inline-message inline-message--danger" role="alert"><p>Não foi possível carregar o histórico.</p><button data-support-target="global-retry" className="btn mt-2" type="button" onClick={() => setAttempt(n => n + 1)}>Tentar novamente</button></div> : !rows ? <p className="inline-message inline-message--info" role="status">Carregando histórico…</p> : <>
       <p className="mb-3 text-sm text-muted">{rows.length} {rows.length === 1 ? 'resultado' : 'resultados'}</p>
       <SaveFeedback feedback={pdfSave.feedback} className="mb-3" />

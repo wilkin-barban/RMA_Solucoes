@@ -9,6 +9,7 @@ import ContractDetail from './parameters/ContractDetail.jsx';
 import MasterDetail from './parameters/MasterDetail.jsx';
 import ClientPanel from './parameters/ClientPanel.jsx';
 import ContractPanel from './parameters/ContractPanel.jsx';
+import ClientAccumulated from './parameters/ClientAccumulated.jsx';
 import RatesPanel from './parameters/RatesPanel.jsx';
 import HolidaysPanel from './parameters/HolidaysPanel.jsx';
 import useParametersData from './parameters/useParametersData.js';
@@ -403,6 +404,11 @@ export default function Parameters({ shared }) {
         }
         detail={
           <>
+            <ClientAccumulated
+              clientId={clientId}
+              contracts={clientContracts}
+              onOpenMonth={(targetClient, targetContract, targetMonth) => shared.openHistoryClosing(targetClient, targetContract, targetMonth)}
+            />
             <ContractPanel
               activeClient={activeClient}
               clientId={clientId}
