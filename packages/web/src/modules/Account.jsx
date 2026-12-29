@@ -92,6 +92,22 @@ const appliedPartialRevocation = payload => payload !== null && typeof payload =
   && payload.revocationApplied === true
   && payload.partial === true
   && typeof payload.current === 'boolean';
+/**
+ * A device key row is what the recovery list renders: a non-empty unique id, a label that
+ * may be null (the Android app does not have to name the phone), the authorization instant
+ * and a last-use instant that stays null until the key really reset the password. As with
+ * the session list, one malformed row makes the whole answer untrustworthy.
+ */
+const isDeviceKeyRow = key => key !== null && typeof key === 'object' && !Array.isArray(key)
+  && typeof key.id === 'string' && key.id.trim().length > 0
+  && (typeof key.label === 'string' || key.label === null)
+  && typeof key.createdAt === 'string' && key.createdAt.length > 0
+  && (typeof key.lastUsedAt === 'string' || key.lastUsedAt === null);
+const validDeviceKeyList = value => {
+  if (!Array.isArray(value) || !value.every(isDeviceKeyRow)) return null;
+  const ids = value.map(key => key.id);
+  return new Set(ids).size === ids.length ? value : null;
+};
 const createdReading = (status, value) => {
   if (value) return `Conta criada em ${stamp(value)}.`;
   if (status === 'loading') return 'Conta criada: carregando a data do servidor…';
@@ -127,8 +143,16 @@ export default function Account({ shared }) {
   const [sessionsError, setSessionsError] = useState('');
   const [revoking, setRevoking] = useState(-1);
   const [labelStore] = useState(newLabelStore);
+  const [deviceKeys, setDeviceKeys] = useState([]);
+  const [deviceKeysStatus, setDeviceKeysStatus] = useState('loading');
+  const [deviceKeysError, setDeviceKeysError] = useState('');
+  const [revokeKeyId, setRevokeKeyId] = useState('');
+  const [revokePassword, setRevokePassword] = useState('');
+  const [revokeError, setRevokeError] = useState('');
+  const [revokingKey, setRevokingKey] = useState(false);
   const alive = useRef(true);
   const loadToken = useRef(0);
+  const deviceLoadToken = useRef(0);
   const [error, report] = useErrorState();
   const dialog = useDialog();
 
@@ -184,6 +208,61 @@ export default function Account({ shared }) {
   }, []);
 
   useEffect(() => { loadSessions(); }, [loadSessions]);
+
+  // Same discipline as the session list: until an answer lands, the list of devices
+  // authorized to reset the password is unknown, never "empty".
+  const loadDeviceKeys = useCallback(async () => {
+    const token = deviceLoadToken.current + 1;
+    deviceLoadToken.current = token;
+    const stillCurrent = () => alive.current && token === deviceLoadToken.current;
+    setDeviceKeysStatus('loading'); setDeviceKeysError('');
+    try {
+      const result = await api.deviceKeys();
+      if (!stillCurrent()) return { ok: false, stale: true };
+      const list = validDeviceKeyList(result?.deviceKeys);
+      if (!list) {
+        setDeviceKeysStatus('error');
+        setDeviceKeysError('Não foi possível carregar os dispositivos autorizados: a resposta não trouxe uma lista válida. Ela não está vazia; tente novamente.');
+        return { ok: false };
+      }
+      setDeviceKeys(list);
+      setDeviceKeysStatus('ready');
+      return { ok: true };
+    } catch (problem) {
+      if (!stillCurrent()) return { ok: false, stale: true };
+      setDeviceKeysStatus('error');
+      setDeviceKeysError(problem?.status === 401 || problem?.status === 403
+        ? 'A sessão atual não tem acesso à lista de dispositivos autorizados. Entre novamente para consultá-la.'
+        : 'Não foi possível carregar os dispositivos autorizados agora. A lista não é vazia: ela ainda não foi lida. Verifique a conexão e tente novamente.');
+      return { ok: false };
+    }
+  }, []);
+
+  useEffect(() => { loadDeviceKeys(); }, [loadDeviceKeys]);
+
+  async function revokeDeviceKey(event, key) {
+    event.preventDefault();
+    setRevokeError('');
+    setRevokingKey(true);
+    try {
+      await api.revokeDeviceKey(key.id, revokePassword);
+      if (!alive.current) return;
+      setDeviceKeys(list => list.filter(item => item.id !== key.id));
+      setRevokeKeyId(''); setRevokePassword('');
+      await dialog.notify('Dispositivo revogado. Ele não poderá mais ser usado para redefinir sua senha.');
+    } catch (problem) {
+      if (!alive.current) return;
+      if (problem?.status === 404) {
+        // Already gone server-side: the authoritative list replaces the stale row.
+        await loadDeviceKeys();
+        if (!alive.current) return;
+        setRevokeKeyId(''); setRevokePassword('');
+        await dialog.notify('Este dispositivo já não estava mais autorizado. A lista foi atualizada.');
+        return;
+      }
+      setRevokeError(parameterError(problem));
+    } finally { if (alive.current) setRevokingKey(false); }
+  }
   useEffect(() => {
     // The server already omits expired sessions, but the page may remain open
     // across an expiry. Update the display locally; never revoke a session here.
@@ -497,6 +576,37 @@ export default function Account({ shared }) {
           <div className="account-mfa-grid"><label className="text-xs text-muted">Senha atual para desativar<input className="field mt-1" type="password" required value={mfaDisable.password} onChange={event => setMfaDisable(previous => ({ ...previous, password: event.target.value }))} /></label><label className="text-xs text-muted">Código atual para desativar<input className="field mt-1 tabular" autoComplete="one-time-code" maxLength="14" required value={mfaDisable.code} onChange={event => setMfaDisable(previous => ({ ...previous, code: event.target.value.toUpperCase() }))} /></label></div>
           <div className="account-actions"><button data-support-explain="account-mfa-disable" className="btn btn-danger" type="submit" disabled={busy === 'mfa'}>Desativar verificação</button></div>
         </form></>}
+        </section>
+
+        <section className="panel account-panel account-devices" data-account-card="devices" aria-labelledby="account-devices-title">
+        <div className="account-panel-head">
+          <span className="account-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M11 18.5h2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></span>
+          <div><h2 id="account-devices-title" className="text-sm font-semibold">Dispositivos autorizados para recuperar a senha</h2><p className="mt-1 text-sm leading-relaxed text-soft">Celulares que você autorizou no aplicativo Android a redefinir sua senha confirmando com a impressão digital ou o rosto. Revogar um dispositivo impede que ele seja usado para isso.</p></div>
+        </div>
+        {deviceKeysStatus === 'loading' && deviceKeys.length === 0 ? <p className="inline-message inline-message--info" role="status">Carregando dispositivos…</p> : null}
+        {deviceKeysError ? <p className="account-error" role="alert">{deviceKeysError}</p> : null}
+        {deviceKeys.length > 0 ? <ul className="account-fields account-session-list">
+          {deviceKeys.map(key => {
+            const name = typeof key.label === 'string' && key.label.trim() ? key.label.trim() : 'Dispositivo sem nome';
+            const revokingThis = revokeKeyId === key.id;
+            return (
+              <li key={key.id} className="account-session-item">
+                <p className="text-xs font-semibold">{name}</p>
+                <p className="account-field-note">{sessionDate('Autorizado em', key.createdAt)}</p>
+                <p className="account-field-note">{key.lastUsedAt ? sessionDate('Último uso em', key.lastUsedAt) : 'Último uso: ainda não foi usado para redefinir a senha.'}</p>
+                {!revokingThis && <div className="account-actions"><button data-support-target="account-device-revoke" className="btn" type="button" aria-label={`Revogar ${name}`} onClick={() => { setRevokeKeyId(key.id); setRevokePassword(''); setRevokeError(''); }}>Revogar autorização</button></div>}
+                {revokingThis && <form onSubmit={event => revokeDeviceKey(event, key)} className="account-fields">
+                  <p className="text-xs">Para revogar, confirme sua senha atual. O dispositivo perde a autorização na hora e a senha da conta não muda.</p>
+                  <label className="text-xs text-muted">Senha atual<input className="field mt-1" type="password" required autoComplete="current-password" value={revokePassword} onChange={event => setRevokePassword(event.target.value)} /></label>
+                  {revokeError && <p className="account-error" role="alert">{revokeError}</p>}
+                  <div className="flex flex-wrap gap-2"><button data-support-explain="account-device-revoke-confirm" className="btn btn-danger" type="submit" disabled={revokingKey || !revokePassword}>{revokingKey ? 'Revogando…' : 'Confirmar revogação'}</button><button data-support-target="account-device-revoke-cancel" className="btn" type="button" disabled={revokingKey} onClick={() => { setRevokeKeyId(''); setRevokePassword(''); setRevokeError(''); }}>Cancelar</button></div>
+                </form>}
+              </li>
+            );
+          })}
+        </ul> : null}
+        {deviceKeysStatus === 'ready' && deviceKeys.length === 0 ? <p className="account-sessions-note text-xs">Nenhum dispositivo autorizado. A autorização é feita no aplicativo Android, em Minha Conta: depois disso, o celular pode redefinir sua senha com a impressão digital ou o rosto.</p> : null}
+        {deviceKeysStatus === 'error' ? <div className="account-actions"><button data-support-target="account-retry-devices" className="btn" type="button" onClick={loadDeviceKeys}>Tentar novamente</button></div> : null}
         </section>
       </div>
     </section>

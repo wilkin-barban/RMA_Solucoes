@@ -60,7 +60,10 @@ import com.rmasolucoes.app.ui.theme.ClaraViolet
  * (the bounded catalogue of the plan, §7).
  */
 @Composable
-fun LoginScreen(viewModel: LoginViewModel = hiltViewModel()) {
+fun LoginScreen(
+    onForgotPasswordClick: () -> Unit = {},
+    viewModel: LoginViewModel = hiltViewModel(),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Column(
@@ -86,7 +89,7 @@ fun LoginScreen(viewModel: LoginViewModel = hiltViewModel()) {
         ) {
             Column(Modifier.padding(20.dp)) {
                 when (state.step) {
-                    LoginStep.Credentials -> CredentialsStep(state, viewModel)
+                    LoginStep.Credentials -> CredentialsStep(state, viewModel, onForgotPasswordClick)
                     LoginStep.Mfa -> MfaStep(state, viewModel)
                     LoginStep.Recovery -> RecoveryStep(state, viewModel)
                 }
@@ -134,7 +137,11 @@ private fun LoginHeader() {
 }
 
 @Composable
-private fun CredentialsStep(state: LoginUiState, viewModel: LoginViewModel) {
+private fun CredentialsStep(
+    state: LoginUiState,
+    viewModel: LoginViewModel,
+    onForgotPasswordClick: () -> Unit,
+) {
     Text("Entrar", style = MaterialTheme.typography.titleLarge)
     Spacer(Modifier.height(6.dp))
     Text(
@@ -186,6 +193,18 @@ private fun CredentialsStep(state: LoginUiState, viewModel: LoginViewModel) {
         isLoading = state.isLoading,
         onClick = viewModel::submitCredentials,
     )
+    // «Esqueci minha senha» solo tras un 429 del login (el mismo
+    // disparador que en web): el estado lo enciende y aquí solo se pinta.
+    if (state.showForgotPassword) {
+        Spacer(Modifier.height(6.dp))
+        TextButton(
+            onClick = onForgotPasswordClick,
+            enabled = !state.isLoading,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Esqueci minha senha")
+        }
+    }
 }
 
 @Composable

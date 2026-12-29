@@ -14,13 +14,19 @@ function Shell({ compact, children }) {
   return <main className="flex min-h-screen items-center justify-center p-4">{children}</main>;
 }
 
-export default function Login({ onSuccess, notice = '', onCancel = null, compact = false }) {
+export default function Login({ onSuccess, notice = '', onCancel = null, compact = false, onForgotPassword = null }) {
   const [email, setEmail] = useState(() => readLocal(EMAIL_KEY) ?? '');
   const [remember, setRemember] = useState(() => readLocal(REMEMBER_KEY) === '1');
   const [password, setPassword] = useState('');
   const [mfaToken, setMfaToken] = useState('');
   const [code, setCode] = useState('');
   const [recovery, setRecovery] = useState(false);
+  // «Esqueci minha senha» is not offered on load: it only appears after a login
+  // attempt of this screen was refused with 429 (the server's login limiter) and
+  // then stays visible for the rest of this mounted screen's life, so the blocked
+  // operator keeps the way out in sight while the block lasts. A remount starts
+  // hidden again until a new 429 lands.
+  const [rateLimited, setRateLimited] = useState(false);
   const [error, setError] = useErrorState();
   // B2 (auditoria 2026-12): a refused credential is a fact of this form, so it is
   // read beside the fields that produced it; the blocking dialog stays for the
@@ -37,7 +43,7 @@ export default function Login({ onSuccess, notice = '', onCancel = null, compact
       else complete(session);
     } catch (problem) {
       if (problem?.status === 401) setInlineError('Credenciais inválidas. Verifique e tente novamente.');
-      else setError(parameterError(problem));
+      else { if (problem?.status === 429) setRateLimited(true); setError(parameterError(problem)); }
     } finally { setBusy(false); }
   }
 
@@ -53,7 +59,7 @@ export default function Login({ onSuccess, notice = '', onCancel = null, compact
     try { complete(await (recovery ? api.loginRecovery({ mfaToken, code }) : api.loginMfa({ mfaToken, code }))); }
     catch (problem) {
       if (problem?.payload?.error === 'invalid_mfa_code') setInlineError('Código de verificação inválido. Confira o aplicativo autenticador.');
-      else setError(parameterError(problem));
+      else { if (problem?.status === 429) setRateLimited(true); setError(parameterError(problem)); }
     }
     finally { setBusy(false); }
   }
@@ -86,6 +92,7 @@ export default function Login({ onSuccess, notice = '', onCancel = null, compact
         <label className="mb-3 flex items-start gap-2 text-xs text-soft"><input type="checkbox" className="mt-0.5" checked={remember} onChange={event => setRemember(event.target.checked)} /><span><strong>Lembrar sessão neste dispositivo</strong><small className="mt-0.5 block text-muted">O e-mail e a sessão serão lembrados. A senha não é armazenada.</small></span></label>
         {inlineAlert}
         <button data-support-explain="login-enter" className="btn btn-primary w-full" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+        {rateLimited && onForgotPassword && <button data-support-explain="login-forgot-password" className="mt-3 w-full text-xs text-muted underline" type="button" onClick={onForgotPassword}>Esqueci minha senha</button>}
       </>}
       {onCancel && <button data-support-explain="global-cancel" className="mt-3 w-full text-xs text-muted underline" type="button" onClick={onCancel}>Agora não</button>}
     </form>

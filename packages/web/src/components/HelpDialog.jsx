@@ -336,7 +336,7 @@ export function HelpDialog({ topic, isOpen, onClose }) {
             className="btn btn-primary text-xs"
             onClick={onClose}
           >
-            Entendido
+            Entendi
           </button>
         </div>
       </div>

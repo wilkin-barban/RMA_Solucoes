@@ -9,8 +9,15 @@ import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.AuthErrorMessages
 import com.rmasolucoes.app.core.network.GuideApiException
 import com.rmasolucoes.app.core.network.GuideGateway
+import com.rmasolucoes.app.core.network.DeviceKeyDto
 import com.rmasolucoes.app.core.network.MeDto
 import com.rmasolucoes.app.core.network.MfaEnableResultDto
+import com.rmasolucoes.app.core.network.PasswordRecoveryErrorMessages
+import com.rmasolucoes.app.core.network.PasswordRecoveryGateway
+import com.rmasolucoes.app.data.recovery.DeviceKeyIdStore
+import com.rmasolucoes.app.data.recovery.DeviceKeyManager
+import com.rmasolucoes.app.data.recovery.DeviceResetPayload
+import com.rmasolucoes.app.di.DeviceName
 import com.rmasolucoes.app.core.network.MfaProofDto
 import com.rmasolucoes.app.core.network.MfaSetupDto
 import com.rmasolucoes.app.core.network.ProfileUpdateDto
@@ -72,6 +79,34 @@ data class AccountUiState(
     /** The downloaded guide PDF, waiting for the screen to hand it to the share sheet. */
     val guidePdf: ByteArray? = null,
     val guideError: String? = null,
+    // Recuperación de senha, vía A (clave de dispositivo con biometría).
+    /** Las claves activas de la cuenta, según el servidor. */
+    val deviceKeys: List<DeviceKeyDto> = emptyList(),
+    /** La clave de ESTE celular, si sigue activa y el Keystore guarda su par. */
+    val thisDeviceKey: DeviceKeyDto? = null,
+    val isDeviceKeyBusy: Boolean = false,
+    val deviceKeyError: String? = null,
+    val showDeviceResetForm: Boolean = false,
+    val showDeviceRevokeForm: Boolean = false,
+    val isDeviceResetBusy: Boolean = false,
+    val deviceResetError: String? = null,
+    /** El desafío ya pedido, esperando la firma biométrica en la pantalla. */
+    val pendingDeviceSignature: PendingDeviceSignature? = null,
+    /** La senha se redefinió por biometría y la sesión nueva ya entró. */
+    val deviceResetDone: Boolean = false,
+)
+
+/**
+ * Un desafío de la vía A listo para firmar: la pantalla envuelve
+ * [signature] en el CryptoObject del BiometricPrompt y, al autenticar,
+ * firma [payload] (la cadena exacta fijada por el backend) con ella.
+ * [id] hace único cada pedido para que la pantalla lance un prompt por
+ * desafío, nunca dos por el mismo estado.
+ */
+data class PendingDeviceSignature(
+    val id: Long,
+    val signature: java.security.Signature,
+    val payload: String,
 )
 
 /**
@@ -107,7 +142,16 @@ class AccountViewModel @Inject constructor(
     private val sessionManager: SessionManager,
     val updateManager: AppUpdateManager,
     private val guideGateway: GuideGateway,
+    private val recoveryGateway: PasswordRecoveryGateway,
+    private val deviceKeyManager: DeviceKeyManager,
+    private val deviceKeyIdStore: DeviceKeyIdStore,
+    @DeviceName private val deviceName: String,
 ) : ViewModel() {
+
+    /** El reset de la vía A en curso, entre el desafío y la confirmación. */
+    private var pendingReset: PendingReset? = null
+
+    private data class PendingReset(val keyId: String, val nonce: String, val newPassword: String)
 
     private val _uiState = MutableStateFlow(AccountUiState())
     val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
@@ -133,6 +177,7 @@ class AccountViewModel @Inject constructor(
                 val me = sessionManager.currentUser()
                 val sessions = gateway.sessions(sessionManager.validAccessToken())
                 _uiState.update { it.copy(isLoading = false, me = me, sessions = sessions) }
+                refreshDeviceKeys(me.id)
             } catch (error: ApiException) {
                 // A 401 reaching this point already went through the authenticator's refresh-and-retry; the session layer ends the session itself when the refresh is refused (audit H-05), so no screen calls logout over a 401 any more.
                 if (error.httpStatus == 401) showError(AuthErrorMessages.SESSION_ENDED) else showError(error.userMessage)
@@ -503,6 +548,273 @@ class AccountViewModel @Inject constructor(
             error.serverMessage?.takeIf { error.httpStatus == 429 && it.isNotBlank() }
                 ?: AccountErrorMessages.forCode(error.code)
         }
+
+    // -- Recuperación de senha, vía A: clave de dispositivo ----------------
+
+    /**
+     * Cruza tres fuentes para saber si ESTE celular está autorizado: el id
+     * guardado localmente, la lista viva del servidor y el par presente en
+     * el Keystore. Si el servidor ya no conoce el id guardado (revocado en
+     * otro lado), el rastro local se limpia; el par huérfano se sustituye
+     * al autorizar de nuevo, porque el servidor no acepta dos veces la
+     * misma clave pública.
+     */
+    private suspend fun refreshDeviceKeys(userId: String) {
+        try {
+            val keys = recoveryGateway.deviceKeys(sessionManager.validAccessToken())
+            val storedId = deviceKeyIdStore.registeredKeyId(userId)
+            val mine = keys.firstOrNull { it.id == storedId }
+                ?.takeIf { deviceKeyManager.hasKey(userId) }
+            if (storedId != null && mine == null) {
+                deviceKeyIdStore.clearKeyId(userId)
+            }
+            _uiState.update { it.copy(deviceKeys = keys, thisDeviceKey = mine) }
+        } catch (error: Exception) {
+            // La sección de recuperación muestra su propio error sin
+            // tumbar el resto de Minha Conta, que ya cargó.
+            if (error is ApiException && error.httpStatus == 401) {
+                showError(AuthErrorMessages.SESSION_ENDED)
+            }
+        }
+    }
+
+    /**
+     * Autoriza este celular: par nuevo en el Keystore (si quedaba un par
+     * anterior sin registrar, se sustituye: su pública ya no puede
+     * registrarse dos veces) y registro de la pública con el modelo del
+     * dispositivo como etiqueta — el mismo nombre que declara el login.
+     */
+    fun enrollDeviceKey() {
+        val me = _uiState.value.me ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDeviceKeyBusy = true, deviceKeyError = null) }
+            try {
+                if (deviceKeyManager.hasKey(me.id)) {
+                    deviceKeyManager.deleteKey(me.id)
+                }
+                val publicKey = deviceKeyManager.createKeyPair(me.id)
+                val label = deviceName.take(120)
+                val registered = recoveryGateway.registerDeviceKey(
+                    sessionManager.validAccessToken(), publicKey, label,
+                )
+                deviceKeyIdStore.saveKeyId(me.id, registered.id)
+                _uiState.update {
+                    it.copy(
+                        isDeviceKeyBusy = false,
+                        notice = "Este celular está autorizado para recuperar a senha com a biometria.",
+                    )
+                }
+                refreshDeviceKeys(me.id)
+            } catch (error: ApiException) {
+                // Sin registro no hay autorización: el par local no queda.
+                deviceKeyManager.deleteKey(me.id)
+                _uiState.update {
+                    it.copy(
+                        isDeviceKeyBusy = false,
+                        deviceKeyError = PasswordRecoveryErrorMessages.of(error),
+                    )
+                }
+            } catch (error: Exception) {
+                deviceKeyManager.deleteKey(me.id)
+                _uiState.update {
+                    it.copy(isDeviceKeyBusy = false, deviceKeyError = AuthErrorMessages.UNKNOWN)
+                }
+            }
+        }
+    }
+
+    fun openDeviceRevokeForm() {
+        _uiState.update { it.copy(showDeviceRevokeForm = true, deviceKeyError = null) }
+    }
+
+    fun closeDeviceRevokeForm() {
+        _uiState.update { it.copy(showDeviceRevokeForm = false, deviceKeyError = null) }
+    }
+
+    /** Revoca la autorización de este celular; el servidor pide la senha actual. */
+    fun revokeDeviceKey(currentPassword: String) {
+        val me = _uiState.value.me ?: return
+        val key = _uiState.value.thisDeviceKey ?: return
+        if (currentPassword.isEmpty()) {
+            _uiState.update { it.copy(deviceKeyError = "Informe a senha atual.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDeviceKeyBusy = true, deviceKeyError = null) }
+            try {
+                recoveryGateway.revokeDeviceKey(
+                    sessionManager.validAccessToken(), key.id, currentPassword,
+                )
+                deviceKeyManager.deleteKey(me.id)
+                deviceKeyIdStore.clearKeyId(me.id)
+                _uiState.update {
+                    it.copy(
+                        isDeviceKeyBusy = false,
+                        showDeviceRevokeForm = false,
+                        thisDeviceKey = null,
+                        notice = "A autorização deste celular foi revogada.",
+                    )
+                }
+                refreshDeviceKeys(me.id)
+            } catch (error: ApiException) {
+                _uiState.update {
+                    it.copy(
+                        isDeviceKeyBusy = false,
+                        deviceKeyError = PasswordRecoveryErrorMessages.of(error),
+                    )
+                }
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(isDeviceKeyBusy = false, deviceKeyError = AuthErrorMessages.UNKNOWN)
+                }
+            }
+        }
+    }
+
+    fun openDeviceResetForm() {
+        _uiState.update { it.copy(showDeviceResetForm = true, deviceResetError = null) }
+    }
+
+    fun closeDeviceResetForm() {
+        if (_uiState.value.isDeviceResetBusy) return
+        pendingReset = null
+        _uiState.update {
+            it.copy(showDeviceResetForm = false, deviceResetError = null, pendingDeviceSignature = null)
+        }
+    }
+
+    /**
+     * Paso 1 del reset por biometría: valida la nova senha, pide el
+     * desafío y deja el [Signature] del Keystore listo en el estado; la
+     * pantalla lo envuelve en el BiometricPrompt y devuelve la firma.
+     */
+    fun prepareDeviceReset(newPassword: String, confirmation: String) {
+        val me = _uiState.value.me ?: return
+        val key = _uiState.value.thisDeviceKey ?: run {
+            _uiState.update {
+                it.copy(
+                    deviceResetError = "Este celular não está autorizado. Autorize este " +
+                        "celular primeiro ou use «Esqueci minha senha» na tela de entrada.",
+                )
+            }
+            return
+        }
+        val problem = AccountPresentation.newPasswordProblem(newPassword, confirmation)
+        if (problem != null) {
+            _uiState.update { it.copy(deviceResetError = problem) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDeviceResetBusy = true, deviceResetError = null) }
+            try {
+                val challenge = recoveryGateway.deviceResetChallenge(
+                    sessionManager.validAccessToken(), key.id,
+                )
+                val signature = deviceKeyManager.newSignature(me.id) ?: run {
+                    _uiState.update {
+                        it.copy(
+                            isDeviceResetBusy = false,
+                            deviceResetError = "A chave deste celular não está mais disponível. " +
+                                "Revogue a autorização e autorize o celular novamente.",
+                        )
+                    }
+                    return@launch
+                }
+                pendingReset = PendingReset(key.id, challenge.nonce, newPassword)
+                _uiState.update {
+                    it.copy(
+                        pendingDeviceSignature = PendingDeviceSignature(
+                            id = System.nanoTime(),
+                            signature = signature,
+                            payload = DeviceResetPayload.build(
+                                userId = me.id,
+                                keyId = key.id,
+                                nonce = challenge.nonce,
+                                newPassword = newPassword,
+                            ),
+                        ),
+                    )
+                }
+            } catch (error: ApiException) {
+                _uiState.update {
+                    it.copy(
+                        isDeviceResetBusy = false,
+                        deviceResetError = PasswordRecoveryErrorMessages.of(error),
+                    )
+                }
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(isDeviceResetBusy = false, deviceResetError = AuthErrorMessages.UNKNOWN)
+                }
+            }
+        }
+    }
+
+    /** La biometría no llegó a firmar (cancelación o error del prompt). */
+    fun onDeviceSignatureFailed(message: String?) {
+        pendingReset = null
+        _uiState.update {
+            it.copy(
+                isDeviceResetBusy = false,
+                pendingDeviceSignature = null,
+                deviceResetError = message,
+            )
+        }
+    }
+
+    /** Paso 2: la firma DER en base64 va al confirm y la sesión nueva entra. */
+    fun onDeviceSignatureReady(signatureBase64: String) {
+        val pending = pendingReset ?: return
+        pendingReset = null
+        viewModelScope.launch {
+            _uiState.update { it.copy(pendingDeviceSignature = null) }
+            try {
+                val response = recoveryGateway.deviceResetConfirm(
+                    accessToken = sessionManager.validAccessToken(),
+                    keyId = pending.keyId,
+                    nonce = pending.nonce,
+                    signature = signatureBase64,
+                    newPassword = pending.newPassword,
+                    deviceName = deviceName,
+                )
+                if (sessionManager.adoptPasswordResetSession(response)) {
+                    _uiState.update {
+                        it.copy(
+                            isDeviceResetBusy = false,
+                            showDeviceResetForm = false,
+                            deviceResetDone = true,
+                        )
+                    }
+                    load()
+                } else {
+                    _uiState.update {
+                        it.copy(isDeviceResetBusy = false, deviceResetError = AuthErrorMessages.UNKNOWN)
+                    }
+                }
+            } catch (error: ApiException) {
+                _uiState.update {
+                    it.copy(
+                        isDeviceResetBusy = false,
+                        deviceResetError = PasswordRecoveryErrorMessages.of(error),
+                    )
+                }
+                if (error.httpStatus == 401 && error.code != "invalid_device_reset") {
+                    showError(AuthErrorMessages.SESSION_ENDED)
+                }
+                if (error.code == "device_key_not_found") {
+                    _uiState.value.me?.let { refreshDeviceKeys(it.id) }
+                }
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(isDeviceResetBusy = false, deviceResetError = AuthErrorMessages.UNKNOWN)
+                }
+            }
+        }
+    }
+
+    fun consumeDeviceResetDone() {
+        _uiState.update { it.copy(deviceResetDone = false) }
+    }
 
     /** The operator read the password-changed notice: end the local session. */
     fun acknowledgePasswordChanged() {

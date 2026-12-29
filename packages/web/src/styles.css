@@ -359,6 +359,8 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 .account-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 1rem; }
 .account-grid > .account-panel { min-width: 0; }
 .account-mfa { grid-column: 1 / -1; }
+.account-devices { grid-column: 1 / -1; }
+.account-devices .account-actions { justify-content: flex-start; }
 .account-mfa .account-actions { justify-content: flex-start; }
 .account-mfa:not(:has(form)) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .account-mfa:not(:has(form)) .account-actions { justify-content: flex-end; }
@@ -389,6 +391,7 @@ html::-webkit-scrollbar-corner, body::-webkit-scrollbar-corner,
 @media (max-width: 900px) {
   .account-grid { grid-template-columns: minmax(0, 1fr); }
   .account-mfa { grid-column: auto; }
+  .account-devices { grid-column: auto; }
   .account-mfa:not(:has(form)) { grid-template-columns: minmax(0, 1fr); align-items: start; }
   .account-mfa:not(:has(form)) .account-actions { justify-content: flex-start; }
 }

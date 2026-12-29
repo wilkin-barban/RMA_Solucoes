@@ -75,7 +75,7 @@ test('H1/H12: 1.500,00 tecleado no assistente e em Parâmetros, edição e abono
   await wizard.getByRole('button', { name: 'Criar cliente e contrato', exact: true }).click();
   const wizardClient = await (await clientCreated).json();
   await expect(page.getByText('Cliente, contrato e vigência cadastrados com sucesso.')).toBeVisible();
-  await page.getByRole('button', { name: 'Entendido', exact: true }).click();
+  await page.getByRole('button', { name: 'Entendi', exact: true }).click();
   expect(contractWrites.at(-1).body.monthlyFeeCents).toBe(150000);
 
   // The alta is an explicit anchor: another scoped module opens on the new client.
@@ -237,7 +237,7 @@ test('H1/H3/H13: peça tecleada, máquina vinculada explicada e foto visível em
   // The linked parts are named before any confirmation, and nothing is deleted.
   await row.getByRole('button', { name: `Excluir lançamento de 02/${monthNumber}/${year}` }).click();
   await expect(page.locator('.dialog-panel')).toContainText('peça(s) vinculada(s)');
-  await page.locator('.dialog-panel').getByRole('button', { name: 'Entendido', exact: true }).click();
+  await page.locator('.dialog-panel').getByRole('button', { name: 'Entendi', exact: true }).click();
   expect(entryDeletes).toEqual([]);
 
   const checkLightbox = async () => {

@@ -36,7 +36,13 @@ sealed interface SessionState {
 sealed interface LoginOutcome {
     data object SignedIn : LoginOutcome
     data class MfaRequired(val mfaToken: String) : LoginOutcome
-    data class Failed(val message: String) : LoginOutcome
+
+    /**
+     * [rateLimited] marks a 429 of the login: it is the ONLY trigger that
+     * reveals the «Esqueci minha senha» entry on the sign-in screen (the
+     * same trigger as the web panel).
+     */
+    data class Failed(val message: String, val rateLimited: Boolean = false) : LoginOutcome
 }
 
 /**
@@ -143,7 +149,7 @@ class SessionManager @Inject constructor(
         val response = try {
             call()
         } catch (error: ApiException) {
-            return LoginOutcome.Failed(error.userMessage)
+            return LoginOutcome.Failed(error.userMessage, rateLimited = error.httpStatus == 429)
         } catch (error: NetworkException) {
             return LoginOutcome.Failed(error.userMessage)
         }
@@ -155,6 +161,23 @@ class SessionManager @Inject constructor(
         store.save(session)
         _state.value = SessionState.Active(session)
         return LoginOutcome.SignedIn
+    }
+
+    /**
+     * Adopta el par de tokens fresco que devuelve una recuperación de
+     * senha confirmada (vía A o vía B): el servidor ya revocó todas las
+     * sesiones anteriores, así que este par ES la sesión ahora — se
+     * guarda cifrado y la app queda dentro, sin pasar por el login.
+     *
+     * @return false si la respuesta no traía un par completo.
+     */
+    suspend fun adoptPasswordResetSession(
+        response: com.rmasolucoes.app.core.network.AuthResponseDto,
+    ): Boolean {
+        val session = runCatching { response.toStoredSession() }.getOrNull() ?: return false
+        store.save(session)
+        _state.value = SessionState.Active(session)
+        return true
     }
 
     /**

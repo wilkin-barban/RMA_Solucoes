@@ -43,7 +43,7 @@ export function DialogView({ dialog, onClose }) {
         <p id="app-dialog-message" className="dialog-message">{dialog.message}</p>
         <div className="dialog-actions">
           {dialog.kind === 'confirm' && <button data-support-explain="global-cancel" type="button" className="btn" onClick={() => onClose(false)}>Cancelar</button>}
-          <button data-support-explain={dialog.kind === 'confirm' ? 'global-confirm' : 'global-help-understood'} type="button" className="btn btn-primary" onClick={() => onClose(true)}>{dialog.kind === 'confirm' ? 'Confirmar' : 'Entendido'}</button>
+          <button data-support-explain={dialog.kind === 'confirm' ? 'global-confirm' : 'global-help-understood'} type="button" className="btn btn-primary" onClick={() => onClose(true)}>{dialog.kind === 'confirm' ? 'Confirmar' : 'Entendi'}</button>
         </div>
       </div>
     </div>
