@@ -151,3 +151,10 @@ const radarLabels={
 };
 export const radarLabel=code=>Object.hasOwn(radarLabels,code)?radarLabels[code]:null;
 export const radarKey=item=>JSON.stringify([item.code,item.contractId,item.month,item.until??'']);
+// A blocking pendency hard-stops its closing (it cannot be marked billed or
+// paid while value is missing), so the radar announces it in full on arrival
+// even while the panel itself stays collapsed to its badge (Santa Clara H5,
+// corrected 29/12/2026: the badge alone hid the block until the operator
+// tapped it, and a block must be seen without any interaction).
+const radarBlockingCodes=new Set(['invoice_below_total']);
+export const radarBlocking=item=>radarBlockingCodes.has(item?.code);
