@@ -1041,6 +1041,492 @@
         }
       }
     },
+    "/api/auth/device-keys": {
+      "post": {
+        "operationId": "registerDeviceKey",
+        "summary": "Register an Android device public key for biometric password reset",
+        "description": "Authenticated. publicKey is the X.509 SubjectPublicKeyInfo (DER) of an EC P-256 key from Android Keystore, base64 encoded. A key that is not a valid EC P-256 SPKI answers 400 invalid_public_key; registering the same key twice answers 409 device_key_already_registered.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "publicKey"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "publicKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registered device key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "label",
+                    "createdAt",
+                    "lastUsedAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "lastUsedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request or invalid_public_key"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "409": {
+            "description": "device_key_already_registered"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listDeviceKeys",
+        "summary": "List the active device keys of the signed-in account",
+        "description": "Authenticated. Revoked keys are not listed.",
+        "responses": {
+          "200": {
+            "description": "Active device keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "deviceKeys"
+                  ],
+                  "properties": {
+                    "deviceKeys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "label",
+                          "createdAt",
+                          "lastUsedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "lastUsedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized"
+          }
+        }
+      }
+    },
+    "/api/auth/device-keys/{id}": {
+      "delete": {
+        "operationId": "revokeDeviceKey",
+        "summary": "Revoke a device key",
+        "description": "Authenticated and requires the current password in the body. A wrong current password answers 400 invalid_current_password; an unknown, foreign or already revoked key answers 404 device_key_not_found. Revoking also spends every pending reset challenge of the key.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "currentPassword"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "currentPassword": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Device key revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request or invalid_current_password"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "404": {
+            "description": "device_key_not_found"
+          },
+          "429": {
+            "description": "too_many_requests"
+          }
+        }
+      }
+    },
+    "/api/auth/device-reset/challenge": {
+      "post": {
+        "operationId": "requestDeviceResetChallenge",
+        "summary": "Issue a single-use device reset challenge",
+        "description": "Authenticated (the app session is alive). Returns a nonce (base64url) bound to the user and the chosen key, valid for 5 minutes and single use; issuing a new challenge spends the previous unused ones of that key. Only the SHA-256 hash of the nonce is stored.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "keyId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "keyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Challenge issued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "keyId",
+                    "nonce",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "keyId": {
+                      "type": "string"
+                    },
+                    "nonce": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "404": {
+            "description": "device_key_not_found"
+          }
+        }
+      }
+    },
+    "/api/auth/device-reset/confirm": {
+      "post": {
+        "operationId": "confirmDeviceReset",
+        "summary": "Reset the password by signing a device challenge",
+        "description": "Authenticated. The signature is ES256 (ECDSA with SHA-256, SHA256withECDSA on Android) in ASN.1 DER, base64 encoded, over the exact UTF-8 string 'RMA-DEVICE-RESET-V1\\n<user_id>\\n<key_id>\\n<nonce>\\n<sha256-hex-lowercase(newPassword)>' with no trailing newline. A missing, used or expired nonce, a revoked or foreign key or an invalid signature all answer the same generic 401 invalid_device_reset. Reusing the current password answers 409 password_unchanged. On success the password hash is replaced, auth_version is bumped, every session of the account is revoked and a fresh token pair is returned so the app stays signed in (client defaults to android on this route).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "keyId",
+                  "nonce",
+                  "signature",
+                  "newPassword"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "keyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "nonce": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "signature": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "newPassword": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 200
+                  },
+                  "client": {
+                    "type": "string",
+                    "enum": [
+                      "web",
+                      "android"
+                    ],
+                    "description": "Application opening the session; absent means android on this route"
+                  },
+                  "deviceName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password reset and new session opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokens"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request"
+          },
+          "401": {
+            "description": "unauthorized, or invalid_device_reset with a generic pt-BR message"
+          },
+          "409": {
+            "description": "password_unchanged"
+          },
+          "429": {
+            "description": "too_many_requests"
+          }
+        }
+      }
+    },
+    "/api/auth/password-reset/verify": {
+      "post": {
+        "operationId": "verifyPasswordResetFactor",
+        "summary": "Verify an MFA factor to start a public password reset",
+        "description": "Public. Accepts a 6-digit TOTP code or an unused MFA recovery code for the account named by email. A valid recovery code is consumed in this step. On success returns resetToken: a JWT with purpose 'password-reset', 10 minutes of life, bound to the account's auth_version and carrying the via used (mfa_totp | mfa_recovery) in its via claim, which the reset endpoint reads to audit the reset. Every failure — unknown account, account without MFA, wrong code — answers the identical 401 invalid_reset_code, so the endpoint never reveals whether an account exists. Five failed attempts answer 429 too_many_requests.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "code"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 200
+                  },
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reset token issued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "resetToken"
+                  ],
+                  "properties": {
+                    "resetToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request"
+          },
+          "401": {
+            "description": "invalid_reset_code (identical for every failure)"
+          },
+          "429": {
+            "description": "too_many_requests"
+          }
+        }
+      }
+    },
+    "/api/auth/password-reset": {
+      "post": {
+        "operationId": "resetPasswordWithToken",
+        "summary": "Set a new password with a reset token",
+        "description": "Public. Exchanges a resetToken from /api/auth/password-reset/verify for a new password: the token's purpose, expiry and auth_version binding are verified, the password hash is replaced, auth_version is bumped and every session of the account is revoked. MFA is NOT disabled. Reusing the current password answers 409 password_unchanged; an expired, wrong-purpose or superseded token answers 401 invalid_reset_token. On success a fresh token pair is returned.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "resetToken",
+                  "newPassword"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "resetToken": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "newPassword": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 200
+                  },
+                  "client": {
+                    "type": "string",
+                    "enum": [
+                      "web",
+                      "android"
+                    ],
+                    "description": "Application opening the session; absent means web"
+                  },
+                  "deviceName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password reset and new session opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokens"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request"
+          },
+          "401": {
+            "description": "invalid_reset_token"
+          },
+          "409": {
+            "description": "password_unchanged"
+          }
+        }
+      }
+    },
     "/api/auth/mfa/setup": {
       "post": {
         "operationId": "startMfaSetup",
