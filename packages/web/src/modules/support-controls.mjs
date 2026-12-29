@@ -237,6 +237,7 @@ local('parameters',[
  ['parameters-retry-holiday','Verificar feriados novamente','Repete a verificação de feriados quando a leitura automática falha. Não altera datas cadastradas.','verificar feriados de nuevo']
 ]);
 local('support',[
+ ['support-radar-open','Abrir o Radar de pendências','Abre o Radar de pendências para mostrar a lista do que precisa de atenção agora. Não altera nada; tocar num item da lista leva à tela dele.','abrir radar de pendencias|abrir radar de pendências'],
  ['support-email','Enviar e-mail ao suporte','Abre seu cliente de e-mail com o contato da equipe de suporte. Revise a mensagem antes de enviar.','enviar correo a soporte'],
  ['support-portfolio','Abrir portfólio profissional','Abre o portfólio profissional do suporte para consulta.','abrir portafolio'],
  ['support-retry','Tentar verificar configuração do DeepSeek novamente','Repete a leitura do estado do provedor. Não altera chave, modelo ou permissões.','reintentar configuración deepseek'],

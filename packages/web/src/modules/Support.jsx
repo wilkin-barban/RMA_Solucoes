@@ -707,7 +707,7 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
       <MascotArt mode={aim?.direction?'pointing':showRadar||nudge?'notice':open?(chatGesture?.mode??'listening'):'idle'} direction={aim?.direction} dock={aim} gestureKey={chatGesture?.key} idleAct={idleShow?.id??null} idlePhase={idleShow?.phase??null}/>
     </button>
     {!blocked&&readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onDock={aimGuide} onDone={endGuide} launcher={launcher} quiet={Boolean(tutorial)}/>}
-    {showRadar&&!radarExpanded&&<button type="button" className="panel support-nudge support-radar-badge" style={radarStyle} ref={advisoryRef} aria-label={`Radar de pendências: ${radar.total} ${radar.total===1?'pendência':'pendências'}. Abrir radar`} onClick={()=>setRadarExpanded(true)}>
+    {showRadar&&!radarExpanded&&<button type="button" data-support-target="support-radar-open" className="panel support-nudge support-radar-badge" style={radarStyle} ref={advisoryRef} aria-label={`Radar de pendências: ${radar.total} ${radar.total===1?'pendência':'pendências'}. Abrir radar`} onClick={()=>setRadarExpanded(true)}>
       <strong role="status">Radar de pendências · {radar.total}</strong>
     </button>}
     {showRadar&&radarExpanded&&<section className="panel support-nudge" style={radarStyle} ref={advisoryRef} aria-label="Radar de pendências">
