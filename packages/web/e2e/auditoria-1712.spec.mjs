@@ -109,7 +109,9 @@ test('H1/H12: 1.500,00 tecleado no assistente e em Parâmetros, edição e abono
   await newForm.getByLabel(/Modalidade/).selectOption('RETAINER_WITH_INCLUDED_VISITS');
   await typeAmount(newForm.locator('input[name="retainer"]'), '2.500,00');
   await newForm.getByRole('button', { name: 'Criar contrato', exact: true }).click();
-  await expect(page.getByText(/R\$\s2\.500,00/)).toBeVisible();
+  // The terms line specifically: since the Santa Clara Fase 2 label, the fee also reads inside
+  // the contract's own label («… · R$ 2.500,00/mês»), so the bare amount is no longer unique.
+  await expect(page.getByText(/Abono mensal: R\$\s2\.500,00/)).toBeVisible();
   expect(contractWrites.at(-1).body.retainerFeeCents).toBe(250000);
 });
 
