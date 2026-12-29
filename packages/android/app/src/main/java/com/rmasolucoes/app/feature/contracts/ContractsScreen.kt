@@ -333,6 +333,34 @@ private fun IntegratedContractCard(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
+                // D3 (Santa Clara review, 29/12/2026): the state derived from the vigência —
+                // «Vigente» while any vigência is open or running, «Encerrado» once all ended.
+                // It is not the stored Ativo/Inativo flag beside it: that one is administrative.
+                ContractFormLogic.contractStatus(rates, LocalDate.now(BrFormat.OPERATOR_ZONE))?.let { status ->
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = if (status == "Vigente") {
+                                    ClaraSuccessContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                shape = RoundedCornerShape(50),
+                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (status == "Vigente") {
+                                ClaraSuccess
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
             }
             Text(
                 text = integratedTermsLine(contract),

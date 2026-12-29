@@ -24,9 +24,9 @@ function find(node, predicate) {
 }
 const render = node => renderToStaticMarkup(node);
 const examples = [
-  { contractType: 'FIXED_MONTHLY', billingMode: 'HOURLY_FROM_FIRST_VISIT', modality: 'FIXED_MONTHLY', label: 'Mensal fixo' },
-  { contractType: 'VARIABLE', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', modality: 'RETAINER_WITH_INCLUDED_VISITS', label: 'Abono' },
-  { contractType: 'VARIABLE', billingMode: 'HOURLY_FROM_FIRST_VISIT', modality: 'HOURLY_FROM_FIRST_VISIT', label: 'Por hora' }
+  { contractType: 'FIXED_MONTHLY', billingMode: 'HOURLY_FROM_FIRST_VISIT', modality: 'FIXED_MONTHLY', label: 'Mensal fixo', labelFull: 'Mensal fixo · sem vigência' },
+  { contractType: 'VARIABLE', billingMode: 'RETAINER_WITH_INCLUDED_VISITS', modality: 'RETAINER_WITH_INCLUDED_VISITS', label: 'Abono', labelFull: 'Abono 2 visitas · sem vigência' },
+  { contractType: 'VARIABLE', billingMode: 'HOURLY_FROM_FIRST_VISIT', modality: 'HOURLY_FROM_FIRST_VISIT', label: 'Por hora', labelFull: 'Por hora · sem vigência' }
 ];
 for (const example of examples) {
   test(`contract type ${example.label} appears correctly in every view`, () => {
@@ -51,10 +51,12 @@ for (const example of examples) {
     assert.ok(article, 'history row');
     const historyHtml = render(article);
     assert.ok(historyHtml.includes(` · ${example.label}</p>`), historyHtml);
+    // Santa Clara H3: the card also names its contract with the one label.
+    assert.ok(historyHtml.includes(`Contrato: ${example.labelFull}`), historyHtml);
     const equipmentTree = tree(equipment.default, { shared }, [[]]);
     const filter = find(equipmentTree, node => node.type === 'select' && node.props.value === 'all' && React.Children.toArray(node.props.children).some(child => child?.props?.children === 'Todos os contratos'));
     assert.ok(filter, 'equipment contract filter');
-    assert.ok(render(filter).includes(`Contrato 1 · ${example.label}`), render(filter));
+    assert.ok(render(filter).includes(example.labelFull), render(filter));
     const breakdown = render(React.createElement(overview.BillingBreakdown, { breakdown: { modality: example.modality, visits: [] }, total: 0 }));
     assert.ok(breakdown.includes(`Modalidade</span><strong>${example.label}`), breakdown);
   });
@@ -76,10 +78,38 @@ test('unknown history modality remains variable rather than claiming an hourly o
   assert.equal(labels.contractTypeLabel({ contractType: 'FIXED_MONTHLY', billingMode: 'RETAINER_WITH_INCLUDED_VISITS' }), 'Mensal fixo');
 });
 
-test('detailed parameter labels remain unchanged', () => {
-  assert.equal(labels.contractLabel({ contractType: 'FIXED_MONTHLY', createdAt: '2024-01-01' }), 'Mensal fixo criado em 01/2024');
-  assert.equal(labels.contractLabel({ billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 2 }, [{ effectiveFrom: '2024-02-01' }]), 'Abono 2 visitas desde 02/2024');
-  assert.equal(labels.contractLabel({ billingMode: 'HOURLY_FROM_FIRST_VISIT' }), 'Por hora sem vigência');
+test('the one contract label composes modality, vigência span and monthly fee', () => {
+  // The three shapes of the Santa Clara evaluation: a closed fixed span, an open retainer and a
+  // single hourly month. Two contracts of the same modality are told apart by the span alone.
+  assert.match(labels.contractLabel(
+    { contractType: 'FIXED_MONTHLY', monthlyFeeCents: 150000 },
+    [{ effectiveFrom: '2026-08-01', effectiveTo: '2026-10-31' }]
+  ), /^Mensal fixo · 08\/2026–10\/2026 · R\$\s1\.500,00\/mês$/);
+  assert.match(labels.contractLabel(
+    { billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 2, retainerFeeCents: 90000 },
+    [{ effectiveFrom: '2024-02-01', effectiveTo: null }]
+  ), /^Abono 2 visitas · desde 02\/2024 · R\$\s900,00\/mês$/);
+  assert.equal(labels.contractLabel(
+    { billingMode: 'HOURLY_FROM_FIRST_VISIT' },
+    [{ effectiveFrom: '2026-11-01', effectiveTo: '2026-11-30' }]
+  ), 'Por hora · 11/2026');
+  // Rates attached to the contract (as the app shell loads them) compose the same label.
+  assert.equal(labels.contractLabel(
+    { billingMode: 'HOURLY_FROM_FIRST_VISIT', rates: [{ effectiveFrom: '2026-11-01', effectiveTo: '2026-11-30' }] }
+  ), 'Por hora · 11/2026');
+  // Without any vigência the label falls back to the creation month, as before.
+  assert.equal(labels.contractLabel({ contractType: 'FIXED_MONTHLY', createdAt: '2024-01-01' }), 'Mensal fixo · criado em 01/2024');
+  assert.equal(labels.contractLabel({ billingMode: 'HOURLY_FROM_FIRST_VISIT' }), 'Por hora · sem vigência');
+});
+
+test('contract status is derived from the vigência span (D3)', () => {
+  const today = new Date(2026, 11, 29);
+  assert.equal(labels.contractStatus({ id: 'a' }, [{ effectiveFrom: '2026-12-01', effectiveTo: null }], today), 'Vigente');
+  assert.equal(labels.contractStatus({ id: 'a' }, [{ effectiveFrom: '2026-08-01', effectiveTo: '2026-10-31' }], today), 'Encerrado');
+  assert.equal(labels.contractStatus({ id: 'a' }, [{ effectiveFrom: '2026-12-01', effectiveTo: '2026-12-31' }], today), 'Vigente');
+  assert.equal(labels.contractStatus({ id: 'a' }, [{ effectiveFrom: '2026-12-01', effectiveTo: '2026-12-29' }], today), 'Vigente');
+  assert.equal(labels.contractStatus({ id: 'a' }, [], today), null);
+  assert.equal(labels.contractStatus(null, [{ effectiveFrom: '2026-12-01' }], today), null);
 });
 
 test('the new-entry wizard lists each contract with the same label as every other view', async () => {
@@ -88,6 +118,7 @@ test('the new-entry wizard lists each contract with the same label as every othe
     const contract = { ...example, id: 'contract1', clientId: 'client1', includedVisits: 2 };
     const shared = { clients: [{ id: 'client1', name: 'Cliente' }], contracts: [contract], clientId: 'client1', contractId: '', month: '2026-01' };
     const html = render(tree(wizard.default, { shared }));
-    assert.ok(html.includes(`${example.label} · contract`), `${example.label} label in the wizard: ${html}`);
+    assert.ok(html.includes(example.labelFull), `${example.label} label in the wizard: ${html}`);
+    assert.ok(!/>([^<]*contract1[^<]*)<\/option>/.test(html), `no contract id in the wizard option text: ${html}`);
   }
 });

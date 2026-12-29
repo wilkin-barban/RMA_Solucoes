@@ -193,8 +193,21 @@ export default function App() {
     setScopeStatus('loading'); setScopeResolved(false); scopeResolvedRef.current = false; setOverviewBreakdownOpen(false);
   }, []);
 
+  // Santa Clara review (29/12/2026): every contract carries its vigências, so the one contract
+  // label can name the vigência span in any view without each view fetching rates on its own.
+  // A contract whose rates fail to load keeps no rates and its label falls back to the creation
+  // month; the scope load itself must not fail over a label.
+  const loadScopeLists = async () => {
+    const [clientList, contractList] = await Promise.all([api.clients(), api.contracts()]);
+    const withRates = await Promise.all(contractList.map(async contract => {
+      try { return { ...contract, rates: await api.rates(contract.id) }; }
+      catch { return contract; }
+    }));
+    return [clientList, withRates];
+  };
+
   const refreshScope = useMemo(() => createScopeRefresh(
-    () => Promise.all([api.clients(), api.contracts()]),
+    loadScopeLists,
     (problem) => {
       // A definitive denial is not a transient list failure: the session ends and no previous scope
       // survives it. Only the transient failures below may keep the operator's work.

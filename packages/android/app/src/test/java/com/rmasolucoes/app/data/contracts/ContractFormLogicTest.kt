@@ -247,7 +247,7 @@ class ContractFormLogicTest {
     fun `labels follow the web's contractLabel`() {
         val retainer = contract(ContractFormLogic.MODE_RETAINER, includedVisits = 4, retainerFeeCents = 125000)
         assertEquals(
-            "Abono com 4 visitas · desde 12/2026",
+            "Abono 4 visitas · desde 12/2026 · R$ 1.250,00/mês",
             ContractFormLogic.contractLabel(retainer, listOf(rate("2026-12-16"), rate("2026-12-01"))),
         )
         assertEquals(
@@ -258,7 +258,7 @@ class ContractFormLogicTest {
             ContractFormLogic.MODE_HOURLY, contractType = "FIXED_MONTHLY",
             monthlyFeeCents = 195000, createdAt = "2026-11-03T10:00:00Z",
         )
-        assertEquals("Mensal fixo · criado em 11/2026", ContractFormLogic.contractLabel(fixed, emptyList()))
+        assertEquals("Mensal fixo · criado em 11/2026 · R$ 1.950,00/mês", ContractFormLogic.contractLabel(fixed, emptyList()))
         assertEquals(
             "Mensalidade: R$ 1.950,00 · Prazo: 30 dias",
             ContractFormLogic.contractTermsLine(fixed),
@@ -269,6 +269,27 @@ class ContractFormLogicTest {
             "Cobrança direta de todas as horas trabalhadas",
             ContractFormLogic.contractTermsLine(hourly),
         )
+        // The Santa Clara shapes: a closed fixed span and a single hourly month.
+        val fixedSpan = contract(
+            ContractFormLogic.MODE_HOURLY, contractType = "FIXED_MONTHLY", monthlyFeeCents = 150000,
+        )
+        assertEquals(
+            "Mensal fixo · 08/2026–10/2026 · R$ 1.500,00/mês",
+            ContractFormLogic.contractLabel(fixedSpan, listOf(rate("2026-08-01", "2026-10-31"))),
+        )
+        assertEquals(
+            "Por hora · 11/2026",
+            ContractFormLogic.contractLabel(hourly, listOf(rate("2026-11-01", "2026-11-30"))),
+        )
+    }
+
+    @Test
+    fun `contract status is derived from the vigência span`() {
+        val today = java.time.LocalDate.of(2026, 12, 29)
+        assertEquals("Vigente", ContractFormLogic.contractStatus(listOf(rate("2026-12-01")), today))
+        assertEquals("Encerrado", ContractFormLogic.contractStatus(listOf(rate("2026-08-01", "2026-10-31")), today))
+        assertEquals("Vigente", ContractFormLogic.contractStatus(listOf(rate("2026-12-01", "2026-12-31")), today))
+        assertNull(ContractFormLogic.contractStatus(emptyList(), today))
     }
 
     // ── Vigência draft ───────────────────────────────────────────────────

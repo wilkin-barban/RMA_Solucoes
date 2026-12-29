@@ -221,6 +221,7 @@ fun HistoryScreen(
                         items(state.rows, key = { it.closingId }) { row ->
                             HistoryRowCard(
                                 row = row,
+                                contractLabel = state.contractLabelFor(row.contractId),
                                 isSharingPdf = state.isSharingPdf,
                                 onOpenMonth = { onOpenClosing(row.contractId, row.month) },
                                 onDownloadPdf = { viewModel.downloadPdf(row) },
@@ -369,6 +370,7 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
 @Composable
 private fun HistoryRowCard(
     row: HistoryRowDto,
+    contractLabel: String?,
     isSharingPdf: Boolean,
     onOpenMonth: () -> Unit,
     onDownloadPdf: () -> Unit,
@@ -413,6 +415,14 @@ private fun HistoryRowCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // Santa Clara H3: the card names its contract with the one label, like the web.
+            if (contractLabel != null) {
+                Text(
+                    text = "Contrato: $contractLabel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(10.dp))
             HistoryFact("Total calculado", row.calculatedTotalCents?.let { BrFormat.brl(it) } ?: "—")
             HistoryFact(

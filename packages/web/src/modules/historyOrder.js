@@ -1,9 +1,13 @@
-/** V2-H08: the owner opens Histórico looking for the most recent payment, so the list is ordered by
- * payment date descending. A closing still waiting for payment has no date to sort by; it belongs
- * after every paid one — an unpaid month is not recent news — and keeps the month order the API
- * already returned instead of being scattered between paid rows. Two payments on the same day keep
- * that same order too: the sort is stable and never reshuffles rows it cannot tell apart. */
-export const sortByPaidAtDesc = rows => [...(rows ?? [])].sort((left, right) => {
+/** D4 (Santa Clara review, 29/12/2026, decision by Wilkin): the Histórico is ordered by competence
+ * descending — the most recent month first — because that is the month that needs the operator's
+ * attention. This replaces V2-H08 (payment date descending, unpaid months last): with a real
+ * multi-contract client the unpaid current month sank to the bottom of the list, exactly where
+ * nobody looks. Inside one month, paid closings come before pending ones and order by payment
+ * date descending; rows the comparator cannot tell apart keep the API's order (the sort is
+ * stable). */
+export const sortByCompetenceDesc = rows => [...(rows ?? [])].sort((left, right) => {
+  const byMonth = String(right?.month ?? '').localeCompare(String(left?.month ?? ''));
+  if (byMonth !== 0) return byMonth;
   const a = left?.paidAt ? String(left.paidAt) : '';
   const b = right?.paidAt ? String(right.paidAt) : '';
   if (!a && !b) return 0;

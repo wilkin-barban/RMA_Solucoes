@@ -7,6 +7,9 @@ import com.rmasolucoes.app.core.network.ClosingDetailDto
 import com.rmasolucoes.app.core.network.ClosingDto
 import com.rmasolucoes.app.core.network.ClosingsGateway
 import com.rmasolucoes.app.core.network.ContractDto
+import com.rmasolucoes.app.core.network.ContractInputDto
+import com.rmasolucoes.app.core.network.ContractUpdateDto
+import com.rmasolucoes.app.core.network.ContractsGateway
 import com.rmasolucoes.app.core.network.CreateClosingInputDto
 import com.rmasolucoes.app.core.network.CreateClosingResultDto
 import com.rmasolucoes.app.core.network.DashboardGateway
@@ -17,6 +20,8 @@ import com.rmasolucoes.app.core.network.EntryDto
 import com.rmasolucoes.app.core.network.EntryInputDto
 import com.rmasolucoes.app.core.network.EntrySaveResultDto
 import com.rmasolucoes.app.core.network.EquipmentDto
+import com.rmasolucoes.app.core.network.EquipmentInputDto
+import com.rmasolucoes.app.core.network.EquipmentListItemDto
 import com.rmasolucoes.app.core.network.HistoryGateway
 import com.rmasolucoes.app.core.network.HistoryRowDto
 import com.rmasolucoes.app.core.network.InboxItemDto
@@ -30,12 +35,16 @@ import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.core.network.PaymentInputDto
 import com.rmasolucoes.app.core.network.PaymentResultDto
 import com.rmasolucoes.app.core.network.RadarDto
+import com.rmasolucoes.app.core.network.RateDto
+import com.rmasolucoes.app.core.network.RateInputDto
+import com.rmasolucoes.app.core.network.RateUpdateDto
 import com.rmasolucoes.app.core.network.ReopenInputDto
 import com.rmasolucoes.app.core.network.TransitionInputDto
 import com.rmasolucoes.app.core.network.TransitionResultDto
 import com.rmasolucoes.app.data.closings.ClosingMonthData
 import com.rmasolucoes.app.data.closings.ClosingsCacheStore
 import com.rmasolucoes.app.data.closings.ClosingsRepository
+import com.rmasolucoes.app.data.contracts.ContractsRepository
 import com.rmasolucoes.app.data.entries.EntriesCacheStore
 import com.rmasolucoes.app.data.entries.EntriesMonthData
 import com.rmasolucoes.app.data.entries.EntriesRepository
@@ -163,6 +172,22 @@ class HistoryViewModelTest {
         override suspend fun clear() { snapshots.clear() }
     }
 
+    /** Only the vigências matter here: the repository forwards them for the contract labels. */
+    private class FakeContractsGateway : ContractsGateway {
+        override suspend fun contracts(accessToken: String, clientId: String): List<ContractDto> = emptyList()
+        override suspend fun createContract(accessToken: String, input: ContractInputDto) {}
+        override suspend fun updateContract(accessToken: String, contractId: String, input: ContractUpdateDto) {}
+        override suspend fun deleteContract(accessToken: String, contractId: String) {}
+        override suspend fun rates(accessToken: String, contractId: String): List<RateDto> = emptyList()
+        override suspend fun createRate(accessToken: String, contractId: String, input: RateInputDto) {}
+        override suspend fun updateRate(accessToken: String, contractId: String, rateId: String, input: RateUpdateDto) {}
+        override suspend fun deleteRate(accessToken: String, contractId: String, rateId: String) {}
+        override suspend fun equipments(accessToken: String, clientId: String): List<EquipmentListItemDto> = emptyList()
+        override suspend fun createEquipment(accessToken: String, input: EquipmentInputDto) {}
+        override suspend fun updateEquipment(accessToken: String, equipmentId: String, input: EquipmentInputDto) {}
+        override suspend fun deleteEquipment(accessToken: String, equipmentId: String) {}
+    }
+
     private class FakeClosingsGateway : ClosingsGateway {
         var failure: Exception? = null
         var pdf: ByteArray = "%PDF-1.4 fake".toByteArray()
@@ -217,7 +242,7 @@ class HistoryViewModelTest {
         val session = SessionManager(FakeAuthGateway(), store, "Emulator")
         val dashboard = FakeDashboardGateway()
         val entries = EntriesRepository(FakeEntriesGateway(), dashboard, session, FakeEntriesCache())
-        val historyRepo = HistoryRepository(history, entries, session, FakeHistoryCache())
+        val historyRepo = HistoryRepository(history, entries, ContractsRepository(FakeContractsGateway(), session), session, FakeHistoryCache())
         val closingsRepo = ClosingsRepository(closings, dashboard, entries, session, FakeClosingsCache())
         return HistoryViewModel(historyRepo, closingsRepo)
     }

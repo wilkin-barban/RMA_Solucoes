@@ -236,22 +236,56 @@ object ContractFormLogic {
     }
 
     /**
-     * «Abono com 4 visitas · desde 12/2026»: the modality (with the
-     * quota when there is one) plus the reference — the oldest
-     * vigência's month, the creation month, or «sem vigência».
+     * The vigência span as the operator reads it — the web's `contractPeriod`: a closed
+     * interval «08/2026–10/2026», a single month «11/2026», or an open «desde 12/2026».
+     * Null when there is no vigência to read.
+     */
+    fun contractPeriod(rates: List<RateDto>): String? {
+        val list = rates.filter { it.effectiveFrom.isNotBlank() }.sortedBy { it.effectiveFrom }
+        if (list.isEmpty()) return null
+        val start = monthYearBr(list.first().effectiveFrom)
+        if (list.any { it.effectiveTo.isNullOrBlank() }) return "desde $start"
+        val end = monthYearBr(list.mapNotNull { it.effectiveTo }.maxOrNull() ?: return null)
+        return if (end == start) start else "$start–$end"
+    }
+
+    /**
+     * One label for a contract, the same in every view and in the web (Santa Clara review,
+     * 29/12/2026): modality · vigência span · monthly fee when the modality has one —
+     * «Mensal fixo · 08/2026–10/2026 · R$ 1.500,00/mês», «Por hora · 11/2026». Two contracts
+     * of the same client and modality are told apart by their vigência, never by an opaque
+     * identifier. Without any vigência the label falls back to the creation month.
      */
     fun contractLabel(contract: ContractDto, rates: List<RateDto>): String {
         val base = if (contract.billingMode == MODE_RETAINER && contract.contractType != TYPE_FIXED) {
-            if (contract.includedVisits > 0) "Abono com ${contract.includedVisits} visitas" else "Abono"
+            if (contract.includedVisits > 0) "Abono ${contract.includedVisits} visitas" else "Abono"
         } else {
             contractTypeLabel(contract)
         }
-        val reference = when {
-            rates.isNotEmpty() -> "desde ${monthYearBr(rates.minOf { it.effectiveFrom })}"
+        val reference = contractPeriod(rates) ?: when {
             !contract.createdAt.isNullOrBlank() -> "criado em ${monthYearBr(contract.createdAt)}"
             else -> "sem vigência"
         }
-        return "$base · $reference"
+        val feeCents = when {
+            contract.contractType == TYPE_FIXED -> contract.monthlyFeeCents
+            contract.billingMode == MODE_RETAINER -> contract.retainerFeeCents
+            else -> 0L
+        }
+        val fee = if (feeCents > 0) "${BrFormat.brl(feeCents)}/mês" else null
+        return listOf(base, reference, fee).filterNotNull().joinToString(" · ")
+    }
+
+    /**
+     * D3 (Santa Clara review, 29/12/2026): the contract state derived from its vigências —
+     * the web's `contractStatus`. «Encerrado» when every vigência ended before [today],
+     * «Vigente» otherwise; null without vigências, when nothing can be derived.
+     */
+    fun contractStatus(rates: List<RateDto>, today: java.time.LocalDate): String? {
+        val list = rates.filter { it.effectiveFrom.isNotBlank() }
+        if (list.isEmpty()) return null
+        if (list.any { it.effectiveTo.isNullOrBlank() }) return "Vigente"
+        val lastEnd = list.mapNotNull { it.effectiveTo }.maxOrNull() ?: return null
+        return if (lastEnd < today.toString()) "Encerrado" else "Vigente"
     }
 
     /** The terms line under a contract, as the web's ContractPanel prints it. */

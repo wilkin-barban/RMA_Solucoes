@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, parameterError } from '../../api.js';
 import { brl, dateReading, equalWindowRefusal, futureVisitConfirmation, hours, isAcceptedDate, longVisitConfirmation, neutralDateForMonth, settleDateInput } from '../../format.js';
 import WizardDialog from '../../components/WizardDialog.jsx';
-import { contractTypeLabel } from '../parameters/contractLabel.js';
+import { contractLabel } from '../parameters/contractLabel.js';
 import { seedEntryAmount } from '../Entries.jsx';
 import BrDateField, { BrTimeField } from '../../components/BrDateField.jsx';
 import { useDialog } from '../../components/DialogProvider.jsx';
@@ -84,7 +84,7 @@ export default function EntryWizard({ shared, onClose, onSuccess, onClientWizard
   return <WizardDialog title="Novo lançamento" subtitle="Registre o atendimento e confira a prévia antes de salvar." step={step} busy={busy} error={error || equipmentError} onClose={onClose} onBack={() => { setError(''); setStep(step - 1); }} onNext={next} nextLabel={step === 3 ? 'Salvar lançamento' : undefined} nextDisabled={step === 3 && (!equipment || preview?.signature !== signature)}>
     {step === 1 && <div className="wizard-grid">
       <label className="wizard-label">Cliente<select className="field mt-1" value={clientId} onChange={event => { const id = event.target.value; setClientId(id); setContractId(shared.contracts.find(item => item.clientId === id)?.id ?? ''); resetVisit(); }}><option value="">Selecione</option>{shared.clients.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label className="wizard-label">Contrato<select className="field mt-1" value={contractId} onChange={event => { setContractId(event.target.value); resetVisit(); }}><option value="">Selecione</option>{available.map(item => <option key={item.id} value={item.id}>{contractTypeLabel(item)} · {item.id.slice(0, 8)}</option>)}</select></label>
+      <label className="wizard-label">Contrato<select className="field mt-1" value={contractId} onChange={event => { setContractId(event.target.value); resetVisit(); }}><option value="">Selecione</option>{available.map(item => <option key={item.id} value={item.id}>{contractLabel(item)}</option>)}</select></label>
       {!available.length && <div><p>Nenhum contrato para este cliente. Cadastre um cliente e contrato para começar.</p><button data-support-explain="overview-client-wizard" className="btn mt-3" type="button" onClick={onClientWizard}>Novo cliente e contrato</button></div>}
     </div>}
     {step === 2 && <div className="wizard-grid">

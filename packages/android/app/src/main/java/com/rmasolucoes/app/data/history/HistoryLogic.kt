@@ -67,20 +67,28 @@ object HistoryLogic {
             .ifEmpty { "all" }
 
     /**
-     * The web's order (V2-H08): most recent payment first. A closing still
-     * waiting for payment has no date to sort by and belongs after every
-     * paid one, keeping the order the API returned; the sort is stable and
-     * never reshuffles rows it cannot tell apart.
+     * The web's order (D4, Santa Clara review 29/12/2026): competence
+     * descending — the most recent month first, because that is the month
+     * that needs the operator's attention. It replaces V2-H08 (payment
+     * date descending, unpaid months last), which buried the current
+     * unpaid month at the bottom. Inside one month, paid closings come
+     * before pending ones by payment date descending; rows the comparator
+     * cannot tell apart keep the API's order (the sort is stable).
      */
-    fun sortByPaidAtDesc(rows: List<HistoryRowDto>): List<HistoryRowDto> =
+    fun sortByCompetenceDesc(rows: List<HistoryRowDto>): List<HistoryRowDto> =
         rows.sortedWith { left, right ->
-            val a = left.paidAt?.takeIf { it.isNotBlank() } ?: ""
-            val b = right.paidAt?.takeIf { it.isNotBlank() } ?: ""
-            when {
-                a.isEmpty() && b.isEmpty() -> 0
-                a.isEmpty() -> 1
-                b.isEmpty() -> -1
-                else -> b.compareTo(a)
+            val byMonth = right.month.compareTo(left.month)
+            if (byMonth != 0) {
+                byMonth
+            } else {
+                val a = left.paidAt?.takeIf { it.isNotBlank() } ?: ""
+                val b = right.paidAt?.takeIf { it.isNotBlank() } ?: ""
+                when {
+                    a.isEmpty() && b.isEmpty() -> 0
+                    a.isEmpty() -> 1
+                    b.isEmpty() -> -1
+                    else -> b.compareTo(a)
+                }
             }
         }
 

@@ -5,6 +5,9 @@ import com.rmasolucoes.app.core.network.AuthGateway
 import com.rmasolucoes.app.core.network.AuthResponseDto
 import com.rmasolucoes.app.core.network.ClientDto
 import com.rmasolucoes.app.core.network.ContractDto
+import com.rmasolucoes.app.core.network.ContractInputDto
+import com.rmasolucoes.app.core.network.ContractUpdateDto
+import com.rmasolucoes.app.core.network.ContractsGateway
 import com.rmasolucoes.app.core.network.DashboardGateway
 import com.rmasolucoes.app.core.network.EntriesGateway
 import com.rmasolucoes.app.core.network.EntryAttachmentDto
@@ -13,6 +16,8 @@ import com.rmasolucoes.app.core.network.EntryDto
 import com.rmasolucoes.app.core.network.EntryInputDto
 import com.rmasolucoes.app.core.network.EntrySaveResultDto
 import com.rmasolucoes.app.core.network.EquipmentDto
+import com.rmasolucoes.app.core.network.EquipmentInputDto
+import com.rmasolucoes.app.core.network.EquipmentListItemDto
 import com.rmasolucoes.app.core.network.HistoryGateway
 import com.rmasolucoes.app.core.network.HistoryRowDto
 import com.rmasolucoes.app.core.network.InboxItemDto
@@ -22,6 +27,10 @@ import com.rmasolucoes.app.core.network.MeDto
 import com.rmasolucoes.app.core.network.MonthSummaryDto
 import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.core.network.RadarDto
+import com.rmasolucoes.app.core.network.RateDto
+import com.rmasolucoes.app.core.network.RateInputDto
+import com.rmasolucoes.app.core.network.RateUpdateDto
+import com.rmasolucoes.app.data.contracts.ContractsRepository
 import com.rmasolucoes.app.data.entries.EntriesCacheStore
 import com.rmasolucoes.app.data.entries.EntriesMonthData
 import com.rmasolucoes.app.data.entries.EntriesRepository
@@ -126,6 +135,22 @@ class HistoryRepositoryTest {
         override suspend fun clear() { snapshots.clear() }
     }
 
+    /** Only the vigências matter here: the repository forwards them for the contract labels. */
+    private class FakeContractsGateway : ContractsGateway {
+        override suspend fun contracts(accessToken: String, clientId: String): List<ContractDto> = emptyList()
+        override suspend fun createContract(accessToken: String, input: ContractInputDto) {}
+        override suspend fun updateContract(accessToken: String, contractId: String, input: ContractUpdateDto) {}
+        override suspend fun deleteContract(accessToken: String, contractId: String) {}
+        override suspend fun rates(accessToken: String, contractId: String): List<RateDto> = emptyList()
+        override suspend fun createRate(accessToken: String, contractId: String, input: RateInputDto) {}
+        override suspend fun updateRate(accessToken: String, contractId: String, rateId: String, input: RateUpdateDto) {}
+        override suspend fun deleteRate(accessToken: String, contractId: String, rateId: String) {}
+        override suspend fun equipments(accessToken: String, clientId: String): List<EquipmentListItemDto> = emptyList()
+        override suspend fun createEquipment(accessToken: String, input: EquipmentInputDto) {}
+        override suspend fun updateEquipment(accessToken: String, equipmentId: String, input: EquipmentInputDto) {}
+        override suspend fun deleteEquipment(accessToken: String, equipmentId: String) {}
+    }
+
     private fun row(closingId: String, paidAt: String? = null) = HistoryRowDto(
         contractId = "ct-1", clientId = "cl-1", clientName = "Mercado Bom Dia",
         contractType = "VARIABLE", billingMode = "HOURLY_FROM_FIRST_VISIT",
@@ -148,7 +173,8 @@ class HistoryRepositoryTest {
     private fun repository(gateway: FakeHistoryGateway, cache: FakeCache): HistoryRepository {
         val session = sessionManager()
         val entries = EntriesRepository(FakeEntriesGateway(), FakeDashboardGateway(), session, FakeEntriesCache())
-        val repo = HistoryRepository(gateway, entries, session, cache)
+        val contracts = ContractsRepository(FakeContractsGateway(), session)
+        val repo = HistoryRepository(gateway, entries, contracts, session, cache)
         repo.now = { Instant.parse("2026-12-20T12:00:00Z") }
         return repo
     }

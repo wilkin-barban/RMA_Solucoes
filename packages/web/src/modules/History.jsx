@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { api, formatCnpj } from '../api.js';
 import { brl, hours, monthLabel } from '../format.js';
 import { HelpButton } from '../components/HelpDialog.jsx';
-import { contractTypeLabel } from './parameters/contractLabel.js';
-import { sortByPaidAtDesc } from './historyOrder.js';
+import { contractLabel, contractTypeLabel } from './parameters/contractLabel.js';
+import { sortByCompetenceDesc } from './historyOrder.js';
 import { downloadPdf } from '../pdfWindow.js';
 import { SaveFeedback, Spinner, useSaveAction } from '../components/SaveFeedback.jsx';
 
@@ -28,7 +28,7 @@ export default function History({ shared }) {
     if (filters.year && !/^[1-9]\d{3}$/.test(filters.year)) return () => { alive = false; };
     // clientLabel is UI-only: it documents the hidden client filter and must never reach the API.
     const { clientLabel, ...query } = filters;
-    api.history({ ...query, client: filters.client.trim() }).then(result => { if (alive) setRows(sortByPaidAtDesc(result)); }).catch(() => { if (alive) setError(true); });
+    api.history({ ...query, client: filters.client.trim() }).then(result => { if (alive) setRows(sortByCompetenceDesc(result)); }).catch(() => { if (alive) setError(true); });
     return () => { alive = false; };
   }, [filters, attempt]);
   async function download(row) {
@@ -48,7 +48,7 @@ export default function History({ shared }) {
     <div data-support-target="history-filters" className="panel mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(200px,1.4fr)_7rem_minmax(180px,1.2fr)_7rem_minmax(160px,1fr)_10rem_auto]">
       <label className="text-xs text-muted">Cliente ou CNPJ<input className="field mt-1" value={filters.client} onChange={e => update('client', e.target.value)} /></label>
       <label className="text-xs text-muted">Ano<input className="field mt-1" inputMode="numeric" maxLength={4} value={filters.year} onChange={e => update('year', e.target.value)} /></label>
-      <label className="text-xs text-muted">Contrato<select className="field mt-1" value={filters.contractId} onChange={e => update('contractId', e.target.value)}><option value="">Todos</option>{contracts.map(contract => <option key={contract.id} value={contract.id}>{clientName(contract.clientId) || 'Cliente'} · {contract.id.slice(0, 8)}</option>)}</select></label>
+      <label className="text-xs text-muted">Contrato<select className="field mt-1" value={filters.contractId} onChange={e => update('contractId', e.target.value)}><option value="">Todos</option>{contracts.map(contract => <option key={contract.id} value={contract.id}>{clientName(contract.clientId) || 'Cliente'} · {contractLabel(contract)}</option>)}</select></label>
       <label className="text-xs text-muted">Mês<select className="field mt-1" value={filters.month} onChange={e => update('month', e.target.value)}><option value="">Todos</option>{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>{String(i + 1).padStart(2, '0')}</option>)}</select></label>
       <label className="text-xs text-muted">Tipo de contrato<select className="field mt-1" value={filters.contractType} onChange={e => update('contractType', e.target.value)}><option value="">Todos</option>{Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <label className="text-xs text-muted">Pagamento<select className="field mt-1" value={filters.paymentStatus} onChange={e => update('paymentStatus', e.target.value)}><option value="">Todos</option><option value="pending">Pendente</option><option value="paid">Pago</option></select></label>
@@ -61,6 +61,7 @@ export default function History({ shared }) {
       {!rows.length ? <p className="panel p-4">Nenhum mês fechado para os filtros selecionados.</p> : <div className="space-y-2">{rows.map(row => <article key={row.closingId} className="panel history-card">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{row.clientName} · {monthLabel(row.month)}</h2><span aria-label={row.paymentStatus === 'paid' ? 'Pagamento pago' : 'Pagamento pendente'} className={`status ${row.paymentStatus === 'paid' ? 'status-PAID' : 'status-SENT'}`}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="7" stroke="currentColor" /><path d={row.paymentStatus === 'paid' ? 'M4 8l3 3 5-6' : 'M8 4v5M8 12v1'} stroke="currentColor" strokeWidth="1.5" /></svg>{row.paymentStatus === 'paid' ? 'Pago' : 'Pendente'}</span></div>
         <p className="mt-1 text-xs text-muted">CNPJ: {cnpj(row.clientCnpj)} · {contractTypeLabel(row)}</p>
+        <p className="mt-1 text-xs text-muted">Contrato: {contractLabel(contracts.find(contract => contract.id === row.contractId)) || contractTypeLabel(row)}</p>
         <dl className="history-facts mt-3 text-sm"><div><dt>Total calculado</dt><dd>{money(row.calculatedTotalCents)}</dd></div><div><dt>Fatura externa</dt><dd>{row.invoiceNumber || '—'} · {money(row.invoiceTotalCents)}</dd></div><div><dt>Vencimento</dt><dd>{date(row.dueDate)}</dd></div><div><dt>Pago em</dt><dd>{date(row.paidAt)}</dd></div></dl>
         <div className="mt-4 actions-row actions-row-start"><button data-support-target="history-open-month" type="button" className="btn btn-primary" onClick={() => shared.openHistoryClosing(row.clientId, row.contractId, row.month)}>Abrir mês</button>{row.internalPdfAvailable && <button data-support-target="history-pdf" type="button" className="btn" onClick={() => download(row)}>{pdfSave.busy ? <><Spinner />Gerando PDF…</> : 'Baixar PDF interno'}</button>}<a data-support-target="history-whatsapp" className="btn btn-whatsapp" href={`https://wa.me/?text=${encodeURIComponent(`Fechamento ${monthLabel(row.month)} · ${row.clientName}\nTotal ${row.totalMinutes == null ? '—' : hours(row.totalMinutes)} · ${money(row.calculatedTotalCents)}`)}`} target="_blank" rel="noreferrer">Resumo para WhatsApp</a><button data-support-target="history-client" type="button" className="btn" onClick={() => setFilters({ ...blank, clientId: row.clientId, clientLabel: row.clientName })}>Histórico do cliente</button></div>
       </article>)}</div>}

@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * Histórico logic (Fase 2, increment 3): the web panel's own rules —
- * the query of `History.jsx`, the payment-date order of `historyOrder.js`,
+ * the query of `History.jsx`, the competence order of `historyOrder.js`,
  * the type label of `contractLabel.js` and the WhatsApp summary text.
  */
 class HistoryLogicTest {
@@ -85,7 +85,7 @@ class HistoryLogicTest {
     }
 
     @Test
-    fun `paid rows come first by payment date, unpaid keep the server order`() {
+    fun `inside one month, paid rows come first by payment date, unpaid keep the server order`() {
         val rows = listOf(
             row("a", paidAt = "2026-12-10T10:00:00Z", paymentStatus = "paid"),
             row("b"),
@@ -93,8 +93,19 @@ class HistoryLogicTest {
             row("d"),
             row("e", paidAt = "2026-12-15T10:00:00Z", paymentStatus = "paid"),
         )
-        val ordered = HistoryLogic.sortByPaidAtDesc(rows)
+        val ordered = HistoryLogic.sortByCompetenceDesc(rows)
         assertEquals(listOf("c", "e", "a", "b", "d"), ordered.map { it.closingId })
+    }
+
+    @Test
+    fun `the most recent month comes first, even pending and however late an older month was paid`() {
+        val rows = listOf(
+            row("aug", month = "2026-08", paidAt = "2026-12-15T10:00:00Z", paymentStatus = "paid"),
+            row("dec", month = "2026-12"),
+            row("oct", month = "2026-10", paidAt = "2026-12-05T10:00:00Z", paymentStatus = "paid"),
+        )
+        val ordered = HistoryLogic.sortByCompetenceDesc(rows)
+        assertEquals(listOf("dec", "oct", "aug"), ordered.map { it.closingId })
     }
 
     @Test

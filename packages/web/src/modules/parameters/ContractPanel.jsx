@@ -1,5 +1,5 @@
 import { brl } from '../../format.js';
-import { contractLabel, contractReference } from './contractLabel.js';
+import { contractLabel, contractReference, contractStatus } from './contractLabel.js';
 import { Empty } from '../../components/State.jsx';
 import ContractFields from './ContractFields.jsx';
 
@@ -37,6 +37,7 @@ export default function ContractPanel({
         {clientContracts.map(contract => {
           const isSelected = contract.id === contractId;
           const isEditing = editing?.id === contract.id;
+          const status = contractStatus(contract);
 
           return (
             <li
@@ -65,6 +66,11 @@ export default function ContractPanel({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-text">{contractLabel(contract)}</span>
+                      {status && (
+                        <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${status === 'Vigente' ? 'bg-success-bg text-success' : 'bg-card-hover text-muted'}`}>
+                          {status}
+                        </span>
+                      )}
                       {isSelected ? (
                         <span className="rounded bg-success-bg px-1.5 py-0.5 text-xs font-semibold text-success">
                           selecionado
