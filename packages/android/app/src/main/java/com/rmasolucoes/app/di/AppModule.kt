@@ -201,8 +201,9 @@ object AppModule {
     fun provideClientsCache(
         @ApplicationContext context: Context,
         json: Json,
+        cipher: com.rmasolucoes.app.data.crypto.SnapshotCipher,
     ): com.rmasolucoes.app.data.clients.ClientsCacheStore =
-        com.rmasolucoes.app.data.clients.DataStoreClientsCache(context.clientsDataStore, json)
+        com.rmasolucoes.app.data.clients.DataStoreClientsCache(context.clientsDataStore, json, cipher)
 
     @Provides
     @Singleton
@@ -247,7 +248,8 @@ object AppModule {
     fun provideClosingsCache(
         @ApplicationContext context: Context,
         json: Json,
-    ): ClosingsCacheStore = DataStoreClosingsCache(context.closingsDataStore, json)
+        cipher: com.rmasolucoes.app.data.crypto.SnapshotCipher,
+    ): ClosingsCacheStore = DataStoreClosingsCache(context.closingsDataStore, json, cipher)
 
     @Provides
     @Singleton
@@ -407,6 +409,19 @@ object AppModule {
     @Provides
     @Singleton
     fun provideSessionCleanup(impl: DefaultSessionCleanup): SessionCleanup = impl
+
+    /**
+     * Fase 7: the at-rest cipher of the clients and closings read caches.
+     * AES-GCM with the cache key of the Android Keystore (no per-use
+     * authentication: transparent encryption of server copies, not an
+     * authorisation factor).
+     */
+    @Provides
+    @Singleton
+    fun provideSnapshotCipher(): com.rmasolucoes.app.data.crypto.SnapshotCipher =
+        com.rmasolucoes.app.data.crypto.AesGcmSnapshotCipher {
+            com.rmasolucoes.app.data.crypto.KeystoreCacheKey.getOrCreate()
+        }
 
     @Provides
     @Singleton

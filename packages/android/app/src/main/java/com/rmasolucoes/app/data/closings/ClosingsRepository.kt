@@ -63,7 +63,11 @@ class ClosingsRepository @Inject constructor(
         val key = "${contract.id}:$month"
         try {
             val data = fetchMonth(contract, clientName, clientCnpj, month)
-            cache.save(key, data, now().toEpochMilli())
+            // Best-effort snapshot, like the clients repository: a cache
+            // write failure (the Fase 7 encryption hitting a broken
+            // Keystore, a full disk) must never discard a valid server
+            // response — the month is served anyway, uncached.
+            runCatching { cache.save(key, data, now().toEpochMilli()) }
             return ClosingLoad(data, cachedAtEpochMs = null)
         } catch (error: NetworkException) {
             return cachedOrThrow(key, error)
