@@ -2,7 +2,7 @@
 
 **Manual de operação da RMA Soluções: clientes, contratos, tarifas, equipamentos, lançamentos, peças, fotos e anexos, fechamento, pagamento, histórico, suporte, mascote e o aplicativo Android.**
 
-**Versão 2.4 · 27 de dezembro de 2026**
+**Versão 2.5 · 29 de dezembro de 2026**
 
 > **Sobre as imagens:** todas as capturas são das telas atuais — do painel web e do aplicativo Android (capítulo 15) —, feitas numa instância de demonstração com dados fictícios: os clientes **Mercado Bom Dia** e **Padaria Aurora** e os valores que aparecem nas telas são os exemplos usados em todo o guia. As imagens antigas, de antes do módulo Suporte e da mascote, foram retiradas para não ensinar uma tela que já não existe.
 
@@ -63,6 +63,15 @@ A sessão tem limite total de **8 horas**, mesmo trabalhando: não é um limite 
 O botão **Ajuda** existe na maioria dos módulos, mas **não** na tela de entrada nem na Lixeira. Se a verificação em duas etapas estiver ativa, a entrada pede o código do aplicativo autenticador — ou um código de recuperação, se você perdeu o aplicativo (capítulo 12).
 
 No primeiro acesso com uma senha inicial, vá a **Minha conta** (capítulo 12) e defina uma senha só sua. Para encerrar a sessão, use **Sair**, no topo do painel.
+
+## No primeiro dia, prepare a recuperação da senha
+
+Esquecer a senha acontece com qualquer pessoa. O painel tem duas formas de você mesmo criar uma senha nova (capítulo 12), mas as duas precisam de uma preparação feita **antes**, enquanto você ainda sabe a senha atual. Por isso, faça estas duas coisas logo no primeiro dia — levam poucos minutos:
+
+1. **Autorize o seu celular no aplicativo Android.** Abra o aplicativo (capítulo 15), entre em **Minha conta** e toque em **Autorizar este celular para recuperar a senha**. O celular pede a sua impressão digital ou o seu rosto — a mesma que você já usa para desbloquear o aparelho. Pronto: se um dia você esquecer a senha, dá para criar uma nova no próprio celular, confirmando com a digital ou o rosto, sem precisar de computador nem de código.
+2. **Ative a verificação em duas etapas e guarde os códigos de recuperação.** Em **Minha conta**, no painel, ative a **verificação em duas etapas** (capítulo 12) e **guarde bem os códigos de recuperação** que o painel mostra na hora de ativar — fora do computador, por exemplo anotados num lugar seguro. Esses códigos também servem para recuperar a senha pelo computador.
+
+**Por que fazer as duas coisas, e não só uma?** Porque elas cobrem situações diferentes: o celular autorizado resolve na hora, na sua mão; os códigos guardados resolvem pelo computador, mesmo se o celular não estiver com você ou o aplicativo tiver saído da conta. Quem não fez nenhuma das duas preparações só consegue voltar a entrar com a ajuda do suporte técnico. É como deixar uma cópia da chave com alguém de confiança **antes** de perder a sua: depois de perder, já não dá para fazer a cópia.
 
 # Capítulo 2 — Visão geral
 
@@ -374,10 +383,49 @@ No computador, **Dados de acesso**, **Alterar senha** e **Sessões abertas** fic
 
 - **Editar dados:** nome e e-mail; a senha atual é pedida quando o e-mail muda, e trocar o e-mail encerra as outras sessões.
 - **Alterar senha:** encerra todas as sessões abertas.
-- **Verificação em duas etapas:** ao ativar com o aplicativo autenticador, o painel mostra **10 códigos de recuperação, uma única vez** — guarde-os fora do computador. Cada código serve uma vez, inclusive para entrar sem o aplicativo. Dá para **regenerar** os códigos (os antigos deixam de valer) e **desativar** a verificação. Ativar a verificação encerra as outras sessões.
-- **Esqueci a senha:** não há recuperação por conta própria no painel; a redefinição é com o suporte técnico. Código de recuperação não substitui a senha.
+- **Verificação em duas etapas:** ao ativar com o aplicativo autenticador, o painel mostra **10 códigos de recuperação, uma única vez** — guarde-os fora do computador. Cada código serve uma vez: serve para entrar sem o aplicativo autenticador e também para recuperar a senha pelo computador (veja "Esqueci a senha", logo abaixo). Dá para **regenerar** os códigos (os antigos deixam de valer) e **desativar** a verificação. Ativar a verificação encerra as outras sessões.
+- **Alterar senha** (quando você sabe a senha atual) é diferente de **Esqueci a senha** (quando você não sabe mais): a troca normal é o cartão **Alterar senha**, acima; a recuperação de quem esqueceu está explicada na seção seguinte.
 
 Nas sessões abertas, **Encerrar** desconecta aquela sessão na hora; na sessão atual, o botão é **Encerrar e sair**.
+
+## Esqueci a senha: as duas formas de recuperar
+
+Se você esqueceu a senha, dá para criar uma nova por conta própria, de duas formas. As duas pedem a preparação do capítulo 1 — feita antes, enquanto você ainda sabia a senha.
+
+**Primeiro, uma coisa que confunde:** o link **Esqueci minha senha** **não fica sempre visível** na tela de entrada. Ele só aparece **depois de 5 tentativas erradas de entrar**, quando o painel bloqueia as tentativas por um tempo, para proteger a conta. Não se assuste: é normal, é assim mesmo. Errou a senha 5 vezes, o painel bloqueia e mostra o link — é por ele que começa a recuperação pelo computador (forma 2).
+
+### Forma 1 — pelo celular (aplicativo Android)
+
+É a forma mais simples, e usa o celular que você autorizou no capítulo 1:
+
+1. Abra o **aplicativo Android**. Repare: o aplicativo costuma continuar com a sua sessão aberta, mesmo que você tenha esquecido a senha — é justamente isso que permite recuperar por ele.
+2. Entre em **Minha conta** e toque em **Redefinir senha**.
+3. Escreva a **senha nova**.
+4. Confirme com a **impressão digital ou o rosto**, do jeito que o celular pedir.
+
+Pronto: você continua dentro do aplicativo, já com a senha nova.
+
+Esta forma só funciona se **aquele celular foi autorizado antes** (capítulo 1) e se o aplicativo **ainda está com a sessão aberta**. Se o aplicativo saiu da conta, ou se o celular nunca foi autorizado, use a forma 2 — ou fale com o suporte técnico.
+
+### Forma 2 — pelo computador (painel web), com a verificação em duas etapas
+
+1. Na tela de entrada, depois das 5 tentativas erradas (como explicado acima), clique em **Esqueci minha senha**.
+2. Escreva o seu **e-mail** e **um código**, à sua escolha:
+   - o código de **6 números** do aplicativo autenticador, **ou**
+   - **um dos códigos de recuperação** que você guardou ao ativar a verificação em duas etapas. Atenção: cada código de recuperação **só pode ser usado uma vez** — depois de usado, ele não serve de novo.
+3. Escreva a **senha nova**.
+
+Pronto: a senha muda, e só ela. A **verificação em duas etapas continua ativa**, do mesmo jeito que estava — ela não é desligada nem precisa ser configurada de novo.
+
+### Depois de trocar, todas as sessões fecham
+
+Por segurança, ao criar uma senha nova — por qualquer uma das duas formas — **todas as sessões abertas em outros aparelhos são encerradas**. É proposital: se alguém estivesse dentro da sua conta, essa pessoa sai junto. Você vai precisar entrar de novo, com a senha nova, em cada aparelho.
+
+### E se nenhuma das duas formas funcionar?
+
+Se o celular não foi autorizado **e** você não tem nem o aplicativo autenticador nem nenhum código de recuperação guardado, não há como recuperar por conta própria: nesse caso, a redefinição continua sendo com o **suporte técnico**.
+
+> **Não confunda as duas coisas.** Esta seção é sobre a **senha**. A verificação em duas etapas (o código de 6 números ao entrar) continua sendo pedida na entrada, como sempre — recuperar a senha não muda isso.
 
 # Capítulo 13 — Suporte e a mascote
 
@@ -461,6 +509,8 @@ Chame uma pessoa quando não conseguir entrar, um erro se repetir, um total não
 
 **Perdi o aplicativo autenticador.** Entre com um código de recuperação (cada um serve uma vez) e regenere os códigos em Minha conta.
 
+**Esqueci a minha senha.** Há duas formas de criar uma nova por conta própria (capítulo 12): pelo celular autorizado, em **Minha conta → Redefinir senha**, confirmando com a digital ou o rosto; ou pelo computador, no link **Esqueci minha senha** — que só aparece depois de 5 tentativas erradas de entrar —, com o código de 6 números do aplicativo autenticador ou um código de recuperação (cada um serve uma vez). As duas formas pedem a preparação do capítulo 1. Sem celular autorizado e sem nenhum código, a redefinição é com o suporte técnico.
+
 **Esqueci de lançar uma visita e o mês já foi enviado.** Reabra o fechamento com motivo, lance a visita e envie de novo. A reabertura fica no histórico do mês.
 
 **Mudei o preço da hora. E os meses antigos?** Nada muda: cadastre uma nova vigência com a data do reajuste. Se uma vigência foi cadastrada errada e já há mês enviado usando-a, não a apague para "consertar" o passado; fale com o suporte técnico.
@@ -508,11 +558,11 @@ Ao abrir, o aplicativo pode pedir o desbloqueio com a **biometria do aparelho** 
 
 Se o aparelho **não tem biometria cadastrada** — nem impressão digital, nem rosto —, esta tela nem aparece: o aplicativo abre direto a sessão guardada, sem pedir nada.
 
-A biometria só abre a sessão que já está guardada; ela não substitui a senha. Se a biometria falhar, toque em **Entrar com e-mail e senha** e preencha o formulário — o mesmo do painel:
+Nesta tela, a biometria só abre a sessão que já está guardada; ela não substitui a senha para entrar. (Outra coisa é **Redefinir senha** em Minha conta, com o celular autorizado: lá a digital ou o rosto confirmam a criação de uma senha nova — capítulos 1 e 12.) Se a biometria falhar, toque em **Entrar com e-mail e senha** e preencha o formulário — o mesmo do painel:
 
 ![Formulário de entrada do aplicativo, com o mesmo e-mail e a mesma senha do painel web.](assets/16-android-login.png)
 
-Quem liga e desliga a biometria é você, em **Mais → Minha conta**: a chave **Desbloqueio por biometria** fica na mesma tela das suas sessões, da troca de senha e do cartão **Sobre o app**, que mostra a versão instalada — hoje, a **1.2.8**. O restante de Minha conta funciona como no painel (capítulo 12).
+Quem liga e desliga a biometria é você, em **Mais → Minha conta**: a chave **Desbloqueio por biometria** fica na mesma tela das suas sessões, da troca de senha e do cartão **Sobre o app**, que mostra a versão instalada — hoje, a **1.2.8**. É também em **Minha conta**, no aplicativo, que fica **Autorizar este celular para recuperar a senha** — a preparação do capítulo 1, que depois permite usar **Redefinir senha** na mesma tela se você esquecer a senha (capítulo 12). O restante de Minha conta funciona como no painel (capítulo 12).
 
 ![Minha conta no aplicativo: as sessões, a chave da biometria, a versão instalada e o cartão do guia em PDF.](assets/25-android-conta.png)
 
@@ -609,6 +659,7 @@ O canal do painel é o cartão **Suporte técnico**, em Suporte: e-mail de Wilki
 | Sintoma | O que fazer |
 |---|---|
 | Sessão terminou | Entre de novo; o limite total é de 8 horas, com aviso e opção de continuar. |
+| Esqueci a senha | Recupere pelo celular autorizado ou pelo computador, com o código do autenticador ou um código de recuperação (capítulos 1 e 12). Sem nenhum dos dois, fale com o suporte técnico. |
 | Lançamento recusado ou prévia com erro | Confira vigência da data, feriado no calendário e horários. |
 | Peças desabilitadas | Associe a máquina; confira se o mês não foi enviado. |
 | Não exclui a visita | Peças vinculadas ou mês enviado: leia a mensagem. |
@@ -631,4 +682,4 @@ Hoje, o fechamento pede digitação em duas pontas: os dados da fatura externa (
 
 **Em que pé está:** o desenho está pronto, mas a implantação está **aguardando a definição, junto com o cliente, de como ele quer que esse fluxo funcione** — por onde os PDFs vão chegar, quem envia cada documento e o que conferir antes de o mês fechar. Sem essa definição combinada, **não há data prometida**. Quando a novidade for implantada e testada, os capítulos 7 e 14 serão reescritos e a versão deste guia, atualizada.
 
-*Guia da Central Noturna · Versão 2.3 · 27 de dezembro de 2026. Todas as capturas são do painel atual, com dados demo.*
+*Guia da Central Noturna · Versão 2.5 · 29 de dezembro de 2026. Todas as capturas são do painel atual, com dados demo.*
