@@ -37,6 +37,14 @@ const sourceClass = {
 };
 // History states the API can authorize a payment from. Anything else stays fail-closed.
 const usableHistory = new Set(['ok', 'pending_capture']);
+// The operator often types the reference already carrying its «PIX» prefix (that is how the
+// receipt names it), so printing «PIX {reference}» over it duplicated the word («PIXPIX…»).
+// The prefix is only added when the reference does not already start with it.
+export const pixReferenceLabel = reference => {
+  const text = String(reference ?? '').trim();
+  if (!text) return null;
+  return /^pix/i.test(text) ? text : `PIX ${text}`;
+};
 // A server failure, timeout or lost connection leaves the outcome uncertain. A 4xx is a
 // deterministic rejection and never recorded a payment.
 const uncertainStatus = status => typeof status !== 'number' || status >= 500 || [408, 425, 429].includes(status);
@@ -57,7 +65,7 @@ function PaymentRecord({ payment }) {
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className={`font-semibold ${sourceClass[payment.source] ?? 'text-soft'}`}>{sourceLabels[payment.source] ?? payment.source ?? 'Origem não informada'}</span>
         <span className="tabular text-text">{payment.amountCents == null ? 'Valor não registrado' : brl(payment.amountCents)}</span>
-        {payment.pixReference && <span className="text-muted">PIX {payment.pixReference}</span>}
+        {payment.pixReference && <span className="text-muted">{pixReferenceLabel(payment.pixReference)}</span>}
         {payment.paidAt && <time className="tabular text-muted" dateTime={payment.paidAt}>{dateBR(payment.paidAt)}</time>}
       </div>
       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted">
@@ -481,13 +489,13 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
                           ? 'O pagamento anterior pode ainda estar em processamento: esta leitura não confirma que ele foi registrado nem que não foi. Nenhum pagamento diferente será aceito; se necessário, reenvie exatamente o mesmo pagamento.'
                           : 'Não foi possível confirmar se o pagamento foi registrado. Nenhuma nova tentativa de pagamento será enviada até que a situação seja verificada no servidor.'}
           {(gate.absent || gate.duplicate) && gate.payload && (
-            <p className="mt-2 tabular">Pagamento enviado · {brl(gate.payload.amountCents)} · PIX {gate.payload.pixReference}</p>
+            <p className="mt-2 tabular">Pagamento enviado · {brl(gate.payload.amountCents)} · {pixReferenceLabel(gate.payload.pixReference)}</p>
           )}
           {gate.escaped && !gate.loading && (
             <p className="mt-2">A tentativa anterior pode ainda ser concluída pelo servidor: uma leitura sem o pagamento não prova que ele não será registrado depois. O servidor aceita um único pagamento por fechamento e recusará uma segunda baixa.</p>
           )}
           {gate.conflict && gate.payload && (
-            <p className="mt-2 tabular">Tentativa enviada · {brl(gate.payload.amountCents)} · PIX {gate.payload.pixReference} · pagador {formatCnpj(gate.payload.payerCnpj)}</p>
+            <p className="mt-2 tabular">Tentativa enviada · {brl(gate.payload.amountCents)} · {pixReferenceLabel(gate.payload.pixReference)} · pagador {formatCnpj(gate.payload.payerCnpj)}</p>
           )}
           {gate.kind !== 'recorded' && !gate.loading && (
             gate.release
@@ -501,7 +509,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
       {notice && <p className="mt-2 inline-message inline-message--warn" role="status">{notice}</p>}
       {closing?.state === 'PAID' && (
         <p className="mt-2 text-sm leading-relaxed text-soft">
-          Pagamento registrado{closing.paidAt ? ` em ${dateBR(closing.paidAt)}` : ''} · {brl(closing.paidAmountCents)} · PIX {closing.pixReference ?? '—'} · pagador {formatCnpj(closing.payerCnpj) || '—'}
+          Pagamento registrado{closing.paidAt ? ` em ${dateBR(closing.paidAt)}` : ''} · {brl(closing.paidAmountCents)} · {pixReferenceLabel(closing.pixReference) ?? '—'} · pagador {formatCnpj(closing.payerCnpj) || '—'}
         </p>
       )}
       {!historyBlocked && !gate && closing?.state !== 'PAID' && (
@@ -527,6 +535,7 @@ export default function PaymentForm({ closing, detail, client, onPaid, onRefresh
                   <BrDateField id="payment-date" label="Data do recebimento" value={paidDate} onChange={setPaidDate} inputClassName="field mt-1 tabular" />
                   <label className="min-w-0 text-xs text-muted">Referência PIX (única)
                     <input id="payment-pix-reference" className="field mt-1" required maxLength={200} value={pixReference} onChange={event => setPixReference(event.target.value)} />
+                    <span className="mt-1 block">Informe a referência do comprovante</span>
                   </label>
                   <label className="min-w-0 text-xs text-muted">Observação (opcional)
                     <input id="payment-note" className="field mt-1" maxLength={500} value={note} onChange={event => setNote(event.target.value)} />

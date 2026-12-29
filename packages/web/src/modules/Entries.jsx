@@ -508,7 +508,7 @@ export default function Entries({ shared }) {
                       <td data-label="Data e máquina"><span className="tabular entry-date">{dateBR(entry.date)}</span><span className="entry-equipment-names">{entry.equipmentIds?.length ? entry.equipmentIds.map(id => equipments.find(item => item.id === id)?.name ?? id.slice(0, 8)).join(', ') : 'Sem máquina vinculada'}</span></td>
                       <td data-label="Tipo">{entry.attendance === 'BILLED' ? 'Cobrado' : entry.attendance === 'ABSENCE' ? 'Ausência' : 'Sem cobrança'}</td>
                       <td data-label="Horário" className="tabular entry-window">{entry.start && entry.end ? `${entry.start}–${entry.end}` : '—'}{entry.start && entry.end && <EntryDays date={entry.date} start={entry.start} end={entry.end} holidays={holidaysByDate} />}</td>
-                      <td data-label="Valor" className="num"><EntryAmount id={entry.id} refreshKey={revision} /><EntryPartsLine summary={summaryStatus === 'ready' ? summary : null} entryId={entry.id} /></td>
+                      <td data-label="Valor" className="num"><EntryAmount id={entry.id} refreshKey={revision} includedHint={fixed && entry.attendance === 'BILLED' && entry.chargeTreatment === 'INCLUDED'} /><EntryPartsLine summary={summaryStatus === 'ready' ? summary : null} entryId={entry.id} /></td>
                       <td data-label="Ações" className="actions-cell"><div className="actions-row">{Boolean(entry.attachments?.length) && <button data-support-target="entries-attachments" className="btn text-xs" type="button" onClick={() => { const selected = selectedAttachments === entry.id ? null : entry.id; setSelectedAttachments(selected); if (selected) { setSelectedEntry(null); shared.setSupportEntry?.(null); } }} aria-expanded={selectedAttachments === entry.id} aria-label={selectedAttachments === entry.id ? `Fechar anexos do lançamento de ${dateBR(entry.date)}` : `Anexos do lançamento de ${dateBR(entry.date)} (${entry.attachments.length})`}>{selectedAttachments === entry.id ? 'Fechar anexos' : `Anexos (${entry.attachments.length})`}</button>}<button data-support-target={selectedEntry===entry.id?'entries-close-parts':'entries-parts'} className="btn text-xs" type="button" onClick={() => { const selected = selectedEntry === entry.id ? null : entry.id; setSelectedEntry(selected); if (selected) setSelectedAttachments(null); shared.setSupportEntry?.(selected); }} aria-expanded={selectedEntry === entry.id}>{selectedEntry === entry.id ? 'Fechar peças' : 'Peças'}</button><button data-support-target="entries-edit" className="btn text-xs" type="button" onClick={() => { shared.setSupportEntry?.(entry.id); startEdit(entry); }} aria-label={`Editar lançamento de ${dateBR(entry.date)}`}>Editar</button><button data-support-target="entries-remove" className="icon-btn" type="button" onClick={() => removeEntry(entry)} aria-label={`Excluir lançamento de ${dateBR(entry.date)}`} title="Excluir lançamento">✕</button></div></td>
                     </tr>
                     {selectedEntry === entry.id && <tr className="entries-parts-row"><td colSpan={5}><PartsPanel key={`${contractId}:${month}:${selectedEntry}`} entry={entry} equipments={equipments} contractId={contractId} month={month} onChanged={() => { load(); shared.refreshData?.(); }} reportIssue={shared.recordSupportIssue} onEditEntry={() => startEdit(entry)} /></td></tr>}
@@ -595,32 +595,37 @@ export function seedEntryAmount(id, amountCents) {
   if (knownAmounts.size > 500) knownAmounts.delete(knownAmounts.keys().next().value);
 }
 
-export function EntryAmount({ id, refreshKey }) {
+export function EntryAmount({ id, refreshKey, includedHint = false }) {
   const [state, setState] = useState(() => knownAmounts.has(id)
-    ? { status: 'ready', amount: knownAmounts.get(id), message: '' }
-    : { status: 'loading', amount: null, message: '' });
+    ? { status: 'ready', amount: knownAmounts.get(id), included: includedHint === true, message: '' }
+    : { status: 'loading', amount: null, included: includedHint === true, message: '' });
   const request = useRef(0);
   const load = () => {
     const current = ++request.current;
     // A recalculation never blanks or flags an amount the operator is reading: the last known
     // value stays on screen as-is until the server answers or explains why it could not.
     setState(previous => previous.amount == null
-      ? { status: 'loading', amount: null, message: '' }
-      : { status: 'ready', amount: previous.amount, message: '' });
+      ? { status: 'loading', amount: null, included: previous.included, message: '' }
+      : { status: 'ready', amount: previous.amount, included: previous.included, message: '' });
     api.calculation(id)
       .then(data => {
         if (current !== request.current) return;
         seedEntryAmount(id, data.amountCents);
-        setState({ status: 'ready', amount: data.amountCents, message: '' });
+        setState({ status: 'ready', amount: data.amountCents, included: data.included === true, message: '' });
       })
-      .catch(problem => { if (current === request.current) setState(previous => ({ status: 'error', amount: previous.amount, message: parameterError(problem) })); });
+      .catch(problem => { if (current === request.current) setState(previous => ({ status: 'error', amount: previous.amount, included: previous.included, message: parameterError(problem) })); });
   };
   useEffect(() => { load(); return () => { request.current += 1; }; }, [id, refreshKey]);
   if (state.status === 'error') return <span className="entry-amount">
-    {state.amount != null && <span className="tabular">{brl(state.amount)}</span>}
+    {state.included
+      ? <span className="text-muted">Incluído</span>
+      : state.amount != null && <span className="tabular">{brl(state.amount)}</span>}
     <button data-support-target="entries-recalculate" type="button" className="entry-amount-error" onClick={load} title={state.message} aria-label={`Recalcular o valor deste lançamento: ${state.message}`}>Erro · recalcular</button>
     <span role="alert" className="mt-0.5 whitespace-normal inline-message inline-message--danger">{state.message}</span>
   </span>;
+  // Santa Clara (29/12): a visit covered by the monthly fee or the retainer quota calculates
+  // R$ 0,00, which read as a free visit. Name the coverage instead of the zero.
+  if (state.included) return <span className="text-muted">Incluído</span>;
   return <span className="tabular">
     {state.amount == null ? '…' : brl(state.amount)}
   </span>;

@@ -150,14 +150,25 @@ export function BillingBreakdown({ breakdown, total, state, hasClosing = true, o
   </section>;
 }
 
-export function VisitCounts({ entries, state, hasClosing = true }) {
+export function VisitCounts({ entries, state, hasClosing = true, modality }) {
+  {/* Auditoria final 17/12: «Com cobrança 3» com duas visitas a R$ 0,00.
+      Cobrança é valor, não o tipo lançado: incluídas no abono ou na
+      mensalidade não cobram nada além da quota. */}
+  {/* Santa Clara (29/12): num contrato de quota (mensal fixo ou abono), a
+      leitura pelo valor faz toda visita coberta valer «R$ 0,00» e o painel
+      dizer «Com cobrança 0» num mês cheio de visitas. Aí os conteos leem o
+      tratamento: cobertas pela quota × cobrança extra. Por hora, segue a
+      leitura pelo valor. */}
+  const quota = modality === 'FIXED_MONTHLY' || modality === 'RETAINER_WITH_INCLUDED_VISITS';
   return <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
     <div><dt className="text-muted">Lançamentos</dt><dd className="tabular">{entries.length}</dd></div>
-    {/* Auditoria final 17/12: «Com cobrança 3» com duas visitas a R$ 0,00.
-        Cobrança é valor, não o tipo lançado: incluídas no abono ou na
-        mensalidade não cobram nada além da quota. */}
-    <div><dt className="text-muted">Com cobrança</dt><dd className="tabular">{entries.filter(entry => Number(entry.amountCents ?? 0) > 0).length}</dd></div>
-    <div><dt className="text-muted">Sem cobrança adicional</dt><dd className="tabular">{entries.filter(entry => !(Number(entry.amountCents ?? 0) > 0)).length}</dd></div>
+    {quota ? <>
+      <div><dt className="text-muted">{modality === 'FIXED_MONTHLY' ? 'Cobertas pela mensalidade' : 'Cobertas pelo abono'}</dt><dd className="tabular">{entries.filter(entry => entry.included).length}</dd></div>
+      <div><dt className="text-muted">Com cobrança extra</dt><dd className="tabular">{entries.filter(entry => entry.attendance === 'BILLED' && !entry.included).length}</dd></div>
+    </> : <>
+      <div><dt className="text-muted">Com cobrança</dt><dd className="tabular">{entries.filter(entry => Number(entry.amountCents ?? 0) > 0).length}</dd></div>
+      <div><dt className="text-muted">Sem cobrança adicional</dt><dd className="tabular">{entries.filter(entry => !(Number(entry.amountCents ?? 0) > 0)).length}</dd></div>
+    </>}
     <div><dt className="text-muted">Situação</dt><dd>{hasClosing === false ? <span className="status status-NONE">Sem fechamento · Prévia</span> : <span className={`status status-${state}`}>{statuses.find(([code]) => code === state)?.[1] ?? state}</span>}</dd></div>
   </dl>;
 }
@@ -280,7 +291,7 @@ export default function Overview({ shared }) {
               <span className="bg-success" style={{ width: `${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%` }} />
             </div>
             <CategoryLegend totals={summary.totals} />
-            <VisitCounts entries={summary.entries} state={summary.state} hasClosing={summary.hasClosing !== false} />
+            <VisitCounts entries={summary.entries} state={summary.state} hasClosing={summary.hasClosing !== false} modality={summary.breakdown?.modality} />
             <StatusHelp state={summary.hasClosing === false ? null : summary.state} />
           </div>
         </>

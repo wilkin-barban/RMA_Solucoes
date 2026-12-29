@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Empty } from '../../components/State.jsx';
+import { formatCnpj } from '../../api.js';
 
 // Accent-insensitive, by name or CNPJ (auditoria final 17/12: 19 clientes sem
 // busca). Exported so the reading is testable without mounting the panel.
@@ -123,7 +124,7 @@ export default function ClientPanel({
                   onClick={() => onSelect(client.id)}
                 >
                   <span className="font-medium break-words text-text">{client.name}</span>
-                  {client.cnpj && <span className="client-select-cnpj">{client.cnpj}</span>}
+                  {client.cnpj && <span className="client-select-cnpj">{formatCnpj(client.cnpj)}</span>}
                   {client.id === clientId && (
                     <span className="ml-2 inline-flex items-center rounded bg-success-bg px-1.5 py-0.5 text-xs font-semibold text-success">
                       selecionado

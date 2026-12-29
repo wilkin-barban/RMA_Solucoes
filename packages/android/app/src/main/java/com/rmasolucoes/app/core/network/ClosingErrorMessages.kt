@@ -96,6 +96,17 @@ object ClosingErrorMessages {
             raw
         }
     }
+
+    /**
+     * Santa Clara (29/12): the operator often types the PIX reference already
+     * carrying its «PIX» prefix, so painting «PIX {reference}» over it
+     * duplicated the word («PIXPIX…»). The prefix is only added when the
+     * reference does not already start with it — the web's same rule.
+     */
+    fun pixReferenceLabel(reference: String): String {
+        val text = reference.trim()
+        return if (text.startsWith("PIX", ignoreCase = true)) text else "PIX $text"
+    }
 }
 
 /**

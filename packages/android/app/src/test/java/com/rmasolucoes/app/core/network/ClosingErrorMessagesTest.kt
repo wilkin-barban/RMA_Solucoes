@@ -83,6 +83,15 @@ class ClosingErrorMessagesTest {
     }
 
     @Test
+    fun thePixReferenceLabelNeverDuplicatesThePrefix() {
+        // Santa Clara (29/12): a reference typed with its prefix painted «PIXPIX…».
+        assertEquals("PIX20260801", ClosingErrorMessages.pixReferenceLabel("PIX20260801"))
+        assertEquals("pix20260801", ClosingErrorMessages.pixReferenceLabel("pix20260801"))
+        assertEquals("PIX 20260801", ClosingErrorMessages.pixReferenceLabel("20260801"))
+        assertEquals("PIX ABC123", ClosingErrorMessages.pixReferenceLabel("  ABC123  "))
+    }
+
+    @Test
     fun gatesPointToTheAndroidRoutesNotTheWeb() {
         val term = ClosingErrorMessages.forError(ClosingErrorBody(error = "invalid_payment_term"))
         assertTrue(term.contains("Clientes › Contrato › Editar"))

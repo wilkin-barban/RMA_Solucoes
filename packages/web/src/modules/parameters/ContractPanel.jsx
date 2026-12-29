@@ -26,7 +26,7 @@ export default function ContractPanel({
         <h2 className="text-sm font-semibold text-text">
           Contratos {activeClient ? `de ${activeClient.name}` : ''}
         </h2>
-        <span className="text-xs text-muted">Um por modalidade comercial</span>
+        <span className="text-xs text-muted">Contratos da mesma modalidade não podem ter vigências sobrepostas</span>
       </div>
 
       <p className="mb-3 text-sm leading-relaxed text-soft">

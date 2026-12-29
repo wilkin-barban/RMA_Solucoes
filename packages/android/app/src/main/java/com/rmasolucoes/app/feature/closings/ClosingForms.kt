@@ -282,7 +282,7 @@ private fun PaymentForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
                     "${ClosingLogic.paymentSourceLabel(payment.source)} · " +
                         "${payment.amountCents?.let { BrFormat.brl(it) } ?: "—"} · " +
                         ClosingLogic.dateTimeLabel(payment.paidAt) +
-                        (payment.pixReference?.let { " · PIX $it" } ?: ""),
+                        (payment.pixReference?.let { " · ${ClosingErrorMessages.pixReferenceLabel(it)}" } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -300,7 +300,7 @@ private fun PaymentForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
             Text(
                 "Pagamento legado pendente: ${pending.amountCents?.let { BrFormat.brl(it) } ?: "—"} · " +
                     ClosingLogic.dateTimeLabel(pending.paidAt) +
-                    (pending.pixReference?.let { " · PIX $it" } ?: ""),
+                    (pending.pixReference?.let { " · ${ClosingErrorMessages.pixReferenceLabel(it)}" } ?: ""),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
