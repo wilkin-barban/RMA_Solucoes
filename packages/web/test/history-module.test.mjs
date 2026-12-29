@@ -134,11 +134,12 @@ test('API errors expose retry', async () => {
   finally { await view.close(); globalThis.fetch = original; }
 });
 
-// V2-H08: the closing paid most recently must be the first one the owner reads. The API orders by
-// month, so a month paid today sat below months paid weeks ago.
+// D4 (Santa Clara review, 29/12/2026): the list is ordered by competence descending — the most
+// recent month first, even when it is still pending — replacing V2-H08 (most recent payment
+// first, pending months last), which buried the current unpaid month at the bottom.
 const headings = container => [...container.querySelectorAll('article h2')].map(node => node.textContent);
 
-test('the list is ordered by most recent payment, with pending closings after the paid ones', async () => {
+test('the list is ordered by competence descending, the pending recent month first', async () => {
   const original = globalThis.fetch;
   const rows = [
     { ...row, closingId: 'old', month: '2026-09', paymentStatus: 'paid', paidAt: '2026-12-04T10:00:00.000Z' },
@@ -148,11 +149,24 @@ test('the list is ordered by most recent payment, with pending closings after th
   ];
   const view = await render(async () => response(rows));
   try {
-    assert.deepEqual(headings(view.container), ['Cliente Teste · 08/2026', 'Cliente Teste · 10/2026', 'Cliente Teste · 09/2026', 'Cliente Teste · 12/2026']);
+    assert.deepEqual(headings(view.container), ['Cliente Teste · 12/2026', 'Cliente Teste · 10/2026', 'Cliente Teste · 09/2026', 'Cliente Teste · 08/2026']);
   } finally { globalThis.fetch = original; await view.close(); }
 });
 
-test('two payments on the same day keep the order the API returned instead of swapping places', async () => {
+test('inside one month, paid closings come before pending ones, newest payment first', async () => {
+  const original = globalThis.fetch;
+  const rows = [
+    { ...row, closingId: 'pending', month: '2026-12', paymentStatus: 'pending', paidAt: null },
+    { ...row, closingId: 'early', month: '2026-12', clientName: 'Cliente Cedo', paymentStatus: 'paid', paidAt: '2026-12-08T09:00:00.000Z' },
+    { ...row, closingId: 'later', month: '2026-12', clientName: 'Cliente Tarde', paymentStatus: 'paid', paidAt: '2026-12-08T18:00:00.000Z' }
+  ];
+  const view = await render(async () => response(rows));
+  try {
+    assert.deepEqual(headings(view.container), ['Cliente Tarde · 12/2026', 'Cliente Cedo · 12/2026', 'Cliente Teste · 12/2026']);
+  } finally { globalThis.fetch = original; await view.close(); }
+});
+
+test('the month decides before the payment date, however recent a payment is', async () => {
   const original = globalThis.fetch;
   const rows = [
     { ...row, closingId: 'first', month: '2026-10', paymentStatus: 'paid', paidAt: '2026-12-08T09:00:00.000Z' },

@@ -94,8 +94,8 @@ test('two hourly contracts of the same client are told apart by their start date
     { id: 'ct2', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT', createdAt: '2026-07-09T00:00:00.000Z' }
   ];
   const html = render({ clients, contracts, clientId: 'c1', contractId: 'ct2' });
-  assert.match(html, /Por hora criado em 03\/2026/);
-  assert.match(html, /Por hora criado em 07\/2026/);
+  assert.match(html, /Por hora · criado em 03\/2026/);
+  assert.match(html, /Por hora · criado em 07\/2026/);
   assert.doesNotMatch(html, /sem vigência/);
 });
 

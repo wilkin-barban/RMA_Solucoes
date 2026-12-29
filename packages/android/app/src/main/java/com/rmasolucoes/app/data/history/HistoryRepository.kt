@@ -4,6 +4,8 @@ import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.HistoryGateway
 import com.rmasolucoes.app.core.network.HistoryRowDto
 import com.rmasolucoes.app.core.network.NetworkException
+import com.rmasolucoes.app.core.network.RateDto
+import com.rmasolucoes.app.data.contracts.ContractsRepository
 import com.rmasolucoes.app.data.entries.ClientContext
 import com.rmasolucoes.app.data.entries.EntriesRepository
 import com.rmasolucoes.app.data.session.SessionManager
@@ -26,8 +28,8 @@ data class HistoryLoad(
 
 /**
  * Histórico (Fase 2, increment 3): the archive of non-DRAFT closings
- * behind the web panel's own server-side filters, ordered by payment
- * date like the web. The endpoint is unpaginated, so there is no paging
+ * behind the web panel's own server-side filters, ordered by competence
+ * descending like the web (D4, Santa Clara review 29/12/2026). The endpoint is unpaginated, so there is no paging
  * state to keep: each filter set is one read.
  *
  * Offline rule (decision 2A), the same as the rest of the app: a network
@@ -42,6 +44,7 @@ data class HistoryLoad(
 class HistoryRepository @Inject constructor(
     private val gateway: HistoryGateway,
     private val entriesRepository: EntriesRepository,
+    private val contractsRepository: ContractsRepository,
     private val sessionManager: SessionManager,
     private val cache: HistoryCacheStore,
 ) {
@@ -52,6 +55,11 @@ class HistoryRepository @Inject constructor(
     /** The client/contract context the contract filter offers, shared with Lançamentos. */
     suspend fun contexts(): List<ClientContext> = entriesRepository.contexts()
 
+    /** The vigências of the given contracts, so the filter and the cards can name each
+     *  contract with the one label (Santa Clara review, 29/12/2026). */
+    suspend fun ratesByContract(contractIds: List<String>): Map<String, List<RateDto>> =
+        contractsRepository.ratesByContract(contractIds)
+
     suspend fun load(filters: HistoryFilters): HistoryLoad {
         val key = HistoryLogic.cacheKey(filters)
         try {
@@ -59,7 +67,7 @@ class HistoryRepository @Inject constructor(
                 sessionManager.validAccessToken(),
                 HistoryLogic.queryMap(filters),
             )
-            val ordered = HistoryLogic.sortByPaidAtDesc(rows)
+            val ordered = HistoryLogic.sortByCompetenceDesc(rows)
             cache.save(key, ordered, now().toEpochMilli())
             return HistoryLoad(ordered)
         } catch (error: NetworkException) {

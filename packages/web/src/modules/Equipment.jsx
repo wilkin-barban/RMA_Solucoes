@@ -7,7 +7,7 @@ import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
 import { useDialog, useErrorState } from '../components/DialogProvider.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
-import { contractTypeLabel } from './parameters/contractLabel.js';
+import { contractLabel as contractLabelText } from './parameters/contractLabel.js';
 
 const categories = [
   { value: 'flow', label: 'Linha / Flow', hint: 'Produção e embalagem', icon: 'flow' },
@@ -178,11 +178,12 @@ export default function Equipment({ shared }) {
 
   const fleet = items ?? [];
   const clientContracts = contracts.filter(contract => contract.clientId === clientId);
+  // The one contract label (Santa Clara review, 29/12/2026): the vigência span tells two
+  // contracts of the same modality apart; the old per-position numbering («Contrato 1 · …») did not.
   const contractLabel = id => {
-    const index = clientContracts.findIndex(contract => contract.id === id);
-    if (index < 0) return 'Contrato removido';
-    const contract = clientContracts[index];
-    return `Contrato ${index + 1} · ${contractTypeLabel(contract)}`;
+    const contract = clientContracts.find(item => item.id === id);
+    if (!contract) return 'Contrato removido';
+    return contractLabelText(contract);
   };
   const extraCategories = [...new Set(fleet.map(item => item.category))].filter(value => !categories.some(categoryItem => categoryItem.value === value)).map(value => ({ value, label: value, hint: 'Categoria existente', icon: 'box' }));
   const filters = [{ value: 'all', label: 'Todas', hint: 'Frota completa' }, ...categories, ...extraCategories];

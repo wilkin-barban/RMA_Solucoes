@@ -9,7 +9,9 @@ import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.AuthErrorMessages
 import com.rmasolucoes.app.core.network.HistoryRowDto
 import com.rmasolucoes.app.core.network.NetworkException
+import com.rmasolucoes.app.core.network.RateDto
 import com.rmasolucoes.app.data.closings.ClosingsRepository
+import com.rmasolucoes.app.data.contracts.ContractFormLogic
 import com.rmasolucoes.app.data.entries.ClientContext
 import com.rmasolucoes.app.data.history.HistoryFilters
 import com.rmasolucoes.app.data.history.HistoryLogic
@@ -41,6 +43,9 @@ data class HistoryUiState(
     /** The name behind the hidden client filter («Histórico do cliente»). */
     val clientFilterLabel: String? = null,
     val contexts: List<ClientContext> = emptyList(),
+    /** Vigências per contract, so the filter and the cards name each contract with the one
+     *  label instead of an opaque id fragment (Santa Clara review, 29/12/2026). */
+    val ratesByContract: Map<String, List<RateDto>> = emptyMap(),
     val pdfToShare: HistoryPdfShare? = null,
     val summaryToShare: String? = null,
     val isSharingPdf: Boolean = false,
@@ -59,15 +64,22 @@ data class HistoryUiState(
             .filter { filters.clientId == null || it.client.id == filters.clientId }
             .flatMap { context ->
                 context.contracts.map { contract ->
-                    contract.id to "${context.client.name} · ${contract.id.take(8)}"
+                    contract.id to "${context.client.name} · ${ContractFormLogic.contractLabel(contract, ratesByContract[contract.id] ?: emptyList())}"
                 }
             }
+
+    /** The one label of a row's contract, when the contexts know it; null otherwise. */
+    fun contractLabelFor(contractId: String): String? =
+        contexts.asSequence()
+            .flatMap { it.contracts.asSequence() }
+            .firstOrNull { it.id == contractId }
+            ?.let { ContractFormLogic.contractLabel(it, ratesByContract[it.id] ?: emptyList()) }
 }
 
 /**
  * Histórico (Fase 2, increment 3): the web panel's archive of closed
  * months — every non-DRAFT closing, with the web's own filters answered
- * by the server and the web's payment-date order. The row actions are
+ * by the server and the web's competence-descending order (D4). The row actions are
  * the web's: «Abrir mês» hands the month to Fechamento (where paying and
  * reopening live), the internal PDF is the server's own file shared
  * through the system sheet, and the WhatsApp summary is the web's text.
@@ -97,6 +109,13 @@ class HistoryViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { repository.contexts() }.onSuccess { contexts ->
                 _uiState.update { it.copy(contexts = contexts) }
+                // The labels need the vigências; a rates failure only degrades the labels
+                // back to the creation month, never the list itself.
+                runCatching {
+                    repository.ratesByContract(contexts.flatMap { context -> context.contracts.map { it.id } })
+                }.onSuccess { rates ->
+                    _uiState.update { it.copy(ratesByContract = rates) }
+                }
             }
         }
     }
