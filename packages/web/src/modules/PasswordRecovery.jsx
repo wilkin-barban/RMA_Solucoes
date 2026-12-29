@@ -125,8 +125,8 @@ export default function PasswordRecovery({ onSuccess, onBack }) {
           <p className="mt-2 text-sm leading-relaxed text-soft">Se você autorizou o seu celular no aplicativo Android da Central Noturna, também pode redefinir a senha por lá, sem código:</p>
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed text-soft">
             <li>Abra o aplicativo Android e entre em <strong>Minha Conta</strong>.</li>
-            <li>Toque em <strong>«Redefinir senha»</strong> e confirme com a sua impressão digital ou o seu rosto.</li>
-            <li>Escolha a nova senha: você continua dentro do aplicativo, já com a senha nova.</li>
+            <li>Toque em <strong>«Redefinir senha»</strong> e escolha a nova senha.</li>
+            <li>Confirme com a sua impressão digital ou o seu rosto: você continua dentro do aplicativo, já com a senha nova.</li>
           </ol>
           <p className="mt-2 text-sm leading-relaxed text-soft">Depois, para entrar aqui na web, use a senha nova que você acabou de criar no aplicativo.</p>
         </section>

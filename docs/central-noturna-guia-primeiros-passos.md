@@ -377,13 +377,14 @@ A auditoria registra eventos específicos do sistema, como fotos de peça adicio
 
 **Menu: Minha conta.**
 
-No computador, **Dados de acesso**, **Alterar senha** e **Sessões abertas** ficam em três cartões na mesma fila, e a **Verificação em duas etapas** vem logo abaixo, em toda a largura. A tela mostra também a **data de criação da conta**. Este guia não diz se a verificação está ligada "hoje": confira na sua tela.
+No computador, **Dados de acesso**, **Alterar senha** e **Sessões abertas** ficam em três cartões na mesma fila, e a **Verificação em duas etapas** vem logo abaixo, em toda a largura; depois dela fica o cartão **Dispositivos autorizados para recuperar a senha**. A tela mostra também a **data de criação da conta**. Este guia não diz se a verificação está ligada "hoje": confira na sua tela.
 
 ![Minha conta atual, dados demo: três cartões na mesma fila e a verificação em duas etapas abaixo](assets/09-minha-conta.png)
 
 - **Editar dados:** nome e e-mail; a senha atual é pedida quando o e-mail muda, e trocar o e-mail encerra as outras sessões.
 - **Alterar senha:** encerra todas as sessões abertas.
-- **Verificação em duas etapas:** ao ativar com o aplicativo autenticador, o painel mostra **10 códigos de recuperação, uma única vez** — guarde-os fora do computador. Cada código serve uma vez: serve para entrar sem o aplicativo autenticador e também para recuperar a senha pelo computador (veja "Esqueci a senha", logo abaixo). Dá para **regenerar** os códigos (os antigos deixam de valer) e **desativar** a verificação. Ativar a verificação encerra as outras sessões.
+- **Verificação em duas etapas:** ao ativar com o aplicativo autenticador, o painel mostra **10 códigos de recuperação, uma única vez** — guarde-os fora do computador. Cada código serve uma vez: serve para entrar sem o aplicativo autenticador e também para recuperar a senha com código, no painel ou no aplicativo (veja "Esqueci a senha", logo abaixo). Dá para **regenerar** os códigos (os antigos deixam de valer) e **desativar** a verificação. Ativar a verificação encerra as outras sessões.
+- **Dispositivos autorizados para recuperar a senha:** o cartão mostra os celulares que você autorizou no aplicativo Android a redefinir a sua senha com a impressão digital ou o rosto (a forma 1, logo abaixo). Cada celular aparece com o **nome do aparelho**, a data em que foi **autorizado** e a data do **último uso** para redefinir a senha — ou o aviso de que ele ainda não foi usado para isso. Se você trocar de celular, perder o aparelho ou não reconhecer um nome da lista, revogue a autorização ali mesmo: toque em **Revogar autorização**, confirme com a sua **senha atual** e toque em **Confirmar revogação** — o celular perde a autorização na hora, e a senha da conta não muda. Sem nenhum celular autorizado, o cartão mostra **Nenhum dispositivo autorizado**; a autorização é feita no aplicativo Android (capítulo 1), nunca pelo painel.
 - **Alterar senha** (quando você sabe a senha atual) é diferente de **Esqueci a senha** (quando você não sabe mais): a troca normal é o cartão **Alterar senha**, acima; a recuperação de quem esqueceu está explicada na seção seguinte.
 
 Nas sessões abertas, **Encerrar** desconecta aquela sessão na hora; na sessão atual, o botão é **Encerrar e sair**.
@@ -392,7 +393,7 @@ Nas sessões abertas, **Encerrar** desconecta aquela sessão na hora; na sessão
 
 Se você esqueceu a senha, dá para criar uma nova por conta própria, de duas formas. As duas pedem a preparação do capítulo 1 — feita antes, enquanto você ainda sabia a senha.
 
-**Primeiro, uma coisa que confunde:** o link **Esqueci minha senha** **não fica sempre visível** na tela de entrada. Ele só aparece **depois de 5 tentativas erradas de entrar**, quando o painel bloqueia as tentativas por um tempo, para proteger a conta. Não se assuste: é normal, é assim mesmo. Errou a senha 5 vezes, o painel bloqueia e mostra o link — é por ele que começa a recuperação pelo computador (forma 2).
+**Primeiro, uma coisa que confunde:** o link **Esqueci minha senha** **não fica sempre visível** na tela de entrada. Ele só aparece **depois de 5 tentativas erradas de entrar**, quando o painel bloqueia as tentativas por um tempo, para proteger a conta. Não se assuste: é normal, é assim mesmo. Errou a senha 5 vezes, o painel bloqueia e mostra o link — é por ele que começa a recuperação com código (forma 2). No aplicativo Android acontece o mesmo: o link **Esqueci minha senha** também só aparece na tela de entrada depois das tentativas erradas.
 
 ### Forma 1 — pelo celular (aplicativo Android)
 
@@ -407,15 +408,17 @@ Pronto: você continua dentro do aplicativo, já com a senha nova.
 
 Esta forma só funciona se **aquele celular foi autorizado antes** (capítulo 1) e se o aplicativo **ainda está com a sessão aberta**. Se o aplicativo saiu da conta, ou se o celular nunca foi autorizado, use a forma 2 — ou fale com o suporte técnico.
 
-### Forma 2 — pelo computador (painel web), com a verificação em duas etapas
+### Forma 2 — com a verificação em duas etapas (no computador ou no aplicativo)
 
-1. Na tela de entrada, depois das 5 tentativas erradas (como explicado acima), clique em **Esqueci minha senha**.
+Esta forma usa um código da verificação em duas etapas, e dá para fazer **no computador, pelo painel web**, ou **no celular, pelo aplicativo Android** — o caminho é o mesmo, só muda a tela:
+
+1. Na tela de entrada — do painel, no computador, ou do aplicativo, no celular —, depois das 5 tentativas erradas (como explicado acima), clique ou toque em **Esqueci minha senha**. No aplicativo, a tela que abre se chama **Redefinir senha**.
 2. Escreva o seu **e-mail** e **um código**, à sua escolha:
    - o código de **6 números** do aplicativo autenticador, **ou**
    - **um dos códigos de recuperação** que você guardou ao ativar a verificação em duas etapas. Atenção: cada código de recuperação **só pode ser usado uma vez** — depois de usado, ele não serve de novo.
 3. Escreva a **senha nova**.
 
-Pronto: a senha muda, e só ela. A **verificação em duas etapas continua ativa**, do mesmo jeito que estava — ela não é desligada nem precisa ser configurada de novo.
+Pronto: a senha muda, e só ela. A **verificação em duas etapas continua ativa**, do mesmo jeito que estava — ela não é desligada nem precisa ser configurada de novo. E você entra na hora com a senha nova, na mesma tela onde fez a recuperação.
 
 ### Depois de trocar, todas as sessões fecham
 
@@ -509,7 +512,7 @@ Chame uma pessoa quando não conseguir entrar, um erro se repetir, um total não
 
 **Perdi o aplicativo autenticador.** Entre com um código de recuperação (cada um serve uma vez) e regenere os códigos em Minha conta.
 
-**Esqueci a minha senha.** Há duas formas de criar uma nova por conta própria (capítulo 12): pelo celular autorizado, em **Minha conta → Redefinir senha**, confirmando com a digital ou o rosto; ou pelo computador, no link **Esqueci minha senha** — que só aparece depois de 5 tentativas erradas de entrar —, com o código de 6 números do aplicativo autenticador ou um código de recuperação (cada um serve uma vez). As duas formas pedem a preparação do capítulo 1. Sem celular autorizado e sem nenhum código, a redefinição é com o suporte técnico.
+**Esqueci a minha senha.** Há duas formas de criar uma nova por conta própria (capítulo 12): pelo celular autorizado, em **Minha conta → Redefinir senha**, confirmando com a digital ou o rosto; ou pelo link **Esqueci minha senha** — que só aparece depois de 5 tentativas erradas de entrar, no painel ou no aplicativo —, com o código de 6 números do aplicativo autenticador ou um código de recuperação (cada um serve uma vez). As duas formas pedem a preparação do capítulo 1. Sem celular autorizado e sem nenhum código, a redefinição é com o suporte técnico.
 
 **Esqueci de lançar uma visita e o mês já foi enviado.** Reabra o fechamento com motivo, lance a visita e envie de novo. A reabertura fica no histórico do mês.
 
@@ -659,7 +662,7 @@ O canal do painel é o cartão **Suporte técnico**, em Suporte: e-mail de Wilki
 | Sintoma | O que fazer |
 |---|---|
 | Sessão terminou | Entre de novo; o limite total é de 8 horas, com aviso e opção de continuar. |
-| Esqueci a senha | Recupere pelo celular autorizado ou pelo computador, com o código do autenticador ou um código de recuperação (capítulos 1 e 12). Sem nenhum dos dois, fale com o suporte técnico. |
+| Esqueci a senha | Recupere pelo celular autorizado ou com o código do autenticador ou um código de recuperação, no painel ou no aplicativo (capítulos 1 e 12). Sem nenhum dos dois, fale com o suporte técnico. |
 | Lançamento recusado ou prévia com erro | Confira vigência da data, feriado no calendário e horários. |
 | Peças desabilitadas | Associe a máquina; confira se o mês não foi enviado. |
 | Não exclui a visita | Peças vinculadas ou mês enviado: leia a mensagem. |
