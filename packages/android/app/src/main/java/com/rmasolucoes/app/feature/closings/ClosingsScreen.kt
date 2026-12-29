@@ -779,7 +779,7 @@ private fun PaymentHistoryLine(
         Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         Text(
             "${payment.amountCents?.let { BrFormat.brl(it) } ?: "—"} · ${ClosingLogic.dateTimeLabel(payment.paidAt)}" +
-                (payment.pixReference?.let { " · PIX $it" } ?: "") +
+                (payment.pixReference?.let { " · ${ClosingErrorMessages.pixReferenceLabel(it)}" } ?: "") +
                 (payment.payerCnpj?.let { " · ${ClosingErrorMessages.formatCnpj(it)}" } ?: "") +
                 if (pending) " · ainda não confirmado no histórico" else "",
             style = MaterialTheme.typography.bodySmall,

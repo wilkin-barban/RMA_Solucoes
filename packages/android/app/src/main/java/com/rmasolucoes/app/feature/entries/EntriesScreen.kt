@@ -464,7 +464,16 @@ private fun EntryRow(
                     }
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    if (item.amountCents != null) {
+                    // Santa Clara (29/12): a visit covered by the monthly fee or
+                    // the retainer quota calculates R$ 0,00, which read as a
+                    // free visit. Name the coverage instead of the zero.
+                    if (item.calculation?.included == true) {
+                        Text(
+                            "Incluído",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (item.amountCents != null) {
                         Text(
                             BrFormat.brl(item.amountCents),
                             style = MaterialTheme.typography.titleMedium,
