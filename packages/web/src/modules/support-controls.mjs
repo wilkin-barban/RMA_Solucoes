@@ -184,6 +184,10 @@ local('*',[
  ['login-recovery-code','Usar código de recuperação','Usa a alternativa de recuperação quando o aplicativo está indisponível. Guarde os códigos em privado.','usar código de recuperación',note],
  ['login-back','Voltar ao login','Volta ao formulário de acesso sem concluir a verificação atual.','volver al inicio de sesión',note],
  ['login-enter','Entrar','Envia o formulário de acesso oficial. A mascote só está disponível dentro de uma sessão autenticada.','iniciar sesión',note],
+ ['login-forgot-password','Esqueci minha senha','Abre a recuperação de senha. Este link só aparece no login depois que o servidor recusa tentativas demais (429); nele você confirma um código da verificação em duas etapas ou segue as instruções para redefinir pelo celular autorizado no aplicativo Android.','recuperar senha|olvidé mi contraseña|esqueci a senha',note],
+ ['password-recovery-verify','Verificar código','Confere o e-mail e o código do aplicativo autenticador ou um código de recuperação e libera, por 10 minutos, a escolha da nova senha. Nunca envie o código no chat.','verificar código de recuperação|confirmar código para redefinir a senha',note],
+ ['password-recovery-reset','Salvar nova senha','Grava a nova senha da recuperação e entra no painel com a sessão nova; os outros acessos abertos são encerrados. Digite a senha apenas no formulário.','salvar a nova senha|redefinir a senha|guardar contraseña nueva',note],
+ ['password-recovery-restart','Começar novamente com outro código','Descarta o pedido de redefinição atual e volta ao passo do código, sem trocar a senha.','começar novamente a recuperação|reiniciar recuperación de contraseña',note],
  ['mascot-chat-open','Abrir mascote','Abre o chat da mascote. Use para perguntar sobre o painel.','abrir chat de mascota',note],
  ['mascot-chat-close','Fechar mascote','Fecha a conversa. Não cancela nem executa ações do painel.','cerrar chat de mascota',note],
  ['mascot-chat-send','Enviar pergunta','Envia uma pergunta para a mascote. Evite dados de clientes, credenciais ou comprovantes.','enviar pregunta',note],
@@ -198,6 +202,10 @@ local('account',[
  ['account-recovery-discard','Descartar códigos exibidos','Fecha a apresentação dos códigos, sem enviá-los a ninguém. Confira se os guardou antes.','descartar códigos',note],
  ['account-session-current','Encerrar e sair','Encerra a sessão em uso e retorna à tela de acesso. Use ao terminar, depois de salvar seu trabalho.','cerrar sesión actual|cerrar esta sesión',{sensitive:true}],
  ['account-retry-sessions','Tentar carregar sessões novamente','Repete a consulta da lista de sessões, sem encerrar nenhuma.','recargar sesiones'],
+ ['account-device-revoke','Revogar autorização','Abre a revogação do dispositivo escolhido: com a senha atual confirmada, aquele celular perde a autorização para redefinir sua senha pela impressão digital ou pelo rosto. Confira o dispositivo antes de agir.','revogar dispositivo|revocar dispositivo autorizado',{labels:['Revogar autorização'],requiresRecord:true,sensitive:true}],
+ ['account-device-revoke-confirm','Confirmar revogação','Conclui a revogação do dispositivo depois de conferir a senha atual digitada no formulário. Nunca digite a senha no chat.','confirmar revogação do dispositivo',note],
+ ['account-device-revoke-cancel','Cancelar revogação do dispositivo','Fecha o pedido de senha da revogação sem revogar nada.','cancelar revogação'],
+ ['account-retry-devices','Tentar carregar dispositivos novamente','Repete a consulta da lista de dispositivos autorizados para recuperar a senha, sem revogar nenhum.','recargar dispositivos autorizados'],
  ['account-authenticator','Abrir no aplicativo autenticador','Abre a configuração no seu aplicativo de autenticação. Não cole o segredo ou o QR na conversa.','abrir autenticador',note],
  ['account-mfa-cancel','Cancelar configuração da verificação','Sai da preparação da verificação sem concluir a ativação.','cancelar autenticación de dos factores']
 ]);

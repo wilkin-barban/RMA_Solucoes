@@ -66,7 +66,11 @@ const expected = {
   'global-reauth': 'missing',
   // Login controls require the login screen; mascot controls require its App-mounted panel.
   'login-app-code': 'missing', 'login-back': 'missing', 'login-confirm': 'missing', 'login-enter': 'missing',
-  'login-recovery-code': 'missing', 'mascot-chat-close': 'missing', 'mascot-chat-open': 'missing',
+  'login-recovery-code': 'missing',
+  // Password recovery controls live on the signed-out recovery screen, not here.
+  'login-forgot-password': 'missing', 'password-recovery-verify': 'missing',
+  'password-recovery-reset': 'missing', 'password-recovery-restart': 'missing',
+  'mascot-chat-close': 'missing', 'mascot-chat-open': 'missing',
   'mascot-chat-send': 'missing', 'mascot-notice-close': 'missing', 'mascot-radar-close': 'missing',
   'mascot-radar-link': 'missing', 'mascot-radar-open-closing': 'missing', 'mascot-show-control': 'missing',
   'entries-new': 'ready', 'entries-save': 'ready',

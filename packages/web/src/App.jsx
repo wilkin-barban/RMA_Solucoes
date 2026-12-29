@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, applyRefreshOutcome, clearSession, createScopeRefresh, escapeLockedPayments, getSessionExpiresAt, hasSession, reconcileScope, renewSession, setExpiredHandler, setRefreshBlockedHandler, setSession } from './api.js';
 import Login from './modules/Login.jsx';
+import PasswordRecovery from './modules/PasswordRecovery.jsx';
 import { clientScope, readStoredScope, storeScope } from './modules/moduleScope.js';
 import Overview from './modules/Overview.jsx';
 import Entries from './modules/Entries.jsx';
@@ -114,6 +115,10 @@ export default function App() {
   const [retryingSession, setRetryingSession] = useState(false);
   const [extendOpen, setExtendOpen] = useState(false);
   const [loginNotice, setLoginNotice] = useState('');
+  // The signed-out shell has exactly two screens: the login and, reached only from
+  // the «Esqueci minha senha» link the login shows after a 429, the password
+  // recovery. There is no router in this app, so the switch is this flag.
+  const [passwordRecoveryOpen, setPasswordRecoveryOpen] = useState(false);
   const [restoring, setRestoring] = useState(hasSession());
   const [supportVisibility, setSupportVisibility] = useState(null);
   const [supportEpoch, setSupportEpoch] = useState(0);
@@ -454,7 +459,13 @@ export default function App() {
     </main>;
   }
   if (!user) {
-    return <Login notice={loginNotice} onSuccess={(session, remember) => { refreshScope.deactivate(); resetScope(); storeSession(session, remember); }} />;
+    if (passwordRecoveryOpen) {
+      return <PasswordRecovery
+        onBack={() => setPasswordRecoveryOpen(false)}
+        onSuccess={(session, remember) => { setPasswordRecoveryOpen(false); refreshScope.deactivate(); resetScope(); storeSession(session, remember); }}
+      />;
+    }
+    return <Login notice={loginNotice} onForgotPassword={() => setPasswordRecoveryOpen(true)} onSuccess={(session, remember) => { refreshScope.deactivate(); resetScope(); storeSession(session, remember); }} />;
   }
 
   // The two flags stay named for the render: one pending first answer, one failed first answer.
