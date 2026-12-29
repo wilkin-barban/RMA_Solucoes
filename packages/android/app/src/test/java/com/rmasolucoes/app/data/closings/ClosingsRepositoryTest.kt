@@ -211,7 +211,9 @@ class ClosingsRepositoryTest {
 
     private class FakeCache : ClosingsCacheStore {
         val snapshots = mutableMapOf<String, Pair<ClosingMonthData, Long>>()
+        var failOnSave: Boolean = false
         override suspend fun save(key: String, data: ClosingMonthData, savedAtEpochMs: Long) {
+            if (failOnSave) throw IllegalStateException("keystore unavailable")
             snapshots[key] = data to savedAtEpochMs
         }
         override suspend fun load(key: String): Pair<ClosingMonthData, Long>? = snapshots[key]
@@ -257,6 +259,16 @@ class ClosingsRepositoryTest {
         assertEquals("BILLED", load.data.closing?.state)
         assertEquals("NF-100", load.data.closing?.invoiceNumber)
         assertEquals("Contrato por hora", load.data.contractLabel)
+    }
+
+    @Test
+    fun aCacheSaveFailureNeverDiscardsAValidServerResponse() = runTest {
+        val cache = FakeCache().apply { failOnSave = true }
+        val load = repository(FakeClosingsGateway(), FakeDashboardGateway(), cache)
+            .loadMonth(contract, "Mercado Bom Dia", "11222333000181", "2026-12")
+        assertNull(load.cachedAtEpochMs)
+        assertEquals(228_990L, load.data.totalCents)
+        assertTrue(cache.snapshots.isEmpty())
     }
 
     @Test

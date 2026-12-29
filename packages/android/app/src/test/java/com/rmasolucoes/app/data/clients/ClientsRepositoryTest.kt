@@ -96,7 +96,11 @@ class ClientsRepositoryTest {
 
     private class FakeCache : ClientsCacheStore {
         var snapshot: Pair<List<ClientDto>, Long>? = null
-        override suspend fun save(clients: List<ClientDto>, savedAtEpochMs: Long) { snapshot = clients to savedAtEpochMs }
+        var failOnSave: Boolean = false
+        override suspend fun save(clients: List<ClientDto>, savedAtEpochMs: Long) {
+            if (failOnSave) throw IllegalStateException("keystore unavailable")
+            snapshot = clients to savedAtEpochMs
+        }
         override suspend fun load(): Pair<List<ClientDto>, Long>? = snapshot
         override suspend fun clear() { snapshot = null }
     }
@@ -127,6 +131,16 @@ class ClientsRepositoryTest {
         assertEquals(2, load.clients.size)
         assertNull(load.cachedAtEpochMs)
         assertEquals(2, cache.snapshot?.first?.size)
+    }
+
+    @Test
+    fun `a cache save failure never discards a valid server response`() = runTest {
+        val gateway = FakeClientsGateway()
+        val cache = FakeCache().apply { failOnSave = true }
+        val load = repository(gateway, cache).load()
+        assertEquals(2, load.clients.size)
+        assertNull(load.cachedAtEpochMs)
+        assertNull(cache.snapshot)
     }
 
     @Test

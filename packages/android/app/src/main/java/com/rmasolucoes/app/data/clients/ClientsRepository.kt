@@ -48,7 +48,11 @@ class ClientsRepository @Inject constructor(
     suspend fun load(): ClientsLoad {
         try {
             val clients = gateway.clients(sessionManager.validAccessToken())
-            cache.save(clients, now().toEpochMilli())
+            // Best-effort snapshot: a cache write failure (the Fase 7
+            // encryption hitting a broken Keystore, a full disk) must never
+            // discard a valid server response — the list is served anyway
+            // and the snapshot simply stays stale.
+            runCatching { cache.save(clients, now().toEpochMilli()) }
             return ClientsLoad(clients)
         } catch (error: NetworkException) {
             return cachedOrThrow(error)
