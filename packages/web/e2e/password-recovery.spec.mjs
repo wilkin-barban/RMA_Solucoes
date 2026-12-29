@@ -25,7 +25,7 @@ test('login: «Esqueci minha senha» só após o 429 e a tela de recuperação m
 
   // The 429 is also announced in the app's blocking dialog; dismiss it first.
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.getByRole('button', { name: 'Entendido', exact: true }).click();
+  await page.getByRole('button', { name: 'Entendi', exact: true }).click();
 
   await expect(forgot).toBeVisible();
   await forgot.click();

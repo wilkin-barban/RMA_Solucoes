@@ -154,7 +154,7 @@ test('assistente: fatura menor bloqueia com motivo, igual e maior avançam', asy
     await expect(step.advance).toBeEnabled();
     await step.advance.click();
     await expect(page.getByText('Fechamento atualizado com sucesso.')).toBeVisible();
-    await page.getByRole('button', { name: 'Entendido', exact: true }).click();
+    await page.getByRole('button', { name: 'Entendi', exact: true }).click();
     expect(await closingState(request, token, seeded.closing.id)).toBe('BILLED');
   }
 });

@@ -59,7 +59,7 @@ test('N3: o assistente pede a mensalidade e o abono, e recusa R$ 0,00', async ({
   await wizard.getByRole('button', { name: 'Próximo', exact: true }).click();
   await wizard.getByRole('button', { name: 'Criar cliente e contrato', exact: true }).click();
   await expect(page.getByText('Cliente, contrato e vigência cadastrados com sucesso.')).toBeVisible();
-  await page.getByRole('button', { name: 'Entendido', exact: true }).click();
+  await page.getByRole('button', { name: 'Entendi', exact: true }).click();
   expect(contractWrites.at(-1)).toMatchObject({ contractType: 'FIXED_MONTHLY', monthlyFeeCents: 150000 });
 
   // Retainer: the wizard asks for the fee and the included visits.
@@ -73,7 +73,7 @@ test('N3: o assistente pede a mensalidade e o abono, e recusa R$ 0,00', async ({
   await wizard.getByRole('button', { name: 'Próximo', exact: true }).click();
   await wizard.getByRole('button', { name: 'Criar cliente e contrato', exact: true }).click();
   await expect(page.getByText('Cliente, contrato e vigência cadastrados com sucesso.')).toBeVisible();
-  await page.getByRole('button', { name: 'Entendido', exact: true }).click();
+  await page.getByRole('button', { name: 'Entendi', exact: true }).click();
   expect(contractWrites.at(-1)).toMatchObject({ billingMode: 'RETAINER_WITH_INCLUDED_VISITS', includedVisits: 2, retainerFeeCents: 80000 });
 });
 
