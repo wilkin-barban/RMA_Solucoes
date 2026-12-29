@@ -124,6 +124,25 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun `a 429 login reveals the forgot password entry and a 401 does not`() = runTest {
+        val limited = viewModel(
+            FakeGateway(loginError = ApiException(429, "too_many_requests", retryAfterSec = 60)),
+        )
+        limited.onEmailChange("op@example.com")
+        limited.onPasswordChange("secret-password")
+        limited.submitCredentials()
+        advanceUntilIdle()
+        assertEquals(true, limited.uiState.value.showForgotPassword)
+
+        val refused = viewModel(FakeGateway(loginError = ApiException(401, "invalid_credentials")))
+        refused.onEmailChange("op@example.com")
+        refused.onPasswordChange("wrong-password")
+        refused.submitCredentials()
+        advanceUntilIdle()
+        assertEquals(false, refused.uiState.value.showForgotPassword)
+    }
+
+    @Test
     fun `mfa code must have six digits before sending`() = runTest {
         val viewModel = viewModel(
             FakeGateway(loginResponse = AuthResponseDto(mfaRequired = true, mfaToken = "challenge-1")),
