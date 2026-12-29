@@ -367,6 +367,10 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
   const current=useOperational(operationalModules.has(module)?scope:null,revision,blocked);
   const radar=useRadar(revision,blocked||!current.pageVisible,module);
   const [radarNotice,setRadarNotice]=useState(null);
+  // Santa Clara H5: the radar arrives collapsed to a badge and only opens when the operator
+  // taps it — the auto-opened panel used to cover the «Fechamento assistido» card on arrival.
+  const [radarExpanded,setRadarExpanded]=useState(false);
+  useEffect(()=>{if(!radarNotice)setRadarExpanded(false);},[radarNotice]);
   // Armed whenever the operator is away from Visão geral, so coming back
   // through the menu re-offers the whole current radar (post-#52 H2). It
   // is only spent by an offer that actually lands: the radar data may
@@ -471,17 +475,19 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
       const keys=JSON.parse(radarStamp);
       const fresh=radarArrival.current&&radarGate.offerAll?radarGate.offerAll(keys)
         :radarGate.offerNew?radarGate.offerNew(keys):(radarGate.offer(keys)?keys:null);
-      if(fresh?.length){radarArrival.current=false;setRadarNotice(fresh);}
+      if(fresh?.length){radarArrival.current=false;setRadarNotice(fresh);setRadarExpanded(false);}
     },850);
     return ()=>clearTimeout(settle);
   },[radarStamp,module,blocked,open,current.pageVisible,radarGate,readyGuide]);
   useEffect(()=>{
-    if(!showRadar)return;
+    // The 18 s auto-dismiss now only folds the expanded panel back to its badge (H5): the
+    // badge itself is compact, covers nothing and stays until the operator acts on it.
+    if(!showRadar||!radarExpanded)return;
     const timer=setTimeout(()=>{
-      if(!advisoryRef.current?.contains(document.activeElement))setRadarNotice(null);
+      if(!advisoryRef.current?.contains(document.activeElement))setRadarExpanded(false);
     },18000);
     return ()=>clearTimeout(timer);
-  },[showRadar,radarNotice]);
+  },[showRadar,radarExpanded,radarNotice]);
   useEffect(()=>{
     if(module!=='overview'||blocked||open||!current.pageVisible)setRadarNotice(null);
     if((guide&&guide.context!==context)||blocked)endGuide();
@@ -701,7 +707,10 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
       <MascotArt mode={aim?.direction?'pointing':showRadar||nudge?'notice':open?(chatGesture?.mode??'listening'):'idle'} direction={aim?.direction} dock={aim} gestureKey={chatGesture?.key} idleAct={idleShow?.id??null} idlePhase={idleShow?.phase??null}/>
     </button>
     {!blocked&&readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onDock={aimGuide} onDone={endGuide} launcher={launcher} quiet={Boolean(tutorial)}/>}
-    {showRadar&&<section className="panel support-nudge" style={radarStyle} ref={advisoryRef} aria-label="Radar de pendências">
+    {showRadar&&!radarExpanded&&<button type="button" className="panel support-nudge support-radar-badge" style={radarStyle} ref={advisoryRef} aria-label={`Radar de pendências: ${radar.total} ${radar.total===1?'pendência':'pendências'}. Abrir radar`} onClick={()=>setRadarExpanded(true)}>
+      <strong role="status">Radar de pendências · {radar.total}</strong>
+    </button>}
+    {showRadar&&radarExpanded&&<section className="panel support-nudge" style={radarStyle} ref={advisoryRef} aria-label="Radar de pendências">
       <div className="support-nudge-head">
         <strong role="status">Radar de pendências</strong>
         <button data-support-explain="mascot-radar-close" type="button" className="btn" onClick={()=>{setRadarNotice(null);launcher.current?.focus();}}>Fechar radar</button>

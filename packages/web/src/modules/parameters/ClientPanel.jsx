@@ -68,6 +68,9 @@ export default function ClientPanel({
       </label>
       {query && <p className="mb-2 text-xs text-muted" role="status">{found.length} cliente(s) para «{query}».</p>}
       <ul className="mb-4 space-y-1.5 text-sm">
+        {/* Santa Clara H7b: in each row the name owns the full width (the CNPJ already draws
+            on its own line below it); the actions get their own row underneath instead of
+            squeezing the name into the narrow column beside them. */}
         {visible.map(client => (
           <li
             key={client.id}
@@ -115,10 +118,10 @@ export default function ClientPanel({
                 </button>
               </form>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col gap-1">
                 <button data-support-target="parameters-select-client"
                   type="button"
-                  className="client-select min-w-0 flex-1"
+                  className="client-select min-w-0 w-full"
                   aria-pressed={client.id === clientId}
                   aria-label={`Selecionar ${client.name}`}
                   onClick={() => onSelect(client.id)}
@@ -131,7 +134,7 @@ export default function ClientPanel({
                     </span>
                   )}
                 </button>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 self-end">
                   <button
                     className="btn text-xs"
                     type="button"

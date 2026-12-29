@@ -11,7 +11,9 @@ import { randomUUID } from 'node:crypto';
 //   the saved form itself stays preview-free until a time is typed (N2).
 // - H2: the radar lists the three most urgent pendencies by design and
 //   says how many more exist; leaving Visão geral and coming back through
-//   the menu reopens it with the current pendencies, no reload needed.
+//   the menu reoffers it with the current pendencies, no reload needed.
+//   Since Santa Clara H5 the offer is the collapsed badge — the panel
+//   itself opens only when the operator taps it.
 // Shared e2e database: unique CNPJs and ZZZ names.
 const API = 'http://127.0.0.1:3201/api';
 const month = new Date().toISOString().slice(0, 7);
@@ -104,20 +106,27 @@ test('H2: radar diz quantas pendências não mostra e reabre ao voltar pelo menu
   }
 
   await login(page);
+  // Santa Clara H5: the radar arrives collapsed to its badge — the panel no longer opens
+  // itself over the overview cards. The badge names the count; tapping it opens the panel.
+  const badge = page.getByRole('button', { name: /Radar de pendências: \d+ pendências/ });
   const radar = page.locator('section[aria-label="Radar de pendências"]');
-  await expect(radar).toBeVisible({ timeout: 20000 });
+  await expect(badge).toBeVisible({ timeout: 20000 });
+  await expect(radar).toHaveCount(0);
+  await badge.click();
+  await expect(radar).toBeVisible();
   await expect(radar.locator('.support-radar-items li')).toHaveCount(3);
   const more = radar.locator('.support-radar-more');
   await expect(more).toBeVisible();
   const hidden = Number((await more.textContent()).match(/\d+/)?.[0] ?? 0);
   expect(hidden, 'the radar must own up to the pendencies it is not listing').toBeGreaterThanOrEqual(2);
 
-  // Close it, leave through the menu and come back: the radar reopens
+  // Close it, leave through the menu and come back: the badge is offered again
   // with the current pendencies, without any page reload.
   await radar.getByRole('button', { name: 'Fechar radar', exact: true }).click();
   await expect(radar).toHaveCount(0);
   await openModule(page, 'entries');
   await openModule(page, 'overview');
-  await expect(radar).toBeVisible({ timeout: 20000 });
+  await expect(badge).toBeVisible({ timeout: 20000 });
+  await badge.click();
   await expect(radar.locator('.support-radar-items li')).toHaveCount(3);
 });

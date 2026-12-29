@@ -285,11 +285,16 @@ export default function Overview({ shared }) {
           )}
           <div className="panel mb-4 p-4">
             <div className="mb-2 flex items-center justify-between text-xs text-muted"><span>Participação por categoria</span><span className="tabular">{summary.clientName}</span></div>
-            <div className="flex h-3 overflow-hidden rounded-full bg-field" role="img" aria-label={`Normal ${share(summary.totals.normalMinutes, summary.totals.totalMinutes)}%, extra ${share(summary.totals.extraMinutes, summary.totals.totalMinutes)}%, especial ${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%`}>
-              <span className="bg-link" style={{ width: `${share(summary.totals.normalMinutes, summary.totals.totalMinutes)}%` }} />
-              <span className="bg-accent" style={{ width: `${share(summary.totals.extraMinutes, summary.totals.totalMinutes)}%` }} />
-              <span className="bg-success" style={{ width: `${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%` }} />
-            </div>
+            {/* Santa Clara H4b: the bar speaks the legend's colours (Normal is the band blue, not
+                the link blue), and a single category at 100% draws no bar at all — a one-colour
+                bar carries no information; the legend below still reads it. */}
+            {[summary.totals.normalMinutes, summary.totals.extraMinutes, summary.totals.specialMinutes].filter(minutes => minutes > 0).length > 1 && (
+              <div className="flex h-3 overflow-hidden rounded-full bg-field" role="img" aria-label={`Normal ${share(summary.totals.normalMinutes, summary.totals.totalMinutes)}%, extra ${share(summary.totals.extraMinutes, summary.totals.totalMinutes)}%, especial ${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%`}>
+                <span style={{ width: `${share(summary.totals.normalMinutes, summary.totals.totalMinutes)}%`, backgroundColor: 'var(--color-band-normal)' }} />
+                <span className="bg-accent" style={{ width: `${share(summary.totals.extraMinutes, summary.totals.totalMinutes)}%` }} />
+                <span className="bg-success" style={{ width: `${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%` }} />
+              </div>
+            )}
             <CategoryLegend totals={summary.totals} />
             <VisitCounts entries={summary.entries} state={summary.state} hasClosing={summary.hasClosing !== false} modality={summary.breakdown?.modality} />
             <StatusHelp state={summary.hasClosing === false ? null : summary.state} />

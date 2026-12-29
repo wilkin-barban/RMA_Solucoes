@@ -688,6 +688,13 @@ input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: va
 @media (max-width: 767px) { .scope-grid { grid-template-columns: 1fr; } }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; align-items: end; }
 .field-cap { max-width: 34rem; }
+/* Santa Clara H12: fields sized to their content in the visit form — a date is
+   10 characters, a time is 5; neither needs the panel's whole width. */
+.field-date { max-width: 11rem; }
+.field-time { max-width: 8rem; }
+/* Santa Clara H5: the radar's collapsed badge — a compact pill where the panel
+   would open, never the panel itself over the overview cards. */
+.support-radar-badge { width: auto; display: flex; align-items: center; gap: .5rem; cursor: pointer; font-weight: 600; }
 .history-card { padding: .85rem 1rem; }
 .history-facts { display: grid; gap: .35rem 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
 .history-facts dt { color: var(--color-muted); font-size: .8125rem; }
