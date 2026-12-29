@@ -79,6 +79,18 @@ object AccountPresentation {
         else -> null
     }
 
+    /**
+     * The new-password rules of the recovery flows (vías A y B), where
+     * there is no current password to type: the server's minimum and the
+     * confirmation. «Igual a la actual» lo dice el servidor (409
+     * `password_unchanged`) y lo traduce el catálogo de errores.
+     */
+    fun newPasswordProblem(new: String, confirmation: String): String? = when {
+        new.length < 8 -> "A nova senha precisa de pelo menos 8 caracteres."
+        new != confirmation -> "A confirmação não confere com a nova senha."
+        else -> null
+    }
+
     /** Client-side password rules, mirroring the server's schema (min 8). */
     fun passwordProblem(current: String, new: String, confirmation: String): String? = when {
         current.isEmpty() -> "Informe a senha atual."

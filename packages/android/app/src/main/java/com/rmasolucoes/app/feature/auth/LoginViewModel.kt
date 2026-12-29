@@ -26,6 +26,12 @@ data class LoginUiState(
     val recoveryCodeError: String? = null,
     val errorMessage: String? = null,
     val isLoading: Boolean = false,
+    /**
+     * «Esqueci minha senha» solo existe tras un 429 del login (el mismo
+     * disparador que en web): antes de ese bloqueo el enlace no se
+     * ofrece, y una vez mostrado queda hasta que la sesión arranca.
+     */
+    val showForgotPassword: Boolean = false,
 )
 
 @HiltViewModel
@@ -60,6 +66,7 @@ class LoginViewModel @Inject constructor(
                             codeError = null,
                             recoveryCodeError = null,
                             isLoading = false,
+                            showForgotPassword = false,
                         )
                     }
                 }
@@ -168,7 +175,13 @@ class LoginViewModel @Inject constructor(
                     }
                 }
                 is LoginOutcome.Failed -> {
-                    _uiState.update { it.copy(isLoading = false, errorMessage = outcome.message) }
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = outcome.message,
+                            showForgotPassword = it.showForgotPassword || outcome.rateLimited,
+                        )
+                    }
                 }
             }
         }

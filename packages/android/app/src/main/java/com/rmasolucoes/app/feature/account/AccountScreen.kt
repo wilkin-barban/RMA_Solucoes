@@ -315,6 +315,10 @@ fun AccountScreen(
                     }
                 }
 
+                // Recuperación de senha, vía A: autorizar este celular
+                // (clave Keystore + biometría) y redefinir con ella.
+                DeviceRecoverySection(state = state, viewModel = viewModel)
+
                 OutlinedButton(
                     onClick = viewModel::openPasswordForm,
                     modifier = Modifier.fillMaxWidth(),
@@ -429,6 +433,47 @@ fun AccountScreen(
             },
             dismissButton = {
                 TextButton(onClick = viewModel::dismissRevoke) { Text("Voltar") }
+            },
+        )
+    }
+
+    // La firma de la vía A: cuando el ViewModel deja un desafío listo, el
+    // BiometricPrompt envuelve su Signature (CryptoObject) y la firma
+    // resultante vuelve al ViewModel, que la manda al confirm.
+    DeviceSignaturePromptEffect(state = state, viewModel = viewModel)
+
+    if (state.showDeviceResetForm) {
+        DeviceResetDialog(
+            isBusy = state.isDeviceResetBusy,
+            errorMessage = state.deviceResetError,
+            onDismiss = viewModel::closeDeviceResetForm,
+            onConfirm = viewModel::prepareDeviceReset,
+        )
+    }
+
+    if (state.showDeviceRevokeForm) {
+        DeviceRevokeDialog(
+            isBusy = state.isDeviceKeyBusy,
+            errorMessage = state.deviceKeyError,
+            onDismiss = viewModel::closeDeviceRevokeForm,
+            onConfirm = viewModel::revokeDeviceKey,
+        )
+    }
+
+    if (state.deviceResetDone) {
+        AlertDialog(
+            onDismissRequest = viewModel::consumeDeviceResetDone,
+            title = { Text("Senha redefinida") },
+            text = {
+                Text(
+                    "Sua senha foi redefinida com a biometria. Você continua " +
+                        "conectado neste aparelho com a nova senha; as outras " +
+                        "sessões da conta foram encerradas.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                Button(onClick = viewModel::consumeDeviceResetDone) { Text("Entendido") }
             },
         )
     }
@@ -1019,6 +1064,264 @@ private fun ProfileDialog(
         },
         dismissButton = {
             TextButton(enabled = !isSaving, onClick = onDismiss) { Text("Cancelar") }
+        },
+    )
+}
+
+/**
+ * El prompt biométrico de la vía A: aparece cuando el ViewModel ya pidió
+ * el desafío y dejó el [java.security.Signature] del Keystore en el
+ * estado. La privada nunca sale del Keystore: el prompt solo la autoriza
+ * y la firma (DER) vuelve al ViewModel en base64 estándar.
+ */
+@Composable
+private fun DeviceSignaturePromptEffect(state: AccountUiState, viewModel: AccountViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val activity = context as? androidx.fragment.app.FragmentActivity
+    LaunchedEffect(state.pendingDeviceSignature?.id) {
+        val pending = state.pendingDeviceSignature ?: return@LaunchedEffect
+        if (activity == null) {
+            viewModel.onDeviceSignatureFailed(
+                "Não foi possível abrir a biometria neste aparelho.",
+            )
+            return@LaunchedEffect
+        }
+        val authenticators = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+        val canAuthenticate = androidx.biometric.BiometricManager.from(activity)
+            .canAuthenticate(authenticators)
+        if (canAuthenticate != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+            viewModel.onDeviceSignatureFailed(
+                "A biometria não está disponível neste aparelho. Autorize o celular " +
+                    "novamente ou use «Esqueci minha senha» na tela de entrada.",
+            )
+            return@LaunchedEffect
+        }
+        val prompt = androidx.biometric.BiometricPrompt(
+            activity,
+            androidx.core.content.ContextCompat.getMainExecutor(activity),
+            object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(
+                    result: androidx.biometric.BiometricPrompt.AuthenticationResult,
+                ) {
+                    val signature = result.cryptoObject?.signature ?: pending.signature
+                    runCatching {
+                        signature.update(pending.payload.toByteArray(Charsets.UTF_8))
+                        signature.sign()
+                    }.onSuccess { derBytes ->
+                        viewModel.onDeviceSignatureReady(
+                            android.util.Base64.encodeToString(derBytes, android.util.Base64.NO_WRAP),
+                        )
+                    }.onFailure {
+                        viewModel.onDeviceSignatureFailed(
+                            "Não foi possível assinar com a biometria. Tente novamente.",
+                        )
+                    }
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    if (errorCode == androidx.biometric.BiometricPrompt.ERROR_USER_CANCELED ||
+                        errorCode == androidx.biometric.BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                    ) {
+                        viewModel.onDeviceSignatureFailed(null)
+                    } else {
+                        viewModel.onDeviceSignatureFailed(
+                            "Não foi possível usar a biometria agora. Tente novamente.",
+                        )
+                    }
+                }
+            },
+        )
+        val promptInfo = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Redefinir senha")
+            .setSubtitle("Confirme sua biometria para assinar a redefinição")
+            .setNegativeButtonText("Cancelar")
+            .setAllowedAuthenticators(authenticators)
+            .build()
+        prompt.authenticate(promptInfo, androidx.biometric.BiometricPrompt.CryptoObject(pending.signature))
+    }
+}
+
+/**
+ * Recuperación de senha, vía A (clave de dispositivo): autorizar este
+ * celular con la sesión viva, ver el estado de la autorización, redefinir
+ * la senha con la biometría y revocar la autorización (con la senha
+ * actual, como manda el endpoint). Sin clave registrada no se ofrece el
+ * reset por biometría: el texto explica las otras vías.
+ */
+@Composable
+private fun DeviceRecoverySection(state: AccountUiState, viewModel: AccountViewModel) {
+    val mine = state.thisDeviceKey
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Recuperação de senha neste celular",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (mine != null) "Autorizado" else "Não autorizado",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (mine != null) {
+                Text(
+                    text = "Este celular está autorizado: se você esquecer a senha, " +
+                        "dá para redefinir aqui com a sua biometria, sem código. " +
+                        "A chave fica guardada no aparelho e a impressão digital " +
+                        "nunca sai dele.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                mine.label?.takeIf { it.isNotBlank() }?.let { label ->
+                    Text(
+                        text = "Aparelho: $label",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Button(
+                    onClick = viewModel::openDeviceResetForm,
+                    enabled = !state.isDeviceResetBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Redefinir senha") }
+                OutlinedButton(
+                    onClick = viewModel::openDeviceRevokeForm,
+                    enabled = !state.isDeviceKeyBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Revogar autorização deste celular") }
+            } else {
+                Text(
+                    text = "Autorize este celular para poder redefinir a senha com a " +
+                        "biometria, sem depender de código. Sem um celular autorizado, " +
+                        "a redefinição por biometria não fica disponível: nesse caso, " +
+                        "use «Esqueci minha senha» na tela de entrada com o código da " +
+                        "verificação em duas etapas ou fale com o suporte.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = viewModel::enrollDeviceKey,
+                    enabled = !state.isDeviceKeyBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (state.isDeviceKeyBusy) {
+                            "Autorizando…"
+                        } else {
+                            "Autorizar este celular para recuperar a senha"
+                        },
+                    )
+                }
+            }
+            if (!state.showDeviceRevokeForm) {
+                state.deviceKeyError?.let { message ->
+                    AppAlertCard(
+                        alert = AlertPresentation.fromMessage(message, title = "Não foi possível concluir"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceResetDialog(
+    isBusy: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (new: String, confirmation: String) -> Unit,
+) {
+    var new by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Redefinir senha") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Escolha a nova senha e confirme com a biometria deste " +
+                        "celular. Ao redefinir, todas as outras sessões da conta são " +
+                        "encerradas e você continua aqui com a senha nova.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                PasswordField(label = "Nova senha", value = new, onValueChange = { new = it })
+                PasswordField(
+                    label = "Confirmar nova senha",
+                    value = confirmation,
+                    onValueChange = { confirmation = it },
+                )
+                errorMessage?.let { message ->
+                    AppAlertCard(
+                        alert = AlertPresentation.fromMessage(message, title = "Confira a senha"),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isBusy,
+                onClick = { onConfirm(new, confirmation) },
+            ) {
+                Text(if (isBusy) "Aguardando biometria…" else "Continuar com a biometria")
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !isBusy, onClick = onDismiss) { Text("Cancelar") }
+        },
+    )
+}
+
+@Composable
+private fun DeviceRevokeDialog(
+    isBusy: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (currentPassword: String) -> Unit,
+) {
+    var current by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Revogar autorização?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Este celular deixa de poder redefinir a senha com a " +
+                        "biometria. Para confirmar, informe a senha atual da conta.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                PasswordField(label = "Senha atual", value = current, onValueChange = { current = it })
+                errorMessage?.let { message ->
+                    AppAlertCard(
+                        alert = AlertPresentation.fromMessage(message, title = "Confira a senha"),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isBusy,
+                onClick = { onConfirm(current) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) {
+                Text(if (isBusy) "Revogando…" else "Revogar autorização")
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !isBusy, onClick = onDismiss) { Text("Voltar") }
         },
     )
 }

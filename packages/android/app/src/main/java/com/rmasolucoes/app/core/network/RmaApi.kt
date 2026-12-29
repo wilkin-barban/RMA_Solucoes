@@ -5,6 +5,7 @@ import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.Header
 import retrofit2.http.Multipart
 import retrofit2.http.POST
@@ -30,6 +31,45 @@ interface RmaApi {
 
     @POST("api/auth/refresh")
     suspend fun refresh(@Body body: RefreshRequest): AuthResponseDto
+
+    // Recuperación de senha (diseño cerrado, diciembre de 2026). Vía A:
+    // clave de dispositivo con biometría — registro, lista, revocación
+    // (con la senha actual en el cuerpo, de ahí el DELETE con body),
+    // desafío de un solo uso y confirmación firmada. Vía B (pública):
+    // e-mail + código MFA/de recuperación → token intermedio → reset.
+    @POST("api/auth/device-keys")
+    suspend fun registerDeviceKey(
+        @Header("Authorization") authorization: String,
+        @Body body: DeviceKeyRegisterRequest,
+    ): DeviceKeyDto
+
+    @GET("api/auth/device-keys")
+    suspend fun deviceKeys(@Header("Authorization") authorization: String): DeviceKeysResponseDto
+
+    @HTTP(method = "DELETE", path = "api/auth/device-keys/{id}", hasBody = true)
+    suspend fun revokeDeviceKey(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+        @Body body: DeviceKeyRevokeRequest,
+    ): AccountSuccessDto
+
+    @POST("api/auth/device-reset/challenge")
+    suspend fun deviceResetChallenge(
+        @Header("Authorization") authorization: String,
+        @Body body: DeviceChallengeRequest,
+    ): DeviceChallengeDto
+
+    @POST("api/auth/device-reset/confirm")
+    suspend fun deviceResetConfirm(
+        @Header("Authorization") authorization: String,
+        @Body body: DeviceResetConfirmRequest,
+    ): AuthResponseDto
+
+    @POST("api/auth/password-reset/verify")
+    suspend fun passwordResetVerify(@Body body: PasswordResetVerifyRequest): PasswordResetVerifyDto
+
+    @POST("api/auth/password-reset")
+    suspend fun passwordReset(@Body body: PasswordResetRequest): AuthResponseDto
 
     @POST("api/auth/logout")
     suspend fun logout(@Body body: LogoutRequest)

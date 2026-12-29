@@ -336,6 +336,27 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun providePasswordRecoveryGateway(
+        api: RmaApi,
+        json: Json,
+    ): com.rmasolucoes.app.core.network.PasswordRecoveryGateway =
+        com.rmasolucoes.app.core.network.RetrofitPasswordRecoveryGateway(api, json)
+
+    @Provides
+    @Singleton
+    fun provideDeviceKeyManager(): com.rmasolucoes.app.data.recovery.DeviceKeyManager =
+        com.rmasolucoes.app.data.recovery.AndroidDeviceKeyManager()
+
+    /** El id de la clave de dispositivo vive junto a la sesión, en su mismo almacén. */
+    @Provides
+    @Singleton
+    fun provideDeviceKeyIdStore(
+        @ApplicationContext context: Context,
+    ): com.rmasolucoes.app.data.recovery.DeviceKeyIdStore =
+        com.rmasolucoes.app.data.recovery.DataStoreDeviceKeyIdStore(context.sessionDataStore)
+
+    @Provides
+    @Singleton
     fun provideBiometricGate(
         @ApplicationContext context: Context,
     ): BiometricGate = DataStoreBiometricGate(context.sessionDataStore) {

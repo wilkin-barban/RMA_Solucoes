@@ -21,7 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -160,7 +162,20 @@ fun CentralNoturnaRoot(
             CircularProgressIndicator()
         }
 
-        is SessionState.SignedOut -> LoginScreen()
+        is SessionState.SignedOut -> {
+            // «Esqueci minha senha» (tras un 429 del login) abre la
+            // recuperación pública (vía B) sobre la misma puerta de
+            // entrada; al confirmarse, la sesión adoptada cambia el
+            // estado a Active y esta pantalla desaparece sola.
+            var showRecovery by remember { mutableStateOf(false) }
+            if (showRecovery) {
+                com.rmasolucoes.app.feature.auth.PasswordRecoveryScreen(
+                    onBack = { showRecovery = false },
+                )
+            } else {
+                LoginScreen(onForgotPasswordClick = { showRecovery = true })
+            }
+        }
 
         is SessionState.Locked -> LockScreen(
             errorMessage = unlockError,
