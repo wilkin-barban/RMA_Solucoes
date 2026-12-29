@@ -70,11 +70,16 @@ fun ClientDetailScreen(
     onBack: () -> Unit,
     clientsViewModel: ClientsViewModel = hiltViewModel(),
     contractsViewModel: ContractsViewModel = hiltViewModel(),
+    accumulatedViewModel: ClientAccumulatedViewModel = hiltViewModel(),
 ) {
     val clientsState by clientsViewModel.uiState.collectAsStateWithLifecycle()
     val contractsState by contractsViewModel.uiState.collectAsStateWithLifecycle()
+    val accumulatedTotals by accumulatedViewModel.totals.collectAsStateWithLifecycle()
 
-    LaunchedEffect(clientId) { contractsViewModel.selectClient(clientId) }
+    LaunchedEffect(clientId) {
+        contractsViewModel.selectClient(clientId)
+        accumulatedViewModel.load(clientId)
+    }
 
     val client = clientsState.clients.firstOrNull { it.id == clientId }
 
@@ -168,6 +173,7 @@ fun ClientDetailScreen(
                     client = client,
                     clientsState = clientsState,
                     contractsState = contractsState,
+                    accumulatedTotals = accumulatedTotals,
                     clientsViewModel = clientsViewModel,
                     contractsViewModel = contractsViewModel,
                     onBack = onBack,
@@ -216,6 +222,7 @@ private fun DetailMain(
     client: ClientDto?,
     clientsState: ClientsUiState,
     contractsState: ContractsUiState,
+    accumulatedTotals: com.rmasolucoes.app.data.history.ClientTotals?,
     clientsViewModel: ClientsViewModel,
     contractsViewModel: ContractsViewModel,
     onBack: () -> Unit,
@@ -276,6 +283,17 @@ private fun DetailMain(
             }
         }
         Spacer(Modifier.height(14.dp))
+        if (client != null && accumulatedTotals != null) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                ClientAccumulatedCard(
+                    totals = accumulatedTotals,
+                    contracts = contractsState.contracts,
+                    ratesByContract = contractsState.ratesByContract,
+                    contractsCount = contractsState.contracts.size,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+        }
         ContractsIntegratedMain(state = contractsState, viewModel = contractsViewModel)
     }
 }
