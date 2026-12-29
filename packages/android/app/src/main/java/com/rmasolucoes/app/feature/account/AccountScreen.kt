@@ -473,7 +473,7 @@ fun AccountScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = viewModel::consumeDeviceResetDone) { Text("Entendido") }
+                Button(onClick = viewModel::consumeDeviceResetDone) { Text("Entendi") }
             },
         )
     }
@@ -510,7 +510,7 @@ fun AccountScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = viewModel::acknowledgeProfileRelogin) { Text("Entendido") }
+                Button(onClick = viewModel::acknowledgeProfileRelogin) { Text("Entendi") }
             },
         )
     }
@@ -527,7 +527,7 @@ fun AccountScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = viewModel::acknowledgeMfaDisabled) { Text("Entendido") }
+                Button(onClick = viewModel::acknowledgeMfaDisabled) { Text("Entendi") }
             },
         )
     }
@@ -544,7 +544,7 @@ fun AccountScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = viewModel::acknowledgePasswordChanged) { Text("Entendido") }
+                Button(onClick = viewModel::acknowledgePasswordChanged) { Text("Entendi") }
             },
         )
     }
