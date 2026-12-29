@@ -233,6 +233,7 @@ local('history',[
 local('parameters',[
  ['parameters-select-client','Selecionar cliente em Parâmetros','Seleciona o cliente da linha para gerenciar seus contratos. Se houver vários clientes, escolha a linha correta.','selecionar cliente em parâmetros|seleccionar cliente en parámetros',repeated()],
  ['parameters-select-contract','Selecionar contrato em Parâmetros','Ativa o contrato escolhido na lista para gerenciar suas vigências. Não modifica o contrato.','selecionar contrato em parâmetros|seleccionar contrato en parámetros',repeated()],
+ ['parameters-accumulated-month','Abrir mês no acumulado do cliente','Abre o fechamento do mês escolhido no painel Acumulado do cliente, no Histórico. Confira o mês na barra antes de abrir.','abrir mes del acumulado del cliente|abrir mês no acumulado',repeated()],
  ['parameters-retry-holiday','Verificar feriados novamente','Repete a verificação de feriados quando a leitura automática falha. Não altera datas cadastradas.','verificar feriados de nuevo']
 ]);
 local('support',[

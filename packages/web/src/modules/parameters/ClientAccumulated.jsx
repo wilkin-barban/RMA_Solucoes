@@ -58,6 +58,7 @@ export default function ClientAccumulated({ clientId, contracts, onOpenMonth }) 
           <button
             key={bucket.month}
             type="button"
+            data-support-target="parameters-accumulated-month"
             className="flex w-full items-center gap-2 text-left"
             onClick={() => openMonth(bucket)}
             aria-label={`Abrir fechamento de ${monthLabel(bucket.month)}`}
