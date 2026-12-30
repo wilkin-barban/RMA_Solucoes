@@ -2,7 +2,7 @@
 
 **Manual de operação da RMA Soluções: clientes, contratos, tarifas, equipamentos, lançamentos, peças, fotos e anexos, fechamento, pagamento, histórico, suporte, mascote e o aplicativo Android.**
 
-**Versão 2.6 · 29 de dezembro de 2026**
+**Versão 2.7 · 30 de dezembro de 2026**
 
 > **Sobre as imagens:** todas as capturas são das telas atuais — do painel web e do aplicativo Android (capítulo 15) —, feitas numa instância de demonstração com dados fictícios: os clientes **Mercado Bom Dia** e **Padaria Aurora** e os valores que aparecem nas telas são os exemplos usados em todo o guia. As imagens antigas, de antes do módulo Suporte e da mascote, foram retiradas para não ensinar uma tela que já não existe.
 
@@ -697,4 +697,4 @@ Hoje, o fechamento pede digitação em duas pontas: os dados da fatura externa (
 
 **Em que pé está:** o desenho está pronto, mas a implantação está **aguardando a definição, junto com o cliente, de como ele quer que esse fluxo funcione** — por onde os PDFs vão chegar, quem envia cada documento e o que conferir antes de o mês fechar. Sem essa definição combinada, **não há data prometida**. Quando a novidade for implantada e testada, os capítulos 7 e 14 serão reescritos e a versão deste guia, atualizada.
 
-*Guia da Central Noturna · Versão 2.5 · 29 de dezembro de 2026. Todas as capturas são do painel atual, com dados demo.*
+*Guia da Central Noturna · Versão 2.7 · 30 de dezembro de 2026. Todas as capturas são do painel atual, com dados demo.*
