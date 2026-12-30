@@ -24,6 +24,8 @@ import com.rmasolucoes.app.data.entries.ClientContext
 import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.data.session.SessionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -106,6 +108,7 @@ class ClosingsViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(ClosingsUiState())
     val uiState: StateFlow<ClosingsUiState> = _uiState.asStateFlow()
+    private var monthLoadJob: Job? = null
 
     fun load() {
         if (_uiState.value.contexts.isNotEmpty()) {
@@ -258,14 +261,24 @@ class ClosingsViewModel @Inject constructor(
         val state = _uiState.value
         val context = state.selectedContext ?: return
         val contract = context.contracts.firstOrNull { it.id == state.selectedContractId } ?: return
-        viewModelScope.launch {
+        val requestedClientId = context.client.id
+        val requestedContractId = contract.id
+        val requestedMonth = state.month
+        monthLoadJob?.cancel()
+        monthLoadJob = viewModelScope.launch {
+            fun stillSelected(): Boolean {
+                val current = _uiState.value
+                return current.selectedClientId == requestedClientId &&
+                    current.selectedContractId == requestedContractId &&
+                    current.month == requestedMonth
+            }
             _uiState.update {
-                it.copy(isRefreshing = refreshing, isLoading = it.monthData == null && !refreshing, errorMessage = null)
+                if (!stillSelected()) it else it.copy(isRefreshing = refreshing, isLoading = it.monthData == null && !refreshing, errorMessage = null)
             }
             try {
-                val load = repository.loadMonth(contract, context.client.name, context.client.cnpj, state.month)
+                val load = repository.loadMonth(contract, context.client.name, context.client.cnpj, requestedMonth)
                 _uiState.update {
-                    it.copy(
+                    if (!stillSelected()) it else it.copy(
                         isLoading = false,
                         isRefreshing = false,
                         monthData = load.data,
@@ -273,7 +286,10 @@ class ClosingsViewModel @Inject constructor(
                         actionAlert = null,
                     )
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
+                if (!stillSelected()) return@launch
                 _uiState.update { it.copy(isRefreshing = false) }
                 showLoadError(error)
             }

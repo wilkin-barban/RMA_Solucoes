@@ -48,6 +48,8 @@ import com.rmasolucoes.app.data.entries.EntriesRepository
 import com.rmasolucoes.app.data.session.SessionManager
 import com.rmasolucoes.app.data.session.SessionStore
 import com.rmasolucoes.app.data.session.StoredSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -111,10 +113,14 @@ class ClosingsViewModelTest {
             ContractDto("ct-1", "cl-1", "HOURLY_FROM_FIRST_VISIT", "VARIABLE"),
         )
 
+        var summaryGate: (suspend (String, String) -> Unit)? = null
+
         override suspend fun contracts(accessToken: String): List<ContractDto> = contractsList
         override suspend fun clients(accessToken: String): List<ClientDto> = clientsList
-        override suspend fun monthSummary(accessToken: String, contractId: String, month: String): MonthSummaryDto =
-            MonthSummaryDto(contractId = contractId, month = month)
+        override suspend fun monthSummary(accessToken: String, contractId: String, month: String): MonthSummaryDto {
+            summaryGate?.invoke(contractId, month)
+            return MonthSummaryDto(contractId = contractId, month = month)
+        }
         override suspend fun radar(accessToken: String): RadarDto = RadarDto()
         override suspend fun inbox(accessToken: String, limit: Int, beforeId: String?): InboxPageDto = InboxPageDto()
         override suspend fun markInboxRead(accessToken: String, id: String): InboxItemDto =
@@ -250,5 +256,46 @@ class ClosingsViewModelTest {
         assertEquals(listOf("cl-1"), state.contexts.map { it.client.id })
         assertEquals("cl-1", state.selectedClientId)
         assertEquals("ct-1", state.selectedContractId)
+    }
+
+    @Test
+    fun `a late month response from another client does not overwrite the selected month`() = runTest(dispatcher) {
+        val dashboard = FakeDashboardGateway().apply {
+            clientsList = listOf(
+                ClientDto("cl-1", "Mercado Bom Dia", "11222333000181"),
+                ClientDto("cl-2", "Padaria Aurora", "99888777000155"),
+            )
+            contractsList = listOf(
+                ContractDto("ct-1", "cl-1", "HOURLY_FROM_FIRST_VISIT", "VARIABLE"),
+                ContractDto("ct-2", "cl-2", "HOURLY_FROM_FIRST_VISIT", "VARIABLE"),
+            )
+        }
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        // Simulate a response that still arrives after the earlier month load was cancelled:
+        // the screen must reject it by its own client/contract/month selection key.
+        dashboard.summaryGate = { contractId, _ ->
+            val gate = gates.getOrPut(contractId) { CompletableDeferred() }
+            try { gate.await() } catch (_: CancellationException) { /* stale server reply continues */ }
+        }
+        val vm = viewModel(dashboard)
+        vm.load()
+        advanceUntilIdle()
+        assertEquals("ct-1", vm.uiState.value.selectedContractId)
+        assertEquals(true, gates.containsKey("ct-1"))
+
+        vm.selectClient("cl-2")
+        advanceUntilIdle()
+        assertEquals("ct-2", vm.uiState.value.selectedContractId)
+        assertEquals(null, vm.uiState.value.monthData)
+
+        gates.getValue("ct-1").complete(Unit)
+        advanceUntilIdle()
+        assertEquals("the late response from ct-1 must not fill the month of ct-2", null, vm.uiState.value.monthData)
+        assertEquals(null, vm.uiState.value.errorMessage)
+
+        gates.getValue("ct-2").complete(Unit)
+        advanceUntilIdle()
+        assertEquals("ct-2", vm.uiState.value.monthData?.contractId)
+        assertEquals("Padaria Aurora", vm.uiState.value.monthData?.clientName)
     }
 }
