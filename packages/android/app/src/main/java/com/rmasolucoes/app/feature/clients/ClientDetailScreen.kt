@@ -80,6 +80,10 @@ fun ClientDetailScreen(
         contractsViewModel.selectClient(clientId)
         accumulatedViewModel.load(clientId)
     }
+    LaunchedEffect(Unit) {
+        clientsViewModel.load()
+        contractsViewModel.refresh()
+    }
 
     val client = clientsState.clients.firstOrNull { it.id == clientId }
 

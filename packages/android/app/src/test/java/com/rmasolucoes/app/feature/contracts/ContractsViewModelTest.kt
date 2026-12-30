@@ -98,16 +98,21 @@ class ContractsViewModelTest {
     }
 
     private class FakeClientsGateway : ClientsGateway {
-        override suspend fun clients(accessToken: String): List<ClientDto> = listOf(
+        var serverClients: List<ClientDto> = listOf(
             ClientDto("c1", "Mercado Bom Dia", "12345678000195"),
             ClientDto("c2", "Padaria Aurora", null),
         )
+        override suspend fun clients(accessToken: String): List<ClientDto> = serverClients
         override suspend fun create(accessToken: String, input: ClientInputDto): ClientDto =
             throw UnsupportedOperationException()
-        override suspend fun update(accessToken: String, id: String, input: ClientUpdateDto): ClientDto =
-            throw UnsupportedOperationException()
-        override suspend fun delete(accessToken: String, id: String) =
-            throw UnsupportedOperationException()
+        override suspend fun update(accessToken: String, id: String, input: ClientUpdateDto): ClientDto {
+            val updated = ClientDto(id, input.name, input.cnpj)
+            serverClients = serverClients.map { if (it.id == id) updated else it }
+            return updated
+        }
+        override suspend fun delete(accessToken: String, id: String) {
+            serverClients = serverClients.filterNot { it.id == id }
+        }
         override suspend fun checkCnpj(accessToken: String, cnpj: String) {}
     }
 
@@ -452,5 +457,36 @@ class ContractsViewModelTest {
         vm.load("B", "2026-12")
         advanceUntilIdle()
         assertEquals("2026-06-01", vm.vigenteDesde.value)
+    }
+
+    @Test
+    fun `renaming or deleting a client updates the contracts client list`() = runTest {
+        val store = FakeStore().apply {
+            saved = StoredSession(
+                accessToken = "access", refreshToken = "refresh",
+                accessExpiresAtEpochSec = Long.MAX_VALUE / 2,
+                userId = "u1", userName = "Ronaldo Mendes", userEmail = "op@example.com",
+                mfaEnabled = false, sessionExpiresAt = null,
+            )
+        }
+        val session = SessionManager(FakeAuthGateway(), store, "Emulator")
+        val clientsGateway = FakeClientsGateway()
+        val clientsRepository = ClientsRepository(clientsGateway, session, FakeClientsCache())
+        val vm = ContractsViewModel(
+            ContractsRepository(FakeContractsGateway(), session),
+            clientsRepository,
+            DashboardRepository(FakeDashboardGateway(), session, FakeDashboardCache()),
+        )
+        advanceUntilIdle()
+        assertEquals("Mercado Bom Dia", vm.uiState.value.selectedClient?.name)
+
+        clientsRepository.update("c1", "Mercado Bom Dia Renomeado", null)
+        advanceUntilIdle()
+        assertEquals("Mercado Bom Dia Renomeado", vm.uiState.value.selectedClient?.name)
+
+        clientsRepository.delete("c1")
+        advanceUntilIdle()
+        assertEquals("c2", vm.uiState.value.selectedClientId)
+        assertEquals("Padaria Aurora", vm.uiState.value.selectedClient?.name)
     }
 }

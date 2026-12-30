@@ -79,7 +79,7 @@ fun ClientWizardScreen(
         onNext = viewModel::advance,
     ) {
         AppAlertDialog(alert = state.alert)
-        if (state.createdClientId != null && state.step >= 2) {
+        if (state.createdClientId != null && state.createdClientName != null && state.step >= 2) {
             WizardInfoBanner(
                 text = "Cliente «${state.createdClientName ?: ""}» já criado — " +
                     if (state.createdContractId != null) {

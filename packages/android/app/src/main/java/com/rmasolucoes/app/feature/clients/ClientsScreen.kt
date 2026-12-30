@@ -72,6 +72,8 @@ fun ClientsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+    LaunchedEffect(Unit) { viewModel.load() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
