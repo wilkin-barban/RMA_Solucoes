@@ -7,6 +7,7 @@ import com.rmasolucoes.app.core.network.ClosingPaymentDto
 import com.rmasolucoes.app.core.network.InvoiceInputDto
 import com.rmasolucoes.app.core.network.PaymentInputDto
 import com.rmasolucoes.app.core.network.SummaryPartDto
+import com.rmasolucoes.app.data.contracts.ContractFormLogic
 import com.rmasolucoes.app.data.entries.EntryFormLogic
 import kotlinx.serialization.Serializable
 import java.time.Instant
@@ -85,9 +86,10 @@ data class ClosingLoad(
     val fromCache: Boolean get() = cachedAtEpochMs != null
 }
 
-/** The invoice form's editable state; money and dates stay in the operator's formats. */
+/** The invoice form's editable state; the total stays as masked money text, dates in the operator's format. */
 data class InvoiceDraft(
     val number: String = "",
+    /** Masked money text (digits are cents), like every money field in the app. */
     val totalText: String = "",
     /** dd/mm/aaaa */
     val issuedBr: String = "",
@@ -97,6 +99,7 @@ data class InvoiceDraft(
 
 /** The payment form's editable state, with the web's two history confirmations. */
 data class PaymentDraft(
+    /** Masked money text (digits are cents), like every money field in the app. */
     val amountText: String = "",
     val payerCnpj: String = "",
     /** dd/mm/aaaa */
@@ -307,53 +310,18 @@ object ClosingLogic {
     // --- Operator formats ------------------------------------------------------
 
     /**
-     * Parses a money amount as the operator types it in pt-BR ("1.789,90",
-     * "1789,90", "1789", "1.789") into integer cents; null when unreadable.
+     * A money text's value in integer cents, or null while the field is
+     * empty: the app's one money mask ([ContractFormLogic.moneyTextToCents]
+     * — the digits ARE the cents), shared with the contract and part
+     * fields. Until the auditoria Android of 30/12/2026 (the H1 sweep)
+     * these two forms parsed free pt-BR text as REAIS, the odd ones out:
+     * the habit the mask teaches elsewhere (typing 178990 for R$ 1.789,90)
+     * would have recorded a hundred times the amount here.
      */
-    fun parseMoneyBr(text: String): Long? {
-        val cleaned = text.trim().removePrefix("R$").trim().replace(" ", "")
-        if (cleaned.isEmpty() || cleaned.any { it.isLetter() }) return null
-        val cents: Long = when {
-            "," in cleaned -> {
-                val intPart = cleaned.substringBeforeLast(",").replace(".", "")
-                val decPart = cleaned.substringAfterLast(",")
-                if (decPart.length !in 1..2 || !decPart.all { it.isDigit() }) return null
-                if (intPart.isNotEmpty() && !intPart.all { it.isDigit() }) return null
-                val reais = if (intPart.isEmpty()) 0L else intPart.toLongOrNull() ?: return null
-                reais * 100 + decPart.padEnd(2, '0').toLong()
-            }
-            "." in cleaned -> {
-                val groups = cleaned.split(".")
-                when {
-                    // Thousands groups: "1.789" or "1.789.900".
-                    groups.size > 1 && groups.first().length in 1..3 &&
-                        groups.drop(1).all { it.length == 3 && it.all { c -> c.isDigit() } } &&
-                        groups.first().all { it.isDigit() } ->
-                        (groups.joinToString("").toLongOrNull() ?: return null) * 100
-                    // A decimal dot: "1789.90".
-                    groups.size == 2 && groups[0].all { it.isDigit() } &&
-                        groups[1].length in 1..2 && groups[1].all { it.isDigit() } -> {
-                        val reais = groups[0].toLongOrNull() ?: return null
-                        reais * 100 + groups[1].padEnd(2, '0').toLong()
-                    }
-                    else -> return null
-                }
-            }
-            else -> {
-                if (!cleaned.all { it.isDigit() }) return null
-                (cleaned.toLongOrNull() ?: return null) * 100
-            }
-        }
-        return cents
-    }
+    fun parseMoneyBr(text: String): Long? = ContractFormLogic.moneyTextToCents(text)
 
-    /** Integer cents -> the field's pt-BR text ("1.789,90", without the R$). */
-    fun formatMoneyBr(cents: Long): String {
-        val absolute = kotlin.math.abs(cents)
-        val grouped = (absolute / 100).toString().reversed().chunked(3).joinToString(".").reversed()
-        val sign = if (cents < 0) "-" else ""
-        return "$sign$grouped,${(absolute % 100).toString().padStart(2, '0')}"
-    }
+    /** Integer cents -> the field's masked text ("1.789,90", without the R$). */
+    fun formatMoneyBr(cents: Long): String = ContractFormLogic.centsToMoneyText(cents)
 
     /** The CNPJ's significant characters (the server normalizes the same way). */
     fun normalizeCnpj(text: String): String =

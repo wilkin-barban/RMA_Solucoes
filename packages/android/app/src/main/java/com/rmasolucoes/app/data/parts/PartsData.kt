@@ -2,6 +2,7 @@ package com.rmasolucoes.app.data.parts
 
 import com.rmasolucoes.app.core.network.PartDto
 import com.rmasolucoes.app.core.network.PartInputDto
+import com.rmasolucoes.app.data.contracts.ContractFormLogic
 import com.rmasolucoes.app.core.network.PartPhotoDto
 import com.rmasolucoes.app.core.network.PartUpdateDto
 import kotlinx.serialization.Serializable
@@ -35,7 +36,7 @@ data class EntryPartsLoad(
     val fromCache: Boolean get() = cachedAtEpochMs != null
 }
 
-/** The part form's editable state; the cost stays in the operator's pt-BR text until sent. */
+/** The part form's editable state; the cost stays as masked money text until sent. */
 data class PartDraft(
     /** The part being edited; null while the form creates a new one. */
     val editingId: String? = null,
@@ -43,51 +44,31 @@ data class PartDraft(
     val editingVersion: Int = 0,
     val name: String = "",
     val equipmentId: String? = null,
-    /** Cost as typed, pt-BR ("99,90"); converted by [PartFormLogic]. */
+    /**
+     * Cost in the app's one money mask (digits are cents: "18000" reads
+     * "180,00"), the same text every other money field carries; converted
+     * by [PartFormLogic].
+     */
     val costText: String = "",
     val notes: String = "",
 )
 
-/** Pure form logic for Peças: pt-BR money text and the payload. JVM-tested. */
+/** Pure form logic for Peças: the payload and the app's money text. JVM-tested. */
 object PartFormLogic {
 
     /**
-     * Parses the operator's money text into integer cents, or null when it
-     * is not a readable amount: "99,90" -> 9990, "99,9" -> 9990,
-     * "1.234,56" -> 123456, "100" -> 10000, "0" -> 0. Thousands dots are
-     * only accepted in proper groups, so a stray dot never changes the value
-     * tenfold by accident.
+     * The cost text's value in integer cents, or null while the field is
+     * empty. The text is the app's one money mask — the digits ARE the
+     * cents, exactly like the contract, invoice and payment fields
+     * ([ContractFormLogic.moneyTextToCents]) — so typing 18000 records
+     * R$ 180,00. Until the auditoria Android of 30/12/2026 (H1) this form
+     * parsed free pt-BR text as REAIS ("18000" = R$ 18.000,00): the habit
+     * every other field teaches silently multiplied a part's cost by 100.
      */
-    fun parseCostToCents(text: String): Long? {
-        val raw = text.trim().removePrefix("R$").trim()
-        if (raw.isEmpty()) return null
-        val normalized = when {
-            raw.contains(",") -> {
-                val parts = raw.split(",")
-                if (parts.size != 2) return null
-                val intPart = parts[0].replace(".", "")
-                val cents = parts[1]
-                if (intPart.isEmpty() || intPart.any { !it.isDigit() }) return null
-                if (cents.isEmpty() || cents.length > 2 || cents.any { !it.isDigit() }) return null
-                // A dotted integer part must be grouped in threes ("1.234", not "12.34").
-                if (parts[0].contains(".") && !Regex("""\d{1,3}(\.\d{3})+""").matches(parts[0])) return null
-                intPart + cents.padEnd(2, '0')
-            }
-            else -> {
-                if (raw.any { !it.isDigit() }) return null
-                raw + "00"
-            }
-        }
-        return normalized.toLongOrNull()?.takeIf { it in 0..100_000_000L }
-    }
+    fun parseCostToCents(text: String): Long? = ContractFormLogic.moneyTextToCents(text)
 
-    /** Integer cents -> the editable pt-BR text without the symbol: 9990 -> "99,90". */
-    fun formatCostText(cents: Long): String {
-        val reais = cents / 100
-        val rest = (cents % 100).toInt()
-        val grouped = reais.toString().reversed().chunked(3).joinToString(".").reversed()
-        return "$grouped,${rest.toString().padStart(2, '0')}"
-    }
+    /** Integer cents -> the editable masked text without the symbol: 9990 -> "99,90". */
+    fun formatCostText(cents: Long): String = ContractFormLogic.centsToMoneyText(cents)
 
     /** First field problem of the draft, in pt-BR, or null when the draft can be sent. */
     fun validationError(draft: PartDraft): String? {
