@@ -1,6 +1,8 @@
 package com.rmasolucoes.app
 
+import android.os.Build
 import android.os.Bundle
+import android.view.View
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -35,6 +37,12 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         forwardInboxFocus(intent)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.O) {
+            // windowLightNavigationBar is an API 27 theme attribute; API 26
+            // gets the same light navigation icons through its platform flag.
+            window.decorView.systemUiVisibility =
+                window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
         setContent {
             CentralNoturnaTheme {
                 val sessionState by rootViewModel.sessionState.collectAsStateWithLifecycle()

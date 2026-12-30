@@ -147,13 +147,6 @@ android {
         // keeps the lint report readable: what remains is real signal.
         disable += "GradleDependency"
         disable += "AndroidGradlePluginVersion"
-        // One known issue, baselined on purpose (see lint-baseline.xml):
-        // themes.xml sets android:windowLightNavigationBar, an API 27
-        // attribute, with minSdk 26; on API 26 the platform ignores it, so
-        // the only cost is cosmetic (no light navigation bar there). Its
-        // real fix (a values-v27 split) is its own change, flagged in the
-        // Fase 5 PR (B-A8) instead of being mixed into the lint adoption.
-        baseline = file("lint-baseline.xml")
     }
 }
 
