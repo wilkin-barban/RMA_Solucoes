@@ -11,7 +11,7 @@
 
 ## Tasks
 
-- [ ] **T1** (S2) — `BE-01` + `BE-02`: validar que `PUT /api/entries/:id` no cambie de cliente y que las piezas exijan equipo vinculado en `entry_equipments`; pruebas TDD de cruce con/sin pieza y equipo no vinculado. — route: inline — commit: — · Risk: item 1 (integridad/cruce de datos).
+- [x] **T1** (S2) — `BE-01` + `BE-02`: validar que `PUT /api/entries/:id` no cambie de cliente y que las piezas exijan equipo vinculado en `entry_equipments`; pruebas TDD de cruce con/sin pieza y equipo no vinculado. — route: inline — commit: `4f0f5a4` · Risk: item 1 (integridad/cruce de datos).
 - [ ] **T2** (S2) — `BE-03`: backup consistente calculando conteos/referencias sobre el snapshot y copiando/concliando fotos contra esas referencias; prueba con escritura concurrente. — route: inline — commit: — · Risk: item 1 (backup/recuperación de datos).
 - [ ] **T3** (S2) — `BE-04`: `reset-data` elimina también adjuntos privados bajo `<photosDir>/<entryId>` con protección de symlinks; prueba con fila y archivo de adjunto. — route: inline — commit: — · Risk: item 1 (borrado de evidencia privada).
 - [ ] **T4** (S2) — `BE-05` + `BE-06`: carreras de alta/baja de adjuntos con cierre o borrado de visita; revalidar mes/visita en transacción `IMMEDIATE`, limpiar archivos y pruebas de concurrencia. — route: inline — commit: — · Risk: item 1 + item 4 (evidencia de mes cerrado/carrera).
@@ -57,3 +57,4 @@
 ## Log
 
 - L1: «Crea una planificación para remediar todos los hallazgos, comenzando desde los críticos hasta los más bajos, trabaja bajo TDD y tienes luz verde para comenzar».
+- L2: T1 verificado: pruebas rojas observadas (PUT cruzado `200` y pieza no vinculada `201`), luego verdes; suite backend+contracts `578/578`, `npm run check:openapi` OK; commit `4f0f5a4`.
