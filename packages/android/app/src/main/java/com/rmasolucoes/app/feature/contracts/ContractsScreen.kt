@@ -358,7 +358,7 @@ private fun IntegratedContractCard(
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = "Vigência ${status.lowercase()}",
+                            text = if (status == "Vigente") "Vigência vigente" else "Vigência encerrada",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = if (status == "Vigente") {
