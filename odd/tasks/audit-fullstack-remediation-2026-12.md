@@ -50,7 +50,7 @@
 - [x] **T37** (S2) — `WEB-10`: actualizar el comentario de `PaymentForm.jsx` al uso actual; verificación de lint/lectura. — route: inline — commit: `dd9b226` · Risk: none.
 - [x] **T38** (S2) — `AND-11`: validar `canonicalPath` bajo `cacheDir/anexos` y rechazar separadores/`..` al cachear adjuntos; prueba de path traversal. — route: inline — commit: `a071bfd` · Risk: item 2 (defensa en profundidad).
 - [x] **T39** (S2) — `AND-15`: aislar `cache.save` con `runCatching`/logueo en Entries y repositorios hermanos para conservar datos de red; pruebas de fallo de almacenamiento. — route: inline — commit: `9937304` · Risk: item 6 (pérdida de respuesta válida).
-- [ ] **T40** (S2) — `AND-16`: escribir PDFs con `withContext(Dispatchers.IO)` y capturar errores en Fechamento/Historial/Cuenta; pruebas/verificación. — route: inline — commit: — · Risk: item 6 (UI congelada/excepción).
+- [x] **T40** (S2) — `AND-16`: escribir PDFs con `withContext(Dispatchers.IO)` y capturar errores en Fechamento/Historial/Cuenta; pruebas/verificación. — route: inline — commit: `ee93589` · Risk: item 6 (UI congelada/excepción).
 - [ ] **T41** (S2) — `AND-17`: fila «Filtros» con altura mínima 48 dp y padding vertical; prueba de touch target. — route: inline — commit: — · Risk: item 6 (accesibilidad).
 - [ ] **T42** (S2) — `AND-18`: resolver `windowLightNavigationBar` en API 26 con recurso/ajuste programático y sin suprimir NewApi; lint/build. — route: inline — commit: — · Risk: item 6 (compatibilidad).
 
@@ -133,3 +133,5 @@
 - L42: T39 verificado: pruebas JVM rojas de fallo de almacenamiento en seis repositorios (`a cache save failure still serves the fresh ...`), verdes con `saveCacheBestEffort` (`data/cache/CacheWrite.kt`, `Log.w` con re-lanzamiento de `CancellationException`) aplicado a Entries, Dashboard, History, Inbox, Parts, Trash, Holidays, Clients (load y refreshSnapshot) y Closings; suite JVM Android completa verde; commit `9937304`. Risk: item 6 (respuesta válida conservada ante fallo de caché).
 
 - Slice 9 boundary (T34–T39): commits `fd549bf..9937304`, 502 inserciones / 37 eliminaciones; próximo slice comienza en T40.
+
+- L43: T40 verificado: prueba JVM roja (`writePdfCacheFile` inexistente) en `PdfCacheTest.kt` para escritura correcta y fallo de almacenamiento reportado sin lanzar; helper `data/cache/PdfCache.kt` escribe con `withContext(Dispatchers.IO)`, re-lanza `CancellationException` y loguea/notifica el fallo; `ClosingsScreen`, `HistoryScreen` y `AccountScreen` dejaron de escribir con `writeBytes` en el composable y reportan fallo/chooser mediante nuevos métodos de sus ViewModels; dirigido verde, suite JVM Android completa verde; commit `ee93589`.
