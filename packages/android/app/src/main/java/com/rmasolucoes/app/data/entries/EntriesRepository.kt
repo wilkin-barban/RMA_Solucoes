@@ -12,6 +12,8 @@ import com.rmasolucoes.app.core.network.EntryInputDto
 import com.rmasolucoes.app.core.network.EntrySaveResultDto
 import com.rmasolucoes.app.core.network.EquipmentDto
 import com.rmasolucoes.app.core.network.NetworkException
+import com.rmasolucoes.app.core.network.RateDto
+import com.rmasolucoes.app.data.contracts.ContractsRepository
 import com.rmasolucoes.app.data.session.SessionManager
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -31,6 +33,14 @@ interface EntriesCacheStore {
 data class ClientContext(
     val client: ClientDto,
     val contracts: List<ContractDto>,
+    /**
+     * Each contract's vigências, read with the contexts (auditoria Android
+     * 30/12/2026, H3): the selectors label contracts by their vigência and
+     * open on the one in force for the month, which takes the rates.
+     * Empty when the read failed — labels and defaults degrade to the
+     * contract alone, never to an error.
+     */
+    val ratesByContract: Map<String, List<RateDto>> = emptyMap(),
 )
 
 /**
@@ -50,6 +60,7 @@ data class ClientContext(
 class EntriesRepository @Inject constructor(
     private val gateway: EntriesGateway,
     private val dashboardGateway: DashboardGateway,
+    private val contractsRepository: ContractsRepository,
     private val sessionManager: SessionManager,
     private val cache: EntriesCacheStore,
 ) {
@@ -66,12 +77,20 @@ class EntriesRepository @Inject constructor(
     suspend fun contexts(): List<ClientContext> {
         val token = sessionManager.validAccessToken()
         val clientsById = dashboardGateway.clients(token).associateBy { it.id }
-        return dashboardGateway.contracts(token)
+        val grouped = dashboardGateway.contracts(token)
             .groupBy { it.clientId }
             .mapNotNull { (clientId, contracts) ->
                 val client = clientsById[clientId] ?: return@mapNotNull null
-                ClientContext(client, contracts.sortedByDescending { it.active })
+                client to contracts.sortedByDescending { it.active }
             }
+        // The contracts' vigências ride along (H3): ratesByContract reads
+        // a failed vigência as empty, so a rates hiccup never fails the
+        // contexts — the selectors just fall back to the contract alone.
+        val rates = contractsRepository.ratesByContract(
+            grouped.flatMap { (_, contracts) -> contracts.map { it.id } },
+        )
+        return grouped
+            .map { (client, contracts) -> ClientContext(client, contracts, rates) }
             .sortedBy { it.client.name.lowercase() }
     }
 

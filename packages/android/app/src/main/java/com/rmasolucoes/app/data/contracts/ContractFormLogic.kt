@@ -288,6 +288,53 @@ object ContractFormLogic {
         return if (lastEnd < today.toString()) "Encerrado" else "Vigente"
     }
 
+    /**
+     * The contract a selector opens on for [monthKey] («2026-12») — the
+     * auditoria Android of 30/12/2026 (H3): the one whose vigência covers
+     * the month, so an encerrado is never the default while a vigente
+     * exists; else the most recently applicable one (its vigência started
+     * latest on or before the month's end); else the one whose vigência
+     * starts soonest; else the list's first. Ties keep the incoming order
+     * (contexts arrive active-first).
+     */
+    fun defaultContractForMonth(
+        contracts: List<ContractDto>,
+        ratesByContract: Map<String, List<RateDto>>,
+        monthKey: String,
+    ): ContractDto? {
+        if (contracts.isEmpty()) return null
+        val monthStart = "$monthKey-01"
+        val monthEnd = java.time.LocalDate.parse(monthStart).plusMonths(1).minusDays(1).toString()
+        fun ratesOf(contract: ContractDto) = ratesByContract[contract.id] ?: emptyList()
+        fun coversMonth(rate: RateDto) =
+            rate.effectiveFrom.isNotBlank() && rate.effectiveFrom <= monthEnd &&
+                (rate.effectiveTo.isNullOrBlank() || rate.effectiveTo >= monthStart)
+        val covering = contracts.filter { contract -> ratesOf(contract).any(::coversMonth) }
+        if (covering.isNotEmpty()) {
+            return covering.maxByOrNull { contract ->
+                ratesOf(contract).filter(::coversMonth).maxOf { it.effectiveFrom }
+            }
+        }
+        val started = contracts.filter { contract ->
+            ratesOf(contract).any { it.effectiveFrom.isNotBlank() && it.effectiveFrom <= monthEnd }
+        }
+        if (started.isNotEmpty()) {
+            return started.maxByOrNull { contract ->
+                ratesOf(contract).filter { it.effectiveFrom.isNotBlank() && it.effectiveFrom <= monthEnd }
+                    .maxOf { it.effectiveFrom }
+            }
+        }
+        val withRates = contracts.filter { contract ->
+            ratesOf(contract).any { it.effectiveFrom.isNotBlank() }
+        }
+        if (withRates.isNotEmpty()) {
+            return withRates.minByOrNull { contract ->
+                ratesOf(contract).filter { it.effectiveFrom.isNotBlank() }.minOf { it.effectiveFrom }
+            }
+        }
+        return contracts.first()
+    }
+
     /** The terms line under a contract, as the web's ContractPanel prints it. */
     fun contractTermsLine(contract: ContractDto): String = when {
         contract.contractType == TYPE_FIXED ->

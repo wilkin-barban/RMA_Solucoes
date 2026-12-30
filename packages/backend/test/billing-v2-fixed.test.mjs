@@ -11,10 +11,18 @@ test('fixed contract includes ordinary visits without limit and charges explicit
     const id = contract.json().id;
     const missing = await app.inject({ method:'POST', url:'/api/entries', headers, payload:entryPayload({ contractId:id }) });
     assert.equal(missing.statusCode,400); assert.equal(missing.json().error,'charge_treatment_required');
+    // No vigência registered yet: the month carries no fee (auditoria
+    // Android 30/12/2026, H2 — the fee is money of the month only when a
+    // vigência covers some day of it).
     const emptySummary = await app.inject({ method:'GET', url:`/api/contracts/${id}/months/2026-10/summary`, headers });
-    assert.equal(emptySummary.json().totals.amountCents,120000);
+    assert.equal(emptySummary.json().totals.amountCents,0);
+    assert.equal(emptySummary.json().breakdown.fixedFeeCents,0);
     const rate = await app.inject({ method:'POST', url:`/api/contracts/${id}/rates`, headers, payload:{ effectiveFrom:'2026-01-01', normalStart:'08:00', normalEnd:'18:00', extraEnd:'22:00', normalRateCents:20000, extraRateCents:28600, specialRateCents:33000, lunchMinutes:60, dinnerMinutes:60 } });
     assert.equal(rate.statusCode,201);
+    // The vigência (from 2026-01-01, open) covers October: the fee is the month's.
+    const coveredSummary = await app.inject({ method:'GET', url:`/api/contracts/${id}/months/2026-10/summary`, headers });
+    assert.equal(coveredSummary.json().totals.amountCents,120000);
+    assert.equal(coveredSummary.json().breakdown.fixedFeeCents,120000);
     for (const date of ['2026-09-02','2026-09-03','2026-09-04']) {
       const entry = await app.inject({ method:'POST', url:'/api/entries', headers, payload:entryPayload({ contractId:id, date, start:'08:00', end:'09:00', chargeTreatment:'INCLUDED' }) });
       assert.equal(entry.statusCode,201); assert.equal(entry.json().chargeTreatment,'INCLUDED');

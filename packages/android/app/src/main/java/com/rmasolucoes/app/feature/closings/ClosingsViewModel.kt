@@ -12,6 +12,7 @@ import com.rmasolucoes.app.core.network.ClosingApiException
 import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.core.network.PaymentInputDto
 import com.rmasolucoes.app.data.closings.ClosingLogic
+import com.rmasolucoes.app.data.contracts.ContractFormLogic
 import com.rmasolucoes.app.data.closings.ClosingMonthData
 import com.rmasolucoes.app.data.closings.ClosingsRepository
 import com.rmasolucoes.app.data.closings.InvoiceDraft
@@ -105,7 +106,11 @@ class ClosingsViewModel @Inject constructor(
             try {
                 val contexts = repository.contexts()
                 val first = contexts.firstOrNull()
-                val contract = first?.contracts?.firstOrNull()
+                // H3: open on the contract in force for the month, never on
+                // an encerrado while a vigente exists.
+                val contract = first?.let {
+                    ContractFormLogic.defaultContractForMonth(it.contracts, it.ratesByContract, _uiState.value.month)
+                }
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -160,7 +165,7 @@ class ClosingsViewModel @Inject constructor(
                 return@launch
             }
             val contract = fallback.contracts.firstOrNull { it.id == state.selectedContractId }
-                ?: fallback.contracts.firstOrNull()
+                ?: ContractFormLogic.defaultContractForMonth(fallback.contracts, fallback.ratesByContract, state.month)
             val selectionKept = kept != null && contract?.id == state.selectedContractId
             _uiState.update {
                 it.copy(
@@ -215,7 +220,9 @@ class ClosingsViewModel @Inject constructor(
 
     fun selectClient(clientId: String) {
         val context = _uiState.value.contexts.firstOrNull { it.client.id == clientId } ?: return
-        val contract = context.contracts.firstOrNull() ?: return
+        val contract = ContractFormLogic.defaultContractForMonth(
+            context.contracts, context.ratesByContract, _uiState.value.month,
+        ) ?: return
         _uiState.update {
             it.copy(selectedClientId = clientId, selectedContractId = contract.id, monthData = null, form = null)
         }
