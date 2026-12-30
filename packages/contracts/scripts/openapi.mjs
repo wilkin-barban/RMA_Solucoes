@@ -789,15 +789,16 @@ const document = {
     post: {
       operationId: 'uploadEntryAttachment',
       summary: 'Attach a photo to an entry',
-      description: 'Multipart upload of a single file field. Only JPEG and PNG are accepted and the type is verified from the file bytes, not the declared type; the limit is 2 MB. The stored filename is generated; the answer filename is the sanitized original name.',
+      description: 'Multipart upload of a single file field. Only JPEG and PNG are accepted and the type is verified from the file bytes, not the declared type; the limit is 2 MB. The stored filename is generated; the answer filename is the sanitized original name. A month whose closing already left DRAFT refuses the upload with 409 closing_closed; reads stay open.',
       requestBody: { required: true, content: { 'multipart/form-data': { schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } } } },
       responses: {
         201: { description: 'Stored attachment', content: { 'application/json': { schema: { type: 'object', required: ['id', 'filename', 'contentType', 'size'], properties: { id: { type: 'string', format: 'uuid' }, filename: { type: 'string' }, contentType: { type: 'string', enum: ['image/jpeg', 'image/png'] }, size: { type: 'integer', minimum: 1 } } } } } },
         400: { description: 'invalid_request or file_required' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found' },
+        409: { description: 'closing_closed: the month of the entry already left DRAFT' },
         413: { description: 'file_too_large: over the 2 MB limit' },
-        415: { description: 'unsupported_media_type: not a JPEG or PNG' }
+        415: { description: 'unsupported_media_type: not a JPEG or PNG upload (file bytes, declared file type, or a non-multipart request)' }
       }
     }
   },
@@ -823,7 +824,8 @@ const document = {
         204: { description: 'Attachment deleted' },
         400: { description: 'invalid_request: an id is not a UUID' },
         401: { description: 'unauthorized' },
-        404: { description: 'not_found' }
+        404: { description: 'not_found' },
+        409: { description: 'closing_closed: the month of the entry already left DRAFT' }
       }
     }
   },
@@ -1056,8 +1058,8 @@ const document = {
     put: {
       operationId: 'registerClosingInvoice',
       summary: 'Register or correct the external invoice of a closing',
-      description: 'Only on a frozen closing (SENT, BILLED or PAID before payment capture rules apply): a draft answers 409 closing_not_frozen and a paid closing answers 409 paid_closing_immutable. An invoice total below the frozen assessed total is refused; a higher total becomes the official document and the answer reports differenceCents and matchesTotal. Omitting dueDate derives it from the contract payment term. A concurrent write answers 503 closing_busy.',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['number', 'totalCents', 'issuedAt'], additionalProperties: false, properties: { number: { type: 'string', minLength: 1, maxLength: 80 }, totalCents: { type: 'integer', minimum: 0 }, issuedAt: { type: 'string', format: 'date' }, dueDate: { type: 'string', format: 'date' } } } } } },
+      description: 'Only on a frozen closing (SENT or BILLED): a draft answers 409 closing_not_frozen and a paid closing answers 409 paid_closing_immutable. An invoice total below the frozen assessed total is recorded as evidence with differenceCents < 0 and matchesTotal false, but it cannot advance the closing: marking it BILLED or paying it answers 409 invoice_below_calculated_total until the invoice matches or exceeds the assessed total. A higher total becomes the official document and the answer reports differenceCents and matchesTotal. Omitting dueDate derives it from the contract payment term. A concurrent write answers 503 closing_busy.',
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['number', 'totalCents', 'issuedAt'], additionalProperties: false, properties: { number: { type: 'string', minLength: 1, maxLength: 200 }, totalCents: { type: 'integer', minimum: 0 }, issuedAt: { type: 'string', format: 'date' }, dueDate: { type: 'string', format: 'date' } } } } } },
       responses: {
         200: { description: 'The registered invoice and its comparison with the frozen total', content: { 'application/json': { schema: { type: 'object', required: ['invoiceNumber', 'invoiceTotalCents', 'invoiceIssuedAt', 'dueDate', 'differenceCents', 'matchesTotal'], properties: { invoiceNumber: { type: 'string' }, invoiceTotalCents: { type: 'integer', minimum: 0 }, invoiceIssuedAt: { type: 'string', format: 'date' }, dueDate: { type: ['string', 'null'], format: 'date' }, differenceCents: { type: ['integer', 'null'] }, matchesTotal: { type: ['boolean', 'null'] } } } } } },
         400: { description: 'invalid_request with the Zod issues, or invalid_payment_term' },

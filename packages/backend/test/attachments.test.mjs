@@ -256,3 +256,24 @@ test('an attachment whose stored file is missing answers not_found instead of 50
     assert.equal(fetched.json().error, 'not_found');
   } finally { await app.close(); rmSync(config.photosDir, { recursive: true, force: true }); }
 });
+
+
+test('attachment upload normalizes multipart failures to documented error codes', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const entry = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    const entryId = entry.json().id;
+    const wrongFormat = await app.inject({ method: 'POST', url: `/api/entries/${entryId}/attachments`, headers, payload: { file: 'not-multipart' } });
+    assert.equal(wrongFormat.statusCode, 415, wrongFormat.body);
+    assert.equal(wrongFormat.json().error, 'unsupported_media_type');
+    const boundary = '----rma-too-large';
+    const oversized = uploadPayload(boundary, Buffer.alloc(2 * 1024 * 1024 + 1, 0x41));
+    const tooLarge = await app.inject({
+      method: 'POST', url: `/api/entries/${entryId}/attachments`, headers: { ...headers, 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: oversized
+    });
+    assert.equal(tooLarge.statusCode, 413, tooLarge.body);
+    assert.equal(tooLarge.json().error, 'file_too_large');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM entry_attachments WHERE entry_id = ?').get(entryId).n, 0);
+  } finally { await app.close(); rmSync(config.photosDir, { recursive: true, force: true }); }
+});

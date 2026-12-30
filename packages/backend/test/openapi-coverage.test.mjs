@@ -85,3 +85,18 @@ test('resource request schemas document client contact fields, category limit an
   assert.equal(contractPut.required, undefined);
   assert.equal(contractPut.properties.paymentTermDays.type, 'integer');
 });
+
+
+test('invoice and attachment contracts match the documented validation timing and errors', async () => {
+  const document = JSON.parse(await readFile(new URL('../../contracts/openapi.json', import.meta.url), 'utf8'));
+  const invoice = document.paths['/api/closings/{id}/invoice'].put;
+  assert.equal(invoice.requestBody.content['application/json'].schema.properties.number.maxLength, 200);
+  assert.match(invoice.description, /below the frozen assessed total is recorded as evidence/);
+  assert.match(invoice.description, /invoice_below_calculated_total/);
+  const upload = document.paths['/api/entries/{id}/attachments'].post;
+  assert.match(upload.responses['409'].description, /closing_closed/);
+  assert.match(upload.responses['413'].description, /file_too_large/);
+  assert.match(upload.responses['415'].description, /unsupported_media_type/);
+  const remove = document.paths['/api/entries/{id}/attachments/{attachmentId}'].delete;
+  assert.match(remove.responses['409'].description, /closing_closed/);
+});

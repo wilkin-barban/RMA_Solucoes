@@ -16,6 +16,14 @@ const safeName = name => String(name).replace(/[^\w.\-]+/g, '_').slice(-80);
 const monthClosed = (db, contractId, date) => Boolean(db.prepare(
   `SELECT 1 FROM monthly_closings WHERE contract_id = ? AND month = ? AND state != 'DRAFT'`
 ).get(contractId, String(date).slice(0, 7)));
+// Fastify multipart reports its own codes (FST_REQ_FILE_TOO_LARGE, FST_INVALID_MULTIPART_CONTENT_TYPE)
+// that client error maps do not know: normalize them to the documented attachment codes.
+const rejectMultipart = (reply, error) => {
+  if (error?.code === 'FST_REQ_FILE_TOO_LARGE' || error?.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send({ error: 'file_too_large' });
+  if (error?.code === 'FST_INVALID_MULTIPART_CONTENT_TYPE') return reply.code(415).send({ error: 'unsupported_media_type' });
+  if (error?.statusCode && error.statusCode < 500) return reply.code(400).send({ error: 'invalid_request' });
+  throw error;
+};
 
 export function registerAttachments(app, { db, config }) {
   app.register(async api => {
@@ -27,11 +35,15 @@ export function registerAttachments(app, { db, config }) {
       const entry = db.prepare('SELECT id, contract_id, date FROM service_entries WHERE id = ?').get(params.data.id);
       if (!entry) return reply.code(404).send({ error: 'not_found' });
       if (monthClosed(db, entry.contract_id, entry.date)) return reply.code(409).send({ error: 'closing_closed' });
-      const file = await request.file({ limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
+      let file;
+      try { file = await request.file({ limits: { fileSize: 2 * 1024 * 1024, files: 1 } }); }
+      catch (error) { return rejectMultipart(reply, error); }
       if (!file) return reply.code(400).send({ error: 'file_required' });
       const extension = allowed[file.mimetype];
       if (!extension) return reply.code(415).send({ error: 'unsupported_media_type' });
-      const buffer = await file.toBuffer();
+      let buffer;
+      try { buffer = await file.toBuffer(); }
+      catch (error) { return rejectMultipart(reply, error); }
       if (buffer.length === 0 || !magic[file.mimetype].every((byte, index) => buffer[index] === byte)) return reply.code(415).send({ error: 'unsupported_media_type' });
       const id = randomUUID();
       const directory = join(config.photosDir, params.data.id);
