@@ -29,7 +29,7 @@ const fleet = [
   { id: 'ice', name: 'Máquina de gelo', category: 'fria' }
 ];
 
-async function mount(run) {
+async function mount(run, { usageGate } = {}) {
   const original = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method ?? 'GET';
@@ -45,7 +45,10 @@ async function mount(run) {
       if (fleet.some(item => item.name === body.name && item.id !== id)) return json({ error: 'equipment_name_duplicated', message: MESSAGE }, 409);
       return json({ id, ...body });
     }
-    if (url.endsWith('/usage')) return json({ ...fleet.find(item => url.includes(item.id)), visits: [] });
+    if (url.endsWith('/usage')) {
+      if (usageGate) await usageGate;
+      return json({ ...fleet.find(item => url.includes(item.id)), visits: [] });
+    }
     if (url.endsWith('/parts')) return json([]);
     return json([]);
   };
@@ -91,4 +94,28 @@ test('B3: renaming an equipment onto a sibling name reads inline in the edit for
     assert.match(alert.textContent, /Já existe um equipamento com este nome neste cliente/);
     assert.equal(node.querySelector('.dialog-panel'), null, 'no modal opens for the duplicate');
   });
+});
+
+test('WEB-01: editing an equipment while its usage loads keeps the typed fields', async () => {
+  let releaseUsage;
+  const usageGate = new Promise(resolve => { releaseUsage = resolve; });
+  await mount(async node => {
+    const edit = [...node.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === 'Editar Máquina de gelo');
+    assert.ok(edit, 'the second equipment offers edit');
+    await act(async () => { edit.click(); await tick(); });
+    const editForm = node.querySelector('#equipment-edit-form');
+    assert.ok(editForm, 'selecting a card renders the edit form before the usage response arrives');
+    const nameInput = [...editForm.querySelectorAll('label')].find(label => label.textContent.trim().startsWith('Nome'))?.querySelector('input');
+    const categorySelect = [...editForm.querySelectorAll('label')].find(label => label.textContent.trim().startsWith('Categoria'))?.querySelector('select');
+    await act(async () => {
+      type(nameInput, 'Geladeira nova');
+      Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set.call(categorySelect, 'other');
+      categorySelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+      await tick();
+    });
+    await act(async () => { releaseUsage(); await settle(); });
+    assert.equal(nameInput.value, 'Geladeira nova', 'the usage response must not overwrite the typed name');
+    assert.equal(categorySelect.value, 'other', 'the usage response must not overwrite the chosen category');
+    assert.equal(node.querySelector('.dialog-panel'), null, 'no error modal appears');
+  }, { usageGate });
 });
