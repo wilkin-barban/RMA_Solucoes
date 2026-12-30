@@ -113,3 +113,29 @@ test('a draft PDF ignores a stale snapshot and uses the live month', async () =>
     assert.equal(pdf.rawPayload.subarray(0, 5).toString(), '%PDF-');
   } finally { await app.close(); }
 });
+
+test('closing history events record the acting user', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const actorId = (await app.inject({ method: 'GET', url: '/api/auth/me', headers })).json().id;
+    await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    const created = await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } });
+    const id = created.json().id;
+    assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'SENT' } })).statusCode, 200);
+    const summary = await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers });
+    const totalCents = summary.json().totals.amountCents;
+    assert.equal((await app.inject({ method: 'PUT', url: `/api/closings/${id}/invoice`, headers, payload: { number: 'INV-ACTOR-1', totalCents, issuedAt: '2026-09-30' } })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'BILLED' } })).statusCode, 200);
+    db.prepare('UPDATE clients SET cnpj = ? WHERE id = (SELECT client_id FROM contracts WHERE id = ?)').run('11222333000181', contractId);
+    const paid = await app.inject({ method: 'POST', url: `/api/closings/${id}/payment`, headers, payload: { amountCents: totalCents, payerCnpj: '11.222.333/0001-81', pixReference: 'PIX-ACTOR-1' } });
+    assert.equal(paid.statusCode, 200, paid.body);
+    const reopened = await app.inject({ method: 'POST', url: `/api/closings/${id}/reopen`, headers, payload: { reason: 'Correção de histórico' } });
+    assert.equal(reopened.statusCode, 200, reopened.body);
+    const events = (await app.inject({ method: 'GET', url: `/api/closings/${id}`, headers })).json().events;
+    assert.deepEqual(events.map(event => event.action), ['CREATE', 'TRANSITION', 'INVOICE_REGISTERED', 'TRANSITION', 'PAYMENT', 'REOPEN']);
+    for (const event of events) {
+      assert.equal(event.actorId, actorId, `${event.action} actorId`);
+      assert.equal(event.actorName, 'Operador', `${event.action} actorName`);
+    }
+  } finally { await app.close(); }
+});
