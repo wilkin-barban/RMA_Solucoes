@@ -39,6 +39,13 @@ const monthClosed = (db, contractId, date) => Boolean(db.prepare(
 const sameClient = (db, entry, equipmentId) => db.prepare(
   'SELECT id FROM equipments WHERE id = ? AND client_id = ?'
 ).get(equipmentId, entry.client_id);
+// A part is installed on a machine that took part in that visit: the link in
+// entry_equipments is the evidence that the machine was really there. Without it
+// the part would add to the month total while leaving the equipment history and
+// deletion/move guards blind to it.
+const linkedToEntry = (db, entryId, equipmentId) => Boolean(db.prepare(
+  'SELECT 1 FROM entry_equipments WHERE entry_id = ? AND equipment_id = ?'
+).get(entryId, equipmentId));
 // The part history is part of the operation, not a best-effort side effect: the audit insert runs
 // inside the same transaction, so a failure rolls the mutation back instead of committing a part
 // with no trace of who created, changed or deleted it.
@@ -187,6 +194,7 @@ export function registerParts(app, { db, config }) {
         if (!entry) return { status: 400, body: { error: 'entry_required' } };
         if (monthClosed(db, entry.contract_id, entry.date)) return { status: 409, body: { error: 'closing_closed' } };
         if (!sameClient(db, entry, parsed.data.equipmentId)) return { status: 400, body: { error: 'equipment_client_mismatch' } };
+        if (!linkedToEntry(db, entry.id, parsed.data.equipmentId)) return { status: 400, body: { error: 'equipment_not_linked' } };
         const id = randomUUID(), timestamp = now();
         db.prepare('INSERT INTO parts (id, client_id, entry_id, equipment_id, name, cost_cents, notes, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
           .run(id, entry.client_id, entry.id, parsed.data.equipmentId, parsed.data.name, parsed.data.costCents, parsed.data.notes ?? null, timestamp, timestamp);
@@ -206,6 +214,7 @@ export function registerParts(app, { db, config }) {
         const entry = entryContext(db, current.entry_id);
         if (monthClosed(db, entry.contract_id, entry.date)) return { status: 409, body: { error: 'closing_closed' } };
         if (!sameClient(db, entry, parsed.data.equipmentId)) return { status: 400, body: { error: 'equipment_client_mismatch' } };
+        if (!linkedToEntry(db, current.entry_id, parsed.data.equipmentId)) return { status: 400, body: { error: 'equipment_not_linked' } };
         const version = Number(current.version ?? 0);
         if (parsed.data.version !== undefined && parsed.data.version !== version) return { status: 409, body: { error: 'part_version_conflict', version } };
         const changed = db.prepare('UPDATE parts SET equipment_id = ?, name = ?, cost_cents = ?, notes = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?')

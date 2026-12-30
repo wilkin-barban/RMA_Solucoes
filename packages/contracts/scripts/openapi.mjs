@@ -742,13 +742,13 @@ const document = {
     put: {
       operationId: 'updateEntry',
       summary: 'Update a service entry',
-      description: 'Same validation and in-transaction calculation as create: moving the visit to a date no schedule covers is rejected with 409 missing_rate_schedule and the stored entry is left untouched. An edit that would land the visit exactly on another visit of the same contract (same date, start, end and attendance type) is refused with 409 duplicate_visit; saving a visit with its own unchanged slot is not a duplicate of itself. The answer carries the recalculated amountCents. A month that already left DRAFT refuses the write (409 closed_month_immutable).',
+      description: 'Same validation and in-transaction calculation as create: moving the visit to a contract of another client is refused with 400 contract_client_mismatch and nothing is written. Moving the visit to a date no schedule covers is rejected with 409 missing_rate_schedule and the stored entry is left untouched. An edit that would land the visit exactly on another visit of the same contract (same date, start, end and attendance type) is refused with 409 duplicate_visit; saving a visit with its own unchanged slot is not a duplicate of itself. The answer carries the recalculated amountCents. A month that already left DRAFT refuses the write (409 closed_month_immutable).',
       requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/EntrySaveInput' } } } },
       responses: {
         200: { description: 'Updated entry with its recalculated amount', content: { 'application/json': { schema: { $ref: '#/components/schemas/EntrySaveResult' } } } },
-        400: { description: 'invalid_request, invalid_holiday, duplicate_equipment, charge_treatment_not_supported, charge_treatment_required or equipment_client_mismatch' },
+        400: { description: 'invalid_request, invalid_holiday, duplicate_equipment, charge_treatment_not_supported, charge_treatment_required, equipment_client_mismatch or contract_client_mismatch' },
         401: { description: 'unauthorized' },
-        404: { description: 'not_found' },
+        404: { description: 'not_found: the entry or destination contract does not exist' },
         409: { description: 'closed_month_immutable, quota_shift_requires_rate, duplicate_visit or missing_rate_schedule' }
       }
     },
@@ -839,11 +839,11 @@ const document = {
     post: {
       operationId: 'createPart',
       summary: 'Add a part (peça) to an entry',
-      description: 'The equipment must belong to the same client as the entry (400 equipment_client_mismatch). Parts always add to the month total, including on visits covered by the included quota. A month whose closing already left DRAFT refuses the write (409 closing_closed). Validation failures answer 400 invalid_request with the Zod issues.',
+      description: 'The equipment must belong to the same client as the entry (400 equipment_client_mismatch) and must be linked to that entry in entry_equipments (400 equipment_not_linked). Parts always add to the month total, including on visits covered by the included quota. A month whose closing already left DRAFT refuses the write (409 closing_closed). Validation failures answer 400 invalid_request with the Zod issues.',
       requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['entryId', 'equipmentId', 'name', 'costCents'], additionalProperties: false, properties: { entryId: { type: 'string', format: 'uuid' }, equipmentId: { type: 'string', format: 'uuid' }, name: { type: 'string', minLength: 1, maxLength: 200 }, costCents: { type: 'integer', minimum: 0 }, notes: { type: 'string', maxLength: 2000 } } } } } },
       responses: {
         201: { description: 'Created part', content: { 'application/json': { schema: { $ref: '#/components/schemas/PartView' } } } },
-        400: { description: 'invalid_request with the Zod issues, entry_required or equipment_client_mismatch' },
+        400: { description: 'invalid_request with the Zod issues, entry_required, equipment_client_mismatch or equipment_not_linked' },
         401: { description: 'unauthorized' },
         409: { description: 'closing_closed: the month of the entry is already closed' }
       }
@@ -854,11 +854,11 @@ const document = {
     put: {
       operationId: 'updatePart',
       summary: 'Update a part (peça)',
-      description: 'Sending version pins the expected revision: a mismatch answers 409 part_version_conflict with the current version in the answer. Omitting version updates unconditionally. A month whose closing already left DRAFT refuses the write (409 closing_closed).',
+      description: 'Sending version pins the expected revision: a mismatch answers 409 part_version_conflict with the current version in the answer. Omitting version updates unconditionally. The equipment must belong to the same client as the entry (400 equipment_client_mismatch) and be linked to the entry in entry_equipments (400 equipment_not_linked). A month whose closing already left DRAFT refuses the write (409 closing_closed).',
       requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['equipmentId', 'name', 'costCents'], additionalProperties: false, properties: { equipmentId: { type: 'string', format: 'uuid' }, name: { type: 'string', minLength: 1, maxLength: 200 }, costCents: { type: 'integer', minimum: 0 }, notes: { type: 'string', maxLength: 2000 }, version: { type: 'integer', minimum: 0 } } } } } },
       responses: {
         200: { description: 'Updated part', content: { 'application/json': { schema: { $ref: '#/components/schemas/PartView' } } } },
-        400: { description: 'invalid_request with the Zod issues, or equipment_client_mismatch' },
+        400: { description: 'invalid_request with the Zod issues, equipment_client_mismatch or equipment_not_linked' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found' },
         409: { description: 'closing_closed or part_version_conflict' }

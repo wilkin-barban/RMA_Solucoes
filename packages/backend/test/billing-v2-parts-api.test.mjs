@@ -8,7 +8,7 @@ const ok = (r, status = 200) => { assert.equal(r.statusCode, status, r.body); re
 
 async function fixture() {
   const ctx = await setup();
-  const entry = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00' })), 201);
+  const entry = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00', equipmentIds: [ctx.equipmentId] })), 201);
   return { ctx, entry };
 }
 
@@ -34,6 +34,24 @@ test('a part requires an existing entry, a machine of the same client and no clo
     assert.equal((await req(ctx, 'DELETE', `/api/parts/${part.id}`)).json().error, 'closing_closed');
     const stored = ok(await req(ctx, 'GET', `/api/parts?entryId=${entry.id}`));
     assert.deepEqual(stored.map(p => p.name), ['Peça válida'], 'rejected writes changed nothing');
+  } finally { await ctx.app.close(); }
+});
+
+test('a part requires the equipment to be linked to its entry', async () => {
+  const { ctx, entry } = await fixture();
+  try {
+    const unlinked = ok(await req(ctx, 'POST', '/api/equipments', { clientId: ctx.clientId, name: 'Máquina sem vínculo', category: 'flow' }), 201);
+    const rejected = await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: unlinked.id, name: 'Peça solta', costCents: 1000 });
+    assert.equal(rejected.statusCode, 400, rejected.body);
+    assert.equal(rejected.json().error, 'equipment_not_linked');
+    assert.equal(ctx.db.prepare('SELECT count(*) AS n FROM parts WHERE entry_id = ?').get(entry.id).n, 0, 'the unlinked part was not stored');
+
+    const part = ok(await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Peça vinculada', costCents: 1000 }), 201);
+    const moved = await req(ctx, 'PUT', `/api/parts/${part.id}`, { equipmentId: unlinked.id, name: 'Peça móvel', costCents: 2000 });
+    assert.equal(moved.statusCode, 400, moved.body);
+    assert.equal(moved.json().error, 'equipment_not_linked');
+    const stored = ok(await req(ctx, 'GET', `/api/parts?entryId=${entry.id}`));
+    assert.deepEqual(stored.map(item => [item.name, item.equipmentId, item.costCents]), [['Peça vinculada', ctx.equipmentId, 1000]]);
   } finally { await ctx.app.close(); }
 });
 

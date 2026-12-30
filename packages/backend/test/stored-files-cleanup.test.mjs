@@ -29,7 +29,7 @@ function photoForm(label) {
 }
 
 async function partWithPhoto(ctx, label) {
-  const entry = await ctx.app.inject({ method: 'POST', url: '/api/entries', headers: ctx.headers, payload: entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00' }) });
+  const entry = await ctx.app.inject({ method: 'POST', url: '/api/entries', headers: ctx.headers, payload: entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00', equipmentIds: [ctx.equipmentId] }) });
   assert.equal(entry.statusCode, 201, entry.body);
   const part = await ctx.app.inject({ method: 'POST', url: '/api/parts', headers: ctx.headers, payload: { entryId: entry.json().id, equipmentId: ctx.equipmentId, name: 'Peça', costCents: 1000 } });
   assert.equal(part.statusCode, 201, part.body);
@@ -92,7 +92,7 @@ test('emptying the trash removes the stored files of purged contracts', async ()
     const liveContract = (await ctx.app.inject({ method: 'POST', url: '/api/contracts', headers: ctx.headers, payload: { clientId: ctx.clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' } })).json();
     const rates = await ctx.app.inject({ method: 'POST', url: `/api/contracts/${liveContract.id}/rates`, headers: ctx.headers, payload: { effectiveFrom: '2026-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 } });
     assert.equal(rates.statusCode, 201, rates.body);
-    const liveEntry = await ctx.app.inject({ method: 'POST', url: '/api/entries', headers: ctx.headers, payload: entryPayload({ contractId: liveContract.id, start: '08:00', end: '09:00' }) });
+    const liveEntry = await ctx.app.inject({ method: 'POST', url: '/api/entries', headers: ctx.headers, payload: entryPayload({ contractId: liveContract.id, start: '08:00', end: '09:00', equipmentIds: [ctx.equipmentId] }) });
     assert.equal(liveEntry.statusCode, 201, liveEntry.body);
     const livePart = await ctx.app.inject({ method: 'POST', url: '/api/parts', headers: ctx.headers, payload: { entryId: liveEntry.json().id, equipmentId: ctx.equipmentId, name: 'Peça viva', costCents: 1000 } });
     assert.equal(livePart.statusCode, 201, livePart.body);

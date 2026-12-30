@@ -205,11 +205,17 @@ export function registerEntries(app, { db }) {
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
       const current = db.prepare('SELECT * FROM service_entries WHERE id = ?').get(params.data.id);
       if (!current) return missing(reply);
+      const currentContract = db.prepare('SELECT client_id FROM contracts WHERE id = ?').get(current.contract_id);
+      if (!currentContract) return missing(reply);
       if (invalidHoliday(db, parsed.data) && !(current.holiday === 1 && current.date === parsed.data.date)) return reply.code(400).send({ error: 'invalid_holiday' });
       if (new Set(parsed.data.equipmentIds).size !== parsed.data.equipmentIds.length) return reply.code(400).send({ error: 'duplicate_equipment' });
       if (closed(db, current.contract_id, current.date) || closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
       const contract = db.prepare('SELECT client_id, contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
       if (!contract) return missing(reply);
+      // A visit belongs to one client: moving it to a contract of another client would
+      // drag its equipment, parts and monthly totals across the tenant boundary. Only
+      // another contract of the same client is a legitimate edit.
+      if (contract.client_id !== currentContract.client_id) return reply.code(400).send({ error: 'contract_client_mismatch' });
       if (contract.contract_type !== 'FIXED_MONTHLY' && (parsed.data.chargeTreatment || (current.contract_id !== parsed.data.contractId && current.charge_treatment))) return reply.code(400).send({ error: 'charge_treatment_not_supported' });
       if (contract.contract_type === 'FIXED_MONTHLY' && !(parsed.data.chargeTreatment ?? (current.contract_id === parsed.data.contractId ? current.charge_treatment : null))) return reply.code(400).send({ error: 'charge_treatment_required' });
       if (equalWindow(parsed.data)) return equalStartEndError(parsed.data.start)(reply);

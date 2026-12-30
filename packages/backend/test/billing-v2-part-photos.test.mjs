@@ -33,7 +33,7 @@ function multipart({ kind = 'BEFORE', filename = 'foto.jpg', contentType = 'imag
 
 async function fixture() {
   const ctx = await setup();
-  const entry = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00' })), 201);
+  const entry = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00', equipmentIds: [ctx.equipmentId] })), 201);
   const part = ok(await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Peça', costCents: 1000 }), 201);
   const upload = (options = {}) => {
     const form = multipart(options);
@@ -120,7 +120,7 @@ test('a photo cannot be read or deleted through another part', async () => {
   const { ctx, entry, part, upload } = await fixture();
   try {
     const photo = ok(await upload(), 201);
-    const otherEntry = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '10:00', end: '11:00' })), 201);
+    const otherEntry = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '10:00', end: '11:00', equipmentIds: [ctx.equipmentId] })), 201);
     const otherPart = ok(await req(ctx, 'POST', '/api/parts', { entryId: otherEntry.id, equipmentId: ctx.equipmentId, name: 'Outra', costCents: 500 }), 201);
     assert.equal((await req(ctx, 'GET', `/api/parts/${otherPart.id}/photos/${photo.id}`)).statusCode, 404);
     assert.equal((await req(ctx, 'DELETE', `/api/parts/${otherPart.id}/photos/${photo.id}`)).statusCode, 404);
@@ -357,7 +357,7 @@ test('a normal-sized photo is accepted and an oversized one is rejected with a m
   const ctx = await setup();
   try {
     const { randomUUID } = await import('node:crypto');
-    const entry = (await ctx.app.inject({ method: 'POST', url: '/api/entries', headers: ctx.headers, payload: { clientUuid: randomUUID(), contractId: ctx.contractId, date: '2026-09-02', attendance: 'BILLED', start: '08:00', end: '09:00', equipmentIds: [], materials: [] } })).json();
+    const entry = (await ctx.app.inject({ method: 'POST', url: '/api/entries', headers: ctx.headers, payload: { clientUuid: randomUUID(), contractId: ctx.contractId, date: '2026-09-02', attendance: 'BILLED', start: '08:00', end: '09:00', equipmentIds: [ctx.equipmentId], materials: [] } })).json();
     const part = (await ctx.app.inject({ method: 'POST', url: '/api/parts', headers: ctx.headers, payload: { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Peça', costCents: 1000 } })).json();
     // A real PNG header followed by padding to ~3 MB: bigger than the old 2 MB global limit, well
     // inside the documented 10 MB per-photo limit.
