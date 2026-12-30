@@ -715,12 +715,12 @@ export function SupportMascot({userId,profileName,module,blocked,onOpenSupport,o
     {!blocked&&readyGuide&&<GuideBeacon key={readyGuide.id} request={readyGuide} module={module} onDock={aimGuide} onDone={endGuide} launcher={launcher} quiet={Boolean(tutorial)}/>}
     {showRadarBlock&&<section className="panel support-nudge support-radar-block" style={radarStyle} ref={advisoryRef} aria-label="Radar de pendências: bloqueio">
       <div className="support-nudge-head">
-        <strong role="status">Radar de pendências</strong>
+        <strong role="status">Radar de pendências · {radar.total}</strong>
         <button data-support-explain="mascot-notice-close" type="button" className="btn" onClick={()=>{setRadarBlockDismissed(true);launcher.current?.focus();}}>Fechar aviso</button>
       </div>
       <RadarItems items={radarBlockingItems} onOpen={radarOpen} clients={clients}/>
       <div className="support-actions">
-        <button data-support-target="support-radar-open" type="button" className="btn" onClick={()=>setRadarExpanded(true)}>Abrir radar</button>
+        <button data-support-target="support-radar-open" type="button" className="btn" aria-label={`Radar de pendências: ${radar.total} ${radar.total===1?'pendência':'pendências'}. Abrir radar`} onClick={()=>setRadarExpanded(true)}>Abrir radar</button>
       </div>
     </section>}
     {showRadar&&!radarExpanded&&!showRadarBlock&&<button type="button" data-support-target="support-radar-open" className="panel support-nudge support-radar-badge" style={radarStyle} ref={advisoryRef} aria-label={`Radar de pendências: ${radar.total} ${radar.total===1?'pendência':'pendências'}. Abrir radar`} onClick={()=>setRadarExpanded(true)}>
