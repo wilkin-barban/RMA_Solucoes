@@ -10,6 +10,7 @@ import com.rmasolucoes.app.data.inbox.InboxCacheStore
 import com.rmasolucoes.app.data.inbox.NotificationSeenStore
 import com.rmasolucoes.app.data.inbox.PostedNotificationCanceller
 import com.rmasolucoes.app.data.parts.PartsCacheStore
+import com.rmasolucoes.app.data.parts.PhotoQueueSessionCleaner
 import com.rmasolucoes.app.data.parts.PhotoQueueStore
 import com.rmasolucoes.app.data.parts.QueuedPhotoFiles
 import com.rmasolucoes.app.data.trash.TrashCacheStore
@@ -68,6 +69,7 @@ class DefaultSessionCleanup @Inject constructor(
     private val holidaysCache: HolidaysCacheStore,
     private val partsCache: PartsCacheStore,
     private val photoQueue: PhotoQueueStore,
+    private val photoQueueSessionCleaner: PhotoQueueSessionCleaner,
     private val queuedPhotoFiles: QueuedPhotoFiles,
     private val inboxCache: InboxCacheStore,
     private val notificationSeen: NotificationSeenStore,
@@ -86,6 +88,7 @@ class DefaultSessionCleanup @Inject constructor(
         runCatching { partsCache.clear() }
         runCatching { inboxCache.clear() }
         runCatching { notificationSeen.clear() }
+        runCatching { photoQueueSessionCleaner.onSessionEnded() }
         runCatching {
             val queued = photoQueue.load()
             queued.forEach { photo -> runCatching { queuedPhotoFiles.delete(photo.id) } }

@@ -6,6 +6,8 @@ import com.rmasolucoes.app.core.network.PartApiException
 import com.rmasolucoes.app.core.network.PartsGateway
 import com.rmasolucoes.app.data.session.SessionManager
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
 import java.util.UUID
 import javax.inject.Inject
+import dagger.Lazy
 import javax.inject.Singleton
 
 /** What one drain pass did, for tests and for the caller's own bookkeeping. */
@@ -39,18 +42,33 @@ data class DrainOutcome(
 @Singleton
 class PhotoUploadManager @Inject constructor(
     private val gateway: PartsGateway,
-    private val sessionManager: SessionManager,
+    private val sessionManager: Lazy<SessionManager>,
     private val store: PhotoQueueStore,
     private val files: QueuedPhotoFiles,
-) {
+) : PhotoQueueSessionCleaner {
 
     private val _queue = MutableStateFlow<List<QueuedPhoto>>(emptyList())
     val queue: StateFlow<List<QueuedPhoto>> = _queue.asStateFlow()
 
     private val mutex = Mutex()
     private var loaded = false
+    private val activeDrains = mutableSetOf<Job>()
+    @Volatile
+    private var sessionEpoch = 0L
 
     internal var nowEpochMs: () -> Long = { System.currentTimeMillis() }
+
+    override suspend fun onSessionEnded() {
+        val drains = synchronized(activeDrains) {
+            sessionEpoch += 1
+            activeDrains.toList().also { activeDrains.clear() }
+        }
+        drains.forEach { it.cancel() }
+        mutex.withLock {
+            _queue.value = emptyList()
+            loaded = false
+        }
+    }
 
     suspend fun ensureLoaded() {
         mutex.withLock {
@@ -129,64 +147,112 @@ class PhotoUploadManager @Inject constructor(
      */
     suspend fun drain(): DrainOutcome {
         ensureLoaded()
-        var uploaded = 0
-        var alreadyThere = 0
-        var parked = 0
-        while (true) {
-            val next = mutex.withLock {
-                val item = PhotoQueueLogic.nextPending(_queue.value) ?: return@withLock null
-                persist(PhotoQueueLogic.markUploading(_queue.value, item.id))
-                _queue.value.first { it.id == item.id }
-            } ?: break
-            val file = files.fileFor(next.id)
-            if (!file.exists()) {
-                mutex.withLock { persist(PhotoQueueLogic.markError(_queue.value, next.id, LOCAL_FILE_MISSING)) }
-                parked++
-                continue
-            }
-            val token = try {
-                sessionManager.validAccessToken()
-            } catch (error: ApiException) {
-                mutex.withLock { persist(PhotoQueueLogic.markRetryable(_queue.value, next.id)) }
-                return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
-            }
-            try {
-                gateway.uploadPhoto(token, next.partId, next.kind, file)
-                mutex.withLock { persist(PhotoQueueLogic.markDone(_queue.value, next.id)) }
-                files.delete(next.id)
-                uploaded++
-            } catch (error: PartApiException) {
-                when {
-                    PhotoQueueLogic.isAlreadyThere(error.code) -> {
-                        // The uncertain upload had in fact arrived: complete, never duplicate.
-                        mutex.withLock { persist(PhotoQueueLogic.markDone(_queue.value, next.id)) }
-                        files.delete(next.id)
-                        alreadyThere++
-                    }
-                    error.httpStatus == 401 -> {
-                        // The session could not be refreshed for this
-                        // upload (audit H-01): the photo is NOT refused by
-                        // the server, it is waiting for a session. Park it
-                        // as retryable and stop the pass; the worker's
-                        // backoff (or the next sign-in) drains it later.
-                        mutex.withLock { persist(PhotoQueueLogic.markRetryable(_queue.value, next.id)) }
-                        return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
-                    }
-                    PhotoQueueLogic.isTerminalRefusal(error.code) || error.httpStatus in 400..499 -> {
-                        mutex.withLock { persist(PhotoQueueLogic.markError(_queue.value, next.id, error.code)) }
-                        parked++
-                    }
-                    else -> {
-                        mutex.withLock { persist(PhotoQueueLogic.markRetryable(_queue.value, next.id)) }
-                        return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
-                    }
+        val job = currentCoroutineContext()[Job]
+        val epoch = sessionEpoch
+        if (job != null) {
+            val registered = synchronized(activeDrains) {
+                if (epoch != sessionEpoch) {
+                    false
+                } else {
+                    activeDrains += job
+                    true
                 }
-            } catch (error: NetworkException) {
-                mutex.withLock { persist(PhotoQueueLogic.markRetryable(_queue.value, next.id)) }
-                return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
             }
+            if (!registered) return DrainOutcome(stoppedEarly = true)
         }
-        return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = false)
+        try {
+            var uploaded = 0
+            var alreadyThere = 0
+            var parked = 0
+            while (true) {
+                val next = mutex.withLock {
+                    if (epoch != sessionEpoch) return@withLock null
+                    val item = PhotoQueueLogic.nextPending(_queue.value) ?: return@withLock null
+                    persist(PhotoQueueLogic.markUploading(_queue.value, item.id))
+                    _queue.value.first { it.id == item.id }
+                }
+                if (next == null) {
+                    if (epoch != sessionEpoch) return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                    break
+                }
+                val file = files.fileFor(next.id)
+                if (!file.exists()) {
+                    if (!persistCurrent(epoch) { PhotoQueueLogic.markError(it, next.id, LOCAL_FILE_MISSING) }) {
+                        return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                    }
+                    parked++
+                    continue
+                }
+                val token = try {
+                    sessionManager.get().validAccessToken()
+                } catch (error: ApiException) {
+                    if (!persistCurrent(epoch) { PhotoQueueLogic.markRetryable(it, next.id) }) {
+                        return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                    }
+                    return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                }
+                if (epoch != sessionEpoch) return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                try {
+                    gateway.uploadPhoto(token, next.partId, next.kind, file)
+                    if (!persistCurrent(epoch) { PhotoQueueLogic.markDone(it, next.id) }) {
+                        return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                    }
+                    files.delete(next.id)
+                    uploaded++
+                } catch (error: PartApiException) {
+                    when {
+                        PhotoQueueLogic.isAlreadyThere(error.code) -> {
+                            // The uncertain upload had in fact arrived: complete, never duplicate.
+                            if (!persistCurrent(epoch) { PhotoQueueLogic.markDone(it, next.id) }) {
+                                return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                            }
+                            files.delete(next.id)
+                            alreadyThere++
+                        }
+                        error.httpStatus == 401 -> {
+                            // The session could not be refreshed for this
+                            // upload (audit H-01): the photo is NOT refused by
+                            // the server, it is waiting for a session. Park it
+                            // as retryable and stop the pass; the worker's
+                            // backoff (or the next sign-in) drains it later.
+                            if (!persistCurrent(epoch) { PhotoQueueLogic.markRetryable(it, next.id) }) {
+                                return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                            }
+                            return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                        }
+                        PhotoQueueLogic.isTerminalRefusal(error.code) || error.httpStatus in 400..499 -> {
+                            if (!persistCurrent(epoch) { PhotoQueueLogic.markError(it, next.id, error.code) }) {
+                                return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                            }
+                            parked++
+                        }
+                        else -> {
+                            if (!persistCurrent(epoch) { PhotoQueueLogic.markRetryable(it, next.id) }) {
+                                return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                            }
+                            return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                        }
+                    }
+                } catch (error: NetworkException) {
+                    if (!persistCurrent(epoch) { PhotoQueueLogic.markRetryable(it, next.id) }) {
+                        return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                    }
+                    return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = true)
+                }
+            }
+            return DrainOutcome(uploaded, alreadyThere, parked, stoppedEarly = false)
+        } finally {
+            if (job != null) synchronized(activeDrains) { activeDrains.remove(job) }
+        }
+    }
+
+    private suspend fun persistCurrent(
+        epoch: Long,
+        transform: (List<QueuedPhoto>) -> List<QueuedPhoto>,
+    ): Boolean = mutex.withLock {
+        if (epoch != sessionEpoch) return@withLock false
+        persist(transform(_queue.value))
+        true
     }
 
     private suspend fun persist(next: List<QueuedPhoto>) {

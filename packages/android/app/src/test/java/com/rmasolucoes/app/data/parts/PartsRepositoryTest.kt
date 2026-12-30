@@ -10,9 +10,12 @@ import com.rmasolucoes.app.core.network.PartInputDto
 import com.rmasolucoes.app.core.network.PartPhotoDto
 import com.rmasolucoes.app.core.network.PartUpdateDto
 import com.rmasolucoes.app.core.network.PartsGateway
+import com.rmasolucoes.app.data.session.SessionCleanup
 import com.rmasolucoes.app.data.session.SessionManager
 import com.rmasolucoes.app.data.session.SessionStore
 import com.rmasolucoes.app.data.session.StoredSession
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,6 +66,8 @@ class PartsRepositoryTest {
         var photosByPart: Map<String, List<PartPhotoDto>> = emptyMap()
         val uploads = mutableListOf<Triple<String, String, String>>()
         var uploadFailure: Exception? = null
+        var uploadGate: CompletableDeferred<Unit>? = null
+        var uploadStarted: CompletableDeferred<Unit>? = null
 
         private fun gate() { failure?.let { throw it } }
 
@@ -103,6 +108,10 @@ class PartsRepositoryTest {
             kind: String,
             file: File,
         ): PartPhotoDto {
+            uploadGate?.let { gate ->
+                uploadStarted?.complete(Unit)
+                gate.await()
+            }
             uploadFailure?.let { throw it }
             uploads += Triple(partId, kind, file.name)
             return PartPhotoDto(id = "ph-${uploads.size}", kind = kind, contentType = "image/jpeg", sizeBytes = file.length())
@@ -210,7 +219,7 @@ class PartsRepositoryTest {
         gateway: FakePartsGateway,
         store: FakeQueueStore = FakeQueueStore(),
         files: FakeFiles = FakeFiles(),
-    ): PhotoUploadManager = PhotoUploadManager(gateway, sessionManager(), store, files)
+    ): PhotoUploadManager = PhotoUploadManager(gateway, dagger.Lazy { sessionManager() }, store, files)
 
     @Test
     fun `enqueue stores the file once and dedupes identical bytes`() = runTest {
@@ -295,6 +304,52 @@ class PartsRepositoryTest {
         val outcome = manager.drain()
         assertEquals(2, outcome.parkedInError)
         assertEquals(2, manager.queue.value.size)
+    }
+
+    @Test
+    fun `logout clears the queue in memory and cancels the active drain before the next login`() = runTest {
+        val gateway = FakePartsGateway()
+        val files = FakeFiles()
+        val store = FakeQueueStore()
+        val sessionStore = FakeStore().apply {
+            saved = StoredSession(
+                accessToken = "access", refreshToken = "refresh",
+                accessExpiresAtEpochSec = Long.MAX_VALUE / 2,
+                userId = "u1", userName = "Ronaldo Mendes", userEmail = "op@example.com",
+                mfaEnabled = false, sessionExpiresAt = null,
+            )
+        }
+        lateinit var manager: PhotoUploadManager
+        val cleanup = object : SessionCleanup {
+            override suspend fun clearBusinessData() {
+                manager.onSessionEnded()
+                val queued = store.load()
+                queued.forEach { files.delete(it.id) }
+                store.save(emptyList())
+            }
+        }
+        val session = SessionManager(FakeAuthGateway(), sessionStore, "Emulator", sessionCleanup = cleanup)
+        manager = PhotoUploadManager(gateway, dagger.Lazy { session }, store, files)
+
+        val previousUserPhoto = manager.enqueue("p-old", "BEFORE", byteArrayOf(1))
+        gateway.uploadGate = CompletableDeferred()
+        gateway.uploadStarted = CompletableDeferred()
+        val drain = launch { runCatching { manager.drain() } }
+        gateway.uploadStarted!!.await()
+
+        session.logout()
+        drain.join()
+
+        assertTrue(manager.queue.value.isEmpty())
+        assertTrue(store.queue.isEmpty())
+        assertTrue(files.contents.isEmpty())
+        assertTrue(gateway.uploads.isEmpty())
+
+        val nextUserPhoto = manager.enqueue("p-new", "BEFORE", byteArrayOf(2))
+        assertEquals(listOf(nextUserPhoto.id), manager.queue.value.map { it.id })
+        assertFalse(manager.queue.value.any { it.partId == "p-old" })
+        assertEquals(listOf(nextUserPhoto.id), store.queue.map { it.id })
+        assertFalse(files.contents.containsKey(previousUserPhoto.id))
     }
 
     @Test

@@ -44,7 +44,9 @@ import com.rmasolucoes.app.data.parts.DataStorePartsCache
 import com.rmasolucoes.app.data.parts.DataStorePhotoQueueStore
 import com.rmasolucoes.app.data.parts.LocalQueuedPhotoFiles
 import com.rmasolucoes.app.data.parts.PartsCacheStore
+import com.rmasolucoes.app.data.parts.PhotoQueueSessionCleaner
 import com.rmasolucoes.app.data.parts.PhotoQueueStore
+import com.rmasolucoes.app.data.parts.PhotoUploadManager
 import com.rmasolucoes.app.data.parts.QueuedPhotoFiles
 import com.rmasolucoes.app.data.session.BusinessCacheFiles
 import com.rmasolucoes.app.data.session.DefaultSessionCleanup
@@ -52,6 +54,7 @@ import com.rmasolucoes.app.data.session.LocalBusinessCacheFiles
 import com.rmasolucoes.app.data.session.SessionCleanup
 import com.rmasolucoes.app.data.session.SessionStore
 import java.io.File
+import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -446,4 +449,12 @@ object AppModule {
             .ifBlank { "Android" }
             .take(120)
     }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class PhotoQueueBindings {
+    @Binds
+    @Singleton
+    abstract fun bindPhotoQueueSessionCleaner(impl: PhotoUploadManager): PhotoQueueSessionCleaner
 }
