@@ -49,7 +49,7 @@
 - [x] **T36** (S2) — `BE-22`: podar `refresh_tokens` expirados/revocados con retención definida y métricas, preservando sesiones activas; prueba. — route: inline — commit: `18fafd4` · Risk: item 1 + item 2 (datos de sesión).
 - [x] **T37** (S2) — `WEB-10`: actualizar el comentario de `PaymentForm.jsx` al uso actual; verificación de lint/lectura. — route: inline — commit: `dd9b226` · Risk: none.
 - [x] **T38** (S2) — `AND-11`: validar `canonicalPath` bajo `cacheDir/anexos` y rechazar separadores/`..` al cachear adjuntos; prueba de path traversal. — route: inline — commit: `a071bfd` · Risk: item 2 (defensa en profundidad).
-- [ ] **T39** (S2) — `AND-15`: aislar `cache.save` con `runCatching`/logueo en Entries y repositorios hermanos para conservar datos de red; pruebas de fallo de almacenamiento. — route: inline — commit: — · Risk: item 6 (pérdida de respuesta válida).
+- [x] **T39** (S2) — `AND-15`: aislar `cache.save` con `runCatching`/logueo en Entries y repositorios hermanos para conservar datos de red; pruebas de fallo de almacenamiento. — route: inline — commit: `9937304` · Risk: item 6 (pérdida de respuesta válida).
 - [ ] **T40** (S2) — `AND-16`: escribir PDFs con `withContext(Dispatchers.IO)` y capturar errores en Fechamento/Historial/Cuenta; pruebas/verificación. — route: inline — commit: — · Risk: item 6 (UI congelada/excepción).
 - [ ] **T41** (S2) — `AND-17`: fila «Filtros» con altura mínima 48 dp y padding vertical; prueba de touch target. — route: inline — commit: — · Risk: item 6 (accesibilidad).
 - [ ] **T42** (S2) — `AND-18`: resolver `windowLightNavigationBar` en API 26 con recurso/ajuste programático y sin suprimir NewApi; lint/build. — route: inline — commit: — · Risk: item 6 (compatibilidad).
@@ -129,3 +129,7 @@
 - L40: T37 verificado: comentario de cabecera de `PaymentForm.jsx` actualizado para reflejar que `modules/Closing.jsx` lo renderiza cuando el cierre está BILLED y mantiene el contrato de props para pruebas/futuros hosts; validación de sintaxis JSX con esbuild verde (cambio sólo de comentario); commit `dd9b226`.
 
 - L41: T38 verificado: prueba JVM roja (`attachmentCacheFile` inexistente) en `AttachmentCacheFileTest.kt` con nombres planos aceptados, traversal/separadores/absolutos rechazados y symlink fuera del caché rechazado; nuevo helper `attachmentCacheFile` en `AttachmentsScreen.kt` valida contra `canonicalFile.parentFile == base.canonicalFile`, la pantalla lo usa antes de escribir los bytes y consume la apertura si el nombre no es un hijo directo; dirigido verde, suite JVM Android completa verde (20s); commit `a071bfd`. Risk: item 2 (escritura de archivo en caché; contención validada).
+
+- L42: T39 verificado: pruebas JVM rojas de fallo de almacenamiento en seis repositorios (`a cache save failure still serves the fresh ...`), verdes con `saveCacheBestEffort` (`data/cache/CacheWrite.kt`, `Log.w` con re-lanzamiento de `CancellationException`) aplicado a Entries, Dashboard, History, Inbox, Parts, Trash, Holidays, Clients (load y refreshSnapshot) y Closings; suite JVM Android completa verde; commit `9937304`. Risk: item 6 (respuesta válida conservada ante fallo de caché).
+
+- Slice 9 boundary (T34–T39): commits `fd549bf..9937304`, 502 inserciones / 37 eliminaciones; próximo slice comienza en T40.
