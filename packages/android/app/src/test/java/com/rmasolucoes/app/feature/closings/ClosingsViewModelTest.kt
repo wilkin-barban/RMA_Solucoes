@@ -7,6 +7,14 @@ import com.rmasolucoes.app.core.network.ClosingDetailDto
 import com.rmasolucoes.app.core.network.ClosingDto
 import com.rmasolucoes.app.core.network.ClosingsGateway
 import com.rmasolucoes.app.core.network.ContractDto
+import com.rmasolucoes.app.core.network.ContractInputDto
+import com.rmasolucoes.app.core.network.ContractsGateway
+import com.rmasolucoes.app.core.network.ContractUpdateDto
+import com.rmasolucoes.app.core.network.EquipmentInputDto
+import com.rmasolucoes.app.core.network.EquipmentListItemDto
+import com.rmasolucoes.app.core.network.RateDto
+import com.rmasolucoes.app.core.network.RateInputDto
+import com.rmasolucoes.app.core.network.RateUpdateDto
 import com.rmasolucoes.app.core.network.CreateClosingInputDto
 import com.rmasolucoes.app.core.network.CreateClosingResultDto
 import com.rmasolucoes.app.core.network.DashboardGateway
@@ -30,6 +38,7 @@ import com.rmasolucoes.app.core.network.RadarDto
 import com.rmasolucoes.app.core.network.ReopenInputDto
 import com.rmasolucoes.app.core.network.TransitionInputDto
 import com.rmasolucoes.app.core.network.TransitionResultDto
+import com.rmasolucoes.app.data.contracts.ContractsRepository
 import com.rmasolucoes.app.data.closings.ClosingMonthData
 import com.rmasolucoes.app.data.closings.ClosingsCacheStore
 import com.rmasolucoes.app.data.closings.ClosingsRepository
@@ -133,6 +142,26 @@ class ClosingsViewModelTest {
         override suspend fun deleteAttachment(accessToken: String, entryId: String, attachmentId: String) {}
     }
 
+
+    /** Vigências for the contexts H3 reads (auditoria Android 30/12/2026): empty unless a test says otherwise. */
+    private class FakeContractsGateway(
+        var ratesByContract: Map<String, List<RateDto>> = emptyMap(),
+    ) : ContractsGateway {
+        override suspend fun contracts(accessToken: String, clientId: String): List<ContractDto> = emptyList()
+        override suspend fun createContract(accessToken: String, input: ContractInputDto) = Unit
+        override suspend fun updateContract(accessToken: String, contractId: String, input: ContractUpdateDto) = Unit
+        override suspend fun deleteContract(accessToken: String, contractId: String) = Unit
+        override suspend fun rates(accessToken: String, contractId: String): List<RateDto> =
+            ratesByContract[contractId] ?: emptyList()
+        override suspend fun createRate(accessToken: String, contractId: String, input: RateInputDto) = Unit
+        override suspend fun updateRate(accessToken: String, contractId: String, rateId: String, input: RateUpdateDto) = Unit
+        override suspend fun deleteRate(accessToken: String, contractId: String, rateId: String) = Unit
+        override suspend fun equipments(accessToken: String, clientId: String): List<EquipmentListItemDto> = emptyList()
+        override suspend fun createEquipment(accessToken: String, input: EquipmentInputDto) = Unit
+        override suspend fun updateEquipment(accessToken: String, equipmentId: String, input: EquipmentInputDto) = Unit
+        override suspend fun deleteEquipment(accessToken: String, equipmentId: String) = Unit
+    }
+
     private class FakeEntriesCache : EntriesCacheStore {
         override suspend fun save(key: String, data: EntriesMonthData, savedAtEpochMs: Long) {}
         override suspend fun load(key: String): Pair<EntriesMonthData, Long>? = null
@@ -172,7 +201,7 @@ class ClosingsViewModelTest {
             )
         }
         val session = SessionManager(FakeAuthGateway(), store, "Emulator")
-        val entries = EntriesRepository(FakeEntriesGateway(), dashboard, session, FakeEntriesCache())
+        val entries = EntriesRepository(FakeEntriesGateway(), dashboard, ContractsRepository(FakeContractsGateway(), session), session, FakeEntriesCache())
         val closings = ClosingsRepository(FakeClosingsGateway(), dashboard, entries, session, FakeClosingsCache())
         return ClosingsViewModel(closings, session)
     }

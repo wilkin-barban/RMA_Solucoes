@@ -392,4 +392,59 @@ class ContractFormLogicTest {
         assertEquals("Outros", ContractFormLogic.equipmentCategoryLabel("other"))
         assertEquals("custom", ContractFormLogic.equipmentCategoryLabel("custom"))
     }
+
+    // ── The selector's default contract (auditoria Android 30/12/2026, H3) ──
+
+    private fun fixed(id: String) = contract(
+        ContractFormLogic.MODE_HOURLY, contractType = "FIXED_MONTHLY", monthlyFeeCents = 150000,
+    ).copy(id = id)
+
+    private fun rateFor(contractId: String, from: String, to: String? = null) =
+        rate(from, to).copy(id = "r-$contractId-$from", contractId = contractId)
+
+    @Test
+    fun `the default contract is the one in force for the month, never an encerrado`() {
+        // The audit's Horizonte: A encerrado in October, B hourly in
+        // November, C in force since December. Opening in December must
+        // land on C even though A comes first in the list.
+        val a = fixed("k-a")
+        val b = contract(ContractFormLogic.MODE_HOURLY).copy(id = "k-b")
+        val c = fixed("k-c")
+        val rates = mapOf(
+            "k-a" to listOf(rateFor("k-a", "2026-08-01", "2026-10-31")),
+            "k-b" to listOf(rateFor("k-b", "2026-11-01", "2026-11-30")),
+            "k-c" to listOf(rateFor("k-c", "2026-12-01")),
+        )
+        val contracts = listOf(a, b, c)
+        assertEquals("k-c", ContractFormLogic.defaultContractForMonth(contracts, rates, "2026-12")?.id)
+        assertEquals("k-b", ContractFormLogic.defaultContractForMonth(contracts, rates, "2026-11")?.id)
+        assertEquals("k-a", ContractFormLogic.defaultContractForMonth(contracts, rates, "2026-09")?.id)
+    }
+
+    @Test
+    fun `without a covering vigência the default is the most recently applicable contract`() {
+        val a = fixed("k-a")
+        val c = fixed("k-c")
+        val rates = mapOf(
+            "k-a" to listOf(rateFor("k-a", "2026-08-01", "2026-10-31")),
+            "k-c" to listOf(rateFor("k-c", "2026-12-01")),
+        )
+        // November sits between the two vigências: A's is the most
+        // recently applicable (it started latest on or before the month).
+        assertEquals(
+            "k-a",
+            ContractFormLogic.defaultContractForMonth(listOf(c, a), rates, "2026-11")?.id,
+        )
+        // Before any vigência: the one that starts soonest.
+        assertEquals(
+            "k-a",
+            ContractFormLogic.defaultContractForMonth(listOf(c, a), rates, "2026-06")?.id,
+        )
+        // No vigências at all: the list order decides (active-first upstream).
+        assertEquals(
+            "k-c",
+            ContractFormLogic.defaultContractForMonth(listOf(c, a), emptyMap(), "2026-12")?.id,
+        )
+        assertNull(ContractFormLogic.defaultContractForMonth(emptyList(), emptyMap(), "2026-12"))
+    }
 }

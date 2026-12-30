@@ -314,11 +314,12 @@ private fun ClosingsContent(
                         isSelected = { it.id == state.selectedContractId },
                         onSelect = { viewModel.selectContract(it.id) },
                         itemLabel = { contract ->
-                            when {
-                                contract.contractType == "FIXED_MONTHLY" -> "Mensal fixo"
-                                contract.billingMode == "RETAINER_WITH_INCLUDED_VISITS" -> "Abono"
-                                else -> "Por hora"
-                            } + if (contract.active) "" else " (inativo)"
+                            // The one contract label of the ficha and the
+                            // Histórico (H3): modality · vigência · fee, so
+                            // two contracts of one modality are told apart.
+                            ContractFormLogic.contractLabel(
+                                contract, context.ratesByContract[contract.id] ?: emptyList(),
+                            ) + if (contract.active) "" else " (inativo)"
                         },
                     )
                 } else {

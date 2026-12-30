@@ -241,7 +241,7 @@ class HistoryViewModelTest {
         }
         val session = SessionManager(FakeAuthGateway(), store, "Emulator")
         val dashboard = FakeDashboardGateway()
-        val entries = EntriesRepository(FakeEntriesGateway(), dashboard, session, FakeEntriesCache())
+        val entries = EntriesRepository(FakeEntriesGateway(), dashboard, ContractsRepository(FakeContractsGateway(), session), session, FakeEntriesCache())
         val historyRepo = HistoryRepository(history, entries, ContractsRepository(FakeContractsGateway(), session), session, FakeHistoryCache())
         val closingsRepo = ClosingsRepository(closings, dashboard, entries, session, FakeClosingsCache())
         return HistoryViewModel(historyRepo, closingsRepo)
