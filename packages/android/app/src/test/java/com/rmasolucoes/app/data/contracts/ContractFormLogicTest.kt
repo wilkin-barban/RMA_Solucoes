@@ -1,5 +1,7 @@
 package com.rmasolucoes.app.data.contracts
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.rmasolucoes.app.core.network.ContractDto
 import com.rmasolucoes.app.core.network.RateDto
 import org.junit.Assert.assertEquals
@@ -35,6 +37,35 @@ class ContractFormLogicTest {
         assertEquals("150,00", type("15000"))
         assertEquals("1.500,00", type("150000"))
         assertEquals("9.999.999,99", type("999999999"))
+    }
+
+    /**
+     * Typing the way a real IME does: each digit lands AT the selection
+     * the mask returned for the previous step. The older typing helper
+     * appended to the text and ignored the returned selection — which
+     * is why it never caught the empty-field permutation below.
+     */
+    private fun typeAtSelection(digits: String): TextFieldValue {
+        var field = TextFieldValue("", TextRange.Zero)
+        for (digit in digits) {
+            val at = field.selection.start
+            val raw = field.text.substring(0, at) + digit + field.text.substring(field.selection.end)
+            field = ContractFormLogic.maskMoneyWithCursor(raw, at + 1)
+        }
+        return field
+    }
+
+    @Test
+    fun `money mask typing from an empty field never permutes digits`() {
+        // The part cost starts empty: "12000" must read "120,00", never
+        // "2.000,01" (the Gboard corruption of the 1.2.9 candidate pass).
+        val field = typeAtSelection("12000")
+        assertEquals("120,00", field.text)
+        assertEquals(field.text.length, field.selection.end)
+        assertEquals("0,01", typeAtSelection("1").text)
+        assertEquals("0,12", typeAtSelection("12").text)
+        assertEquals("1,20", typeAtSelection("120").text)
+        assertEquals("1.500,00", typeAtSelection("150000").text)
     }
 
     @Test

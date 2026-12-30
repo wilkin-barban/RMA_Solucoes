@@ -947,10 +947,12 @@ internal fun MaskedDateField(
  * composable: that local copy desynced from Gboard's composition, the
  * cursor landing behind the last digit so the next digits interleaved
  * («12000» typed, «2.000,01» shown; candidata 1.2.9, pasada visual
- * 30/12/2026), while the same mask fed from the ViewModel's state stayed
- * exact under the same keyboard. The mask itself never changed: each
- * ViewModel's change handler re-derives the text and the selection from
- * the digits typed, exactly like the contract handlers.
+ * 30/12/2026). Each ViewModel's change handler re-derives the text and
+ * the selection from the digits typed, exactly like the contract
+ * handlers — and the mask's cursor mapping also had to learn to
+ * right-align the digit streams (see
+ * [ContractFormLogic.maskMoneyWithCursor]): the wiring alone did not
+ * cure the field that starts empty.
  */
 @Composable
 internal fun MaskedMoneyField(
