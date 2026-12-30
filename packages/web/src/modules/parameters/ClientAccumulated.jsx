@@ -43,7 +43,7 @@ export default function ClientAccumulated({ clientId, contracts, onOpenMonth }) 
   return (
     <div className="panel mb-4 p-4">
       <h2 className="mb-3 text-sm font-semibold text-text">Acumulado do cliente</h2>
-      <div className="mb-3 grid grid-cols-3 gap-2">
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div className="kpi">
           <h3 className="text-xs text-muted">Total fechado</h3>
           <p className="tabular mt-1 text-lg font-semibold">{brl(summary.totalCents)}</p>

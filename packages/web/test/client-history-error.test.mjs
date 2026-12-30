@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
 import { build } from 'esbuild';
 
@@ -105,5 +106,41 @@ test('a failed ClientAccumulated read keeps its panel header, explains the failu
     assert.equal(server.calls, 2, 'retry reads the history again');
     assert.equal(mounted.container.querySelector('[role="alert"]'), null, 'the alert clears after the retry succeeds');
     assert.match(mounted.container.textContent, /Total fechado/, 'the accumulated totals render after the retry');
+  } finally { globalThis.fetch = original; await mounted.unmount(); }
+});
+
+
+test('mobile layout keeps totals readable and touch targets at 44px', async () => {
+  const css = readFileSync('packages/web/src/styles.css', 'utf8');
+  const rule = selector => {
+    const index = css.indexOf(`${selector} {`);
+    assert.notEqual(index, -1, `${selector} rule exists`);
+    return css.slice(index, css.indexOf('}', index));
+  };
+  for (const selector of ['.account-trigger', '.notification-trigger', '.rail-link']) {
+    assert.match(rule(selector), /min-height:\s*(?:var\(--control-h\)|44px)/, `${selector} meets the 44px target`);
+  }
+  for (const selector of ['.account-trigger', '.notification-trigger']) {
+    assert.match(rule(selector), /min-width:\s*(?:var\(--control-h\)|44px)/, `${selector} keeps the icon target wide enough`);
+  }
+  const monthRule = css.match(/\[data-support-target="parameters-accumulated-month"\]\s*\{([^}]*)\}/);
+  assert.ok(monthRule, 'the accumulated month rows have their own target rule');
+  assert.match(monthRule[1], /min-height:\s*(?:var\(--control-h\)|44px)/);
+  assert.match(rule('.kpi'), /min-width:\s*0/);
+  assert.match(rule('.kpi'), /overflow-wrap:\s*anywhere/);
+
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => reply([row]);
+  const mounted = await render(React.createElement(ClientAccumulated, {
+    clientId: 'c1',
+    contracts: [{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }],
+    onOpenMonth() {}
+  }));
+  try {
+    const totals = mounted.container.querySelector('.kpi');
+    assert.ok(totals, 'totals render');
+    assert.match(totals.parentElement.className, /(^|\s)grid-cols-1(\s|$)/, 'mobile totals stack in one column');
+    assert.match(totals.parentElement.className, /(^|\s)sm:grid-cols-3(\s|$)/, 'wider screens still show three totals');
+    assert.equal(mounted.container.querySelector('button[data-support-target="parameters-accumulated-month"]') !== null, true);
   } finally { globalThis.fetch = original; await mounted.unmount(); }
 });
