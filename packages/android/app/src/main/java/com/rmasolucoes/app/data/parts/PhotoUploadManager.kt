@@ -51,6 +51,7 @@ class PhotoUploadManager @Inject constructor(
     val queue: StateFlow<List<QueuedPhoto>> = _queue.asStateFlow()
 
     private val mutex = Mutex()
+    private val drainMutex = Mutex()
     private var loaded = false
     private val activeDrains = mutableSetOf<Job>()
     @Volatile
@@ -147,8 +148,15 @@ class PhotoUploadManager @Inject constructor(
      */
     suspend fun drain(): DrainOutcome {
         ensureLoaded()
-        val job = currentCoroutineContext()[Job]
         val epoch = sessionEpoch
+        return drainMutex.withLock {
+            if (epoch != sessionEpoch) return@withLock DrainOutcome(stoppedEarly = true)
+            drainPass(epoch)
+        }
+    }
+
+    private suspend fun drainPass(epoch: Long): DrainOutcome {
+        val job = currentCoroutineContext()[Job]
         if (job != null) {
             val registered = synchronized(activeDrains) {
                 if (epoch != sessionEpoch) {

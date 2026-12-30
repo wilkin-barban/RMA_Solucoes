@@ -15,7 +15,9 @@ import com.rmasolucoes.app.data.session.SessionManager
 import com.rmasolucoes.app.data.session.SessionStore
 import com.rmasolucoes.app.data.session.StoredSession
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,6 +70,7 @@ class PartsRepositoryTest {
         var uploadFailure: Exception? = null
         var uploadGate: CompletableDeferred<Unit>? = null
         var uploadStarted: CompletableDeferred<Unit>? = null
+        var uploadCalls: Int = 0
 
         private fun gate() { failure?.let { throw it } }
 
@@ -108,6 +111,7 @@ class PartsRepositoryTest {
             kind: String,
             file: File,
         ): PartPhotoDto {
+            uploadCalls += 1
             uploadGate?.let { gate ->
                 uploadStarted?.complete(Unit)
                 gate.await()
@@ -361,5 +365,29 @@ class PartsRepositoryTest {
         manager.discardPart("p-1")
         assertEquals(listOf("p-2"), manager.queue.value.map { it.partId })
         assertEquals(1, files.contents.size)
+    }
+
+    @Test
+    fun `concurrent drains upload each pending photo only once`() = runTest {
+        val gateway = FakePartsGateway()
+        val files = FakeFiles()
+        val manager = manager(gateway, files = files)
+        manager.enqueue("p-1", "BEFORE", byteArrayOf(1))
+        gateway.uploadGate = CompletableDeferred()
+        gateway.uploadStarted = CompletableDeferred()
+        val first = async { manager.drain() }
+        gateway.uploadStarted!!.await()
+        val second = async { manager.drain() }
+        repeat(20) { yield() }
+        val callsWhileFirstHeld = gateway.uploadCalls
+        gateway.uploadGate!!.complete(Unit)
+        val firstOutcome = first.await()
+        val secondOutcome = second.await()
+
+        assertEquals(1, callsWhileFirstHeld)
+        assertEquals(1, gateway.uploads.size)
+        assertEquals(1, firstOutcome.uploaded + secondOutcome.uploaded)
+        assertTrue(manager.queue.value.isEmpty())
+        assertTrue(files.contents.isEmpty())
     }
 }
