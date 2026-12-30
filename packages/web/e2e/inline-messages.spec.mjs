@@ -52,11 +52,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await page.setViewportSize(viewport);
     await login(page);
     await page.getByRole('button', { name: 'Parâmetros' }).click();
+    const openCreate = page.getByRole('button', { name: 'Criar cliente', exact: true });
     const name = page.locator('#client-name');
     const cnpj = page.locator('#client-cnpj');
-    const add = page.getByRole('button', { name: 'Adicionar', exact: true });
+    const add = page.getByRole('button', { name: 'Salvar cliente', exact: true });
 
     // Invalid CNPJ: field error as a danger panel under the field.
+    await openCreate.click();
     await name.fill('ZZZ Mensagem QA');
     await cnpj.fill('94382967000121');
     await add.click();
@@ -70,6 +72,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await cnpj.fill(validCnpj);
     await add.click();
     await expect(page.getByText('ZZZ Mensagem QA').first()).toBeVisible();
+    await openCreate.click();
     await name.fill('ZZZ Outro QA');
     await cnpj.fill(validCnpj);
     await add.click();
