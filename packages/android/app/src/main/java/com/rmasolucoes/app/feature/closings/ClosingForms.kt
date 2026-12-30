@@ -33,6 +33,7 @@ import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.ClosingErrorMessages
 import com.rmasolucoes.app.data.closings.ClosingLogic
 import com.rmasolucoes.app.feature.entries.MaskedDateField
+import com.rmasolucoes.app.feature.entries.MaskedMoneyField
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.AppAlertKind
@@ -155,15 +156,17 @@ private fun InvoiceForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
             onValueChange = { viewModel.updateInvoiceDraft(draft.copy(number = it)) },
             enabled = !form.isSaving,
         )
-        FormField(
+        // The app's one money mask (digits are cents), like every other
+        // amount in the app — never free pt-BR text again (H1 sweep).
+        MaskedMoneyField(
             label = "Total da fatura (R$)",
             value = draft.totalText,
             onValueChange = { viewModel.updateInvoiceDraft(draft.copy(totalText = it)) },
             enabled = !form.isSaving,
-            keyboardType = KeyboardType.Decimal,
             supportingText = "Se ficar abaixo do total apurado (${data?.let { BrFormat.brl(it.totalCents) } ?: ""}), " +
                 "o fechamento não pode ser faturado nem pago. Acima, a fatura é o documento oficial.",
         )
+        Spacer(Modifier.height(10.dp))
         MaskedDateField(
             label = "Emissão (dia/mês/ano)",
             value = draft.issuedBr,
@@ -313,13 +316,15 @@ private fun PaymentForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
             )
         }
 
-        FormField(
+        // The app's one money mask (digits are cents), like every other
+        // amount in the app — never free pt-BR text again (H1 sweep).
+        MaskedMoneyField(
             label = "Valor recebido (R$)",
             value = draft.amountText,
             onValueChange = { viewModel.updatePaymentDraft(draft.copy(amountText = it)) },
             enabled = !form.isSaving,
-            keyboardType = KeyboardType.Decimal,
         )
+        Spacer(Modifier.height(10.dp))
         FormField(
             label = "CNPJ de quem pagou",
             value = draft.payerCnpj,

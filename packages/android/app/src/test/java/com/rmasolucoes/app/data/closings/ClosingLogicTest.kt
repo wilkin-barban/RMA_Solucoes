@@ -105,10 +105,15 @@ class ClosingLogicTest {
     fun invoiceDraftMatchesOnlyTheRegisteredInvoice() {
         val closing = registeredClosing()
         assertTrue(ClosingLogic.invoiceDraftMatchesRegistered(registeredDraft(), closing))
-        // The number is compared trimmed, the total by value, not by text.
+        // The number is compared trimmed; the total by value — the field's
+        // text is the canonical masked form, so the prefill of the
+        // registered total (formatMoneyBr) matches it exactly.
         assertTrue(
             ClosingLogic.invoiceDraftMatchesRegistered(
-                registeredDraft().copy(number = "  NF-100 ", totalText = "2190"),
+                registeredDraft().copy(
+                    number = "  NF-100 ",
+                    totalText = ClosingLogic.formatMoneyBr(219_000),
+                ),
                 closing,
             ),
         )
@@ -247,22 +252,20 @@ class ClosingLogicTest {
     // --- Operator formats ------------------------------------------------------------
 
     @Test
-    fun moneyParsesTheOperatorFormats() {
+    fun moneyParsesTheMaskedTextDigitsAsCents() {
+        // The app's one money mask (auditoria Android 30/12/2026, H1 sweep):
+        // the field's text is the masked form and its digits ARE the cents,
+        // exactly like the contract and part fields — typing 178990 lands as
+        // "1.789,90" and reads back as R$ 1.789,90, never a hundred times it.
         assertEquals(178_990L, ClosingLogic.parseMoneyBr("1.789,90"))
-        assertEquals(178_990L, ClosingLogic.parseMoneyBr("1789,90"))
-        assertEquals(178_990L, ClosingLogic.parseMoneyBr("1789,9"))
-        assertEquals(178_900L, ClosingLogic.parseMoneyBr("1789"))
-        assertEquals(178_900L, ClosingLogic.parseMoneyBr("1.789"))
-        assertEquals(178_990L, ClosingLogic.parseMoneyBr("1789.90"))
         assertEquals(0L, ClosingLogic.parseMoneyBr("0,00"))
         assertEquals(5L, ClosingLogic.parseMoneyBr("0,05"))
         assertNull(ClosingLogic.parseMoneyBr(""))
         assertNull(ClosingLogic.parseMoneyBr("abc"))
-        assertNull(ClosingLogic.parseMoneyBr("1,234"))
-        assertNull(ClosingLogic.parseMoneyBr("12.34.56"))
         assertEquals("1.789,90", ClosingLogic.formatMoneyBr(178_990))
         assertEquals("2.190,00", ClosingLogic.formatMoneyBr(219_000))
         assertEquals("0,05", ClosingLogic.formatMoneyBr(5))
+        assertEquals("0,00", ClosingLogic.formatMoneyBr(0))
     }
 
     @Test
