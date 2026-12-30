@@ -19,8 +19,12 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -46,6 +50,7 @@ class UpdateDownloadTask @Inject constructor(
     private val downloader: UpdateDownloader,
     private val store: UpdateDownloadStore,
 ) {
+    private val attemptMutex = Mutex()
 
     suspend fun run(
         context: Context,
@@ -56,11 +61,34 @@ class UpdateDownloadTask @Inject constructor(
         expectedSha256: String?,
         expectedSizeBytes: Long?,
         onProgress: (Int) -> Unit,
+    ) = runIn(
+        dir = updateApkDir(context),
+        versionCode = versionCode,
+        versionName = versionName,
+        notes = notes,
+        downloadUrl = downloadUrl,
+        expectedSha256 = expectedSha256,
+        expectedSizeBytes = expectedSizeBytes,
+        onProgress = onProgress,
+    )
+
+    internal suspend fun runIn(
+        dir: File,
+        versionCode: Int,
+        versionName: String,
+        notes: String?,
+        downloadUrl: String,
+        expectedSha256: String?,
+        expectedSizeBytes: Long?,
+        onProgress: (Int) -> Unit = {},
+        download: suspend (String, File, (Long, Long?) -> Unit) -> String = downloader::download,
     ) {
-        val dir = updateApkDir(context)
         val finalName = updateApkFileName(versionName)
         val finalFile = File(dir, finalName)
-        val partFile = File(dir, "$finalName.part")
+        val attemptId = UUID.randomUUID().toString()
+        // Each attempt owns its temporary file, so a cancelled or superseded worker can never
+        // delete or rename bytes another attempt is still writing.
+        val partFile = File(dir, "$finalName.$attemptId.part")
         val baseRecord = UpdateDownloadRecord(
             versionCode = versionCode,
             versionName = versionName,
@@ -69,33 +97,46 @@ class UpdateDownloadTask @Inject constructor(
             sizeBytes = expectedSizeBytes,
             phase = UpdatePhase.DOWNLOADING,
             fileName = finalName,
+            attemptId = attemptId,
         )
-        store.save(baseRecord)
-        val actualSha256 = try {
-            downloader.download(downloadUrl, partFile) { downloaded, total ->
-                UpdateDownloadLogic.progressPercent(downloaded, total)?.let(onProgress)
+        attemptMutex.withLock { store.save(baseRecord) }
+        try {
+            val actualSha256 = try {
+                download(downloadUrl, partFile) { downloaded, total ->
+                    UpdateDownloadLogic.progressPercent(downloaded, total)?.let(onProgress)
+                }
+            } catch (error: CancellationException) {
+                // Cancellation is not a transfer outcome: leave the record alone and keep the
+                // newer attempt's state untouched.
+                throw error
+            } catch (error: Exception) {
+                attemptMutex.withLock {
+                    store.saveIfAttempt(baseRecord.copy(phase = UpdatePhase.FAILED_DOWNLOAD))
+                }
+                return
             }
-        } catch (error: Exception) {
-            partFile.delete()
-            store.save(baseRecord.copy(phase = UpdatePhase.FAILED_DOWNLOAD))
-            return
+            attemptMutex.withLock {
+                val current = store.record.first()
+                if (current?.attemptId != attemptId || current.versionCode != versionCode) return@withLock
+                if (!UpdateDownloadLogic.hashMatches(actualSha256, expectedSha256)) {
+                    // Not the file the server announced: the bytes are discarded
+                    // and logged, and no surface will ever offer to install them.
+                    android.util.Log.w(TAG, "Update APK discarded: SHA-256 mismatch for $versionName")
+                    finalFile.delete()
+                    store.saveIfAttempt(baseRecord.copy(phase = UpdatePhase.FAILED_HASH))
+                    return@withLock
+                }
+                dir.mkdirs()
+                if (finalFile.exists()) finalFile.delete()
+                if (!partFile.renameTo(finalFile)) {
+                    partFile.copyTo(finalFile, overwrite = true)
+                    partFile.delete()
+                }
+                store.saveIfAttempt(baseRecord.copy(phase = UpdatePhase.READY))
+            }
+        } finally {
+            if (partFile.exists()) partFile.delete()
         }
-        if (!UpdateDownloadLogic.hashMatches(actualSha256, expectedSha256)) {
-            // Not the file the server announced: the bytes are discarded
-            // and logged, and no surface will ever offer to install them.
-            android.util.Log.w(TAG, "Update APK discarded: SHA-256 mismatch for $versionName")
-            partFile.delete()
-            finalFile.delete()
-            store.save(baseRecord.copy(phase = UpdatePhase.FAILED_HASH))
-            return
-        }
-        dir.mkdirs()
-        if (finalFile.exists()) finalFile.delete()
-        if (!partFile.renameTo(finalFile)) {
-            partFile.copyTo(finalFile, overwrite = true)
-            partFile.delete()
-        }
-        store.save(baseRecord.copy(phase = UpdatePhase.READY))
     }
 
     /** Drops a recorded download and its file (retry from scratch, cleanup). */
@@ -103,7 +144,10 @@ class UpdateDownloadTask @Inject constructor(
         val record = store.record.first() ?: return
         val dir = updateApkDir(context)
         File(dir, record.fileName).delete()
-        File(dir, "${record.fileName}.part").delete()
+        dir.listFiles()?.filter { file ->
+            file.name == "${record.fileName}.part" ||
+                (file.name.startsWith("${record.fileName}.") && file.name.endsWith(".part"))
+        }?.forEach { it.delete() }
         store.clear()
     }
 

@@ -17,6 +17,12 @@ import kotlinx.coroutines.flow.map
 interface UpdateDownloadStore {
     val record: Flow<UpdateDownloadRecord?>
     suspend fun save(record: UpdateDownloadRecord)
+
+    /**
+     * Replaces the current record only when it still belongs to the same attempt and version.
+     * A worker that was replaced or cancelled must never overwrite the state of a newer attempt.
+     */
+    suspend fun saveIfAttempt(record: UpdateDownloadRecord): Boolean
     suspend fun clear()
 
     /**
@@ -47,6 +53,7 @@ class DataStoreUpdateDownloadStore(
             sizeBytes = prefs[KEY_SIZE_BYTES],
             phase = phase,
             fileName = fileName,
+            attemptId = prefs[KEY_ATTEMPT_ID],
         )
     }
 
@@ -59,7 +66,27 @@ class DataStoreUpdateDownloadStore(
             record.sizeBytes?.let { prefs[KEY_SIZE_BYTES] = it } ?: prefs.remove(KEY_SIZE_BYTES)
             prefs[KEY_PHASE] = record.phase.name
             prefs[KEY_FILE_NAME] = record.fileName
+            record.attemptId?.let { prefs[KEY_ATTEMPT_ID] = it } ?: prefs.remove(KEY_ATTEMPT_ID)
         }
+    }
+
+    override suspend fun saveIfAttempt(record: UpdateDownloadRecord): Boolean {
+        var saved = false
+        dataStore.edit { prefs ->
+            val attempt = record.attemptId
+            if (attempt != null && prefs[KEY_ATTEMPT_ID] == attempt && prefs[KEY_VERSION_CODE] == record.versionCode) {
+                prefs[KEY_VERSION_CODE] = record.versionCode
+                prefs[KEY_VERSION_NAME] = record.versionName
+                record.notes?.let { prefs[KEY_NOTES] = it } ?: prefs.remove(KEY_NOTES)
+                record.sha256?.let { prefs[KEY_SHA256] = it } ?: prefs.remove(KEY_SHA256)
+                record.sizeBytes?.let { prefs[KEY_SIZE_BYTES] = it } ?: prefs.remove(KEY_SIZE_BYTES)
+                prefs[KEY_PHASE] = record.phase.name
+                prefs[KEY_FILE_NAME] = record.fileName
+                prefs[KEY_ATTEMPT_ID] = attempt
+                saved = true
+            }
+        }
+        return saved
     }
 
     override val installAttemptedVersionCode: Flow<Int?> =
@@ -82,6 +109,7 @@ class DataStoreUpdateDownloadStore(
             prefs.remove(KEY_SIZE_BYTES)
             prefs.remove(KEY_PHASE)
             prefs.remove(KEY_FILE_NAME)
+            prefs.remove(KEY_ATTEMPT_ID)
         }
     }
 
@@ -93,6 +121,7 @@ class DataStoreUpdateDownloadStore(
         val KEY_SIZE_BYTES = longPreferencesKey("update_download_size_bytes")
         val KEY_PHASE = stringPreferencesKey("update_download_phase")
         val KEY_FILE_NAME = stringPreferencesKey("update_download_file_name")
+        val KEY_ATTEMPT_ID = stringPreferencesKey("update_download_attempt_id")
         val KEY_INSTALL_ATTEMPTED = intPreferencesKey("update_install_attempted_version_code")
     }
 }
