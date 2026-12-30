@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Empty } from '../../components/State.jsx';
 import { formatCnpj } from '../../api.js';
+import { fieldAttrs, fieldError } from './clientFormFields.jsx';
 
 // Accent-insensitive, by name or CNPJ (auditoria final 17/12: 19 clientes sem
 // busca). Exported so the reading is testable without mounting the panel.
@@ -15,23 +16,12 @@ export const filterClients = (clients, query) => {
     || (phoneDigits && String(client.whatsapp ?? '').replace(/\D/g, '').includes(phoneDigits)));
 };
 
-const fieldAttrs = (error, field, alertId) => error?.field === field ? { 'aria-invalid': true, 'aria-describedby': alertId } : {};
-const fieldError = (error, field, id) => error && error.field === field
-  ? <span id={id} role="alert" className="mt-1 inline-message inline-message--danger">{error.message}</span>
-  : null;
-
 export default function ClientPanel({
   clients,
   clientId,
   editing,
   saving,
-  creating,
-  createError,
   editError,
-  newName,
-  newCnpj,
-  newEndereco,
-  newWhatsapp,
   onSelect,
   onStartEdit,
   onChangeName,
@@ -41,11 +31,7 @@ export default function ClientPanel({
   onSave,
   onCancelEdit,
   onDelete,
-  onNewNameChange,
-  onNewCnpjChange,
-  onNewEnderecoChange,
-  onNewWhatsappChange,
-  onCreate
+  onOpenCreate
 }) {
   const groups = new Map();
   for (const client of clients ?? []) {
@@ -63,9 +49,11 @@ export default function ClientPanel({
     : [...(clients ?? []).filter(client => client.id === clientId), ...found];
   return (
     <div className="panel client-panel p-4">
-      <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-line-soft pb-2">
+      <div className="mb-3 flex items-center justify-between gap-2 border-b border-line-soft pb-2">
         <h2 className="text-sm font-semibold text-text">Clientes</h2>
-        <span className="text-xs text-muted">Selecione para gerenciar</span>
+        <button data-support-target="parameters-add-client" className="btn btn-primary text-xs" type="button" onClick={onOpenCreate}>
+          Criar cliente
+        </button>
       </div>
       {duplicates.length > 0 && <div role="alert" className="mb-3 inline-message inline-message--warn">
         <p>CNPJ duplicado: confirme os dados de cada cliente e edite o CNPJ somente após decidir a correção. Nenhum dado foi alterado automaticamente.</p>
@@ -201,37 +189,6 @@ export default function ClientPanel({
         )}
       </ul>
 
-      <form onSubmit={onCreate} className="client-create-form border-t border-line-soft pt-3" noValidate>
-        {fieldError(createError, undefined, 'client-create-error')}
-        <label className="min-w-0 text-xs text-muted" htmlFor="client-name">
-          Nome do cliente
-          <input
-            id="client-name" {...fieldAttrs(createError, 'name', 'client-name-error')}
-            className="field mt-1"
-            required
-            maxLength={200}
-            value={newName}
-            onChange={event => onNewNameChange(event.target.value)}
-          />
-          {fieldError(createError, 'name', 'client-name-error')}
-        </label>
-        <label className="min-w-0 text-xs text-muted" htmlFor="client-cnpj">
-          CNPJ
-          <input id="client-cnpj" {...fieldAttrs(createError, 'cnpj', 'client-cnpj-error')} className="field cnpj-field mt-1" required name="cnpj" maxLength={18} placeholder="00.000.000/0000-00" autoCapitalize="characters" value={newCnpj} onChange={event => onNewCnpjChange(event.target.value)} />
-          {fieldError(createError, 'cnpj', 'client-cnpj-error')}
-        </label>
-        <label className="min-w-0 text-xs text-muted" htmlFor="client-endereco">
-          Endereço do cliente (opcional)
-          <input id="client-endereco" className="field mt-1" maxLength={300} value={newEndereco} onChange={event => onNewEnderecoChange(event.target.value)} />
-        </label>
-        <label className="min-w-0 text-xs text-muted" htmlFor="client-whatsapp">
-          WhatsApp do cliente (opcional)
-          <input id="client-whatsapp" className="field mt-1" type="tel" maxLength={32} placeholder="(41) 99999-9999" value={newWhatsapp} onChange={event => onNewWhatsappChange(event.target.value)} />
-        </label>
-        <button data-support-target="parameters-add-client" className="btn btn-primary" type="submit" disabled={creating}>
-          {creating ? 'Salvando…' : 'Adicionar'}
-        </button>
-      </form>
     </div>
   );
 }

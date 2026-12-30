@@ -126,39 +126,38 @@ test('the wide layout cannot squeeze the name below a readable width', () => {
   }
 });
 
-test('the client panel renders both forms inside the width-reporting container', async () => {
-  const output = await build({
-    entryPoints: ['packages/web/src/modules/parameters/ClientPanel.jsx'],
-    bundle: true,
-    write: false,
-    platform: 'node',
-    format: 'cjs',
-    jsx: 'automatic',
-    external: ['react', 'react/*']
-  });
-  const module = { exports: {} };
-  new Function('require', 'module', 'exports', output.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
-  const ClientPanel = module.exports.default;
-
-  const markup = renderToStaticMarkup(React.createElement(ClientPanel, {
+test('the Clients card keeps the edit form inside the width-reporting container and the creation form in its dialog', async () => {
+  const load = async path => {
+    const output = await build({ entryPoints: [path], bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', external: ['react', 'react/*'] });
+    const module = { exports: {} };
+    new Function('require', 'module', 'exports', output.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
+    return module.exports.default;
+  };
+  const ClientPanel = await load('packages/web/src/modules/parameters/ClientPanel.jsx');
+  const ClientCreateDialog = await load('packages/web/src/modules/parameters/ClientCreateDialog.jsx');
+  const panelMarkup = renderToStaticMarkup(React.createElement(ClientPanel, {
     clients: [{ id: 'c1', name: 'Cliente Existente', cnpj: '11222333000181' }],
     clientId: 'c1',
-    editing: { id: 'c1', name: 'Cliente Existente', cnpj: '11222333000181' },
-    newName: '',
-    newCnpj: ''
+    editing: { id: 'c1', name: 'Cliente Existente', cnpj: '11222333000181' }
+  }));
+  const dialogMarkup = renderToStaticMarkup(React.createElement(ClientCreateDialog, {
+    name: '', cnpj: '', endereco: '', whatsapp: '',
+    onNameChange() {}, onCnpjChange() {}, onEnderecoChange() {}, onWhatsappChange() {}, onCreate() {}, onClose() {}
   }));
 
   const window = new Window();
-  window.document.body.innerHTML = markup;
+  window.document.body.innerHTML = panelMarkup + dialogMarkup;
   const { document } = window;
   const nameInput = document.querySelector('#client-name');
   const cnpjInput = document.querySelector('#client-cnpj');
   assert.ok(nameInput, 'the creation form keeps its name field');
   assert.ok(cnpjInput, 'the creation form keeps its CNPJ field');
   assert.ok(nameInput.closest('form.client-create-form'), 'the creation name field lives in the container-queried form');
-  assert.ok(nameInput.closest('.client-panel'), 'the creation form sits inside the panel that reports its width');
+  assert.ok(nameInput.closest('.dialog-panel.client-create-dialog'), 'the creation form lives in the modal, outside the narrow master column');
+  assert.equal(nameInput.closest('.client-panel'), null, 'the Clients card no longer hosts the creation fields');
   assert.equal(cnpjInput.closest('form'), nameInput.closest('form'), 'name and CNPJ stay in the same creation form');
 
+  assert.match(panelMarkup, /data-support-target="parameters-add-client"[^>]*>Criar cliente/, 'the card offers the create action');
   const editName = document.querySelector('#client-edit-name');
   const editCnpj = document.querySelector('#client-edit-cnpj');
   assert.ok(editName?.closest('form.client-edit-form'), 'the edit name field lives in the container-queried edit form');

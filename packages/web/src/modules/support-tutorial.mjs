@@ -22,7 +22,7 @@ const NO_HELP_MODULES = new Set(['trash']);
 // destructive explain-only controls (purge, end session) never get a target.
 const CURATED = {
   overview: ['overview-client-wizard', 'overview-entry-wizard', 'overview-closing-wizard',
-    'overview-status', 'overview-calculation', 'overview-history'],
+    'overview-calculation', 'overview-history'],
   entries: ['entries-new', 'entries-save', 'entries-parts', 'entries-edit',
     'entries-add-part', 'entries-photo'],
   equipment: ['equipment-search', 'equipment-add', 'equipment-history', 'equipment-edit',

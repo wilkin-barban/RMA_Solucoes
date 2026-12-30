@@ -23,9 +23,13 @@ test('client API sends CNPJ and keeps legacy name-only updates unchanged', async
 
 test('both client creation forms expose an accessible CNPJ field', async () => {
   const Parameters=await component('packages/web/src/modules/Parameters.jsx');
+  const Dialog=await component('packages/web/src/modules/parameters/ClientCreateDialog.jsx');
   const Wizard=await component('packages/web/src/modules/wizards/ClientContractWizard.jsx');
   const panel=renderToStaticMarkup(React.createElement(Parameters,{shared:{clients:[],contracts:[],clientId:'',contractId:'',refreshScope(){}}}));
+  const dialog=renderToStaticMarkup(React.createElement(Dialog,{name:'',cnpj:'',endereco:'',whatsapp:'',onNameChange(){},onCnpjChange(){},onEnderecoChange(){},onWhatsappChange(){},onCreate(){},onClose(){}}));
   const wizard=renderToStaticMarkup(React.createElement(Wizard,{shared:{},onClose(){},onSuccess(){}}));
-  assert.match(panel, /CNPJ/); assert.match(panel, /id="client-cnpj"[^>]*required/);
+  assert.match(panel, /data-support-target="parameters-add-client"[^>]*type="button">Criar cliente\s*<\/button>/);
+  assert.doesNotMatch(panel, /id="client-cnpj"/, 'the inline creation fields no longer sit in the Clients card');
+  assert.match(dialog, /CNPJ/); assert.match(dialog, /id="client-cnpj"[^>]*required/);
   assert.match(wizard, /CNPJ/); assert.match(wizard, /name="cnpj"/);
 });

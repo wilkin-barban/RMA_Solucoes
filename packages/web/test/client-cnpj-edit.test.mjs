@@ -83,6 +83,13 @@ const resourceHandler = async (url, options = {}) => {
 };
 
 const putBodies = calls => calls.filter(call => call.method === 'PUT').map(call => JSON.parse(call.body));
+async function openCreate(host) {
+  await act(async () => {
+    host.querySelector('[data-support-target="parameters-add-client"]').click();
+    await tick();
+  });
+}
+
 async function openEdit(host, clientName) {
   await act(async () => {
     host.querySelector(`button[aria-label="Editar ${clientName}"]`).click();
@@ -260,6 +267,7 @@ test('client creation still sends the entered CNPJ', async () => {
     return json([]);
   });
   try {
+    await openCreate(mounted.host);
     await act(async () => {
       type(mounted.host.querySelector('#client-name'), 'Cliente Novo');
       type(mounted.host.querySelector('#client-cnpj'), '11.222.333/0001-81');

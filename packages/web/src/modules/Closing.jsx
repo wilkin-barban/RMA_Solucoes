@@ -2,7 +2,7 @@ import { issueCode } from './support-assistance.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, parameterError } from '../api.js';
 import { ownsClosing as ownsClosingIdentity } from './closingIdentity.js';
-import { BillingBreakdown } from './Overview.jsx';
+import { BillingBreakdown, StatusHelp } from './Overview.jsx';
 import { brl, hours, whatsappSummary } from '../format.js';
 import Scope from '../components/Scope.jsx';
 import { Loading, Empty } from '../components/State.jsx';
@@ -333,6 +333,7 @@ export default function Closing({ shared }) {
             <h2 className="mb-2 text-sm font-semibold">Histórico do fechamento</h2>
             {!closing && <Empty>Ainda não há fechamento para este mês.</Empty>}
             {closing && <History detail={detail?.id === closing.id ? detail : null} error={detailError} onRetry={refreshDetail} />}
+            <StatusHelp state={shownState} />
           </div>
         </div>
       )}

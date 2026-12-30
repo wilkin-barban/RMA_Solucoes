@@ -1400,6 +1400,8 @@ async function openParametersWithEditForm(container) {
   await settle(2);
   assert.ok(container.querySelector('#client-edit-name'), 'the client edit form is mounted');
   type(container.querySelector('#client-edit-name'), 'Padaria Central Editada');
+  await click(await waitForShellElement(() => container.querySelector('[data-support-target="parameters-add-client"]'), 'Client create action'));
+  await waitForShellElement(() => container.querySelector('[role="dialog"] #client-name'), 'Client create dialog');
   type(container.querySelector('#client-name'), 'Cliente Novo');
   type(container.querySelector('#client-cnpj'), '11444777000161');
 }
@@ -1649,6 +1651,8 @@ test('R5: select clients without a contract, restore the overview and create the
     assert.ok(heading('Contratos de Cliente de abono'), 'the one panel context follows the operator into Parameters');
     await click(container.querySelector(`button.client-select[aria-label="Selecionar ${pending.name}"]`));
     assert.ok(heading('Contratos de Cliente sem contrato'), 'selecting the client changes the Parameters chain');
+    await click(await waitForShellElement(() => container.querySelector('[data-support-target="parameters-add-client"]'), 'Client create action'));
+    await waitForShellElement(() => container.querySelector('[role="dialog"] #client-name'), 'Client create dialog');
     await act(async () => {
       type(container.querySelector('#client-name'), 'Cadastro inválido');
       type(container.querySelector('#client-cnpj'), '22.334.455/0001-00');
@@ -1660,6 +1664,7 @@ test('R5: select clients without a contract, restore the overview and create the
     assert.equal(cnpj.getAttribute('aria-describedby'), error.id);
     assert.match(error.textContent, /CNPJ/);
     assert.equal(clientWrites, 0);
+    await click(container.querySelector('[role="dialog"] .dialog-actions .btn'));
     await click(buttonByText(container, 'Criar contrato'));
     await waitForShellElement(() => buttonByText(container, 'Nova vigência'), 'R5 first contract unlocks rates');
     assert.equal(postedClient, pending.id);

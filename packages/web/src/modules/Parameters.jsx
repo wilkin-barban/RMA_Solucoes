@@ -8,6 +8,7 @@ import ChainBanner from './parameters/ChainBanner.jsx';
 import ContractDetail from './parameters/ContractDetail.jsx';
 import MasterDetail from './parameters/MasterDetail.jsx';
 import ClientPanel from './parameters/ClientPanel.jsx';
+import ClientCreateDialog from './parameters/ClientCreateDialog.jsx';
 import ContractPanel from './parameters/ContractPanel.jsx';
 import ClientAccumulated from './parameters/ClientAccumulated.jsx';
 import RatesPanel from './parameters/RatesPanel.jsx';
@@ -37,6 +38,7 @@ export default function Parameters({ shared }) {
   const [clientEndereco, setClientEndereco] = useState('');
   const [clientWhatsapp, setClientWhatsapp] = useState('');
   const [creatingClient, setCreatingClient] = useState(false);
+  const [createClientOpen, setCreateClientOpen] = useState(false);
   const clientCreationInFlight = useRef(false);
   const [editingClient, setEditingClient] = useState(null);
   const [savingClient, setSavingClient] = useState(false);
@@ -189,6 +191,21 @@ export default function Parameters({ shared }) {
 
   const selectClient = id => setClientId?.(id);
 
+  const openCreateClient = () => {
+    setCreateClientError(null);
+    setClientName('');
+    setClientCnpj('');
+    setClientEndereco('');
+    setClientWhatsapp('');
+    setCreateClientOpen(true);
+  };
+
+  const closeCreateClient = () => {
+    if (clientCreationInFlight.current) return;
+    setCreateClientError(null);
+    setCreateClientOpen(false);
+  };
+
   const createClient = event => {
     event.preventDefault();
     if (clientCreationInFlight.current) return;
@@ -210,7 +227,7 @@ export default function Parameters({ shared }) {
         // already chose another client while the create was in flight.
         if (refreshed && created?.id && scopeDrafts.current.clientId === startedClientId) lifetime.current.run(() => setClientId?.(created.id));
       })
-      .finally(() => { clientCreationInFlight.current = false; lifetime.current.run(() => setCreatingClient(false)); });
+      .finally(() => { clientCreationInFlight.current = false; lifetime.current.run(() => { setCreatingClient(false); if (created) setCreateClientOpen(false); }); });
   };
 
   const saveClient = event => {
@@ -392,13 +409,7 @@ export default function Parameters({ shared }) {
             clientId={clientId}
             editing={editingClient}
             saving={savingClient}
-            creating={creatingClient}
-            createError={createClientError}
             editError={editClientError}
-            newName={clientName}
-            newCnpj={clientCnpj}
-            newEndereco={clientEndereco}
-            newWhatsapp={clientWhatsapp}
             onSelect={selectClient}
             onStartEdit={client => { setEditClientError(null); setEditingClient({ id: client.id, name: client.name, cnpj: client.cnpj ?? '', endereco: client.endereco ?? '', whatsapp: client.whatsapp ?? '' }); }}
             onChangeName={name => { setEditClientError(null); setEditingClient({ ...editingClient, name }); }}
@@ -408,11 +419,7 @@ export default function Parameters({ shared }) {
             onSave={saveClient}
             onCancelEdit={() => { setEditClientError(null); setEditingClient(null); }}
             onDelete={deleteClient}
-            onNewNameChange={name => { setCreateClientError(null); setClientName(name); }}
-            onNewCnpjChange={cnpj => { setCreateClientError(null); setClientCnpj(cnpj); }}
-            onNewEnderecoChange={endereco => { setCreateClientError(null); setClientEndereco(endereco); }}
-            onNewWhatsappChange={whatsapp => { setCreateClientError(null); setClientWhatsapp(whatsapp); }}
-            onCreate={createClient}
+            onOpenCreate={openCreateClient}
           />
         }
         detail={
@@ -495,6 +502,20 @@ export default function Parameters({ shared }) {
           </>
         }
       />
+      {createClientOpen && <ClientCreateDialog
+        error={createClientError}
+        busy={creatingClient}
+        name={clientName}
+        cnpj={clientCnpj}
+        endereco={clientEndereco}
+        whatsapp={clientWhatsapp}
+        onNameChange={name => { setCreateClientError(null); setClientName(name); }}
+        onCnpjChange={cnpj => { setCreateClientError(null); setClientCnpj(cnpj); }}
+        onEnderecoChange={endereco => { setCreateClientError(null); setClientEndereco(endereco); }}
+        onWhatsappChange={whatsapp => { setCreateClientError(null); setClientWhatsapp(whatsapp); }}
+        onCreate={createClient}
+        onClose={closeCreateClient}
+      />}
     </section>
   );
 }
