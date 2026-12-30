@@ -297,6 +297,8 @@ export function registerResources(app, { db }) {
       return db.prepare('DELETE FROM equipments WHERE id = ?').run(params.data.id).changes ? reply.code(204).send() : missing(reply);
     });
 
+    const holidayInClosedMonth = date => Boolean(db.prepare("SELECT 1 FROM monthly_closings WHERE month = substr(?, 1, 7) AND state != 'DRAFT' LIMIT 1").get(date));
+    const closedHoliday = reply => reply.code(409).send({ error: 'closed_month_immutable', message: 'Este feriado afeta um mês que já saiu do rascunho. Reabra o fechamento antes de alterar feriados desse mês.' });
     api.get('/holidays', async () => db.prepare('SELECT * FROM holidays ORDER BY date').all().map(mapHoliday));
     api.patch('/holidays/:date', async (request, reply) => {
       const params = z.object({ date: z.iso.date() }).safeParse(request.params);
@@ -305,6 +307,7 @@ export function registerResources(app, { db }) {
       // The read, the revision check and the write share one IMMEDIATE transaction, so a stale
       // writer is rejected deterministically and performs no write at all.
       const outcome = db.transaction(() => {
+        if (holidayInClosedMonth(params.data.date)) return { status: 'closed_month' };
         const current = db.prepare('SELECT version FROM holidays WHERE date = ?').get(params.data.date);
         if (!current) return { status: 'missing' };
         if (parsed.data.version !== undefined && parsed.data.version !== current.version) return { status: 'conflict' };
@@ -313,6 +316,7 @@ export function registerResources(app, { db }) {
         if (!result.changes) return { status: 'conflict' };
         return { status: 'ok', holiday: mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(params.data.date)) };
       }).immediate();
+      if (outcome.status === 'closed_month') return closedHoliday(reply);
       if (outcome.status === 'missing') return missing(reply);
       if (outcome.status === 'conflict') return holidayConflict(reply);
       return outcome.holiday;
@@ -322,6 +326,7 @@ export function registerResources(app, { db }) {
       const parsed = holidayUpdateInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
       const outcome = db.transaction(() => {
+        if (holidayInClosedMonth(params.data.date)) return { status: 'closed_month' };
         const current = db.prepare('SELECT version FROM holidays WHERE date = ?').get(params.data.date);
         if (!current) return { status: 'missing' };
         if (parsed.data.version !== undefined && parsed.data.version !== current.version) return { status: 'conflict' };
@@ -330,6 +335,7 @@ export function registerResources(app, { db }) {
         if (!result.changes) return { status: 'conflict' };
         return { status: 'ok', holiday: mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(params.data.date)) };
       }).immediate();
+      if (outcome.status === 'closed_month') return closedHoliday(reply);
       if (outcome.status === 'missing') return missing(reply);
       if (outcome.status === 'conflict') return holidayConflict(reply);
       return outcome.holiday;
@@ -340,17 +346,24 @@ export function registerResources(app, { db }) {
       // Creation keeps the historical upsert behavior and never changes the enabled state. The
       // upsert takes its revision from the same counter, so a recreated date starts above every
       // revision ever issued: a client holding the deleted row's revision cannot overwrite it.
-      const holiday = db.transaction(() => {
+      const outcome = db.transaction(() => {
+        if (holidayInClosedMonth(parsed.data.date)) return { status: 'closed_month' };
         const version = nextHolidayRevision(db);
         db.prepare('INSERT INTO holidays (date, name, scope, version) VALUES (?, ?, ?, ?) ON CONFLICT(date) DO UPDATE SET name = excluded.name, scope = excluded.scope, version = excluded.version').run(parsed.data.date, parsed.data.name, parsed.data.scope, version);
-        return mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(parsed.data.date));
+        return { status: 'ok', holiday: mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(parsed.data.date)) };
       }).immediate();
-      return reply.code(201).send(holiday);
+      if (outcome.status === 'closed_month') return closedHoliday(reply);
+      return reply.code(201).send(outcome.holiday);
     });
     api.delete('/holidays/:date', async (request, reply) => {
       const parsed = z.object({ date: z.iso.date() }).safeParse(request.params);
       if (!parsed.success) return bad(reply, parsed.error.issues);
-      return db.prepare('DELETE FROM holidays WHERE date = ?').run(parsed.data.date).changes ? reply.code(204).send() : missing(reply);
+      const outcome = db.transaction(() => {
+        if (holidayInClosedMonth(parsed.data.date)) return { status: 'closed_month' };
+        return db.prepare('DELETE FROM holidays WHERE date = ?').run(parsed.data.date).changes ? { status: 'deleted' } : { status: 'missing' };
+      }).immediate();
+      if (outcome.status === 'closed_month') return closedHoliday(reply);
+      return outcome.status === 'deleted' ? reply.code(204).send() : missing(reply);
     });
 
     api.get('/contracts', async (request, reply) => {

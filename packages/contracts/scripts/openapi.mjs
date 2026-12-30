@@ -61,12 +61,13 @@ const document = {
       post: {
         operationId: 'registerHoliday',
         summary: 'Create a holiday or update name/scope of an existing date',
-        description: 'Creation keeps the historical upsert behavior by date and never changes the enabled state. The write takes the next database-wide revision, so a date recreated after a delete starts above every revision ever issued and a stale client can never overwrite it.',
+        description: 'Creation keeps the historical upsert behavior by date and never changes the enabled state. The write takes the next database-wide revision, so a date recreated after a delete starts above every revision ever issued and a stale client can never overwrite it. A date whose month already left DRAFT is refused with 409 closed_month_immutable and nothing is written.',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['date', 'name', 'scope'], additionalProperties: false, properties: { date: { type: 'string', format: 'date' }, name: { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' }, scope: { type: 'string', enum: ['national', 'state', 'municipal'] } } } } } },
         responses: {
           201: { description: 'Holiday stored with its new revision', content: { 'application/json': { schema: { $ref: '#/components/schemas/Holiday' } } } },
           400: { description: 'invalid_request: malformed date, name or scope' },
-          401: { description: 'unauthorized' }
+          401: { description: 'unauthorized' },
+          409: { description: 'closed_month_immutable: the date belongs to a month that already left DRAFT' }
         }
       }
     },
@@ -75,37 +76,39 @@ const document = {
       put: {
         operationId: 'updateHoliday',
         summary: 'Change the name and scope of an existing holiday',
-        description: 'The date is immutable and the enabled state is untouched. Send the revision you read: a stale revision, including one held for a deleted or reseeded date, is rejected with 409 holiday_version_conflict and nothing is written. Omitting the revision keeps the historical unconditional behavior for legacy callers.',
+        description: 'The date is immutable and the enabled state is untouched. Send the revision you read: a stale revision, including one held for a deleted or reseeded date, is rejected with 409 holiday_version_conflict and nothing is written. Omitting the revision keeps the historical unconditional behavior for legacy callers. A date whose month already left DRAFT is refused with 409 closed_month_immutable and nothing is written.',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'scope'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' }, scope: { type: 'string', enum: ['national', 'state', 'municipal'] }, version: { type: 'integer', minimum: 0 } } } } } },
         responses: {
           200: { description: 'Holiday updated with its new revision', content: { 'application/json': { schema: { $ref: '#/components/schemas/Holiday' } } } },
           400: { description: 'invalid_request: malformed body' },
           401: { description: 'unauthorized' },
           404: { description: 'not_found: the date does not exist' },
-          409: { description: 'holiday_version_conflict: the revision is stale and nothing was written' }
+          409: { description: 'closed_month_immutable or holiday_version_conflict: the month is closed or the revision is stale and nothing was written' }
         }
       },
       patch: {
         operationId: 'setHolidayEnabled',
         summary: 'Activate or deactivate an existing holiday',
-        description: 'Only the enabled flag changes; name, scope and date stay untouched. Send the revision you read: a stale revision is rejected with 409 holiday_version_conflict and nothing is written. A disabled holiday is not treated as a holiday when classifying visits.',
+        description: 'Only the enabled flag changes; name, scope and date stay untouched. Send the revision you read: a stale revision is rejected with 409 holiday_version_conflict and nothing is written. A disabled holiday is not treated as a holiday when classifying visits. A date whose month already left DRAFT is refused with 409 closed_month_immutable and nothing is written.',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['enabled'], properties: { enabled: { type: 'boolean' }, version: { type: 'integer', minimum: 0 } }, additionalProperties: false } } } },
         responses: {
           200: { description: 'Holiday with its new revision', content: { 'application/json': { schema: { $ref: '#/components/schemas/Holiday' } } } },
           400: { description: 'invalid_request: malformed body' },
           401: { description: 'unauthorized' },
           404: { description: 'not_found: the date does not exist' },
-          409: { description: 'holiday_version_conflict: the revision is stale and nothing was written' }
+          409: { description: 'closed_month_immutable or holiday_version_conflict: the month is closed or the revision is stale and nothing was written' }
         }
       },
       delete: {
         operationId: 'deleteHoliday',
         summary: 'Delete a holiday from the calendar',
+        description: 'Deleting a holiday whose month already left DRAFT is refused with 409 closed_month_immutable and nothing is written. Reopen the closing first.',
         responses: {
           204: { description: 'Holiday deleted' },
           400: { description: 'invalid_request: malformed date' },
           401: { description: 'unauthorized' },
-          404: { description: 'not_found: the date does not exist' }
+          404: { description: 'not_found: the date does not exist' },
+          409: { description: 'closed_month_immutable: the date belongs to a month that already left DRAFT' }
         }
       }
     },
