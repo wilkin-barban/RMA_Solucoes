@@ -40,8 +40,13 @@ export const validCnpj = value => {
   return digit(12) === Number(positions[12]) && digit(13) === Number(positions[13]);
 };
 const cnpj = z.string().refine(validCnpj, 'Invalid CNPJ').transform(normalizeCnpj);
-const newClientInput = clientInput.extend({ cnpj });
-const updateClientInput = clientInput.extend({ cnpj: cnpj.optional() });
+// Santa Clara D2 (29/12/2026): the client's optional contact fields — a free-text
+// address and one WhatsApp number (Wilkin folded telefone/contato into WhatsApp).
+// Blank or whitespace-only normalizes to null ("not provided"); on update, omitting
+// the field keeps the stored value while sending it blank clears it.
+const optionalContactText = max => z.string().max(max).transform(value => value.trim() || null).optional();
+const newClientInput = clientInput.extend({ cnpj, endereco: optionalContactText(300), whatsapp: optionalContactText(32) });
+const updateClientInput = clientInput.extend({ cnpj: cnpj.optional(), endereco: optionalContactText(300), whatsapp: optionalContactText(32) });
 const holidayInput = holidaySchema.pick({ date: true, name: true }).extend({ scope: z.enum(['national', 'state', 'municipal']) });
 // The revision is optional in the payload so legacy callers (imports, scripts, older clients)
 // keep their unconditional behavior. That stays safe: an unconditional write still consumes a
@@ -74,7 +79,7 @@ const rateInput = z.strictObject({
   lunchMinutes: z.number().int().nonnegative().max(1440).default(60), dinnerMinutes: z.number().int().nonnegative().max(1440).default(60)
 });
 
-const mapClient = row => ({ id: row.id, name: row.name, cnpj: row.cnpj ?? null });
+const mapClient = row => ({ id: row.id, name: row.name, cnpj: row.cnpj ?? null, endereco: row.endereco ?? null, whatsapp: row.whatsapp ?? null });
 const mapEquipment = row => ({ id: row.id, clientId: row.client_id, name: row.name, category: row.category });
 const mapHoliday = row => ({ date: row.date, name: row.name, scope: row.scope, enabled: row.enabled === 1, version: row.version ?? 0 });
 const mapContract = row => ({ id: row.id, clientId: row.client_id, billingMode: row.billing_mode, includedVisits: row.included_visits, retainerFeeCents: row.retainer_fee_cents, contractType: row.contract_type, monthlyFeeCents: row.monthly_fee_cents, paymentTermDays: row.payment_term_days, active: row.active === 1, createdAt: row.created_at ?? null });
@@ -124,21 +129,21 @@ export function registerResources(app, { db }) {
     });
     api.get('/clients/cnpj-conflicts', async () => {
       const groups = new Map();
-      for (const row of db.prepare(`SELECT id, name, cnpj, ${cnpjKeySql('cnpj')} AS key FROM clients WHERE deleted_at IS NULL AND cnpj IS NOT NULL ORDER BY name, id`).all()) {
+      for (const row of db.prepare(`SELECT id, name, cnpj, endereco, whatsapp, ${cnpjKeySql('cnpj')} AS key FROM clients WHERE deleted_at IS NULL AND cnpj IS NOT NULL ORDER BY name, id`).all()) {
         if (!groups.has(row.key)) groups.set(row.key, []);
         groups.get(row.key).push(mapClient(row));
       }
       return [...groups].filter(([, clients]) => clients.length > 1).map(([cnpj, clients]) => ({ cnpj, clients }));
     });
-    api.get('/clients', async () => db.prepare('SELECT id, name, cnpj FROM clients WHERE deleted_at IS NULL ORDER BY name').all().map(mapClient));
+    api.get('/clients', async () => db.prepare('SELECT id, name, cnpj, endereco, whatsapp FROM clients WHERE deleted_at IS NULL ORDER BY name').all().map(mapClient));
     api.post('/clients', async (request, reply) => {
       const parsed = newClientInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
-      const record = { id: randomUUID(), name: parsed.data.name, cnpj: parsed.data.cnpj };
+      const record = { id: randomUUID(), name: parsed.data.name, cnpj: parsed.data.cnpj, endereco: parsed.data.endereco ?? null, whatsapp: parsed.data.whatsapp ?? null };
       const owner = db.transaction(() => {
         const existing = cnpjOwner(record.cnpj);
         if (existing) return existing;
-        db.prepare('INSERT INTO clients (id, name, cnpj, created_at) VALUES (?, ?, ?, ?)').run(record.id, record.name, record.cnpj, now());
+        db.prepare('INSERT INTO clients (id, name, cnpj, endereco, whatsapp, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(record.id, record.name, record.cnpj, record.endereco, record.whatsapp, now());
       }).immediate();
       if (owner) return reply.code(409).send(cnpjConflict(owner));
       return reply.code(201).send(record);
@@ -148,16 +153,21 @@ export function registerResources(app, { db }) {
       const parsed = updateClientInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
       const result = db.transaction(() => {
-        if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(params.data.id)) return {};
+        const current = db.prepare('SELECT id, endereco, whatsapp FROM clients WHERE id = ? AND deleted_at IS NULL').get(params.data.id);
+        if (!current) return {};
         // An unchanged CNPJ is not a new claim on the value: during a duplicate remediation the
         // operator must still be able to rename the client without first fixing the CNPJ.
         const stored = db.prepare(`SELECT ${cnpjKeySql('cnpj')} AS key FROM clients WHERE id = ?`).get(params.data.id)?.key;
         const submitted = parsed.data.cnpj == null ? stored : db.prepare(`SELECT ${cnpjKeySql('?')} AS key`).get(parsed.data.cnpj).key;
         const owner = submitted === stored ? undefined : cnpjOwner(parsed.data.cnpj, params.data.id);
         if (owner) return { owner };
-        db.prepare('UPDATE clients SET name = ?, cnpj = COALESCE(?, cnpj) WHERE id = ?').run(parsed.data.name, parsed.data.cnpj ?? null, params.data.id);
+        // D2 contact fields: an omitted field keeps the stored value; a sent one
+        // (already normalized, blank → null) replaces it, so blank clears.
+        const endereco = parsed.data.endereco === undefined ? current.endereco : parsed.data.endereco;
+        const whatsapp = parsed.data.whatsapp === undefined ? current.whatsapp : parsed.data.whatsapp;
+        db.prepare('UPDATE clients SET name = ?, cnpj = COALESCE(?, cnpj), endereco = ?, whatsapp = ? WHERE id = ?').run(parsed.data.name, parsed.data.cnpj ?? null, endereco, whatsapp, params.data.id);
         ensureClientCnpjProtection(db);
-        return { client: mapClient(db.prepare('SELECT id, name, cnpj FROM clients WHERE id = ?').get(params.data.id)) };
+        return { client: mapClient(db.prepare('SELECT id, name, cnpj, endereco, whatsapp FROM clients WHERE id = ?').get(params.data.id)) };
       }).immediate();
       if (result.owner) return reply.code(409).send(cnpjConflict(result.owner));
       return result.client ?? missing(reply);

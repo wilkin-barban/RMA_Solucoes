@@ -9,8 +9,10 @@ export const filterClients = (clients, query) => {
   const wanted = plain(query).trim();
   if (!wanted) return clients ?? [];
   const digits = wanted.replace(/[^a-z0-9]/g, '');
+  const phoneDigits = wanted.replace(/\D/g, '');
   return (clients ?? []).filter(client => plain(client.name).includes(wanted)
-    || (digits && String(client.cnpj ?? '').replace(/[^0-9a-z]/gi, '').toLowerCase().includes(digits)));
+    || (digits && String(client.cnpj ?? '').replace(/[^0-9a-z]/gi, '').toLowerCase().includes(digits))
+    || (phoneDigits && String(client.whatsapp ?? '').replace(/\D/g, '').includes(phoneDigits)));
 };
 
 const fieldAttrs = (error, field, alertId) => error?.field === field ? { 'aria-invalid': true, 'aria-describedby': alertId } : {};
@@ -28,15 +30,21 @@ export default function ClientPanel({
   editError,
   newName,
   newCnpj,
+  newEndereco,
+  newWhatsapp,
   onSelect,
   onStartEdit,
   onChangeName,
   onChangeCnpj,
+  onChangeEndereco,
+  onChangeWhatsapp,
   onSave,
   onCancelEdit,
   onDelete,
   onNewNameChange,
   onNewCnpjChange,
+  onNewEnderecoChange,
+  onNewWhatsappChange,
   onCreate
 }) {
   const groups = new Map();
@@ -110,6 +118,28 @@ export default function ClientPanel({
                   />
                   {fieldError(editError, 'cnpj', 'client-edit-cnpj-error')}
                 </label>
+                <label className="min-w-0 text-xs text-muted" htmlFor="client-edit-endereco">
+                  Endereço do cliente (opcional)
+                  <input
+                    id="client-edit-endereco"
+                    className="field mt-1"
+                    maxLength={300}
+                    value={editing.endereco ?? ''}
+                    onChange={event => onChangeEndereco(event.target.value)}
+                  />
+                </label>
+                <label className="min-w-0 text-xs text-muted" htmlFor="client-edit-whatsapp">
+                  WhatsApp do cliente (opcional)
+                  <input
+                    id="client-edit-whatsapp"
+                    className="field mt-1"
+                    type="tel"
+                    maxLength={32}
+                    placeholder="(41) 99999-9999"
+                    value={editing.whatsapp ?? ''}
+                    onChange={event => onChangeWhatsapp(event.target.value)}
+                  />
+                </label>
                 <button data-support-target="parameters-save-client" className="btn btn-primary text-xs" type="submit" disabled={saving}>
                   Salvar
                 </button>
@@ -128,6 +158,8 @@ export default function ClientPanel({
                 >
                   <span className="font-medium break-words text-text">{client.name}</span>
                   {client.cnpj && <span className="client-select-cnpj">{formatCnpj(client.cnpj)}</span>}
+                  {client.whatsapp && <span className="client-select-detail">WhatsApp: {client.whatsapp}</span>}
+                  {client.endereco && <span className="client-select-detail">{client.endereco}</span>}
                   {client.id === clientId && (
                     <span className="ml-2 inline-flex items-center rounded bg-success-bg px-1.5 py-0.5 text-xs font-semibold text-success">
                       selecionado
@@ -187,6 +219,14 @@ export default function ClientPanel({
           CNPJ
           <input id="client-cnpj" {...fieldAttrs(createError, 'cnpj', 'client-cnpj-error')} className="field cnpj-field mt-1" required name="cnpj" maxLength={18} placeholder="00.000.000/0000-00" autoCapitalize="characters" value={newCnpj} onChange={event => onNewCnpjChange(event.target.value)} />
           {fieldError(createError, 'cnpj', 'client-cnpj-error')}
+        </label>
+        <label className="min-w-0 text-xs text-muted" htmlFor="client-endereco">
+          Endereço do cliente (opcional)
+          <input id="client-endereco" className="field mt-1" maxLength={300} value={newEndereco} onChange={event => onNewEnderecoChange(event.target.value)} />
+        </label>
+        <label className="min-w-0 text-xs text-muted" htmlFor="client-whatsapp">
+          WhatsApp do cliente (opcional)
+          <input id="client-whatsapp" className="field mt-1" type="tel" maxLength={32} placeholder="(41) 99999-9999" value={newWhatsapp} onChange={event => onNewWhatsappChange(event.target.value)} />
         </label>
         <button data-support-target="parameters-add-client" className="btn btn-primary" type="submit" disabled={creating}>
           {creating ? 'Salvando…' : 'Adicionar'}

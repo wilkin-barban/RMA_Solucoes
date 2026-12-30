@@ -20,12 +20,20 @@ import kotlinx.serialization.Serializable
 data class ClientInputDto(
     val name: String,
     val cnpj: String,
+    // Santa Clara D2: optional contact fields; null is omitted on the wire
+    // (explicitNulls = false), which the server reads as "not provided".
+    val endereco: String? = null,
+    val whatsapp: String? = null,
 )
 
 @Serializable
 data class ClientUpdateDto(
     val name: String,
     val cnpj: String? = null,
+    // D2: unlike the CNPJ, these are always sent by the form (the current text,
+    // '' clears on the server); a null here still means "keep the stored value".
+    val endereco: String? = null,
+    val whatsapp: String? = null,
 )
 
 @Serializable

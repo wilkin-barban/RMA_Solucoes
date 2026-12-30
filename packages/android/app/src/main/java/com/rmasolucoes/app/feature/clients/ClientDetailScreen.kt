@@ -134,6 +134,8 @@ fun ClientDetailScreen(
                     form = clientsState.form!!,
                     onNameChange = { clientsViewModel.updateForm(name = it) },
                     onCnpjChange = { clientsViewModel.updateForm(cnpj = it) },
+                    onEnderecoChange = { clientsViewModel.updateForm(endereco = it) },
+                    onWhatsappChange = { clientsViewModel.updateForm(whatsapp = it) },
                     onSave = { clientsViewModel.save() },
                     onCancel = { clientsViewModel.cancelForm() },
                     onTrash = { clientsViewModel.requestTrash() },
@@ -267,6 +269,21 @@ private fun DetailMain(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Santa Clara D2: the optional contact data, when the client has it.
+                client.whatsapp?.takeIf { it.isNotBlank() }?.let { whatsapp ->
+                    Text(
+                        text = "WhatsApp $whatsapp",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                client.endereco?.takeIf { it.isNotBlank() }?.let { endereco ->
+                    Text(
+                        text = endereco,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (clientsState.isWritable) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         CardActionButton(onClick = { clientsViewModel.openEdit(client) }) {

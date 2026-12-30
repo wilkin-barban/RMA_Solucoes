@@ -571,6 +571,11 @@ export function migrate(db) {
     if (clientColumns.length && !clientColumns.includes('deleted_at')) db.exec('ALTER TABLE clients ADD COLUMN deleted_at TEXT');
     if (clientColumns.length && !clientColumns.includes('deleted_by')) db.exec('ALTER TABLE clients ADD COLUMN deleted_by TEXT');
     if (clientColumns.length && !clientColumns.includes('cnpj')) db.exec('ALTER TABLE clients ADD COLUMN cnpj TEXT');
+    // Santa Clara D2 (29/12/2026): optional contact data for the client — a free-text
+    // address and a single WhatsApp number (Wilkin folded telefone/contato into it).
+    // Additive and nullable: existing clients simply have neither.
+    if (clientColumns.length && !clientColumns.includes('endereco')) db.exec('ALTER TABLE clients ADD COLUMN endereco TEXT');
+    if (clientColumns.length && !clientColumns.includes('whatsapp')) db.exec('ALTER TABLE clients ADD COLUMN whatsapp TEXT');
     if (clientColumns.length) {
       ensureClientCnpjProtection(db);
     }

@@ -722,6 +722,8 @@ input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: va
 .client-select { display: block; text-align: left; background: none; border: 0; padding: .25rem; cursor: pointer; overflow-wrap: anywhere; }
 .client-select:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .client-select-cnpj { display: block; font-size: .8125rem; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+/* Santa Clara D2: the client's optional contact lines under the CNPJ, same quiet reading. */
+.client-select-detail { display: block; font-size: .8125rem; color: var(--color-muted); }
 
 /* Lançamentos no móvel: cada visita é um cartão legível, sem colunas
    cortadas nem deslocamento horizontal; as peças abrem dentro do cartão. */
