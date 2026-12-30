@@ -718,14 +718,14 @@ const document = {
     post: {
       operationId: 'previewEntry',
       summary: 'Price an entry without saving it',
-      description: 'Runs the same calculation a save would run, against the month as it stands, and persists nothing. The preview of a stored entry excludes that entry itself from the included-quota count when the body carries its id. Invalid visit times answer 422 invalid_visit_times; a chargeable visit with no covering schedule answers 409 missing_rate_schedule.',
+      description: 'Runs the same calculation a save would run, against the month as it stands, and persists nothing. The preview of a stored entry excludes that entry itself from the included-quota count when the body carries its id. Invalid visit times answer 422 invalid_visit_times; a chargeable visit with no covering schedule answers 409 missing_rate_schedule; a visit whose start equals its end answers 409 equal_start_end.',
       requestBody: { required: true, content: { 'application/json': { schema: { allOf: [{ $ref: '#/components/schemas/EntrySaveInput' }, { type: 'object', properties: { id: { type: 'string', format: 'uuid', description: 'Id of the stored entry being edited, when the preview is for an update' } } }] } } } },
       responses: {
         200: { description: 'The priced visit', content: { 'application/json': { schema: { $ref: '#/components/schemas/EntryCalculation' } } } },
         400: { description: 'invalid_request, invalid_holiday, charge_treatment_not_supported or charge_treatment_required' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found: the contract does not exist' },
-        409: { description: 'missing_rate_schedule' },
+        409: { description: 'missing_rate_schedule or equal_start_end' },
         422: { description: 'invalid_visit_times: the visit times do not form a priceable visit' }
       }
     }

@@ -56,3 +56,10 @@ test('openapi documents every mounted business route and nothing else', async ()
   await app.close();
   db.close();
 });
+
+test('entry preview documents the edited id exclusion and equal_start_end conflict', async () => {
+  const document = JSON.parse(await readFile(new URL('../../contracts/openapi.json', import.meta.url), 'utf8'));
+  const operation = document.paths['/api/entries/preview'].post;
+  assert.match(operation.description, /excludes that entry itself/);
+  assert.match(operation.responses['409'].description, /equal_start_end/);
+});

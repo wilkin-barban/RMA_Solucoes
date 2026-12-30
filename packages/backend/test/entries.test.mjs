@@ -552,3 +552,24 @@ test('a visit whose end equals its start is refused with equal_start_end, on cre
     assert.equal(calculation.json().workedMinutes, 240);
   } finally { await app.close(); }
 });
+
+test('editing preview with id excludes the entry itself from the retainer quota', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare("UPDATE contracts SET billing_mode = 'RETAINER_WITH_INCLUDED_VISITS', included_visits = 1, retainer_fee_cents = 90000 WHERE id = ?").run(contractId);
+    db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(contractId);
+    const payload = entryPayload({ contractId });
+    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload });
+    assert.equal(created.statusCode, 201, created.body);
+    const edited = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: { ...payload, id: created.json().id } });
+    assert.equal(edited.statusCode, 200, edited.body);
+    assert.equal(edited.json().included, true);
+    assert.equal(edited.json().schedule, null);
+    const selfCounted = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload });
+    assert.equal(selfCounted.statusCode, 409, selfCounted.body);
+    assert.equal(selfCounted.json().error, 'missing_rate_schedule');
+    const invalid = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: { ...payload, id: 'not-a-uuid' } });
+    assert.equal(invalid.statusCode, 400, invalid.body);
+    assert.equal(invalid.json().error, 'invalid_request');
+  } finally { await app.close(); }
+});
