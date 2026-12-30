@@ -304,6 +304,7 @@ private fun ClosingsContent(
                 isSelected = { it.client.id == state.selectedClientId },
                 onSelect = { viewModel.selectClient(it.client.id) },
                 itemLabel = { it.client.name },
+                        itemKey = { it.client.id },
             )
             state.selectedContext?.let { context ->
                 if (context.contracts.size > 1) {
@@ -321,6 +322,7 @@ private fun ClosingsContent(
                                 contract, context.ratesByContract[contract.id] ?: emptyList(),
                             ) + if (contract.active) "" else " (inativo)"
                         },
+                        itemKey = { it.id },
                     )
                 } else {
                     // One contract only: the quiet identifying band
