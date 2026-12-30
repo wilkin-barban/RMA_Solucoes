@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.rmasolucoes.app.core.update.UpdateCheck
 import com.rmasolucoes.app.core.update.UpdateDownloadLogic
 import com.rmasolucoes.app.core.update.UpdateDownloadRecord
 import com.rmasolucoes.app.core.update.UpdateDownloadStore
@@ -33,7 +34,22 @@ import javax.inject.Singleton
 fun updateApkDir(context: Context): File = File(context.filesDir, "updates")
 
 /** The versioned file name a downloaded APK gets once it is verified. */
-fun updateApkFileName(versionName: String): String = "central-noturna-$versionName.apk"
+fun updateApkFileName(versionName: String): String {
+    require(UpdateCheck.isValidVersionName(versionName)) { "Invalid update version name" }
+    return "central-noturna-$versionName.apk"
+}
+
+/** Resolves [fileName] only when it names a direct child of [dir]. */
+internal fun updateApkFile(dir: File, fileName: String): File? {
+    if (fileName.isEmpty() || fileName == "." || fileName == ".." ||
+        fileName.contains('/') || fileName.contains('\\')
+    ) return null
+    return runCatching {
+        val base = dir.canonicalFile
+        val candidate = File(dir, fileName).canonicalFile
+        candidate.takeIf { it.parentFile == base }
+    }.getOrNull()
+}
 
 /**
  * Runs one update transfer to its end (Fase 1, increment 7): streams the
@@ -84,7 +100,8 @@ class UpdateDownloadTask @Inject constructor(
         download: suspend (String, File, (Long, Long?) -> Unit) -> String = downloader::download,
     ) {
         val finalName = updateApkFileName(versionName)
-        val finalFile = File(dir, finalName)
+        val finalFile = updateApkFile(dir, finalName)
+            ?: throw IllegalArgumentException("Invalid update file path")
         val attemptId = UUID.randomUUID().toString()
         // Each attempt owns its temporary file, so a cancelled or superseded worker can never
         // delete or rename bytes another attempt is still writing.
@@ -143,7 +160,7 @@ class UpdateDownloadTask @Inject constructor(
     suspend fun discard(context: Context) {
         val record = store.record.first() ?: return
         val dir = updateApkDir(context)
-        File(dir, record.fileName).delete()
+        updateApkFile(dir, record.fileName)?.delete()
         dir.listFiles()?.filter { file ->
             file.name == "${record.fileName}.part" ||
                 (file.name.startsWith("${record.fileName}.") && file.name.endsWith(".part"))
@@ -177,7 +194,7 @@ class UpdateDownloadWorker(
         val versionCode = inputData.getInt(KEY_VERSION_CODE, -1)
         val versionName = inputData.getString(KEY_VERSION_NAME)
         val downloadUrl = inputData.getString(KEY_DOWNLOAD_URL)
-        if (versionCode <= 0 || versionName.isNullOrBlank() || downloadUrl.isNullOrBlank()) {
+        if (versionCode <= 0 || versionName == null || !UpdateCheck.isValidVersionName(versionName) || downloadUrl.isNullOrBlank()) {
             return Result.failure()
         }
         val task = EntryPointAccessors.fromApplication(

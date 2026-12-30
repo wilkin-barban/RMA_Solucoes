@@ -14,9 +14,15 @@ object UpdateCheck {
     /** One week: the most often a dismissed update may be offered again. */
     const val REMINDER_INTERVAL_MS: Long = 7L * 24 * 60 * 60 * 1000
 
-    /** A release only exists when the server actually announced one. */
+    private val VERSION_NAME = Regex("^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$")
+
+    /** A version name safe to use as a plain file-name segment and to show in the UI. */
+    fun isValidVersionName(versionName: String?): Boolean =
+        versionName != null && VERSION_NAME.matches(versionName) && !versionName.contains("..")
+
+    /** A release only exists when the server actually announced one with a valid version name. */
     fun announcedRelease(release: LatestReleaseDto?): LatestReleaseDto? =
-        release?.takeIf { it.versionCode != null && !it.versionName.isNullOrBlank() }
+        release?.takeIf { it.versionCode != null && isValidVersionName(it.versionName) }
 
     /** True when the announced release is strictly newer than the installed build. */
     fun isNewer(installedVersionCode: Int, release: LatestReleaseDto?): Boolean {

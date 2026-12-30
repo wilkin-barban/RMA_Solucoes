@@ -12,8 +12,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -146,5 +148,45 @@ class UpdateDownloadTaskTest {
         assertEquals(record.attemptId, store.state.value!!.attemptId)
         assertEquals("new", File(dir, record.fileName).readText())
         assertTrue(dir.parts().isEmpty())
+    }
+
+    @Test
+    fun `a traversal version name is rejected before any download or write`() = runTest {
+        val dir = tempDir()
+        val store = FakeStore()
+        var downloaded = false
+
+        assertThrows(IllegalArgumentException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                task(store).runIn(
+                    dir = dir,
+                    versionCode = 2,
+                    versionName = "../escaped",
+                    notes = null,
+                    downloadUrl = "https://example.test/app.apk",
+                    expectedSha256 = sha,
+                    expectedSizeBytes = 100L,
+                ) { _, _, _ ->
+                    downloaded = true
+                    sha
+                }
+            }
+        }
+
+        assertFalse(downloaded)
+        assertNull(store.state.value)
+        assertFalse(File(dir.parentFile, "escaped").exists())
+    }
+
+    @Test
+    fun `only plain file names resolve inside the update directory`() {
+        val dir = tempDir()
+        assertNull(updateApkFile(dir, "../outside.apk"))
+        assertNull(updateApkFile(dir, "nested/inside.apk"))
+        assertNull(updateApkFile(dir, "/tmp/absolute.apk"))
+        assertEquals(
+            File(dir, "central-noturna-1.2.9.apk").canonicalFile,
+            updateApkFile(dir, "central-noturna-1.2.9.apk"),
+        )
     }
 }

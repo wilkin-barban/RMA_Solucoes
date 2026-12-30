@@ -57,6 +57,14 @@ class UpdateCheckTest {
             ),
         )
     }
+    @Test
+    fun `an announced release with a path-like version name is ignored`() {
+        assertFalse(UpdateCheck.isNewer(1, release(2, "../evil")))
+        assertFalse(UpdateCheck.isNewer(1, release(2, "a/b")))
+        assertFalse(UpdateCheck.isNewer(1, release(2, "1.2.9..next")))
+        assertTrue(UpdateCheck.isNewer(1, release(2, "1.2.10-rc1")))
+    }
+
 }
 
 class BrFormatTest {
