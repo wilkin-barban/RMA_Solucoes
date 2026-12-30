@@ -13,7 +13,7 @@
 
 - [x] **T1** (S2) — `BE-01` + `BE-02`: validar que `PUT /api/entries/:id` no cambie de cliente y que las piezas exijan equipo vinculado en `entry_equipments`; pruebas TDD de cruce con/sin pieza y equipo no vinculado. — route: inline — commit: `4f0f5a4` · Risk: item 1 (integridad/cruce de datos).
 - [x] **T2** (S2) — `BE-03`: backup consistente calculando conteos/referencias sobre el snapshot y copiando/concliando fotos contra esas referencias; prueba con escritura concurrente. — route: inline — commit: `301ff78` · Risk: item 1 (backup/recuperación de datos).
-- [ ] **T3** (S2) — `BE-04`: `reset-data` elimina también adjuntos privados bajo `<photosDir>/<entryId>` con protección de symlinks; prueba con fila y archivo de adjunto. — route: inline — commit: — · Risk: item 1 (borrado de evidencia privada).
+- [x] **T3** (S2) — `BE-04`: `reset-data` elimina también adjuntos privados bajo `<photosDir>/<entryId>` con protección de symlinks; prueba con fila y archivo de adjunto. — route: inline — commit: `94b2bdd` · Risk: item 1 (borrado de evidencia privada).
 - [ ] **T4** (S2) — `BE-05` + `BE-06`: carreras de alta/baja de adjuntos con cierre o borrado de visita; revalidar mes/visita en transacción `IMMEDIATE`, limpiar archivos y pruebas de concurrencia. — route: inline — commit: — · Risk: item 1 + item 4 (evidencia de mes cerrado/carrera).
 - [ ] **T5** (S2) — `BE-07`: carrera de baja de foto de pieza; revalidar mes y borrar fila en transacción `IMMEDIATE`, eliminar archivo tras commit; prueba de concurrencia. — route: inline — commit: — · Risk: item 1 + item 4 (evidencia/carrera).
 - [ ] **T6** (S2) — `WEB-01`: preservar la edición de equipo ante respuestas asíncronas de `equipmentUsage`; prueba de edición durante carga. — route: inline — commit: — · Risk: item 6 (pérdida silenciosa de edición).
@@ -59,3 +59,4 @@
 - L1: «Crea una planificación para remediar todos los hallazgos, comenzando desde los críticos hasta los más bajos, trabaja bajo TDD y tienes luz verde para comenzar».
 - L2: T1 verificado: pruebas rojas observadas (PUT cruzado `200` y pieza no vinculada `201`), luego verdes; suite backend+contracts `578/578`, `npm run check:openapi` OK; commit `4f0f5a4`.
 - L3: T2 verificado: prueba con escritura concurrente roja (manifiesto `part_photos: 1` vs snapshot `2`) y verde tras leer conteos/referencias del snapshot copiado y copiar solo fotos referenciadas; `node --test packages/backend/test/backup-snapshot.test.mjs` OK; commit `301ff78`.
+- L4: T3 verificado: prueba roja (archivo de adjunto permanecía tras reset) y verde tras recorrer todo `photosDir` sin borrar la raíz; `node --test packages/backend/test/reset-data.test.mjs` 5/5; commit `94b2bdd`.
