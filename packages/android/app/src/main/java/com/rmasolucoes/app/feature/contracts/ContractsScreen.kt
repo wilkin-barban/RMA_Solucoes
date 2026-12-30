@@ -384,7 +384,14 @@ private fun IntegratedContractCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // FlowRow, not Row: with the longer «Editar contrato» label
+            // (H6) a plain Row crushed «Lixeira» into a vertical letter
+            // stack; wrapping moves it to a second line at natural size —
+            // the same remedy as the attachment viewer's actions.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 CardActionButton(onClick = onRates) { Text("Vigências") }
                 if (writable) {
                     CardActionButton(onClick = onEdit) { Text("Editar contrato") }
