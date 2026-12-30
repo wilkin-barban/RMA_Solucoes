@@ -14,12 +14,13 @@ const protectedTables = ['users', 'refresh_tokens', 'mfa_recovery_codes', 'holid
 const counts = (db, tables) => Object.fromEntries(tables.map(table => [table, db.prepare(`SELECT count(*) AS count FROM ${table}`).get().count]));
 export const countOperationalRows = db => counts(db, operational);
 
-// Inspect the whole tree first; never follow links, including a linked parts root.
+// Inspect the whole tree first; never follow links, including the photos root.
 function photoTree(photosDir, db) {
   const root = resolve(photosDir);
-  if (lstatSync(root).isSymbolicLink()) throw new Error('Photos directory is a symlink');
+  const rootStat = lstatSync(root);
+  if (rootStat.isSymbolicLink()) throw new Error('Photos directory is a symlink');
+  if (!rootStat.isDirectory()) throw new Error('Photos directory is not a directory');
   const realRoot = realpathSync(root);
-  const parts = join(realRoot, 'parts');
   const files = [], dirs = [];
   function visit(path) {
     let stat;
@@ -31,7 +32,7 @@ function photoTree(photosDir, db) {
     } else if (stat.isFile()) files.push(path);
     else throw new Error(`Unsupported photos tree entry: ${path}`);
   }
-  visit(parts);
+  for (const name of readdirSync(realRoot)) visit(join(realRoot, name));
   if (db.name && db.name !== ':memory:') {
     const database = realpathSync(db.name);
     const rel = relative(realRoot, database);
