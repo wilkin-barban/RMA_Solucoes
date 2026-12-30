@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { canOpenClosing, guidanceMessage } from '../src/modules/support-reminders.mjs';
-import { radarLabel } from '../src/modules/support-assistance.mjs';
+import { radarBlocking, radarLabel } from '../src/modules/support-assistance.mjs';
 import { blankContract, validateContractDraft } from '../src/modules/parameters/forms.js';
 
 // Reauditoria 17/12/2026, N1–N5: the wording and validation halves of the
@@ -14,6 +14,9 @@ test('N1: a below-total invoice has its own reminder, never "ready to bill"', ()
   assert.match(message, /não pode ser marcado como faturado nem pago/);
   assert.equal(canOpenClosing('invoice_below_total'), true);
   assert.equal(radarLabel('invoice_below_total'), 'Corrigir fatura externa abaixo do total apurado');
+  assert.equal(radarBlocking({ code: 'invoice_below_total' }), true, 'a below-total invoice is the blocking pendency announced on arrival');
+  assert.equal(radarBlocking({ code: 'complete_invoice' }), false, 'a missing invoice stays a badge-only review step');
+  assert.equal(radarBlocking(null), false);
 });
 
 test('N3: the amount that defines the modality must be typed, never R$ 0,00', () => {

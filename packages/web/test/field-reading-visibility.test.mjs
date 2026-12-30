@@ -71,7 +71,9 @@ test('R9-H13: visit times are a single HH:MM field, no duplicated reading', () =
   // any more — its submit guards own the refusal — so the readings below are
   // matched without it. Parameters and the wizard keep theirs.
   // The visit date reads itself in day/month/year, like every other typed date (H05).
-  const date = /<input id="entry-date" class="field mt-1 tabular" type="text" inputMode="numeric" autoComplete="off" placeholder="DD\/MM\/AAAA" value="(?<br>\d{2}\/\d{2}\/\d{4})"\/>/.exec(html);
+  // Santa Clara H12: the visit date field additionally carries field-date, the
+  // content-width cap class — the reading itself is unchanged.
+  const date = /<input id="entry-date" class="field mt-1 tabular field-date" type="text" inputMode="numeric" autoComplete="off" placeholder="DD\/MM\/AAAA" value="(?<br>\d{2}\/\d{2}\/\d{4})"\/>/.exec(html);
   assert.ok(date, 'the visit date field carries its own pt-BR reading');
   for (const time of ['08:00', '17:00']) {
     assert.match(html, /placeholder="HH:MM" value="08:00"/, '08:00 is the field value itself');
