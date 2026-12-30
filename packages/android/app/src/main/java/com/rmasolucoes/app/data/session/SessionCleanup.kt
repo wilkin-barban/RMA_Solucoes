@@ -4,6 +4,7 @@ import com.rmasolucoes.app.data.clients.ClientsCacheStore
 import com.rmasolucoes.app.data.closings.ClosingsCacheStore
 import com.rmasolucoes.app.data.dashboard.DashboardCacheStore
 import com.rmasolucoes.app.data.entries.EntriesCacheStore
+import com.rmasolucoes.app.data.entries.EntriesSessionCleaner
 import com.rmasolucoes.app.data.history.HistoryCacheStore
 import com.rmasolucoes.app.data.holidays.HolidaysCacheStore
 import com.rmasolucoes.app.data.inbox.InboxCacheStore
@@ -14,6 +15,7 @@ import com.rmasolucoes.app.data.parts.PhotoQueueSessionCleaner
 import com.rmasolucoes.app.data.parts.PhotoQueueStore
 import com.rmasolucoes.app.data.parts.QueuedPhotoFiles
 import com.rmasolucoes.app.data.trash.TrashCacheStore
+import dagger.Lazy
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -62,6 +64,7 @@ interface SessionCleanup {
 class DefaultSessionCleanup @Inject constructor(
     private val dashboardCache: DashboardCacheStore,
     private val entriesCache: EntriesCacheStore,
+    private val entriesSessionCleaner: Lazy<EntriesSessionCleaner>,
     private val closingsCache: ClosingsCacheStore,
     private val clientsCache: ClientsCacheStore,
     private val historyCache: HistoryCacheStore,
@@ -80,6 +83,7 @@ class DefaultSessionCleanup @Inject constructor(
     override suspend fun clearBusinessData() {
         runCatching { dashboardCache.clear() }
         runCatching { entriesCache.clear() }
+        runCatching { entriesSessionCleaner.get().onSessionEnded() }
         runCatching { closingsCache.clear() }
         runCatching { clientsCache.clear() }
         runCatching { historyCache.clear() }

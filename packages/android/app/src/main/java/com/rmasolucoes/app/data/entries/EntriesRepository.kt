@@ -18,6 +18,7 @@ import com.rmasolucoes.app.data.session.SessionManager
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -63,16 +64,52 @@ class EntriesRepository @Inject constructor(
     private val contractsRepository: ContractsRepository,
     private val sessionManager: SessionManager,
     private val cache: EntriesCacheStore,
-) {
+) : EntriesSessionCleaner {
 
     internal var now: () -> Instant = { Instant.now() }
+
+    private data class SeededAmount(val owner: String?, val amountCents: Long)
 
     /**
      * Amounts the save answers carried (PR #55): if a just-saved row's own
      * recalculation fails transiently, the row keeps the value the server
-     * calculated inside the write instead of falling into the error state.
+     * calculated inside the write, clearly marked as not reconfirmed.
+     * Scoped to the session's operator, bounded, retired by any fresh
+     * server calculation and cleared when the session ends.
      */
-    private val seededAmounts = mutableMapOf<String, Long>()
+    private val seededAmounts = mutableMapOf<String, SeededAmount>()
+    private var seededOwner: String? = null
+
+    override suspend fun onSessionEnded() {
+        synchronized(seededAmounts) {
+            seededAmounts.clear()
+            seededOwner = null
+        }
+    }
+
+    private fun rememberSeed(entryId: String, owner: String?, amountCents: Long) = synchronized(seededAmounts) {
+        if (seededOwner != null && seededOwner != owner) seededAmounts.clear()
+        seededOwner = owner
+        seededAmounts[entryId] = SeededAmount(owner, amountCents)
+        while (seededAmounts.size > MAX_SEEDED_AMOUNTS) {
+            seededAmounts.remove(seededAmounts.keys.first())
+        }
+    }
+
+    private fun takeSeedFor(entryId: String, owner: String?): Long? = synchronized(seededAmounts) {
+        if (seededOwner != null && seededOwner != owner) {
+            seededAmounts.clear()
+            seededOwner = owner
+            return@synchronized null
+        }
+        val value = seededAmounts[entryId]?.takeIf { it.owner == owner }?.amountCents
+        seededAmounts.remove(entryId)
+        value
+    }
+
+    private fun retireSeed(entryId: String) = synchronized(seededAmounts) {
+        seededAmounts.remove(entryId)
+    }
 
     suspend fun contexts(): List<ClientContext> {
         val token = sessionManager.validAccessToken()
@@ -129,22 +166,24 @@ class EntriesRepository @Inject constructor(
 
     suspend fun create(input: EntryInputDto): EntrySaveResultDto {
         val token = sessionManager.validAccessToken()
+        val owner = sessionManager.currentOwnerKey()
         val saved = gateway.create(token, input)
-        saved.amountCents?.let { seededAmounts[saved.id] = it }
+        saved.amountCents?.let { rememberSeed(saved.id, owner, it) }
         return saved
     }
 
     suspend fun update(entryId: String, input: EntryInputDto): EntrySaveResultDto {
         val token = sessionManager.validAccessToken()
+        val owner = sessionManager.currentOwnerKey()
         val saved = gateway.update(token, entryId, input)
-        saved.amountCents?.let { seededAmounts[saved.id] = it }
+        saved.amountCents?.let { rememberSeed(saved.id, owner, it) }
         return saved
     }
 
     suspend fun delete(entryId: String) {
         val token = sessionManager.validAccessToken()
         gateway.delete(token, entryId)
-        seededAmounts.remove(entryId)
+        retireSeed(entryId)
     }
 
     private suspend fun cachedOrThrow(key: String, original: Exception): EntriesLoad {
@@ -154,6 +193,7 @@ class EntriesRepository @Inject constructor(
 
     private suspend fun fetchMonth(contract: ContractDto, clientName: String, month: String): EntriesMonthData {
         val token = sessionManager.validAccessToken()
+        val owner = sessionManager.currentOwnerKey()
         val entries = gateway.entries(token, contract.id, month)
         val summary = dashboardGateway.monthSummary(token, contract.id, month)
         val equipmentNames = runCatching { gateway.equipments(token, contract.clientId) }
@@ -170,10 +210,16 @@ class EntriesRepository @Inject constructor(
                 async {
                     val calculation = runCatching { gateway.calculation(token, entry.id) }
                     val calc = calculation.getOrNull()
+                    val seeded = if (calc == null) takeSeedFor(entry.id, owner) else null
+                    if (calc != null) retireSeed(entry.id)
                     val base = when {
                         calc != null -> EntryListItem(entry, calc.amountCents, null, calc)
-                        seededAmounts.containsKey(entry.id) ->
-                            EntryListItem(entry, seededAmounts[entry.id], null, null)
+                        seeded != null -> EntryListItem(
+                            entry = entry,
+                            amountCents = seeded,
+                            calcError = SEEDED_AMOUNT_UNVERIFIED_MESSAGE,
+                            calculation = null,
+                        )
                         else -> EntryListItem(
                             entry = entry,
                             amountCents = null,
@@ -208,5 +254,11 @@ class EntriesRepository @Inject constructor(
         contract.contractType == "FIXED_MONTHLY" -> "Mensal fixo"
         contract.billingMode == "RETAINER_WITH_INCLUDED_VISITS" -> "Abono"
         else -> "Contrato por hora"
+    }
+
+    internal companion object {
+        const val MAX_SEEDED_AMOUNTS = 64
+        const val SEEDED_AMOUNT_UNVERIFIED_MESSAGE =
+            "Valor salvo na última gravação; não foi possível reconferir o cálculo agora."
     }
 }

@@ -28,6 +28,8 @@ import com.rmasolucoes.app.data.dashboard.DashboardCacheStore
 import com.rmasolucoes.app.data.dashboard.DataStoreDashboardCache
 import com.rmasolucoes.app.data.entries.DataStoreEntriesCache
 import com.rmasolucoes.app.data.entries.EntriesCacheStore
+import com.rmasolucoes.app.data.entries.EntriesRepository
+import com.rmasolucoes.app.data.entries.EntriesSessionCleaner
 import com.rmasolucoes.app.data.inbox.AndroidInboxNotifier
 import com.rmasolucoes.app.data.inbox.DataStoreInboxCache
 import com.rmasolucoes.app.data.inbox.DataStoreNotificationPermissionStore
@@ -457,4 +459,8 @@ abstract class PhotoQueueBindings {
     @Binds
     @Singleton
     abstract fun bindPhotoQueueSessionCleaner(impl: PhotoUploadManager): PhotoQueueSessionCleaner
+
+    @Binds
+    @Singleton
+    abstract fun bindEntriesSessionCleaner(impl: EntriesRepository): EntriesSessionCleaner
 }

@@ -576,7 +576,7 @@ class EntriesViewModel @Inject constructor(
                         monthData = data.copy(
                             items = data.items.map { row ->
                                 if (row.entry.id == item.entry.id) {
-                                    EntryListItem(row.entry, calculation.amountCents, null, calculation)
+                                    row.copy(amountCents = calculation.amountCents, calcError = null, calculation = calculation)
                                 } else row
                             },
                         ),

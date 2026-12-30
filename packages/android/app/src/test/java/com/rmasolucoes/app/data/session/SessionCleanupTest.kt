@@ -11,6 +11,7 @@ import com.rmasolucoes.app.data.dashboard.DashboardCacheStore
 import com.rmasolucoes.app.data.dashboard.DashboardData
 import com.rmasolucoes.app.data.entries.EntriesCacheStore
 import com.rmasolucoes.app.data.entries.EntriesMonthData
+import com.rmasolucoes.app.data.entries.EntriesSessionCleaner
 import com.rmasolucoes.app.data.history.HistoryCacheStore
 import com.rmasolucoes.app.data.holidays.HolidaysCacheStore
 import com.rmasolucoes.app.data.inbox.CachedInbox
@@ -125,6 +126,11 @@ class SessionCleanupTest {
         override suspend fun onSessionEnded() { sessionEndCalls++ }
     }
 
+    private class FakeEntriesSessionCleaner : EntriesSessionCleaner {
+        var sessionEndCalls = 0
+        override suspend fun onSessionEnded() { sessionEndCalls++ }
+    }
+
     private class FakePhotoFiles : QueuedPhotoFiles {
         val deletedIds = mutableListOf<String>()
         override fun fileFor(id: String): File = File("queue/$id.jpg")
@@ -149,6 +155,7 @@ class SessionCleanupTest {
     private class Fixture {
         val dashboard = FakeDashboardCache()
         val entries = FakeEntriesCache()
+        val entriesCleaner = FakeEntriesSessionCleaner()
         val closings = FakeClosingsCache()
         val clients = FakeClientsCache()
         val history = FakeHistoryCache()
@@ -169,6 +176,7 @@ class SessionCleanupTest {
         fun cleanup(): DefaultSessionCleanup = DefaultSessionCleanup(
             dashboardCache = dashboard,
             entriesCache = entries,
+            entriesSessionCleaner = object : dagger.Lazy<EntriesSessionCleaner> { override fun get(): EntriesSessionCleaner = entriesCleaner },
             closingsCache = closings,
             clientsCache = clients,
             historyCache = history,
@@ -200,6 +208,7 @@ class SessionCleanupTest {
             assertFalse(cache.hasData)
         }
         assertTrue(f.photoQueue.queue.isEmpty())
+        assertEquals(1, f.entriesCleaner.sessionEndCalls)
         assertEquals(1, f.photoQueueCleaner.sessionEndCalls)
         assertEquals(listOf("p1", "p2"), f.photoFiles.deletedIds)
         assertEquals(1, f.canceller.cancelCalls)

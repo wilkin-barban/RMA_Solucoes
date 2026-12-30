@@ -25,6 +25,8 @@ import com.rmasolucoes.app.core.network.InboxPageDto
 import com.rmasolucoes.app.core.network.LatestReleaseDto
 import com.rmasolucoes.app.core.network.MeDto
 import com.rmasolucoes.app.core.network.MonthSummaryDto
+import com.rmasolucoes.app.core.network.SummaryPartDto
+import com.rmasolucoes.app.core.network.SummaryTotalsDto
 import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.core.network.RadarDto
 import com.rmasolucoes.app.data.contracts.ContractsRepository
@@ -111,8 +113,9 @@ class EntriesViewModelTest {
             failure?.let { throw it }
             return clientsList
         }
+        var summaryOverride: MonthSummaryDto? = null
         override suspend fun monthSummary(accessToken: String, contractId: String, month: String): MonthSummaryDto =
-            MonthSummaryDto(contractId = contractId, month = month)
+            summaryOverride ?: MonthSummaryDto(contractId = contractId, month = month)
         override suspend fun radar(accessToken: String): RadarDto = RadarDto()
         override suspend fun inbox(accessToken: String, limit: Int, beforeId: String?): InboxPageDto = InboxPageDto()
         override suspend fun markInboxRead(accessToken: String, id: String): InboxItemDto =
@@ -492,5 +495,35 @@ class EntriesViewModelTest {
         assertNull("a stale recalculation failure must not show on the new month", vm.uiState.value.actionError)
         assertEquals("ct-2", vm.uiState.value.monthData?.contractId)
         assertEquals(listOf("e2"), vm.uiState.value.monthData?.items?.map { it.entry.id })
+    }
+
+    @Test
+    fun `retrying a calculation keeps the card's parts breakdown`() = runTest(dispatcher) {
+        val dashboard = FakeDashboardGateway().apply {
+            summaryOverride = MonthSummaryDto(
+                contractId = "ct-1", month = "2026-12",
+                totals = SummaryTotalsDto(1_000),
+                partsTotalCents = 9_990,
+                parts = listOf(SummaryPartDto(id = "p1", entryId = "e1", name = "Peça", costCents = 9_990)),
+            )
+        }
+        val gateway = GatedEntriesGateway().apply {
+            entriesByContract = mapOf(
+                "ct-1" to listOf(EntryDto("e1", "u1", "ct-1", "2026-12-02", "BILLED", "08:00", "09:00")),
+            )
+        }
+        val vm = viewModel(gateway, dashboard)
+        vm.load()
+        advanceUntilIdle()
+        gateway.entriesGates.getValue("ct-1").complete(Unit)
+        advanceUntilIdle()
+        val before = vm.uiState.value.monthData!!.items.single()
+        assertEquals(9_990L, before.partsCents)
+
+        vm.retryCalculation(before)
+        advanceUntilIdle()
+        val after = vm.uiState.value.monthData!!.items.single()
+        assertEquals(9_990L, after.partsCents)
+        assertEquals(1_000L, after.amountCents)
     }
 }
