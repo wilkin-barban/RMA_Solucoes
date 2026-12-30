@@ -2,7 +2,7 @@
 
 **Manual de operação da RMA Soluções: clientes, contratos, tarifas, equipamentos, lançamentos, peças, fotos e anexos, fechamento, pagamento, histórico, suporte, mascote e o aplicativo Android.**
 
-**Versão 2.5 · 29 de dezembro de 2026**
+**Versão 2.6 · 29 de dezembro de 2026**
 
 > **Sobre as imagens:** todas as capturas são das telas atuais — do painel web e do aplicativo Android (capítulo 15) —, feitas numa instância de demonstração com dados fictícios: os clientes **Mercado Bom Dia** e **Padaria Aurora** e os valores que aparecem nas telas são os exemplos usados em todo o guia. As imagens antigas, de antes do módulo Suporte e da mascote, foram retiradas para não ensinar uma tela que já não existe.
 
@@ -81,6 +81,8 @@ Esquecer a senha acontece com qualquer pessoa. O painel tem duas formas de você
 
 Os seletores **Cliente**, **Contrato** e **Mês** valem para a tela inteira. Antes de interpretar qualquer número, confira os três: quase todo "número errado" é o cliente ou o mês errado selecionado. Ao trocar de cliente, espere a tela terminar de carregar antes de clicar em qualquer coisa.
 
+O nome do **Contrato** nos seletores não é só o modelo: ele traz o modelo, o período das vigências e, quando o modelo tem valor mensal, o valor — por exemplo **Mensal fixo · 08/2026–10/2026 · R$ 1.500,00/mês**. É assim que dois contratos do mesmo modelo, de períodos diferentes, nunca se confundem na hora de escolher.
+
 Os atalhos são **Novo cliente e contrato**, **Novo lançamento**, **Fechamento assistido** e **Histórico**. Os números do mês separam horas normais, extras e especiais, e **Como este total foi calculado** abre a conta. Os estados aparecem em português: Rascunho, Em conferência/Enviado, Faturado e Pago.
 
 Este guia não traz totais, quantidades de máquinas ou de feriados "de hoje": esses dados mudam. O que vale é o que o painel mostra para o cliente, o contrato e o mês selecionados.
@@ -95,9 +97,11 @@ Este guia não traz totais, quantidades de máquinas ou de feriados "de hoje": e
 
 Preencha **Nome do cliente** e **CNPJ** e clique em **Adicionar**. O cliente aparece na lista e fica selecionado. Cliente novo **exige CNPJ válido**; sem CNPJ ele não pode ser criado. Um cliente antigo, cadastrado antes dessa regra, pode continuar sem CNPJ, mas o pagamento fica bloqueado até o CNPJ ser preenchido. O sistema nunca inventa um CNPJ.
 
-O CNPJ pode ser **alfanumérico**: 12 posições com letras e números, seguidas de 2 dígitos de controle. Pode digitar com ou sem pontos, barra e hífen; as letras são guardadas em maiúsculas. Se o painel recusar, confira se copiou o documento inteiro, sem trocar letra por número parecido.
+O CNPJ pode ser **alfanumérico**: 12 posições com letras e números, seguidas de 2 dígitos de controle. Pode digitar com ou sem pontos, barra e hífen; as letras são guardadas em maiúsculas. Na lista de clientes e nas outras telas, ele aparece sempre formatado, com a pontuação. Se o painel recusar, confira se copiou o documento inteiro, sem trocar letra por número parecido.
 
 Se quiser, preencha também o **Endereço** e o **WhatsApp** do cliente. Os dois são **opcionais**: servem só para você ter o contato à mão na lista de clientes e na tela do cliente, e podem ficar em branco ou ser preenchidos depois, em **Editar**. Nada no sistema depende deles — sem endereço e sem WhatsApp o cliente funciona igual.
+
+Na tela do cliente fica também o painel **Acumulado do cliente**: ele soma todos os fechamentos do cliente que já saíram do rascunho, de todos os contratos — **total**, **já pago** e **pendente** —, com uma barra por mês e a leitura contrato a contrato. É o lugar de responder «quanto este cliente já movimentou?» sem abrir mês por mês. Os mesmos totais aparecem numa faixa no **Histórico** quando o filtro deixa um cliente só (capítulo 10). Cliente que ainda não tem nenhum fechamento não mostra o painel.
 
 ## 3.2 Contrato: os três modelos
 
@@ -111,7 +115,7 @@ Na criação, escolha o modelo com calma:
 
 O procedimento completo de cada modelo está no capítulo 8.
 
-Com o cliente selecionado, escolha o **Tipo de contrato**, a modalidade quando ela aparecer, o **Prazo de pagamento (dias)** e clique em **Criar contrato**. O contrato nasce ativo, com um resumo do que ele significa. Um cliente pode ter mais de um contrato; cada contrato tem as suas próprias vigências e o seu próprio fechamento, por isso confira sempre qual está selecionado.
+Com o cliente selecionado, escolha o **Tipo de contrato**, a modalidade quando ela aparecer, o **Prazo de pagamento (dias)** e clique em **Criar contrato**. O contrato nasce ativo, com um resumo do que ele significa. Um cliente pode ter mais de um contrato; cada contrato tem as suas próprias vigências e o seu próprio fechamento, por isso confira sempre qual está selecionado. O cartão de cada contrato mostra o selo **Vigente** ou **Encerrado**, que sai das datas das vigências: vigência aberta ou ainda valendo, **Vigente**; todas as vigências já terminadas, **Encerrado**. O selo é só uma leitura dessas datas — não é um botão e não encerra nada: o contrato encerrado continua consultável, com todo o histórico dele.
 
 A mensalidade e o abono precisam ser maiores que zero: se ficarem em R$ 0,00, a tela aponta o campo e não salva — assim o contrato nunca nasce valendo zero por esquecimento. E repare no título do formulário: **Novo contrato** serve só para criar um contrato novo; ele não altera o contrato selecionado acima, mesmo logo depois de uma edição.
 
@@ -168,7 +172,7 @@ As fotos **não** ficam aqui: ficam em Lançamentos, dentro da peça (capítulo 
 
 ![Lançamentos do cliente demo, painel atual](assets/03-lanzamientos.png)
 
-Confira **cliente, contrato e mês** antes de digitar. Preencha data, tipo, início, fim, pausas e marque sempre a máquina: sem máquina, a visita fica "Sem máquina", a frota não ganha histórico e as peças ficam bloqueadas. Se o cliente tiver uma única máquina vinculada, ela já vem marcada. Confira a prévia **Como este total foi calculado** e só então salve. Depois de salvar, confira a linha na lista do mês antes de lançar outra: o formulário volta vazio, pronto para a visita seguinte, e a prévia só aparece de novo quando você digitar o horário dela.
+Confira **cliente, contrato e mês** antes de digitar. Preencha data, tipo, início, fim, pausas e marque sempre a máquina: sem máquina, a visita fica "Sem máquina", a frota não ganha histórico e as peças ficam bloqueadas. Se o cliente tiver uma única máquina vinculada, ela já vem marcada. Confira a prévia **Como este total foi calculado** e só então salve. Depois de salvar, confira a linha na lista do mês antes de lançar outra: o formulário volta vazio, pronto para a visita seguinte, e a prévia só aparece de novo quando você digitar o horário dela. No formulário, os campos vêm aos pares e do tamanho do que guardam: **Data** ao lado de **Tipo**, **Início** ao lado de **Fim**.
 
 | Campo | O que preencher |
 |---|---|
@@ -331,6 +335,8 @@ Cada visita Cobrado é cobrada pelas horas desde a primeira. Sem visita, não h�
 3. Em cada lançamento desse contrato, escolha o **Tratamento da cobrança**: **Incluído** (visita comum, já paga pela mensalidade) ou **Extra** (serviço à parte). O campo aparece também em Sem cobrança e Ausência, e precisa ser escolhido; mas só **Cobrado + Extra** cobra horas.
 4. Confira a prévia: Incluído mostra R$ 0,00 de horas; Extra mostra as horas pelas faixas.
 
+Na lista de lançamentos do mês, a visita incluída aparece marcada como **Incluído** no lugar do valor, e a **Visão geral** separa a contagem do mês em **Cobertas pela mensalidade** e **Com cobrança extra** — nada de R$ 0,00 solto, que parecia erro.
+
 **Total = mensalidade + horas dos extras + peças.** A mensalidade entra **mesmo em mês sem nenhuma visita**. O sistema não adivinha se a visita é incluída ou extra: quem decide é você, em cada lançamento.
 
 ![Formulário do contrato Mensal fixo, dados demo: mensalidade 1.500,00 e prazo de pagamento](assets/10-mensal-fixo.png)
@@ -355,9 +361,11 @@ Na prática: contrato sem fechamento, abra o contrato, confira os lançamentos e
 
 ![Histórico atual, cliente demo](assets/06-historico.png)
 
-O Histórico mostra só meses que **já saíram do rascunho**; rascunho não aparece aqui. Dá para procurar por **cliente ou CNPJ** e filtrar por ano, contrato, mês, tipo de contrato e pagamento.
+O Histórico mostra só meses que **já saíram do rascunho**; rascunho não aparece aqui. Dá para procurar por **cliente ou CNPJ** e filtrar por ano, contrato, mês, tipo de contrato e pagamento. Os meses aparecem **do mais recente para o mais antigo**.
 
-Cada linha é um contrato num mês, com cliente, tipo de contrato, total calculado, número e total da fatura externa, vencimento, situação do pagamento e data do pagamento. O Fechamento é a tela de trabalho do mês; o Histórico é o arquivo de todos os clientes.
+Cada linha é um contrato num mês, com cliente, o contrato identificado pelo nome completo (modelo, período das vigências e valor), total calculado, número e total da fatura externa, vencimento, situação do pagamento e data do pagamento. O Fechamento é a tela de trabalho do mês; o Histórico é o arquivo de todos os clientes.
+
+Quando o filtro deixa **um cliente só**, uma faixa no topo mostra o **Acumulado do cliente** — total, já pago e pendente de todos os fechamentos dele —, os mesmos números do painel da tela do cliente em Parâmetros (capítulo 3).
 
 Em cada mês: **Abrir mês**, **Baixar PDF interno**, **Resumo para WhatsApp** e **Histórico do cliente**. Não há botões de pagar nem de reabrir aqui: isso se faz em **Fechamento**, abrindo o mês.
 
@@ -444,7 +452,7 @@ Em **Suporte** ficam: **Suporte técnico** (e-mail e página profissional de que
 
 Clique na mascote para conversar; arraste se ela estiver na frente de um botão. Ela responde sobre a tela e, quando você pede, **troca de módulo** pelo caminho seguro. Ela não salva, não apaga, não fecha mês, não paga e não manda mensagem a cliente.
 
-Os lembretes e o radar de pendências acompanham o estado atual do trabalho: ao criar um fechamento ou registrar uma fatura, o aviso muda na hora. Se a fatura registrada estiver abaixo do total apurado, o aviso diz que o fechamento fica bloqueado para faturar e pagar até a fatura ser corrigida. O radar aberto cabe na tela, também no celular, e o botão **Fechar radar** fica no topo do painel, sem precisar rolar a página. O radar lista as três pendências mais urgentes; quando há mais, ele avisa com **+N mais pendências** — as outras continuam lá, só não aparecem na lista curta. E se você fechar o radar e sair da **Visão geral**, ao voltar pelo menu ele reaparece com as pendências do momento.
+Os lembretes e o radar de pendências acompanham o estado atual do trabalho: ao criar um fechamento ou registrar uma fatura, o aviso muda na hora. O radar fica na **Visão geral**, recolhido num selo **Radar de pendências · N**: ele não abre sozinho por cima das outras coisas. Toque no selo para abrir o painel — ele cabe na tela, também no celular, e o botão **Fechar radar** fica no topo, sem precisar rolar a página. O radar lista as três pendências mais urgentes; quando há mais, ele avisa com **+N mais pendências** — as outras continuam lá, só não aparecem na lista curta. **Um bloqueio de verdade nunca fica escondido atrás do selo:** se a fatura registrada estiver abaixo do total apurado, o aviso de que o fechamento fica bloqueado para faturar e pagar aparece por inteiro mesmo com o radar recolhido, com o cliente e o mês, até a fatura ser corrigida ou você fechar o aviso.
 
 ![A mascote com a conversa aberta, dados demo](assets/14-mascote.png)
 
