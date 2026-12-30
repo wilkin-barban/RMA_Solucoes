@@ -58,6 +58,7 @@ import com.rmasolucoes.app.core.network.AlertContent
 import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.ClosingEventDto
 import com.rmasolucoes.app.core.network.ClosingErrorMessages
+import com.rmasolucoes.app.data.cache.writePdfCacheFile
 import com.rmasolucoes.app.data.closings.ClosingLogic
 import com.rmasolucoes.app.data.closings.ClosingMonthData
 import com.rmasolucoes.app.data.entries.EntryFormLogic
@@ -118,17 +119,23 @@ fun ClosingsScreen(
     LaunchedEffect(state.pdfToShare) {
         val bytes = state.pdfToShare ?: return@LaunchedEffect
         val month = state.monthData?.month ?: state.month
-        val dir = File(context.cacheDir, "fechamentos").apply { mkdirs() }
-        val file = File(dir, "fechamento-$month.pdf")
-        file.writeBytes(bytes)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Fechamento $month — ${state.monthData?.clientName ?: ""}")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val dir = File(context.cacheDir, "fechamentos")
+        val file = writePdfCacheFile(dir, "fechamento-$month.pdf", bytes) {
+            viewModel.reportPdfShareFailure()
         }
-        context.startActivity(Intent.createChooser(intent, "Compartilhar PDF do fechamento"))
+        if (file != null) {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "Fechamento $month — ${state.monthData?.clientName ?: ""}")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val launched = runCatching {
+                context.startActivity(Intent.createChooser(intent, "Compartilhar PDF do fechamento"))
+            }.isSuccess
+            if (!launched) viewModel.reportPdfShareFailure()
+        }
         viewModel.consumePdf()
     }
 

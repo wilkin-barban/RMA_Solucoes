@@ -211,6 +211,17 @@ class HistoryViewModel @Inject constructor(
         }
     }
 
+    fun reportPdfShareFailure() {
+        _uiState.update {
+            it.copy(
+                shareError = AlertPresentation.fromMessage(
+                    "Não foi possível salvar ou compartilhar o PDF no aparelho.",
+                    title = "Não foi possível compartilhar o PDF",
+                ),
+            )
+        }
+    }
+
     fun consumePdf() {
         _uiState.update { it.copy(pdfToShare = null) }
     }

@@ -843,6 +843,12 @@ class AccountViewModel @Inject constructor(
         }
     }
 
+    fun reportGuideShareFailure() {
+        _uiState.update {
+            it.copy(guideError = "Não foi possível salvar ou compartilhar o guia no aparelho.")
+        }
+    }
+
     fun consumeGuide() {
         _uiState.update { it.copy(guidePdf = null) }
     }

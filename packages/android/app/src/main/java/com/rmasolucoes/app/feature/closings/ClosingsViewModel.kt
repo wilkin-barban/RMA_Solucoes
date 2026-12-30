@@ -760,6 +760,17 @@ class ClosingsViewModel @Inject constructor(
         }
     }
 
+    fun reportPdfShareFailure() {
+        _uiState.update {
+            it.copy(
+                actionAlert = AlertPresentation.fromMessage(
+                    "Não foi possível salvar ou compartilhar o PDF do fechamento.",
+                    title = "Não foi possível compartilhar o PDF",
+                ),
+            )
+        }
+    }
+
     fun consumePdf() {
         _uiState.update { it.copy(pdfToShare = null) }
     }

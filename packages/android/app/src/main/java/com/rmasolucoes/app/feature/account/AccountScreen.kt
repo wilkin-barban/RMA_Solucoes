@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmasolucoes.app.BuildConfig
+import com.rmasolucoes.app.data.cache.writePdfCacheFile
 import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.SessionDto
 import com.rmasolucoes.app.core.security.RecoveryCodeClipboard
@@ -87,21 +88,27 @@ fun AccountScreen(
     val guideContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(state.guidePdf) {
         val bytes = state.guidePdf ?: return@LaunchedEffect
-        val dir = java.io.File(guideContext.cacheDir, "guia").apply { mkdirs() }
-        val file = java.io.File(dir, "central-noturna-guia-primeiros-passos.pdf")
-        file.writeBytes(bytes)
-        val uri = androidx.core.content.FileProvider.getUriForFile(
-            guideContext, "${guideContext.packageName}.fileprovider", file,
-        )
-        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "application/pdf"
-            putExtra(android.content.Intent.EXTRA_STREAM, uri)
-            putExtra(android.content.Intent.EXTRA_SUBJECT, "Guia de primeiros passos — Central Noturna")
-            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val dir = java.io.File(guideContext.cacheDir, "guia")
+        val file = writePdfCacheFile(dir, "central-noturna-guia-primeiros-passos.pdf", bytes) {
+            viewModel.reportGuideShareFailure()
         }
-        guideContext.startActivity(
-            android.content.Intent.createChooser(intent, "Abrir ou compartilhar o guia"),
-        )
+        if (file != null) {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                guideContext, "${guideContext.packageName}.fileprovider", file,
+            )
+            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                putExtra(android.content.Intent.EXTRA_SUBJECT, "Guia de primeiros passos — Central Noturna")
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val launched = runCatching {
+                guideContext.startActivity(
+                    android.content.Intent.createChooser(intent, "Abrir ou compartilhar o guia"),
+                )
+            }.isSuccess
+            if (!launched) viewModel.reportGuideShareFailure()
+        }
         viewModel.consumeGuide()
     }
 
