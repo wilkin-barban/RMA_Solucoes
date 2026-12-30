@@ -100,3 +100,96 @@ test('invoice and attachment contracts match the documented validation timing an
   const remove = document.paths['/api/entries/{id}/attachments/{attachmentId}'].delete;
   assert.match(remove.responses['409'].description, /closing_closed/);
 });
+
+test('every documented operation carries an operationId, responses and typed bodies', async () => {
+  const document = JSON.parse(await readFile(new URL('../../contracts/openapi.json', import.meta.url), 'utf8'));
+  for (const [path, item] of Object.entries(document.paths)) {
+    for (const [method, operation] of Object.entries(item)) {
+      if (!METHODS.has(method)) continue;
+      const where = `${method.toUpperCase()} ${path}`;
+      assert.ok(operation.operationId, `${where} must name its operation`);
+      assert.ok(operation.responses && Object.keys(operation.responses).length > 0, `${where} must document responses`);
+      assert.ok(Object.keys(operation.responses).some(status => /^2\d\d$/.test(status)), `${where} must document a success`);
+      for (const [status, response] of Object.entries(operation.responses)) {
+        assert.ok(response.description, `${where} ${status} must describe its answer`);
+        for (const [mediaType, body] of Object.entries(response.content || {})) {
+          assert.ok(body.schema, `${where} ${status} ${mediaType} must carry a schema`);
+        }
+      }
+      for (const [mediaType, body] of Object.entries(operation.requestBody?.content || {})) {
+        assert.ok(body.schema, `${where} request ${mediaType} must carry a schema`);
+      }
+    }
+  }
+});
+
+test('documented error codes follow the entry, part, equipment, holiday and attachment guards', async () => {
+  const document = JSON.parse(await readFile(new URL('../../contracts/openapi.json', import.meta.url), 'utf8'));
+  const response = (method, path, status) => {
+    const operation = document.paths[path][method];
+    const answer = operation?.responses?.[status];
+    assert.ok(answer, `${method.toUpperCase()} ${path} must document ${status}`);
+    return answer.description;
+  };
+  const expectCode = (description, code, where) => {
+    assert.ok(description.includes(code), `${where} must document ${code}`);
+  };
+
+  const createEntry = response('post', '/api/entries', '400');
+  expectCode(createEntry, 'equipment_client_mismatch', 'POST /api/entries 400');
+  const createEntryConflict = response('post', '/api/entries', '409');
+  for (const code of ['equal_start_end', 'duplicate_visit', 'closed_month_immutable', 'missing_rate_schedule']) {
+    expectCode(createEntryConflict, code, 'POST /api/entries 409');
+  }
+  const updateEntry = response('put', '/api/entries/{id}', '400');
+  for (const code of ['contract_client_mismatch', 'equipment_client_mismatch']) {
+    expectCode(updateEntry, code, 'PUT /api/entries/{id} 400');
+  }
+  expectCode(response('put', '/api/entries/{id}', '409'), 'equal_start_end', 'PUT /api/entries/{id} 409');
+  expectCode(response('post', '/api/entries/preview', '409'), 'equal_start_end', 'POST /api/entries/preview 409');
+  expectCode(response('post', '/api/entries/preview', '422'), 'invalid_visit_times', 'POST /api/entries/preview 422');
+
+  for (const [method, path] of [['post', '/api/parts'], ['put', '/api/parts/{id}']]) {
+    const badRequest = response(method, path, '400');
+    for (const code of ['equipment_client_mismatch', 'equipment_not_linked']) {
+      expectCode(badRequest, code, `${method.toUpperCase()} ${path} 400`);
+    }
+  }
+  expectCode(response('put', '/api/parts/{id}', '409'), 'part_version_conflict', 'PUT /api/parts/{id} 409');
+  expectCode(response('delete', '/api/parts/{id}', '409'), 'closing_closed', 'DELETE /api/parts/{id} 409');
+  expectCode(response('delete', '/api/parts/{id}/photos/{photoId}', '409'), 'closing_closed', 'DELETE /api/parts/{id}/photos/{photoId} 409');
+
+  for (const [method, path] of [['put', '/api/equipments/{id}'], ['delete', '/api/equipments/{id}']]) {
+    expectCode(response(method, path, '409'), 'equipment_has_entries', `${method.toUpperCase()} ${path} 409`);
+  }
+  expectCode(response('put', '/api/equipments/{id}', '409'), 'equipment_name_duplicated', 'PUT /api/equipments/{id} 409');
+
+  for (const [method, path] of [['post', '/api/holidays'], ['put', '/api/holidays/{date}'], ['patch', '/api/holidays/{date}'], ['delete', '/api/holidays/{date}']]) {
+    expectCode(response(method, path, '409'), 'closed_month_immutable', `${method.toUpperCase()} ${path} 409`);
+  }
+
+  for (const [method, path] of [['post', '/api/entries/{id}/attachments'], ['delete', '/api/entries/{id}/attachments/{attachmentId}']]) {
+    expectCode(response(method, path, '409'), 'closing_closed', `${method.toUpperCase()} ${path} 409`);
+  }
+  expectCode(response('post', '/api/entries/{id}/attachments', '413'), 'file_too_large', 'POST attachment 413');
+  expectCode(response('post', '/api/entries/{id}/attachments', '415'), 'unsupported_media_type', 'POST attachment 415');
+});
+
+test('documented request and success schemas pin entry, part and holiday bodies', async () => {
+  const document = JSON.parse(await readFile(new URL('../../contracts/openapi.json', import.meta.url), 'utf8'));
+  const entryInput = document.components.schemas.EntrySaveInput;
+  for (const field of ['clientUuid', 'contractId', 'date', 'attendance']) {
+    assert.ok(entryInput.required.includes(field), `EntrySaveInput must require ${field}`);
+  }
+  assert.equal(entryInput.properties.equipmentIds.type, 'array');
+  assert.equal(entryInput.properties.equipmentIds.items.format, 'uuid');
+  assert.equal(entryInput.properties.materials.type, 'array');
+  const entryResult = document.components.schemas.EntrySaveResult;
+  const resultFields = entryResult.allOf.flatMap(part => Object.keys(part.properties || {}));
+  assert.ok(resultFields.includes('amountCents'), 'EntrySaveResult must expose the save calculation');
+  const partCreate = document.paths['/api/parts'].post.requestBody.content['application/json'].schema;
+  assert.deepEqual(partCreate.required, ['entryId', 'equipmentId', 'name', 'costCents']);
+  const holiday = document.paths['/api/holidays'].post.requestBody.content['application/json'].schema;
+  assert.deepEqual(holiday.required, ['date', 'name', 'scope']);
+  assert.deepEqual(holiday.properties.scope.enum, ['national', 'state', 'municipal']);
+});
