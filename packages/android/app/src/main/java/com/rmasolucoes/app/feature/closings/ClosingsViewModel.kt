@@ -1,5 +1,7 @@
 package com.rmasolucoes.app.feature.closings
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rmasolucoes.app.core.format.BrFormat
@@ -35,6 +37,15 @@ data class ClosingFormState(
     val kind: ClosingFormKind,
     val invoiceDraft: InvoiceDraft = InvoiceDraft(),
     val paymentDraft: PaymentDraft = PaymentDraft(),
+    /**
+     * The two money fields' own values, cursor and all, living in the
+     * form state like the contract money fields: a copy remembered
+     * inside the composable desynced from Gboard's composition and
+     * interleaved the digits. The drafts keep the same texts, for the
+     * form logic.
+     */
+    val invoiceTotalField: TextFieldValue = TextFieldValue(""),
+    val paymentAmountField: TextFieldValue = TextFieldValue(""),
     val reopenReason: String = "",
     /** The form's one alert; a save refusal replaces anything before it. */
     val alert: AlertContent? = null,
@@ -362,18 +373,20 @@ class ClosingsViewModel @Inject constructor(
         val closing = data.closing ?: return
         if (!ClosingLogic.invoiceEditable(closing.state)) return
         val todayBr = EntryFormLogic.formatDateBr(ClosingLogic.today().toString())
+        val draft = InvoiceDraft(
+            number = closing.invoiceNumber ?: "",
+            totalText = closing.invoiceTotalCents?.let { cents -> ClosingLogic.formatMoneyBr(cents) }
+                ?: ClosingLogic.formatMoneyBr(data.totalCents),
+            issuedBr = closing.invoiceIssuedAt?.let { date -> EntryFormLogic.formatDateBr(date) }
+                ?: todayBr,
+            dueBr = closing.dueDate?.let { date -> EntryFormLogic.formatDateBr(date) } ?: "",
+        )
         _uiState.update {
             it.copy(
                 form = ClosingFormState(
                     kind = ClosingFormKind.INVOICE,
-                    invoiceDraft = InvoiceDraft(
-                        number = closing.invoiceNumber ?: "",
-                        totalText = closing.invoiceTotalCents?.let { cents -> ClosingLogic.formatMoneyBr(cents) }
-                            ?: ClosingLogic.formatMoneyBr(data.totalCents),
-                        issuedBr = closing.invoiceIssuedAt?.let { date -> EntryFormLogic.formatDateBr(date) }
-                            ?: todayBr,
-                        dueBr = closing.dueDate?.let { date -> EntryFormLogic.formatDateBr(date) } ?: "",
-                    ),
+                    invoiceDraft = draft,
+                    invoiceTotalField = TextFieldValue(draft.totalText, TextRange(draft.totalText.length)),
                 ),
                 actionAlert = null,
             )
@@ -384,6 +397,27 @@ class ClosingsViewModel @Inject constructor(
         _uiState.update { current ->
             val form = current.form ?: return@update current
             current.copy(form = form.copy(invoiceDraft = draft, alert = null))
+        }
+    }
+
+    /**
+     * The invoice total typed: the money mask runs here, in the
+     * ViewModel, like the contract money handlers — the field value
+     * (text and selection) lives in the form state, so the IME's
+     * composition can never desync from a copy remembered inside the
+     * composable.
+     */
+    fun onInvoiceTotalChange(value: TextFieldValue) {
+        _uiState.update { current ->
+            val form = current.form ?: return@update current
+            val masked = ContractFormLogic.maskMoneyWithCursor(value.text, value.selection.end)
+            current.copy(
+                form = form.copy(
+                    invoiceDraft = form.invoiceDraft.copy(totalText = masked.text),
+                    invoiceTotalField = masked,
+                    alert = null,
+                ),
+            )
         }
     }
 
@@ -426,18 +460,20 @@ class ClosingsViewModel @Inject constructor(
         val data = state.monthData ?: return
         val closing = data.closing ?: return
         if (!ClosingLogic.canRegisterPayment(closing)) return
+        val draft = PaymentDraft(
+            amountText = closing.invoiceTotalCents?.let { cents -> ClosingLogic.formatMoneyBr(cents) }
+                ?: "",
+            payerCnpj = data.clientCnpj?.let { cnpj ->
+                com.rmasolucoes.app.core.network.ClosingErrorMessages.formatCnpj(cnpj)
+            } ?: "",
+            paidBr = EntryFormLogic.formatDateBr(ClosingLogic.today().toString()),
+        )
         _uiState.update {
             it.copy(
                 form = ClosingFormState(
                     kind = ClosingFormKind.PAYMENT,
-                    paymentDraft = PaymentDraft(
-                        amountText = closing.invoiceTotalCents?.let { cents -> ClosingLogic.formatMoneyBr(cents) }
-                            ?: "",
-                        payerCnpj = data.clientCnpj?.let { cnpj ->
-                            com.rmasolucoes.app.core.network.ClosingErrorMessages.formatCnpj(cnpj)
-                        } ?: "",
-                        paidBr = EntryFormLogic.formatDateBr(ClosingLogic.today().toString()),
-                    ),
+                    paymentDraft = draft,
+                    paymentAmountField = TextFieldValue(draft.amountText, TextRange(draft.amountText.length)),
                 ),
                 actionAlert = null,
             )
@@ -449,6 +485,26 @@ class ClosingsViewModel @Inject constructor(
             val form = current.form ?: return@update current
             if (form.uncertainPayment != null) return@update current // locked until verified
             current.copy(form = form.copy(paymentDraft = draft, alert = null))
+        }
+    }
+
+    /**
+     * The payment amount typed: the money mask runs here, in the
+     * ViewModel, like the contract money handlers — and under the same
+     * lock as [updatePaymentDraft] while a payment's fate is uncertain.
+     */
+    fun onPaymentAmountChange(value: TextFieldValue) {
+        _uiState.update { current ->
+            val form = current.form ?: return@update current
+            if (form.uncertainPayment != null) return@update current // locked until verified
+            val masked = ContractFormLogic.maskMoneyWithCursor(value.text, value.selection.end)
+            current.copy(
+                form = form.copy(
+                    paymentDraft = form.paymentDraft.copy(amountText = masked.text),
+                    paymentAmountField = masked,
+                    alert = null,
+                ),
+            )
         }
     }
 

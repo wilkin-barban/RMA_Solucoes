@@ -40,20 +40,35 @@ object ContractFormLogic {
 
     /**
      * Cash-register money input: the raw digits are the value in cents.
-     * The cursor lands after the same number of digits it followed in
-     * the incoming text, so deletions and insertions never reshuffle the
-     * amount (the audit's H-04 permuted "2130" into "21:03"; this shape
-     * makes that class of bug impossible: separators are derived, never
-     * stored).
+     * The cursor lands after the same digit it followed in the incoming
+     * text, so deletions and insertions never reshuffle the amount (the
+     * audit's H-04 permuted "2130" into "21:03"; this shape makes that
+     * class of bug impossible: separators are derived, never stored).
+     *
+     * The two digit streams align on the RIGHT: the formatted text pads
+     * the value with leading zeros ("0,01" for a single typed "1"), so
+     * the digit the cursor follows sits further right in the formatted
+     * text than its raw count suggests, shifted by the padding. Without
+     * the shift, the first keystroke in an empty field left the cursor
+     * after the padding zero and the next digit typed became the most
+     * significant one — "12000" turned into "2.000,01" under Gboard
+     * (candidata 1.2.9, re-verificación del PR #164: the wiring fix alone
+     * did not cure it; this mapping was the remaining cause). Fields
+     * that always start at "0,00" with the cursor at the end never hit
+     * it, which is why the contract fields looked immune.
      */
     fun maskMoneyWithCursor(rawText: String, rawCursor: Int): TextFieldValue {
         val digitsBeforeCursor = rawText.take(rawCursor.coerceIn(0, rawText.length)).count(Char::isDigit)
+        val rawDigitCount = rawText.count(Char::isDigit)
         val digits = rawText.filter(Char::isDigit).take(MAX_MONEY_DIGITS)
         if (digits.isEmpty()) return TextFieldValue("", TextRange.Zero)
         val text = centsToMoneyText(digits.toLong())
+        val formattedDigitCount = text.count(Char::isDigit)
+        val targetDigits = (digitsBeforeCursor + (formattedDigitCount - rawDigitCount))
+            .coerceIn(0, formattedDigitCount)
         var seen = 0
         var position = 0
-        while (position < text.length && seen < digitsBeforeCursor) {
+        while (position < text.length && seen < targetDigits) {
             if (text[position].isDigit()) seen++
             position++
         }

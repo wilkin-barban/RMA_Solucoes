@@ -821,8 +821,8 @@ private fun PartFormContent(
         // amount in the app — never free pt-BR text again (H1).
         MaskedMoneyField(
             label = "Custo (R$)",
-            value = draft.costText,
-            onValueChange = { value -> update { it.copy(costText = value) } },
+            value = form.costField,
+            onValueChange = viewModel::onCostChange,
             enabled = !form.isSaving,
         )
         Spacer(Modifier.height(12.dp))
