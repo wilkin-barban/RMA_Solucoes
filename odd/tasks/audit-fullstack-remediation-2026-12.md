@@ -1,6 +1,6 @@
 # Remediación integral — hallazgos de auditoría full-stack (diciembre 2026)
 
-**Objetivo:** remediar los 52 hallazgos confirmados en `odd/tasks/audit-fullstack-2026-12.md` (backend, web `/app` y Android), en orden Crítico → Alto → Medio → Bajo, trabajando bajo TDD y con verificación de regresión. **Estado:** en ejecución · **Base:** `origin/main` **6a64435** (worktree `RMA_remediation`, rama `fix/audit-fullstack-remediation-2026-12`). **Fuente de hallazgos y remediaciones:** `odd/tasks/audit-fullstack-2026-12.md` (52 hallazgos: 9 Críticos, 9 Altos, 26 Medios, 8 Bajos).
+**Objetivo:** remediar los 52 hallazgos confirmados en `odd/tasks/audit-fullstack-2026-12.md` (backend, web `/app` y Android), en orden Crítico → Alto → Medio → Bajo, trabajando bajo TDD y con verificación de regresión. **Estado:** completado · **Base:** `origin/main` **6a64435** (worktree `RMA_remediation`, rama `fix/audit-fullstack-remediation-2026-12`). **Fuente de hallazgos y remediaciones:** `odd/tasks/audit-fullstack-2026-12.md` (52 hallazgos: 9 Críticos, 9 Altos, 26 Medios, 8 Bajos).
 
 ## Specs
 
@@ -52,7 +52,7 @@
 - [x] **T39** (S2) — `AND-15`: aislar `cache.save` con `runCatching`/logueo en Entries y repositorios hermanos para conservar datos de red; pruebas de fallo de almacenamiento. — route: inline — commit: `9937304` · Risk: item 6 (pérdida de respuesta válida).
 - [x] **T40** (S2) — `AND-16`: escribir PDFs con `withContext(Dispatchers.IO)` y capturar errores en Fechamento/Historial/Cuenta; pruebas/verificación. — route: inline — commit: `ee93589` · Risk: item 6 (UI congelada/excepción).
 - [x] **T41** (S2) — `AND-17`: fila «Filtros» con altura mínima 48 dp y padding vertical; prueba de touch target. — route: inline — commit: `37b3a54` · Risk: item 6 (accesibilidad).
-- [ ] **T42** (S2) — `AND-18`: resolver `windowLightNavigationBar` en API 26 con recurso/ajuste programático y sin suprimir NewApi; lint/build. — route: inline — commit: — · Risk: item 6 (compatibilidad).
+- [x] **T42** (S2) — `AND-18`: resolver `windowLightNavigationBar` en API 26 con recurso/ajuste programático y sin suprimir NewApi; lint/build. — route: inline — commit: `0236162` · Risk: item 6 (compatibilidad).
 
 ## Log
 
@@ -137,3 +137,7 @@
 - L43: T40 verificado: prueba JVM roja (`writePdfCacheFile` inexistente) en `PdfCacheTest.kt` para escritura correcta y fallo de almacenamiento reportado sin lanzar; helper `data/cache/PdfCache.kt` escribe con `withContext(Dispatchers.IO)`, re-lanza `CancellationException` y loguea/notifica el fallo; `ClosingsScreen`, `HistoryScreen` y `AccountScreen` dejaron de escribir con `writeBytes` en el composable y reportan fallo/chooser mediante nuevos métodos de sus ViewModels; dirigido verde, suite JVM Android completa verde; commit `ee93589`.
 
 - L44: T41 verificado: test instrumentado `HistoryFiltersHeaderTest` rojo por `HistoryFiltersHeader` inexistente; cabecera «Filtros» extraída a composable interno con `heightIn(min = 48.dp)`, `padding(vertical = 4.dp)` y click en toda la fila; compilación AndroidTest verde, APK debug + test instalados en emulador `ubuntu` y `am instrument` OK (1 test, 6.7 s), APK 1.2.9 restaurado; commit `37b3a54`.
+
+- L45: T42 verificado: tema base `CentralNoturnaBase` en `values/themes.xml` sin el atributo API 27, override `Theme.CentralNoturna` con `windowLightNavigationBar` en `values-v27/themes.xml`, flag programático `View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR` en `MainActivity` sólo para API 26, `lint-baseline.xml` eliminado junto con `baseline` en `build.gradle.kts`; `:app:assembleDebug --offline` OK, `:app:lintDebug --offline` OK (4m29s) sin NewApi, suite JVM Android completa verde (32s), `npm run check:openapi` OK; commit `0236162`.
+
+- Slice 10 boundary (T40–T42): commits `ee93589..0236162`, 263 inserciones / 79 eliminaciones incluyendo ODD; cierra la remediación de los 52 hallazgos (T1–T42). Al publicar decidir forma de entrega (PR/slices) con autorización humana.
