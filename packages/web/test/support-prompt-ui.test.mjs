@@ -116,10 +116,12 @@ test('a prova mostra aprovação, rejeição e erro do provedor sem ambiguidade'
     const testar = await waitFor(() => mounted.container.querySelector('[data-support-target="support-prompt-test"]'), 'test button');
     await act(async () => testar.click());
     await waitFor(() => /Teste aprovado/.test(mounted.container.textContent), 'approved verdict');
+    assert.ok(mounted.container.querySelector('.support-prompt-trial.is-approved'), 'the approved verdict carries its state class');
     assert.doesNotMatch(mounted.container.textContent, /Teste rejeitado/);
     verdict = { verdict: 'rejected', preview: null, diagnostic: 'O provedor devolveu conteúdo fora do contrato. Nada dele é mostrado ao operador.', classification: null };
     await act(async () => testar.click());
     await waitFor(() => /Teste rejeitado/.test(mounted.container.textContent), 'rejected verdict');
+    assert.ok(mounted.container.querySelector('.support-prompt-trial.is-rejected'), 'the rejected verdict carries its state class');
     assert.doesNotMatch(mounted.container.querySelector('.support-prompt-trial').textContent, /aprovado/);
     assert.match(mounted.container.textContent, /Nenhum texto do provedor é mostrado/);
     assert.doesNotMatch(mounted.container.querySelector('.support-prompt-trial').textContent, /Paris is the capital/, 'texto do provedor não aparece');

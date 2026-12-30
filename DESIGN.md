@@ -24,7 +24,7 @@ fuera de ese bloque**: ni en CSS ni en clases arbitrarias de Tailwind
 | `field` / `field-deep` | `#0F2632` / `#0A1A24` | inputs |
 | `line` / `line-soft` / `line-strong` | `#274755` / `#1E3D4B` / `#33586A` | bordes |
 | `text` / `soft` / `muted` | `#E6EEF3` / `#CFE0E9` / `#9FB3BF` | texto (muted ≥ 4.5:1 sobre card) |
-| `accent` / `accent-hover` | `#E86F1A` / `#F0832F` | primario y foco, solo eso |
+| `accent` / `accent-hover` / `accent-soft` | `#E86F1A` / `#F0832F` / `#FFB86E` | primario y foco; `accent-soft` para texto de acento pequeño con contraste AA |
 | `success` / `warn` / `danger-text` | `#8ED9B6` / `#E6B78B` / `#FCA5A5` | estados semánticos |
 | `disabled-bg` / `disabled-text` | `#1A2A33` / `#7E939F` | deshabilitado, siempre gris |
 
