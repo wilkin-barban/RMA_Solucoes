@@ -9,24 +9,35 @@ import org.junit.Test
 class PartFormLogicTest {
 
     @Test
-    fun `parses the operator's money text into cents`() {
+    fun `parses the masked money text digits as cents`() {
+        // The app's one money mask (auditoria Android 30/12/2026, H1): the
+        // field's text is the masked form and its digits ARE the cents, so
+        // the sequence the operator types for R$ 180,00 — 18000 — reads back
+        // as 18000 cents, never as R$ 18.000,00 as the old free-text reais
+        // reading did.
         assertEquals(9990L, PartFormLogic.parseCostToCents("99,90"))
-        assertEquals(9990L, PartFormLogic.parseCostToCents("99,9"))
         assertEquals(123456L, PartFormLogic.parseCostToCents("1.234,56"))
-        assertEquals(10000L, PartFormLogic.parseCostToCents("100"))
-        assertEquals(0L, PartFormLogic.parseCostToCents("0"))
+        assertEquals(18000L, PartFormLogic.parseCostToCents("180,00"))
+        assertEquals(0L, PartFormLogic.parseCostToCents("0,00"))
         assertEquals(5L, PartFormLogic.parseCostToCents("0,05"))
-        assertEquals(9990L, PartFormLogic.parseCostToCents("R$ 99,90"))
     }
 
     @Test
-    fun `rejects money text that cannot be read safely`() {
+    fun `an empty or digit-less cost is not a value`() {
         assertNull(PartFormLogic.parseCostToCents(""))
         assertNull(PartFormLogic.parseCostToCents("abc"))
-        assertNull(PartFormLogic.parseCostToCents("12.34,56"))
-        assertNull(PartFormLogic.parseCostToCents("99,900"))
-        assertNull(PartFormLogic.parseCostToCents("-10,00"))
-        assertNull(PartFormLogic.parseCostToCents("1.234.567.890,00"))
+    }
+
+    @Test
+    fun `typing digits shifts them in as cents, like every money field`() {
+        // The mask the field applies on every keystroke (ContractFormLogic,
+        // shared with contratos, fatura e pagamento): "18000" becomes the
+        // text "180,00" — and that text parses to the R$ 180,00 the
+        // operator meant.
+        val masked = com.rmasolucoes.app.data.contracts.ContractFormLogic
+            .maskMoneyWithCursor("18000", 5)
+        assertEquals("180,00", masked.text)
+        assertEquals(18000L, PartFormLogic.parseCostToCents(masked.text))
     }
 
     @Test

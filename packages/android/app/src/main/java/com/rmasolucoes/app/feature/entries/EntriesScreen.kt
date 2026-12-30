@@ -919,6 +919,37 @@ internal fun MaskedDateField(
     )
 }
 
+/**
+ * The app's one masked money field (digits are cents, cursor-safe): the
+ * same cash-register mask the contract fields use
+ * ([ContractFormLogic.maskMoneyWithCursor]), shared by the part cost, the
+ * invoice total and the payment amount, so every amount in the app is
+ * typed the same way (auditoria Android 30/12/2026, H1: the part cost used
+ * to be free pt-BR text read as reais, so the habit this mask teaches —
+ * typing 18000 for R$ 180,00 — silently recorded R$ 18.000,00 there).
+ */
+@Composable
+internal fun MaskedMoneyField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean = true,
+    supportingText: String? = null,
+) {
+    MaskedField(
+        label = label,
+        value = value,
+        placeholder = "0,00",
+        mask = { text, cursor ->
+            val masked = ContractFormLogic.maskMoneyWithCursor(text, cursor)
+            EntryFormLogic.MaskedText(masked.text, masked.selection.start)
+        },
+        onValueChange = onValueChange,
+        enabled = enabled,
+        supportingText = supportingText,
+    )
+}
+
 @Composable
 private fun MaskedTimeField(label: String, value: String, onValueChange: (String) -> Unit) {
     MaskedField(
@@ -946,6 +977,7 @@ private fun MaskedField(
     mask: (String, Int) -> EntryFormLogic.MaskedText,
     onValueChange: (String) -> Unit,
     enabled: Boolean = true,
+    supportingText: String? = null,
 ) {
     var fieldValue by remember {
         mutableStateOf(TextFieldValue(value, TextRange(value.length)))
@@ -967,6 +999,7 @@ private fun MaskedField(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true,
         enabled = enabled,
+        supportingText = supportingText?.let { text -> { Text(text) } },
         modifier = Modifier.fillMaxWidth(),
     )
 }
