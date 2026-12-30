@@ -13,6 +13,7 @@ import { evolutionBars, summarizeClientHistory } from './clientTotals.js';
 export default function ClientEvolution({ clientId, clientName, dataRevision }) {
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     setRows(null); setFailed(false);
@@ -21,8 +22,17 @@ export default function ClientEvolution({ clientId, clientName, dataRevision }) 
       .then(result => { if (alive) setRows(result); })
       .catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, [clientId, dataRevision]);
-  if (!clientId || failed) return null;
+  }, [clientId, dataRevision, attempt]);
+  if (!clientId) return null;
+  if (failed) return (
+    <div className="panel mb-4 p-4">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-text">Evolução do cliente</h2>
+        <span className="text-xs text-muted">{clientName} · todos os contratos</span>
+      </div>
+      <p className="inline-message inline-message--danger" role="alert">Não foi possível carregar a evolução do cliente. <button data-support-target="global-retry" type="button" className="btn" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button></p>
+    </div>
+  );
   if (!rows) return <div className="panel mb-4 p-4 text-sm text-muted" role="status">Carregando evolução…</div>;
   if (!rows.length) return null;
   const summary = summarizeClientHistory(rows);

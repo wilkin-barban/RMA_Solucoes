@@ -154,3 +154,36 @@ test('uma versão anterior carrega como rascunho sem restaurar nem alterar a ati
     assert.ok(!sent.some(entry => entry.key === '/api/support/prompt' && entry.method === 'PUT'), 'carregar não grava');
   } finally { await mounted.unmount(); }
 });
+
+test('uma falha no histórico de versões mantém o painel, avisa e permite tentar novamente', async () => {
+  resetRoutes(); window.localStorage.clear(); window.sessionStorage.clear(); sent.length = 0;
+  let historyCalls = 0;
+  routes['/api/auth/login'] = () => response(session());
+  routes['/api/notifications'] = () => response([]);
+  routes['/api/support/radar'] = () => response([]);
+  routes['/api/support/status'] = () => response({ configured: true, enabled: true, canManage: true });
+  routes['/api/clients'] = () => response([]);
+  routes['/api/contracts'] = () => response([]);
+  routes['/api/support/prompt'] = () => response({ content: 'INSTRUÇÕES ATUAIS DO PROJETO CENTRAL NOTURNA', version: 2, updatedAt: '2026-12-10T10:00:00.000Z', customized: true });
+  routes['/api/support/prompt/history'] = () => {
+    historyCalls += 1;
+    return historyCalls === 1
+      ? new Response(JSON.stringify({ error: 'internal_error' }), { status: 500, headers: { 'content-type': 'application/json' } })
+      : response({ versions: [{ version: 1, content: 'VERSÃO ANTIGA DO PROJETO CENTRAL NOTURNA', updatedAt: '2026-12-01T10:00:00.000Z' }] });
+  };
+  const mounted = await mountApp();
+  try {
+    await login(mounted.container);
+    await openSupport(mounted.container);
+    const alert = await waitFor(() => mounted.container.querySelector('.support-prompt-history [role="alert"]'), 'history failure alert');
+    assert.match(mounted.container.textContent, /Instruções da mascote/, 'the prompt form stays visible');
+    assert.ok(mounted.container.querySelector('#support-prompt-history'), 'the history heading stays visible');
+    assert.match(alert.textContent, /Não foi possível carregar as versões anteriores/);
+    const retry = [...alert.querySelectorAll('button')].find(button => button.textContent.trim() === 'Tentar novamente');
+    assert.ok(retry, 'the failure offers a retry');
+    await act(async () => retry.click());
+    await waitFor(() => mounted.container.querySelector('[data-support-target="support-prompt-draft"][data-support-version="1"]'), 'loaded version');
+    assert.equal(historyCalls, 2, 'retry reads the history again');
+    assert.equal(mounted.container.querySelector('.support-prompt-history [role="alert"]'), null, 'the alert clears after the retry succeeds');
+  } finally { await mounted.unmount(); }
+});

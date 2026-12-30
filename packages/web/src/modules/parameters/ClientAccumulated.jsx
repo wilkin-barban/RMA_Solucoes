@@ -14,6 +14,7 @@ import { contractLabel } from './contractLabel.js';
 export default function ClientAccumulated({ clientId, contracts, onOpenMonth }) {
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     setRows(null); setFailed(false);
@@ -22,8 +23,14 @@ export default function ClientAccumulated({ clientId, contracts, onOpenMonth }) 
       .then(result => { if (alive) setRows(result); })
       .catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, [clientId]);
-  if (!clientId || failed) return null;
+  }, [clientId, attempt]);
+  if (!clientId) return null;
+  if (failed) return (
+    <div className="panel mb-4 p-4">
+      <h2 className="mb-3 text-sm font-semibold text-text">Acumulado do cliente</h2>
+      <p className="inline-message inline-message--danger" role="alert">Não foi possível carregar o acumulado do cliente. <button data-support-target="global-retry" type="button" className="btn" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button></p>
+    </div>
+  );
   if (!rows) return <div className="panel mb-4 p-4 text-sm text-muted" role="status">Carregando acumulado…</div>;
   if (!rows.length) return null;
   const summary = summarizeClientHistory(rows);

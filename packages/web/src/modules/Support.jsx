@@ -136,16 +136,24 @@ export default function Support({ userId, preference, onToggle, settings, onConf
 function SupportPrompt(){
   const [state,setState]=useState({content:'',version:0,customized:false});
   const [versions,setVersions]=useState([]);
+  const [versionsFailed,setVersionsFailed]=useState(false), [versionsAttempt,setVersionsAttempt]=useState(0);
   const [password,setPassword]=useState(''), [working,setWorking]=useState(false);
   const [error,setError]=useState(''), [saved,setSaved]=useState('');
   const [trial,setTrial]=useState(null), [trialError,setTrialError]=useState('');
-  const loadVersions=()=>api.supportPromptHistory().then(data=>setVersions(Array.isArray(data?.versions)?data.versions:[])).catch(()=>{});
+  const loadVersions=()=>setVersionsAttempt(value=>value+1);
   useEffect(()=>{
     let live=true;
     api.supportPrompt().then(data=>{if(live&&data&&typeof data==='object')setState(previous=>({...previous,...data}));}).catch(()=>{if(live)setError('Não foi possível carregar as instruções.');});
-    api.supportPromptHistory().then(data=>{if(live&&Array.isArray(data?.versions))setVersions(data.versions);}).catch(()=>{});
     return ()=>{live=false;};
   },[]);
+  useEffect(()=>{
+    let live=true;
+    setVersionsFailed(false);
+    api.supportPromptHistory()
+      .then(data=>{if(live&&Array.isArray(data?.versions))setVersions(data.versions);})
+      .catch(()=>{if(live)setVersionsFailed(true);});
+    return ()=>{live=false;};
+  },[versionsAttempt]);
   async function submit(event){
     event.preventDefault();
     if(working)return;
@@ -194,14 +202,15 @@ function SupportPrompt(){
       <small>{trial.verdict==='approved'?'Prévia redigida pelo sistema a partir da classificação e dos fatos do painel.':'Resposta do servidor. Nenhum texto do provedor é mostrado ao operador.'}</small>
     </div>}
     {trialError&&<p className="inline-message inline-message--danger" role="alert">{trialError}</p>}
-    {versions.length>0&&<section className="support-prompt-history" aria-labelledby="support-prompt-history">
+    {(versions.length>0||versionsFailed)&&<section className="support-prompt-history" aria-labelledby="support-prompt-history">
       <h4 id="support-prompt-history">Versões anteriores</h4>
-      <ul>{versions.map(version=><li key={version.version}>
+      {versionsFailed&&<p className="inline-message inline-message--danger" role="alert">Não foi possível carregar as versões anteriores. <button data-support-target="global-retry" type="button" className="btn" onClick={loadVersions}>Tentar novamente</button></p>}
+      {versions.length>0&&<ul>{versions.map(version=><li key={version.version}>
         <span>Versão {version.version} · {new Date(version.updatedAt).toLocaleString('pt-BR')}</span>
         <button data-support-target="support-prompt-draft" data-support-version={version.version} type="button" className="btn" onClick={()=>setState(previous=>({...previous,content:version.content}))} disabled={working}>Carregar como rascunho</button>
         <button data-support-target="support-prompt-restore" data-support-version={version.version} type="button" className="btn" onClick={()=>restore(version.version)} disabled={working||!password}>Restaurar</button>
-      </li>)}</ul>
-      <small>Restaurar usa sua senha atual e cria uma versão nova, sem apagar o histórico.</small>
+      </li>)}</ul>}
+      {versions.length>0&&<small>Restaurar usa sua senha atual e cria uma versão nova, sem apagar o histórico.</small>}
     </section>}
   </form>;
 }
