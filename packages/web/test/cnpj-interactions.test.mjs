@@ -11,6 +11,7 @@ const module={exports:{}}; new Function('require','module','exports',bundle.outp
 const {createRoot,DialogProvider,Parameters,Wizard}=module.exports;
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 const type=(input,value)=>{Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new window.Event('input',{bubbles:true}));};
+const openCreate=async host=>{await act(async()=>{host.querySelector('[data-support-target="parameters-add-client"]').click();await tick();});};
 const reply=value=>new Response(JSON.stringify(value),{status:200,headers:{'content-type':'application/json'}});
 
 test('client form blocks concurrent duplicate submissions',async()=>{
@@ -19,6 +20,7 @@ test('client form blocks concurrent duplicate submissions',async()=>{
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
   try {
     await act(async()=>{root.render(React.createElement(DialogProvider,null,React.createElement(Parameters,{shared:{clients:[],contracts:[],clientId:'',contractId:'',refreshScope:async()=>{}}})));await tick();});
+    await openCreate(host);
     await act(async()=>{type(host.querySelector('#client-name'),'Cliente');type(host.querySelector('#client-cnpj'),'11222333000181');});
     const form=host.querySelector('#client-name').closest('form');
     await act(async()=>{form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await tick();});
@@ -39,10 +41,11 @@ test('client form shows the existing owner after a duplicate response without an
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
   try {
     await act(async()=>{root.render(React.createElement(DialogProvider,null,React.createElement(Parameters,{shared:{clients:[],contracts:[],clientId:'',contractId:'',refreshScope:async()=>{}}})));await tick();});
+    await openCreate(host);
     await act(async()=>{type(host.querySelector('#client-name'),'Outra');type(host.querySelector('#client-cnpj'),'11222333000181');});
     await act(async()=>{host.querySelector('#client-name').closest('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await tick();});
     assert.equal(calls.length,1);
-    assert.match(host.querySelector('#client-name').closest('.panel').textContent,/Este CNPJ já está cadastrado para o cliente Aurora/);
+    assert.match(host.querySelector('[role="dialog"]').textContent,/Este CNPJ já está cadastrado para o cliente Aurora/);
   } finally {await act(async()=>root.unmount());host.remove();globalThis.fetch=original;}
 });
 
@@ -74,6 +77,7 @@ test('both creation flows send the entered CNPJ',async()=>{
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
   try {
     await act(async()=>{root.render(React.createElement(DialogProvider,null,React.createElement(Parameters,{shared}))); await tick();});
+    await openCreate(host);
     await act(async()=>{type(host.querySelector('#client-name'),'Cliente A');type(host.querySelector('#client-cnpj'),'11.222.333/0001-81');});
     await act(async()=>{host.querySelector('#client-name').closest('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await tick();});
     assert.deepEqual(calls.find(call=>call.url==='/api/clients').body,{name:'Cliente A',cnpj:'11.222.333/0001-81'});

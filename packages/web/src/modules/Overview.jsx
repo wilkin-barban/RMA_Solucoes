@@ -196,7 +196,7 @@ const statuses = [
 
 export function StatusHelp({ state }) {
   return <details className="status-guide">
-    <summary data-support-target="overview-status" className="status-guide-trigger" aria-label="Entenda as situações do fechamento">
+    <summary data-support-target="closing-status" className="status-guide-trigger" aria-label="Entenda as situações do fechamento">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M8 7.2v4M8 4.8v.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
       <span>Entenda as situações</span>
     </summary>
@@ -284,22 +284,6 @@ export default function Overview({ shared }) {
               Sem vigência aplicada: {hours(summary.breakdown.workedMinutes)} registradas não entram nas faixas porque não há tarifa para classificá-las. Cadastre uma vigência em Parâmetros para ver a divisão normal/extra/especial.
             </p>
           )}
-          <div className="panel mb-4 p-4">
-            <div className="mb-2 flex items-center justify-between text-xs text-muted"><span>Participação por categoria</span><span className="tabular">{summary.clientName}</span></div>
-            {/* Santa Clara H4b: the bar speaks the legend's colours (Normal is the band blue, not
-                the link blue), and a single category at 100% draws no bar at all — a one-colour
-                bar carries no information; the legend below still reads it. */}
-            {[summary.totals.normalMinutes, summary.totals.extraMinutes, summary.totals.specialMinutes].filter(minutes => minutes > 0).length > 1 && (
-              <div className="flex h-3 overflow-hidden rounded-full bg-field" role="img" aria-label={`Normal ${share(summary.totals.normalMinutes, summary.totals.totalMinutes)}%, extra ${share(summary.totals.extraMinutes, summary.totals.totalMinutes)}%, especial ${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%`}>
-                <span style={{ width: `${share(summary.totals.normalMinutes, summary.totals.totalMinutes)}%`, backgroundColor: 'var(--color-band-normal)' }} />
-                <span className="bg-accent" style={{ width: `${share(summary.totals.extraMinutes, summary.totals.totalMinutes)}%` }} />
-                <span className="bg-success" style={{ width: `${share(summary.totals.specialMinutes, summary.totals.totalMinutes)}%` }} />
-              </div>
-            )}
-            <CategoryLegend totals={summary.totals} />
-            <VisitCounts entries={summary.entries} state={summary.state} hasClosing={summary.hasClosing !== false} modality={summary.breakdown?.modality} />
-            <StatusHelp state={summary.hasClosing === false ? null : summary.state} />
-          </div>
           <ClientEvolution clientId={clientId} clientName={summary.clientName} dataRevision={dataRevision} />
         </>
       )}

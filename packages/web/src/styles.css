@@ -662,6 +662,12 @@ input[type="date"], input[type="time"], input[type="month"] { color-scheme: dark
    The panel reports its own width, and the forms stack until the panel itself is wide enough for
    a readable name beside the CNPJ floor and the buttons; wide panels rebalance into one row. */
 .client-panel { container-type: inline-size; }
+.client-create-dialog .client-create-form .dialog-actions { margin-top: 0; }
+.card-description { margin-bottom: .75rem; }
+.card-description > summary { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .55rem; border: 1px solid var(--color-line-strong); border-radius: 8px; color: var(--color-soft); cursor: pointer; list-style: none; font-size: var(--text-xs); }
+.card-description > summary::-webkit-details-marker { display: none; }
+.card-description > summary:hover, .card-description[open] > summary { border-color: var(--color-accent); color: var(--color-accent-soft); }
+.card-description-panel { margin-top: .6rem; padding: .8rem; border: 1px solid var(--color-line-strong); border-radius: 8px; background: var(--color-field); display: grid; gap: .5rem; color: var(--color-soft); font-size: var(--text-sm); line-height: 1.6; }
 .client-create-form,
 .client-edit-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; align-items: end; }
 @container (min-width: 32rem) {

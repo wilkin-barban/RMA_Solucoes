@@ -33,14 +33,17 @@ export default function HolidaysPanel({
         <span className="text-xs text-muted">Valem para todos os contratos</span>
       </div>
 
-      <div className="mb-3 rounded-lg border border-line bg-field p-3 text-xs leading-relaxed text-soft">
-        <p>
-          Os <strong>feriados são globais</strong> e se aplicam a todos os contratos e clientes. Qualquer atendimento realizado em uma data de feriado ativo tem suas horas classificadas como <strong>especiais (tarifa especial)</strong>, independentemente do dia da semana ou do horário do chamado.
-        </p>
-        <p className="mt-2">
-          Feriados desativados continuam no cadastro, mas deixam de classificar novas horas como especiais. O nome e a abrangência de um feriado podem ser editados; a <strong>data não pode ser alterada</strong>, para preservar o histórico já lançado e os meses enviados para conferência.
-        </p>
-      </div>
+      <details className="card-description">
+        <summary data-support-target="parameters-holidays-description">Descrição</summary>
+        <div className="card-description-panel">
+          <p>
+            Os <strong>feriados são globais</strong> e se aplicam a todos os contratos e clientes. Qualquer atendimento realizado em uma data de feriado ativo tem suas horas classificadas como <strong>especiais (tarifa especial)</strong>, independentemente do dia da semana ou do horário do chamado.
+          </p>
+          <p>
+            Feriados desativados continuam no cadastro, mas deixam de classificar novas horas como especiais. O nome e a abrangência de um feriado podem ser editados; a <strong>data não pode ser alterada</strong>, para preservar o histórico já lançado e os meses enviados para conferência.
+          </p>
+        </div>
+      </details>
 
       {verificationNeeded && (
         <div role="status" className="mb-3 inline-message inline-message--warn">

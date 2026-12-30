@@ -84,9 +84,11 @@ test('H1/H12: 1.500,00 tecleado no assistente e em Parâmetros, edição e abono
 
   // Parâmetros: a client created directly is the client in focus.
   await openModule(page, 'Parâmetros', 'parameters');
-  await page.locator('#client-name').fill('ZZZ 1712 Parâmetros');
-  await page.locator('#client-cnpj').fill('11222333000696');
-  await page.getByRole('button', { name: 'Adicionar', exact: true }).click();
+  await page.getByRole('button', { name: 'Criar cliente', exact: true }).click();
+  const createDialog = page.getByRole('dialog');
+  await createDialog.locator('#client-name').fill('ZZZ 1712 Parâmetros');
+  await createDialog.locator('#client-cnpj').fill('11222333000696');
+  await createDialog.getByRole('button', { name: 'Salvar cliente', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Contratos de ZZZ 1712 Parâmetros' })).toBeVisible();
 
   const newForm = page.locator('form', { has: page.getByRole('button', { name: 'Criar contrato', exact: true }) });

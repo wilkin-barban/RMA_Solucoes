@@ -42,6 +42,14 @@ const { createRoot, DialogProvider, App, setSession: setShellSession } = shellMo
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 const settle = async (times = 8) => { for (let index = 0; index < times; index += 1) await act(async () => { await tick(); }); };
+const waitFor = async (find, label, attempts = 80) => {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const found = find();
+    if (found) return found;
+    await settle(1);
+  }
+  assert.fail(label);
+};
 // Installed before the first render: the client refuses to present a stored credential without it.
 // A deterministic origin-wide lock, one holder at a time, no timers.
 const installLocks = () => {
@@ -137,7 +145,7 @@ test('the Overview breakdown starts closed, opens on request and stays open acro
   setShellSession({ accessToken: 'access-1', refreshToken: 'refresh-1', sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
   const { container, root } = await renderShell();
   try {
-    assert.ok(breakdown(container), 'the overview shows its calculation breakdown');
+    await waitFor(() => breakdown(container), 'the overview shows its calculation breakdown');
     assert.equal(breakdown(container).open, false, 'it starts closed, as before');
 
     await click(breakdown(container).querySelector('summary'));
@@ -149,19 +157,17 @@ test('the Overview breakdown starts closed, opens on request and stays open acro
     assert.equal(breakdown(container), null, 'leaving the module unmounts the breakdown');
 
     await click(moduleButton(container, 'Visão geral'));
-    await settle(6);
-    assert.ok(breakdown(container), 'the overview mounts again');
+    await waitFor(() => breakdown(container), 'the overview mounts again');
     assert.equal(breakdown(container).open, true, 'the open choice survives leaving and returning');
 
     // The nearest shared consumer: Closing renders the same breakdown component. Its panel belongs
     // to Closing and must not inherit the Overview disclosure.
     await click(moduleButton(container, 'Fechamento'));
-    await settle(8);
-    assert.ok(breakdown(container), 'the closing shows its own breakdown');
+    await waitFor(() => breakdown(container), 'the closing shows its own breakdown');
     assert.equal(breakdown(container).open, false, 'the overview choice never opens the closing panel');
 
     await click(moduleButton(container, 'Visão geral'));
-    await settle(6);
+    await waitFor(() => breakdown(container), 'returning from the closing mounts the overview again');
     assert.equal(breakdown(container).open, true, 'returning from the closing keeps the overview choice');
   } finally { globalThis.fetch = original; await unmountShell(container, root); }
 });
@@ -173,12 +179,46 @@ test('a collapsed Overview breakdown stays collapsed after leaving the module', 
   setShellSession({ accessToken: 'access-1', refreshToken: 'refresh-1', sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
   const { container, root } = await renderShell();
   try {
+    await waitFor(() => breakdown(container), 'the overview shows its calculation breakdown');
     assert.equal(breakdown(container).open, false, 'it starts closed');
     await click(moduleButton(container, 'Minha conta'));
     await settle(4);
     await click(moduleButton(container, 'Visão geral'));
-    await settle(6);
-    assert.ok(breakdown(container), 'the overview mounts again');
+    await waitFor(() => breakdown(container), 'the overview mounts again');
     assert.equal(breakdown(container).open, false, 'a closed choice is preserved too');
+  } finally { globalThis.fetch = original; await unmountShell(container, root); }
+});
+
+test('the category card leaves Overview and its status guide lives in the Closing history card', async () => {
+  const original = globalThis.fetch;
+  const server = sessionServer();
+  globalThis.fetch = server.fetchStub;
+  setShellSession({ accessToken: 'access-1', refreshToken: 'refresh-1', sessionExpiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+  const { container, root } = await renderShell();
+  try {
+    for (let attempt = 0; attempt < 40 && !container.querySelector('#overview-title'); attempt += 1) await settle(1);
+    assert.ok(container.querySelector('#overview-title'), 'the overview is mounted');
+    assert.doesNotMatch(container.textContent, /Participação por categoria/);
+    assert.equal(container.querySelector('.category-legend'), null, 'the category legend card is gone');
+    assert.equal(container.querySelector('.status-guide'), null, 'the overview no longer hosts the status guide');
+    assert.equal(container.querySelector('[data-support-target="overview-status"]'), null);
+
+    await click(moduleButton(container, 'Fechamento'));
+    for (let attempt = 0; attempt < 40 && !container.querySelector('.status-guide'); attempt += 1) await settle(1);
+    const guide = container.querySelector('.status-guide');
+    assert.ok(guide, 'the closing history card hosts the status guide');
+    const panel = guide.closest('.panel');
+    assert.match(panel.querySelector('h2').textContent, /Histórico do fechamento/);
+    const trigger = guide.querySelector('summary');
+    assert.equal(trigger.textContent.trim(), 'Entenda as situações');
+    assert.equal(trigger.getAttribute('aria-label'), 'Entenda as situações do fechamento');
+    assert.equal(trigger.getAttribute('data-support-target'), 'closing-status');
+    assert.equal(guide.open, false, 'the guide starts closed');
+    await click(trigger);
+    assert.equal(guide.open, true, 'the guide opens like before');
+    assert.match(guide.textContent, /Situações do fechamento/);
+    for (const label of ['Rascunho', 'Enviado', 'Faturado', 'Pago']) assert.ok(guide.textContent.includes(label), label);
+    await click(trigger);
+    assert.equal(guide.open, false, 'the guide closes again');
   } finally { globalThis.fetch = original; await unmountShell(container, root); }
 });

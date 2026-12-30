@@ -77,8 +77,9 @@ test('creating a client refuses an invalid CNPJ with the field and the correctio
   };
   const mounted = await mount(React.createElement(Parameters, { shared: { clients: [], contracts: [], clientId: '', contractId: '', refreshScope: async () => {} } }));
   try {
+    await act(async () => { mounted.host.querySelector('[data-support-target="parameters-add-client"]').click(); await tick(); });
     const form = () => mounted.host.querySelector('#client-cnpj').closest('form');
-    const alert = () => mounted.host.querySelector('.client-panel [role=alert]');
+    const alert = () => mounted.host.querySelector('[role=dialog] [role=alert]');
 
     await act(async () => { type(mounted.host.querySelector('#client-name'), 'Cliente Novo'); type(mounted.host.querySelector('#client-cnpj'), '11.222.333/0001-00'); });
     await submit(form());
