@@ -25,7 +25,7 @@ const CLIENT_CNPJ_MISSING = 'Informe o CNPJ do cliente. Ele é obrigatório para
 const CLIENT_CNPJ_INVALID = 'Informe um CNPJ válido: 12 posições com dígitos ou letras (ex.: 12.ABC.345/01DE-35) e os 2 dígitos verificadores numéricos corretos.';
 
 export default function Parameters({ shared }) {
-  const { clients, clientId, setClientId, contractId, setContractId, contracts, refreshScope, refreshData } = shared;
+  const { clients, clientId, setClientId, contractId, setContractId, contracts, refreshScope, invalidateContractRates, refreshData } = shared;
   const { rates, holidays, error, setError, reload, refreshHolidays, lifetime } = useParametersData(contractId);
   const dialog = useDialog();
 
@@ -89,8 +89,11 @@ export default function Parameters({ shared }) {
       lifetime.current.run(() => reportError(`${parameterError(problem)}${errorHint}`));
     }
   };
-  const runLocally = (call, localUpdate) => call()
-    .then(() => { lifetime.current.run(localUpdate); refreshData?.(); })
+  const runLocally = (call, localUpdate, ratesContractId) => call()
+    .then(() => {
+      if (ratesContractId) invalidateContractRates?.(ratesContractId);
+      lifetime.current.run(localUpdate); refreshData?.();
+    })
     .catch(problem => lifetime.current.run(() => setError(parameterError(problem))));
 
   const renderHolidayLocks = () => lifetime.current.run(() => setPendingHolidays([...new Set([...holidayInFlight.current.keys(), ...holidayAwaiting.current.keys()])]));
@@ -286,7 +289,7 @@ export default function Parameters({ shared }) {
     if (!canCreateRate) { setError('Selecione um contrato antes de cadastrar uma vigência.'); return; }
     const validationError = validateRate(rate);
     if (validationError) { setError(validationError); return; }
-    return runLocally(() => api.createRate(contractId, newRatePayload(rate)), reload);
+    return runLocally(() => api.createRate(contractId, newRatePayload(rate)), reload, contractId);
   };
 
   const saveRate = event => {
@@ -297,13 +300,14 @@ export default function Parameters({ shared }) {
     setSavingRate(true);
     return runLocally(
       () => api.updateRate(contractId, editingRate.id, ratePayload(editingRate, editingRate.effectiveTo || null)),
-      () => { setEditingRate(null); reload(); }
+      () => { setEditingRate(null); reload(); },
+      contractId
     ).finally(() => lifetime.current.run(() => setSavingRate(false)));
   };
 
   const deleteRate = async item => {
     if (!contractId || !await dialog.confirm(`Excluir a vigência com início em ${dateBR(item.effectiveFrom)}?`)) return;
-    return runLocally(() => api.deleteRate(contractId, item.id), reload);
+    return runLocally(() => api.deleteRate(contractId, item.id), reload, contractId);
   };
 
   const createHoliday = event => {
