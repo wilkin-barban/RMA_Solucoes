@@ -442,15 +442,15 @@ export default function Entries({ shared }) {
             {/* Santa Clara H12: Data and Tipo share the first row, Início and Fim the second,
                 each field sized to its content (field-date/field-time); the date notice keeps
                 its full-width line under the first row. */}
-            <BrDateField id="entry-date" label="Data" required={false} value={form.date} onChange={updateDate} onBlur={settleDate} inputClassName="field mt-1 tabular field-date" />
-            <label className="text-xs text-muted">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
+            <BrDateField id="entry-date" label="Data" required={false} value={form.date} onChange={updateDate} onBlur={settleDate} labelClassName="text-xs text-muted field-stack" inputClassName="field mt-1 tabular field-date" />
+            <label className="text-xs text-muted field-stack">Tipo<select className="field mt-1" value={form.attendance} onChange={event => update('attendance', event.target.value)}>
               <option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option>
             </select></label>
             <div className="sm:col-span-2 inline-message inline-message--warn" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
             {fixed && <label className="text-xs text-muted sm:col-span-2">Tratamento da cobrança<select className="field mt-1" value={form.chargeTreatment} onChange={event => update('chargeTreatment', event.target.value)}><option value="">Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
             {form.attendance !== 'ABSENCE' && <>
-              <BrTimeField label="Início" required={false} value={form.start} onChange={next => update('start', next)} inputClassName="field mt-1 tabular field-time" />
-              <BrTimeField label="Fim" required={false} value={form.end} onChange={next => update('end', next)} inputClassName="field mt-1 tabular field-time" />
+              <BrTimeField label="Início" required={false} value={form.start} onChange={next => update('start', next)} labelClassName="text-xs text-muted field-stack" inputClassName="field mt-1 tabular field-time" />
+              <BrTimeField label="Fim" required={false} value={form.end} onChange={next => update('end', next)} labelClassName="text-xs text-muted field-stack" inputClassName="field mt-1 tabular field-time" />
             </>}
             <fieldset className="sm:col-span-2">
               <legend className="mb-1 text-xs text-muted">Pausas e feriado</legend>
