@@ -25,6 +25,8 @@
   --color-success: #8ED9B6;
   --color-success-bg: #12352B;
   --color-success-line: #3C8A6A;
+  /* The «Evolução do cliente» chart's Pago segment (Visão geral); its Pendente segment is the accent. */
+  --color-paid: #3FA46A;
   --color-warn: #E6B78B;
   --color-warn-bg: #221A12;
   --color-warn-line: #7A5A2A;

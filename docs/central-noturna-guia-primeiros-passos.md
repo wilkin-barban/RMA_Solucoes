@@ -85,6 +85,8 @@ O nome do **Contrato** nos seletores não é só o modelo: ele traz o modelo, o 
 
 Os atalhos são **Novo cliente e contrato**, **Novo lançamento**, **Fechamento assistido** e **Histórico**. Os números do mês separam horas normais, extras e especiais, e **Como este total foi calculado** abre a conta. Os estados aparecem em português: Rascunho, Em conferência/Enviado, Faturado e Pago.
 
+No fim da tela, o gráfico **Evolução do cliente** desenha os fechamentos do cliente selecionado, somando todos os contratos dele: uma barra por mês, com a parte **já paga** em verde e a **pendente** em laranja, o valor do mês escrito sobre a barra e, logo abaixo, a linha do acumulado — **total**, **pago** e **pendente**. São os mesmos números do painel **Acumulado do cliente** de Parâmetros (capítulo 3), só que mês a mês: serve para enxergar a evolução e o que ainda falta receber sem abrir mês por mês. Cliente que ainda não tem nenhum fechamento não mostra o gráfico.
+
 Este guia não traz totais, quantidades de máquinas ou de feriados "de hoje": esses dados mudam. O que vale é o que o painel mostra para o cliente, o contrato e o mês selecionados.
 
 # Capítulo 3 — Parâmetros: clientes, contratos, vigências e feriados

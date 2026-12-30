@@ -9,6 +9,7 @@ import EntryWizard from './wizards/EntryWizard.jsx';
 import ClosingWizard from './wizards/ClosingWizard.jsx';
 import { HelpButton } from '../components/HelpDialog.jsx';
 import { contractTypeLabel } from './parameters/contractLabel.js';
+import ClientEvolution from './ClientEvolution.jsx';
 
 const metrics = [['Normal', 'normalMinutes'], ['Extra', 'extraMinutes'], ['Especial', 'specialMinutes']];
 const bands = [['Normal', 'normalMinutes', 'normalRateCents'], ['Extra', 'extraMinutes', 'extraRateCents'], ['Especial', 'specialMinutes', 'specialRateCents']];
@@ -212,7 +213,7 @@ export function StatusHelp({ state }) {
 }
 
 export default function Overview({ shared }) {
-  const { contractId, month, contracts, dataRevision, overviewBreakdownOpen, setOverviewBreakdownOpen } = shared;
+  const { clientId, contractId, month, contracts, dataRevision, overviewBreakdownOpen, setOverviewBreakdownOpen } = shared;
   const [wizard, setWizard] = useState('');
   const dialog = useDialog();
   const success = message => { setWizard(''); dialog?.notify(message, 'Concluído'); };
@@ -299,6 +300,7 @@ export default function Overview({ shared }) {
             <VisitCounts entries={summary.entries} state={summary.state} hasClosing={summary.hasClosing !== false} modality={summary.breakdown?.modality} />
             <StatusHelp state={summary.hasClosing === false ? null : summary.state} />
           </div>
+          <ClientEvolution clientId={clientId} clientName={summary.clientName} dataRevision={dataRevision} />
         </>
       )}
     </section>

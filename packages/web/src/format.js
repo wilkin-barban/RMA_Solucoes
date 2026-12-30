@@ -1,4 +1,9 @@
 export const brl = cents => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((cents ?? 0) / 100);
+/** The bar-top reading of a money value: whole reais without the ,00 tail («R$ 1.500»); anything
+ * with cents keeps the full brl() reading, so the short label never rounds money away. */
+export const brlShort = cents => ((cents ?? 0) % 100 === 0
+  ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format((cents ?? 0) / 100)
+  : brl(cents));
 export const hours = minutes => `${String(Math.floor((minutes ?? 0) / 60)).padStart(2, '0')}h${String((minutes ?? 0) % 60).padStart(2, '0')}`;
 // A stored date may arrive with a time: the payment keeps the typed day plus a UTC timestamp, and
 // reading that instant in −03 turned 07/12 into 06/12 22:32 (R4-H03). The panel reads the day that

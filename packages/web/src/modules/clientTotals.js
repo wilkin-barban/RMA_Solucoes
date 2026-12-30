@@ -38,3 +38,23 @@ export function summarizeClientHistory(rows) {
     contracts: [...byContract.values()].map(bucket => ({ ...bucket, pendingCents: bucket.totalCents - bucket.paidCents })),
   };
 }
+
+/**
+ * The «Evolução do cliente» chart geometry (Visão geral, 30/12/2026): one bar per month of the
+ * same summary the «Acumulado do cliente» panel prints, so the two views cannot disagree to the
+ * cent. Heights are proportional to the largest month; the Pago/Pendente split rides in the
+ * cents themselves and the component stretches the two segments with flex, so the segments
+ * always sum to the bar's total.
+ */
+export const EVOLUTION_MAX_BAR_PX = 130;
+export function evolutionBars(summary) {
+  const months = summary?.months ?? [];
+  const maxCents = Math.max(...months.map(bucket => bucket.totalCents), 1);
+  return months.map(bucket => ({
+    month: bucket.month,
+    totalCents: bucket.totalCents,
+    paidCents: bucket.paidCents,
+    pendingCents: bucket.pendingCents,
+    heightPx: bucket.totalCents > 0 ? Math.max(3, Math.round((bucket.totalCents / maxCents) * EVOLUTION_MAX_BAR_PX)) : 0,
+  }));
+}
