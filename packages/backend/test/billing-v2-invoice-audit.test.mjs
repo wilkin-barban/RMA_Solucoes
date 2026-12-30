@@ -24,7 +24,7 @@ test('invoice writes audit registration and correction atomically and rejects wi
       assert.equal(event.actorId, user.id); assert.equal(event.actorName, user.name);
       assert.ok(!Number.isNaN(Date.parse(event.createdAt)));
     }
-    assert.equal(detail.events[0].actorId, null);
+    assert.equal(detail.events[0].actorId, user.id); assert.equal(detail.events[0].actorName, user.name);
     before = snapshot();
     assert.equal((await app.inject({ method: 'PUT', url, headers, payload: { ...payload, totalCents: -1 } })).statusCode, 400);
     assert.equal((await app.inject({ method: 'PUT', url, payload })).statusCode, 401);

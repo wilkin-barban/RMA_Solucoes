@@ -3,6 +3,7 @@ import { loadConfig } from './config.js';
 import { createAuditLog } from './services/audit-log.js';
 import { refreshNotifications } from './services/notifications.js';
 import { syncNotificationInbox } from './services/notification-inbox.js';
+import { pruneRefreshTokens } from './services/refresh-token-maintenance.js';
 
 const config = loadConfig();
 const audit = config.auditDir ? createAuditLog({ dir: config.auditDir }) : undefined;
@@ -22,6 +23,13 @@ const runRefresh = () => {
   catch (error) { app.log.error({ err: error }, 'notification refresh failed'); }
   try { syncNotificationInbox(app.db); }
   catch (error) { app.log.error({ err: error }, 'notification inbox sync failed'); }
+  try {
+    const pruned = pruneRefreshTokens(app.db);
+    app.log.info(
+      { refreshTokensPruned: pruned.deleted, retentionDays: pruned.retentionDays, cutoff: pruned.cutoff },
+      'refresh token maintenance completed',
+    );
+  } catch (error) { app.log.error({ err: error }, 'refresh token maintenance failed'); }
 };
 runRefresh();
 setInterval(runRefresh, REFRESH_MS).unref();

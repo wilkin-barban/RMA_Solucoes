@@ -329,6 +329,61 @@ test('entry equipment must belong to the contract client', async () => {
   } finally { await app.close(); }
 });
 
+test('a visit cannot move to a contract of another client, with or without parts', async () => {
+  const { app, db, headers, clientId, contractId, equipmentId } = await setup();
+  try {
+    const otherClient = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Outro cliente', cnpj: '11222333000181' } });
+    assert.equal(otherClient.statusCode, 201);
+    const otherContract = await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId: otherClient.json().id, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' } });
+    assert.equal(otherContract.statusCode, 201);
+    const otherEquipment = await app.inject({ method: 'POST', url: '/api/equipments', headers, payload: { clientId: otherClient.json().id, name: 'Equipamento alheio', category: 'flow' } });
+    assert.equal(otherEquipment.statusCode, 201);
+    const otherRate = await app.inject({ method: 'POST', url: `/api/contracts/${otherContract.json().id}/rates`, headers, payload: { effectiveFrom: '2026-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 } });
+    assert.equal(otherRate.statusCode, 201, otherRate.body);
+
+    const withoutPart = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, equipmentIds: [equipmentId] }) });
+    assert.equal(withoutPart.statusCode, 201);
+    const rejected = await app.inject({ method: 'PUT', url: `/api/entries/${withoutPart.json().id}`, headers, payload: entryPayload({
+      clientUuid: withoutPart.json().clientUuid, contractId: otherContract.json().id, equipmentIds: [otherEquipment.json().id]
+    }) });
+    assert.equal(rejected.statusCode, 400, rejected.body);
+    assert.equal(rejected.json().error, 'contract_client_mismatch');
+    const stored = db.prepare('SELECT contract_id, client_uuid FROM service_entries WHERE id = ?').get(withoutPart.json().id);
+    assert.equal(stored.contract_id, contractId, 'the rejected move keeps the original contract');
+    assert.equal(stored.client_uuid, withoutPart.json().clientUuid);
+    const foreignPart = await app.inject({ method: 'POST', url: '/api/parts', headers, payload: { entryId: withoutPart.json().id, equipmentId: otherEquipment.json().id, name: 'Peça alheia', costCents: 1000 } });
+    assert.equal(foreignPart.statusCode, 400);
+    assert.equal(foreignPart.json().error, 'equipment_client_mismatch');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM parts WHERE entry_id = ?').get(withoutPart.json().id).n, 0);
+
+    const part = await app.inject({ method: 'POST', url: '/api/parts', headers, payload: { entryId: withoutPart.json().id, equipmentId, name: 'Peça original', costCents: 1500 } });
+    assert.equal(part.statusCode, 201, part.body);
+    const withPart = await app.inject({ method: 'PUT', url: `/api/entries/${withoutPart.json().id}`, headers, payload: entryPayload({
+      clientUuid: withoutPart.json().clientUuid, contractId: otherContract.json().id, equipmentIds: [otherEquipment.json().id]
+    }) });
+    assert.equal(withPart.statusCode, 400, withPart.body);
+    assert.equal(withPart.json().error, 'contract_client_mismatch');
+    assert.equal(db.prepare('SELECT contract_id FROM service_entries WHERE id = ?').get(withoutPart.json().id).contract_id, contractId);
+    assert.deepEqual(db.prepare('SELECT equipment_id, entry_id FROM entry_equipments WHERE entry_id = ?').all(withoutPart.json().id).map(row => row.equipment_id), [equipmentId]);
+    assert.deepEqual(db.prepare('SELECT equipment_id, entry_id, client_id FROM parts WHERE entry_id = ?').all(withoutPart.json().id).map(row => [row.equipment_id, row.entry_id, row.client_id]), [[equipmentId, withoutPart.json().id, clientId]]);
+  } finally { await app.close(); }
+});
+
+test('a visit can still move between contracts of its own client', async () => {
+  const { app, headers, clientId, contractId } = await setup();
+  try {
+    const sibling = await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' } });
+    assert.equal(sibling.statusCode, 201);
+    const rate = await app.inject({ method: 'POST', url: `/api/contracts/${sibling.json().id}/rates`, headers, payload: { effectiveFrom: '2026-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 } });
+    assert.equal(rate.statusCode, 201);
+    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    assert.equal(created.statusCode, 201);
+    const moved = await app.inject({ method: 'PUT', url: `/api/entries/${created.json().id}`, headers, payload: entryPayload({ contractId: sibling.json().id, clientUuid: created.json().clientUuid }) });
+    assert.equal(moved.statusCode, 200, moved.body);
+    assert.equal(moved.json().contractId, sibling.json().id);
+  } finally { await app.close(); }
+});
+
 test('duplicate equipment ids are rejected without writing', async () => {
   const { app, db, headers, contractId, equipmentId } = await setup();
   try {
@@ -495,5 +550,26 @@ test('a visit whose end equals its start is refused with equal_start_end, on cre
     const calculation = await app.inject({ method: 'GET', url: `/api/entries/${night.json().id}/calculation`, headers });
     assert.equal(calculation.json().totalMinutes, 240);
     assert.equal(calculation.json().workedMinutes, 240);
+  } finally { await app.close(); }
+});
+
+test('editing preview with id excludes the entry itself from the retainer quota', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    db.prepare("UPDATE contracts SET billing_mode = 'RETAINER_WITH_INCLUDED_VISITS', included_visits = 1, retainer_fee_cents = 90000 WHERE id = ?").run(contractId);
+    db.prepare('DELETE FROM rate_schedules WHERE contract_id = ?').run(contractId);
+    const payload = entryPayload({ contractId });
+    const created = await app.inject({ method: 'POST', url: '/api/entries', headers, payload });
+    assert.equal(created.statusCode, 201, created.body);
+    const edited = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: { ...payload, id: created.json().id } });
+    assert.equal(edited.statusCode, 200, edited.body);
+    assert.equal(edited.json().included, true);
+    assert.equal(edited.json().schedule, null);
+    const selfCounted = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload });
+    assert.equal(selfCounted.statusCode, 409, selfCounted.body);
+    assert.equal(selfCounted.json().error, 'missing_rate_schedule');
+    const invalid = await app.inject({ method: 'POST', url: '/api/entries/preview', headers, payload: { ...payload, id: 'not-a-uuid' } });
+    assert.equal(invalid.statusCode, 400, invalid.body);
+    assert.equal(invalid.json().error, 'invalid_request');
   } finally { await app.close(); }
 });

@@ -1,12 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, existsSync } from 'node:fs';
+import { readdirSync, existsSync, rmSync } from 'node:fs';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setup, entryPayload, config } from './helpers.mjs';
 
+const require = createRequire(import.meta.url);
+const fsp = require('node:fs/promises');
+const deferred = () => {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
+};
 const req = (ctx, method, url, payload) => ctx.app.inject({ method, url, headers: ctx.headers, ...(payload === undefined ? {} : { payload }) });
 const ok = (r, status = 200) => { assert.equal(r.statusCode, status, r.body); return r.body ? (r.headers['content-type']?.includes('json') ? r.json() : r.body) : null; };
 const jpeg = (label = 'foto') => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from(`jpeg-${label}`), Buffer.from([0xff, 0xd9])]);
@@ -33,7 +41,7 @@ function multipart({ kind = 'BEFORE', filename = 'foto.jpg', contentType = 'imag
 
 async function fixture() {
   const ctx = await setup();
-  const entry = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00' })), 201);
+  const entry = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00', equipmentIds: [ctx.equipmentId] })), 201);
   const part = ok(await req(ctx, 'POST', '/api/parts', { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Peça', costCents: 1000 }), 201);
   const upload = (options = {}) => {
     const form = multipart(options);
@@ -120,7 +128,7 @@ test('a photo cannot be read or deleted through another part', async () => {
   const { ctx, entry, part, upload } = await fixture();
   try {
     const photo = ok(await upload(), 201);
-    const otherEntry = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '10:00', end: '11:00' })), 201);
+    const otherEntry = ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '10:00', end: '11:00', equipmentIds: [ctx.equipmentId] })), 201);
     const otherPart = ok(await req(ctx, 'POST', '/api/parts', { entryId: otherEntry.id, equipmentId: ctx.equipmentId, name: 'Outra', costCents: 500 }), 201);
     assert.equal((await req(ctx, 'GET', `/api/parts/${otherPart.id}/photos/${photo.id}`)).statusCode, 404);
     assert.equal((await req(ctx, 'DELETE', `/api/parts/${otherPart.id}/photos/${photo.id}`)).statusCode, 404);
@@ -357,7 +365,7 @@ test('a normal-sized photo is accepted and an oversized one is rejected with a m
   const ctx = await setup();
   try {
     const { randomUUID } = await import('node:crypto');
-    const entry = (await ctx.app.inject({ method: 'POST', url: '/api/entries', headers: ctx.headers, payload: { clientUuid: randomUUID(), contractId: ctx.contractId, date: '2026-09-02', attendance: 'BILLED', start: '08:00', end: '09:00', equipmentIds: [], materials: [] } })).json();
+    const entry = (await ctx.app.inject({ method: 'POST', url: '/api/entries', headers: ctx.headers, payload: { clientUuid: randomUUID(), contractId: ctx.contractId, date: '2026-09-02', attendance: 'BILLED', start: '08:00', end: '09:00', equipmentIds: [ctx.equipmentId], materials: [] } })).json();
     const part = (await ctx.app.inject({ method: 'POST', url: '/api/parts', headers: ctx.headers, payload: { entryId: entry.id, equipmentId: ctx.equipmentId, name: 'Peça', costCents: 1000 } })).json();
     // A real PNG header followed by padding to ~3 MB: bigger than the old 2 MB global limit, well
     // inside the documented 10 MB per-photo limit.
@@ -378,4 +386,60 @@ test('a normal-sized photo is accepted and an oversized one is rejected with a m
     assert.equal(rejected.json().error, 'file_too_large', 'the rejection names the reason');
     assert.ok(String(rejected.json().message ?? '').length > 10, 'the rejection carries a readable message');
   } finally { await ctx.app.close(); }
+});
+
+test('part photo delete keeps the stored file when the row delete fails', async () => {
+  const { ctx, part, upload } = await fixture();
+  try {
+    const photo = ok(await upload(), 201);
+    const row = ctx.db.prepare('SELECT stored_path FROM part_photos WHERE id = ?').get(photo.id);
+    ctx.db.exec("CREATE TRIGGER forced_part_photo_delete_failure BEFORE DELETE ON part_photos BEGIN SELECT RAISE(ABORT, 'forced_delete_failure'); END");
+    const result = await req(ctx, 'DELETE', `/api/parts/${part.id}/photos/${photo.id}`);
+    assert.equal(result.statusCode, 500, result.body);
+    assert.equal(ctx.db.prepare('SELECT count(*) AS n FROM part_photos WHERE id = ?').get(photo.id).n, 1, 'the row survived the rolled-back transaction');
+    assert.equal(existsSync(row.stored_path), true, 'the file is removed only after a committed delete');
+  } finally { await ctx.app.close(); rmSync(partDir(part), { recursive: true, force: true }); }
+});
+
+test('part photo delete racing a closing never removes evidence from a closed month', async () => {
+  const { ctx, entry, part, upload } = await fixture();
+  const originalRm = fsp.rm;
+  const entered = deferred(), release = deferred();
+  let deleting;
+  try {
+    const photo = ok(await upload(), 201);
+    const row = ctx.db.prepare('SELECT stored_path FROM part_photos WHERE id = ?').get(photo.id);
+    const closing = ok(await req(ctx, 'POST', '/api/closings', { contractId: ctx.contractId, month: entry.date.slice(0, 7) }), 201);
+    fsp.rm = async (path, options) => {
+      if (String(path) === row.stored_path) {
+        entered.resolve();
+        await release.promise;
+      }
+      return originalRm(path, options);
+    };
+    syncBuiltinESMExports();
+    deleting = req(ctx, 'DELETE', `/api/parts/${part.id}/photos/${photo.id}`);
+    await entered.promise;
+    const sent = ok(await req(ctx, 'POST', `/api/closings/${closing.id}/transition`, { to: 'SENT' }), 200);
+    assert.equal(sent.state, 'SENT');
+    const rowAtClose = ctx.db.prepare('SELECT count(*) AS n FROM part_photos WHERE id = ?').get(photo.id).n;
+    release.resolve();
+    const result = await deleting;
+    if (rowAtClose === 1) {
+      assert.equal(result.statusCode, 409, `evidence present when the month closed must not be deleted: ${result.body}`);
+      assert.equal(ctx.db.prepare('SELECT count(*) AS n FROM part_photos WHERE id = ?').get(photo.id).n, 1);
+      assert.equal(existsSync(row.stored_path), true);
+    } else {
+      assert.equal(result.statusCode, 204, result.body);
+      assert.equal(ctx.db.prepare('SELECT count(*) AS n FROM part_photos WHERE id = ?').get(photo.id).n, 0);
+      assert.equal(existsSync(row.stored_path), false);
+    }
+  } finally {
+    release.resolve();
+    if (deleting) await deleting.catch(() => {});
+    fsp.rm = originalRm;
+    syncBuiltinESMExports();
+    await ctx.app.close();
+    rmSync(partDir(part), { recursive: true, force: true });
+  }
 });

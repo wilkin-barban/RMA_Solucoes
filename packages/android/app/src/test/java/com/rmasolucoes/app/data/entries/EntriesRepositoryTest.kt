@@ -37,6 +37,7 @@ import com.rmasolucoes.app.data.session.SessionStore
 import com.rmasolucoes.app.data.session.StoredSession
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -103,6 +104,8 @@ class EntriesRepositoryTest {
         var calcFailures: Set<String> = emptySet()
         var entries: List<EntryDto> = emptyList()
         var amounts: Map<String, Long> = emptyMap()
+        var nextCreateId: String = "e-new"
+        var createAmountCents: Long = 88_000
 
         private fun gate() { failure?.let { throw it } }
 
@@ -127,8 +130,8 @@ class EntriesRepositoryTest {
         override suspend fun create(accessToken: String, input: EntryInputDto): EntrySaveResultDto {
             gate()
             return EntrySaveResultDto(
-                id = "e-new", clientUuid = input.clientUuid, contractId = input.contractId,
-                date = input.date, attendance = input.attendance, amountCents = 88_000,
+                id = nextCreateId, clientUuid = input.clientUuid, contractId = input.contractId,
+                date = input.date, attendance = input.attendance, amountCents = createAmountCents,
             )
         }
 
@@ -178,7 +181,9 @@ class EntriesRepositoryTest {
 
     private class FakeCache : EntriesCacheStore {
         val snapshots = mutableMapOf<String, Pair<EntriesMonthData, Long>>()
+        var saveFailure: Exception? = null
         override suspend fun save(key: String, data: EntriesMonthData, savedAtEpochMs: Long) {
+            saveFailure?.let { throw it }
             snapshots[key] = data to savedAtEpochMs
         }
         override suspend fun load(key: String): Pair<EntriesMonthData, Long>? = snapshots[key]
@@ -197,15 +202,32 @@ class EntriesRepositoryTest {
         return SessionManager(FakeAuthGateway(), store, "Emulator")
     }
 
+    private class RepoFixture(val repo: EntriesRepository, val store: FakeStore)
+
+    private fun repoFixture(
+        entries: FakeEntriesGateway,
+        dashboard: FakeDashboardGateway,
+        cache: FakeCache,
+    ): RepoFixture {
+        val store = FakeStore().apply {
+            saved = StoredSession(
+                accessToken = "access", refreshToken = "refresh",
+                accessExpiresAtEpochSec = Long.MAX_VALUE / 2,
+                userId = "u1", userName = "Ronaldo Mendes", userEmail = "op@example.com",
+                mfaEnabled = false, sessionExpiresAt = null,
+            )
+        }
+        val session = SessionManager(FakeAuthGateway(), store, "Emulator")
+        val repo = EntriesRepository(entries, dashboard, ContractsRepository(FakeContractsGateway(), session), session, cache)
+        repo.now = { Instant.parse("2026-12-19T12:00:00Z") }
+        return RepoFixture(repo, store)
+    }
+
     private fun repository(
         entries: FakeEntriesGateway,
         dashboard: FakeDashboardGateway,
         cache: FakeCache,
-    ): EntriesRepository {
-        val repo = EntriesRepository(entries, dashboard, ContractsRepository(FakeContractsGateway(), sessionManager()), sessionManager(), cache)
-        repo.now = { Instant.parse("2026-12-19T12:00:00Z") }
-        return repo
-    }
+    ): EntriesRepository = repoFixture(entries, dashboard, cache).repo
 
     private val contract = ContractDto("ct-1", "cl-1", "HOURLY_FROM_FIRST_VISIT", "VARIABLE")
 
@@ -311,8 +333,64 @@ class EntriesRepositoryTest {
         entries.calcFailures = setOf("e-new")
         val load = repo.loadMonth(contract, "Mercado Bom Dia", "2026-12")
         val item = load.data.items.single()
-        assertEquals(88_000L, item.amountCents) // the write's own amount, no error state
-        assertNull(item.calcError)
+        assertEquals(88_000L, item.amountCents) // the write's own amount stays visible
+        assertNotNull(item.calcError) // but never passed off as freshly verified
+        assertTrue(item.calcError!!.contains("reconferir"))
+    }
+
+    @Test
+    fun `a fresh server calculation retires the seeded amount`() = runTest {
+        val entries = FakeEntriesGateway().apply { amounts = mapOf("e-new" to 120_000) }
+        val repo = repository(entries, FakeDashboardGateway(), FakeCache())
+        val input = EntryInputDto(
+            clientUuid = "u-new", contractId = "ct-1", date = "2026-12-05", attendance = "BILLED",
+            start = "22:00", end = "02:00",
+        )
+        repo.create(input)
+        entries.entries = listOf(entryRow("e-new", "2026-12-05"))
+        val fresh = repo.loadMonth(contract, "Mercado Bom Dia", "2026-12").data.items.single()
+        assertEquals(120_000L, fresh.amountCents)
+
+        entries.calcFailures = setOf("e-new")
+        val stale = repo.loadMonth(contract, "Mercado Bom Dia", "2026-12").data.items.single()
+        assertNull(stale.amountCents)
+        assertNotNull(stale.calcError)
+    }
+
+    @Test
+    fun `a seeded amount never crosses into another session`() = runTest {
+        val entries = FakeEntriesGateway()
+        val fixture = repoFixture(entries, FakeDashboardGateway(), FakeCache())
+        val input = EntryInputDto(
+            clientUuid = "u-new", contractId = "ct-1", date = "2026-12-05", attendance = "BILLED",
+            start = "22:00", end = "02:00",
+        )
+        fixture.repo.create(input)
+        fixture.store.saved = fixture.store.saved!!.copy(userId = "u2")
+        entries.entries = listOf(entryRow("e-new", "2026-12-05"))
+        entries.calcFailures = setOf("e-new")
+        val item = fixture.repo.loadMonth(contract, "Mercado Bom Dia", "2026-12").data.items.single()
+        assertNull(item.amountCents)
+        assertNotNull(item.calcError)
+    }
+
+    @Test
+    fun `the saved amount cache is bounded with oldest eviction`() = runTest {
+        val entries = FakeEntriesGateway()
+        val repo = repository(entries, FakeDashboardGateway(), FakeCache())
+        for (i in 1..65) {
+            entries.nextCreateId = "e$i"
+            entries.createAmountCents = 1_000L + i
+            repo.create(EntryInputDto(
+                clientUuid = "u-$i", contractId = "ct-1", date = "2026-12-05",
+                attendance = "BILLED", start = "22:00", end = "02:00",
+            ))
+        }
+        entries.entries = listOf(entryRow("e1"), entryRow("e65"))
+        entries.calcFailures = setOf("e1", "e65")
+        val load = repo.loadMonth(contract, "Mercado Bom Dia", "2026-12")
+        assertNull(load.data.items[0].amountCents)
+        assertEquals(1_065L, load.data.items[1].amountCents)
     }
 
     @Test
@@ -347,5 +425,15 @@ class EntriesRepositoryTest {
         }
         assertTrue(thrown is EntryApiException)
         assertEquals(401, (thrown as EntryApiException).httpStatus)
+    }
+
+    @Test
+    fun `a cache save failure still serves the fresh month`() = runTest {
+        val entries = FakeEntriesGateway().apply { this.entries = listOf(entryRow("e1")) }
+        val cache = FakeCache().apply { saveFailure = RuntimeException("disk full") }
+        val load = repository(entries, FakeDashboardGateway(), cache)
+            .loadMonth(contract, "Mercado Bom Dia", "2026-12")
+        assertNull(load.cachedAtEpochMs)
+        assertEquals(1, load.data.items.size)
     }
 }

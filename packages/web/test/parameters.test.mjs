@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { api, parameterError, validateRate, reconcileScope, createLatestRequest, createScopeRefresh, createLifetimeGuard, completeScopeMutation } from '../src/api.js';
+import { api, parameterError, validateRate, reconcileScope, createLatestRequest, createScopeRefresh, createLifetimeGuard, completeScopeMutation, createRateCache } from '../src/api.js';
 
 test('later reload wins even if an earlier request resolves or fails afterwards', async () => {
   const latest = createLatestRequest();
@@ -204,4 +204,41 @@ test('contract money fields read the Brazilian comma into integer cents', async 
   assert.equal(contractDraft({ monthlyFeeCents: 50000 }).monthlyFee, '500,00');
   const unreadable = contractPayload({ ...blankContract({ contractType: 'FIXED_MONTHLY' }), monthlyFee: '1,2,3' });
   assert.equal(Number.isNaN(unreadable.monthlyFeeCents), true, 'an unreadable amount is never stored as a number');
+});
+
+
+test('scope rate cache reuses unchanged contracts and refreshes only the invalidated one', async () => {
+  const calls = [];
+  let failNext = false;
+  const cache = createRateCache(async id => {
+    calls.push(id);
+    if (failNext) { failNext = false; throw new Error('offline'); }
+    return [{ id: `${id}-rate` }];
+  });
+  const contracts = [{ id: 'c1' }, { id: 'c2' }];
+
+  const first = await cache.load(contracts);
+  assert.deepEqual(calls, ['c1', 'c2']);
+  assert.deepEqual(first.map(contract => contract.rates.map(rate => rate.id)), [['c1-rate'], ['c2-rate']]);
+
+  await cache.load(contracts);
+  assert.deepEqual(calls, ['c1', 'c2'], 'an unchanged refresh makes no rate calls');
+
+  const added = await cache.load([...contracts, { id: 'c3' }]);
+  assert.deepEqual(calls, ['c1', 'c2', 'c3'], 'only the new contract fetches rates');
+  assert.deepEqual(added.map(contract => contract.rates.map(rate => rate.id)), [['c1-rate'], ['c2-rate'], ['c3-rate']]);
+
+  cache.invalidate('c2');
+  const refreshed = await cache.load([...contracts, { id: 'c3' }]);
+  assert.deepEqual(calls, ['c1', 'c2', 'c3', 'c2'], 'only the contract written again is fetched');
+  assert.deepEqual(refreshed.map(contract => contract.rates.map(rate => rate.id)), [['c1-rate'], ['c2-rate'], ['c3-rate']]);
+
+  failNext = true;
+  cache.invalidate('c1');
+  const failed = await cache.load(contracts);
+  assert.deepEqual(calls, ['c1', 'c2', 'c3', 'c2', 'c1']);
+  assert.equal('rates' in failed[0], false, 'a failed rate label never breaks the scope load');
+  assert.deepEqual(failed[1].rates.map(rate => rate.id), ['c2-rate']);
+  await cache.load(contracts);
+  assert.deepEqual(calls, ['c1', 'c2', 'c3', 'c2', 'c1', 'c1'], 'a failure is not cached and is retried next time');
 });

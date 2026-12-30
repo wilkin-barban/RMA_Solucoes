@@ -484,6 +484,54 @@ export async function deleteContractAndClearSelection(id, remove, clearSelection
   clearSelection(id);
 }
 
+/**
+ * Keeps each contract's rates between scope refreshes so a save refetches only the contract whose
+ * rates changed (or a new one) instead of calling `/contracts/:id/rates` for the whole portfolio.
+ * A failed read is never cached: the label falls back and the next refresh retries that contract.
+ */
+export function createRateCache(fetchRates) {
+  let epoch = 0;
+  const values = new Map();
+  const pending = new Map();
+  const versions = new Map();
+  const versionOf = id => versions.get(id) ?? 0;
+  const loadOne = id => {
+    if (values.has(id)) return Promise.resolve(values.get(id));
+    if (pending.has(id)) return pending.get(id);
+    const capturedEpoch = epoch;
+    const capturedVersion = versionOf(id);
+    const promise = Promise.resolve().then(() => fetchRates(id)).then(value => {
+      if (epoch === capturedEpoch && versionOf(id) === capturedVersion) values.set(id, value);
+      return value;
+    }).finally(() => { if (pending.get(id) === promise) pending.delete(id); });
+    pending.set(id, promise);
+    return promise;
+  };
+  return {
+    async load(contracts) {
+      const ids = new Set(contracts.map(contract => contract.id));
+      for (const id of [...values.keys()]) if (!ids.has(id)) values.delete(id);
+      for (const id of [...pending.keys()]) if (!ids.has(id)) pending.delete(id);
+      return Promise.all(contracts.map(async contract => {
+        if (values.has(contract.id)) return { ...contract, rates: values.get(contract.id) };
+        try { return { ...contract, rates: await loadOne(contract.id) }; }
+        catch { return contract; }
+      }));
+    },
+    invalidate(id) {
+      versions.set(id, versionOf(id) + 1);
+      values.delete(id);
+      pending.delete(id);
+    },
+    clear() {
+      epoch += 1;
+      values.clear();
+      pending.clear();
+      versions.clear();
+    }
+  };
+}
+
 export function completeScopeMutation(lifetime, updateLocal, refreshScope) {
   lifetime.run(updateLocal);
   return refreshScope();
@@ -550,6 +598,8 @@ export function parameterError(problem) {
     client_has_equipments: 'Não é possível excluir o cliente: existem equipamentos vinculados.',
     equipment_has_entries: 'Este equipamento possui lançamentos vinculados e não pode ser excluído ou movido. O histórico das visitas precisa ser preservado.',
     equipment_client_mismatch: 'O equipamento selecionado não pertence ao cliente deste contrato. Atualize a seleção e tente novamente.',
+    equipment_not_linked: 'O equipamento selecionado não está vinculado a este lançamento. Atualize a seleção e tente novamente.',
+    contract_client_mismatch: 'O lançamento não pode ser movido para um contrato de outro cliente. Escolha um contrato do mesmo cliente e tente novamente.',
     photo_limit_reached: 'Limite de 5 fotos nesta coluna atingido. Exclua uma foto antes de adicionar outra.',
     closing_closed: closedMonthMessage('alterar peças ou fotos'),
     unsupported_media_type: 'Foto inválida. Escolha uma imagem JPEG ou PNG válida.',

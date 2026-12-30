@@ -283,6 +283,12 @@ test('a pending payment blocks reopen and scope changes until it resolves', asyn
     await settle(2);
     assert.equal(server.calls.filter(call => call.url.endsWith('/payment')).length, 1, 'the payment write is pending');
 
+    const lockedScope = ['#scope-client', '#scope-contract', '#scope-month'].map(selector => container.querySelector(selector));
+    for (const control of lockedScope) {
+      assert.equal(control.disabled, true, `${control.id} is disabled while the payment form owns the closing`);
+      assert.equal(control.getAttribute('aria-describedby'), 'closing-payment-locked', `${control.id} points at the payment lock notice`);
+    }
+    assert.equal(container.querySelector('#closing-payment-locked')?.getAttribute('role'), 'status', 'the lock notice is announced');
     type(container.querySelector('#scope-month'), '10/2026');
     assert.deepEqual(events.setMonth, [], 'the month cannot change while the payment form owns the closing');
     const reopenButton = buttonByText(container, 'Reabrir');
@@ -298,6 +304,10 @@ test('a pending payment blocks reopen and scope changes until it resolves', asyn
     await act(async () => { pending.resolve(reply({ id: 'closing-1', state: 'PAID', payment: firstPayment })); await tick(); });
     await settle();
     assert.equal(buttonByText(container, 'Reabrir').disabled, false, 'the closing is usable again once the payment is resolved');
+    for (const control of lockedScope) {
+      assert.equal(control.disabled, false, `${control.id} is enabled again after the payment resolves`);
+      assert.equal(control.getAttribute('aria-describedby'), null, `${control.id} stops pointing at the removed lock notice`);
+    }
     type(container.querySelector('#scope-month'), '10/2026');
     assert.deepEqual(events.setMonth, ['2026-10'], 'scope changes work again after the payment resolves');
   } finally { globalThis.fetch = original; await unmount(container, root); }

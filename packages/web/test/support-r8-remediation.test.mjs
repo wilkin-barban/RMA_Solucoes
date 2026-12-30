@@ -158,3 +158,36 @@ test('R8-OBS-11: radar failure is signalled with retry in Visão geral', async (
     assert.ok([...notice.querySelectorAll('button')].some(b => b.textContent === 'Tentar novamente'));
   } finally { await mounted.unmount(); globalThis.fetch = original; }
 });
+
+test('R8-OBS-11: cancelling clears the wait timer so the timeout cannot overwrite the cancelled notice', async t => {
+  const original = globalThis.fetch;
+  let release;
+  globalThis.fetch = async url => {
+    if (String(url) === '/api/support/ask') return new Promise(resolve => { release = () => resolve(new Response(JSON.stringify({ error: 'provider_unavailable' }), { status: 502, headers: { 'content-type': 'application/json' } })); });
+    return response([]);
+  };
+  const mounted = await mount(baseProps({ aiAvailable: true }));
+  try {
+    await open(mounted.container);
+    t.mock.timers.enable({ apis: ['setTimeout'], now: 0 });
+    await submit(mounted.container, '/livre Tenho algo pendente?');
+    await act(async () => {});
+    const cancel = [...mounted.container.querySelectorAll('button')].find(button => button.textContent === 'Cancelar espera');
+    assert.ok(cancel, 'waiting state appears');
+    await act(async () => cancel.click());
+    const problem = () => mounted.container.querySelector('.support-problem');
+    assert.match(problem().textContent, /Espera cancelada/);
+    await act(async () => { t.mock.timers.tick(20000); await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
+    assert.match(problem().textContent, /Espera cancelada/);
+    assert.doesNotMatch(problem().textContent, /demorou demais/);
+    await act(async () => { release(); await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
+    assert.match(problem().textContent, /Espera cancelada/);
+    assert.equal(mounted.container.querySelector('.support-transcript'), null, 'late rejected answer is ignored');
+  } finally {
+    t.mock.timers.reset();
+    await mounted.unmount();
+    globalThis.fetch = original;
+  }
+});

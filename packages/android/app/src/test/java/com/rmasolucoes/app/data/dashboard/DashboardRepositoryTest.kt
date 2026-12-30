@@ -97,7 +97,11 @@ class DashboardRepositoryTest {
 
     private class FakeCache : DashboardCacheStore {
         var snapshot: Pair<DashboardData, Long>? = null
-        override suspend fun save(data: DashboardData, savedAtEpochMs: Long) { snapshot = data to savedAtEpochMs }
+        var saveFailure: Exception? = null
+        override suspend fun save(data: DashboardData, savedAtEpochMs: Long) {
+            saveFailure?.let { throw it }
+            snapshot = data to savedAtEpochMs
+        }
         override suspend fun load(): Pair<DashboardData, Long>? = snapshot
         override suspend fun clear() { snapshot = null }
     }
@@ -189,5 +193,19 @@ class DashboardRepositoryTest {
             thrown = error
         }
         assertTrue(thrown is NetworkException)
+    }
+
+    @Test
+    fun `a cache save failure still serves the fresh dashboard`() = runTest {
+        val gateway = FakeDashboardGateway().apply {
+            summaries = mapOf(
+                "ct-hourly" to summary("ct-hourly", 100, 1),
+                "ct-retainer" to summary("ct-retainer", 200, 2),
+            )
+        }
+        val cache = FakeCache().apply { saveFailure = RuntimeException("disk full") }
+        val load = repository(gateway, cache).load()
+        assertNull(load.cachedAtEpochMs)
+        assertEquals(300L, load.data.totalCents)
     }
 }

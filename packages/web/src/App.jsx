@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, applyRefreshOutcome, clearSession, createScopeRefresh, escapeLockedPayments, getSessionExpiresAt, hasSession, reconcileScope, renewSession, setExpiredHandler, setRefreshBlockedHandler, setSession } from './api.js';
+import { api, applyRefreshOutcome, clearSession, createRateCache, createScopeRefresh, escapeLockedPayments, getSessionExpiresAt, hasSession, reconcileScope, renewSession, setExpiredHandler, setRefreshBlockedHandler, setSession } from './api.js';
 import Login from './modules/Login.jsx';
 import PasswordRecovery from './modules/PasswordRecovery.jsx';
 import { clientScope, readStoredScope, storeScope } from './modules/moduleScope.js';
@@ -197,43 +197,43 @@ export default function App() {
   // label can name the vigência span in any view without each view fetching rates on its own.
   // A contract whose rates fail to load keeps no rates and its label falls back to the creation
   // month; the scope load itself must not fail over a label.
-  const loadScopeLists = async () => {
-    const [clientList, contractList] = await Promise.all([api.clients(), api.contracts()]);
-    const withRates = await Promise.all(contractList.map(async contract => {
-      try { return { ...contract, rates: await api.rates(contract.id) }; }
-      catch { return contract; }
-    }));
-    return [clientList, withRates];
-  };
-
-  const refreshScope = useMemo(() => createScopeRefresh(
-    loadScopeLists,
-    (problem) => {
-      // A definitive denial is not a transient list failure: the session ends and no previous scope
-      // survives it. Only the transient failures below may keep the operator's work.
-      if (problem?.status === 401 || problem?.status === 403) { clearSession(); resetScope(); setUser(null); return; }
-      // A later transient failure keeps the lists, the selection and the mounted module: clearing
-      // them would discard a half-filled form and show an empty account that is not real. The
-      // operator is told the data may be stale and can retry.
-      if (scopeResolvedRef.current) {
+  const refreshScope = useMemo(() => {
+    const rateCache = createRateCache(id => api.rates(id));
+    const loadScopeLists = async () => {
+      const [clientList, contractList] = await Promise.all([api.clients(), api.contracts()]);
+      return [clientList, await rateCache.load(contractList)];
+    };
+    const refresh = createScopeRefresh(
+      loadScopeLists,
+      (problem) => {
+        // A definitive denial is not a transient list failure: the session ends and no previous scope
+        // survives it. Only the transient failures below may keep the operator's work.
+        if (problem?.status === 401 || problem?.status === 403) { clearSession(); resetScope(); setUser(null); return; }
+        // A later transient failure keeps the lists, the selection and the mounted module: clearing
+        // them would discard a half-filled form and show an empty account that is not real. The
+        // operator is told the data may be stale and can retry.
+        if (scopeResolvedRef.current) {
+          setScopeStatus('error');
+          dialogRef.current?.notify('Não foi possível atualizar clientes e contratos. A alteração pode ter sido salva; atualize a lista antes de continuar.');
+          return;
+        }
+        // A first answer that never arrived: nothing is known, so nothing is claimed as empty.
+        setClients([]); setContracts([]); setClientId(''); setContractId('');
         setScopeStatus('error');
-        dialogRef.current?.notify('Não foi possível atualizar clientes e contratos. A alteração pode ter sido salva; atualize a lista antes de continuar.');
-        return;
+      },
+      ([clientList, contractList]) => {
+        setClients([...clientList].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), 'pt-BR', { numeric: true })) );
+        setContracts(contractList);
+        const selection = reconcileScope(clientList, contractList, scopeRef.current.clientId, scopeRef.current.contractId);
+        setClientId(selection.clientId);
+        setContractId(clearContractOnRefresh.current && !scopeRef.current.contractId ? '' : selection.contractId);
+        clearContractOnRefresh.current = false;
+        scopeResolvedRef.current = true; setScopeResolved(true); setScopeStatus('ready');
       }
-      // A first answer that never arrived: nothing is known, so nothing is claimed as empty.
-      setClients([]); setContracts([]); setClientId(''); setContractId('');
-      setScopeStatus('error');
-    },
-    ([clientList, contractList]) => {
-      setClients([...clientList].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), 'pt-BR', { numeric: true })) );
-      setContracts(contractList);
-      const selection = reconcileScope(clientList, contractList, scopeRef.current.clientId, scopeRef.current.contractId);
-      setClientId(selection.clientId);
-      setContractId(clearContractOnRefresh.current && !scopeRef.current.contractId ? '' : selection.contractId);
-      clearContractOnRefresh.current = false;
-      scopeResolvedRef.current = true; setScopeResolved(true); setScopeStatus('ready');
-    }
-  ), [sessionKey, resetScope]);
+    );
+    refresh.invalidateRates = id => rateCache.invalidate(id);
+    return refresh;
+  }, [sessionKey, resetScope]);
 
   // The local half of a sign-out, in one place: it is also the whole sign-out when the server has
   // already revoked the session in use (account › sessions), so no dead token is sent again.
@@ -556,7 +556,7 @@ export default function App() {
     } else openHistoryClosing(item.clientId,item.contractId,item.month);
     return true;
   };
-  const shared = { openHistoryClosing, setSupportEntry, recordSupportIssue, clients, contracts, clientId: activeScope.clientId, setClientId: setModuleClient, contractId: activeScope.contractId, setContractId: setModuleContract, selectScope, anchorScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
+  const shared = { openHistoryClosing, setSupportEntry, recordSupportIssue, clients, contracts, clientId: activeScope.clientId, setClientId: setModuleClient, contractId: activeScope.contractId, setContractId: setModuleContract, selectScope, anchorScope, clearDeletedClient, clearDeletedContract, month, setMonth, visibleContracts, refreshScope, invalidateContractRates: id => refreshScope.invalidateRates?.(id), dataRevision, refreshData, user, onUserChange: setUser, onLogout: logoutFromUi, onSessionRevoked: endLocalSession, openModule: navigate, onPaymentLock: setPaymentLock, overviewBreakdownOpen, setOverviewBreakdownOpen };
   const paymentBlocked = paymentLock && !paymentEscaped;
   // R8-H03: session/payment banners are not modals; they must not unmount or
   // destroy the mascot chat. Only real modals block (hide/inert) it.

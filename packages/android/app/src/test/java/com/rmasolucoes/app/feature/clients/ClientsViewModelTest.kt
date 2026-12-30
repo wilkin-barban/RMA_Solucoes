@@ -31,6 +31,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -89,10 +90,15 @@ class ClientsViewModelTest {
             return ClientDto("c2", input.name, input.cnpj)
         }
 
-        override suspend fun update(accessToken: String, id: String, input: ClientUpdateDto): ClientDto =
-            ClientDto(id, input.name, input.cnpj)
+        override suspend fun update(accessToken: String, id: String, input: ClientUpdateDto): ClientDto {
+            val updated = ClientDto(id, input.name, input.cnpj)
+            serverClients = serverClients.map { if (it.id == id) updated else it }
+            return updated
+        }
 
-        override suspend fun delete(accessToken: String, id: String) {}
+        override suspend fun delete(accessToken: String, id: String) {
+            serverClients = serverClients.filterNot { it.id == id }
+        }
         override suspend fun checkCnpj(accessToken: String, cnpj: String) {}
     }
 
@@ -121,7 +127,7 @@ class ClientsViewModelTest {
         override suspend fun clear() {}
     }
 
-    private fun viewModel(gateway: FakeClientsGateway): ClientsViewModel {
+    private fun fixture(gateway: FakeClientsGateway): Pair<ClientsViewModel, ClientsRepository> {
         val store = FakeStore().apply {
             saved = StoredSession(
                 accessToken = "access", refreshToken = "refresh",
@@ -131,11 +137,14 @@ class ClientsViewModelTest {
             )
         }
         val session = SessionManager(FakeAuthGateway(), store, "Emulator")
+        val repository = ClientsRepository(gateway, session, FakeClientsCache())
         return ClientsViewModel(
-            ClientsRepository(gateway, session, FakeClientsCache()),
+            repository,
             DashboardRepository(FakeDashboardGateway(), session, FakeDashboardCache()),
-        )
+        ) to repository
     }
+
+    private fun viewModel(gateway: FakeClientsGateway): ClientsViewModel = fixture(gateway).first
 
     @Test
     fun `typing an invalid CNPJ shows the wizard message right away`() = runTest {
@@ -197,5 +206,23 @@ class ClientsViewModelTest {
         advanceUntilIdle()
         assertEquals(ClientInputDto("Padaria do Bairro", "99888777000100"), gateway.createdWith)
         assertNull(vm.uiState.value.form)
+    }
+
+    @Test
+    fun `the client list refreshes when the repository reports a rename or delete`() = runTest {
+        val gateway = FakeClientsGateway()
+        val (vm, repository) = fixture(gateway)
+        advanceUntilIdle()
+        assertEquals("Casa Croissant", vm.uiState.value.clients.single().name)
+
+        gateway.serverClients = listOf(ClientDto("c1", "Casa Renomeada", "12345678000195"))
+        repository.update("c1", "Casa Renomeada", null)
+        advanceUntilIdle()
+        assertEquals("Casa Renomeada", vm.uiState.value.clients.single().name)
+
+        gateway.serverClients = emptyList()
+        repository.delete("c1")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.clients.isEmpty())
     }
 }

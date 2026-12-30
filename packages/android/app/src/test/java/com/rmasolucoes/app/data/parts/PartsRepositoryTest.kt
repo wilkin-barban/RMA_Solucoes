@@ -10,9 +10,14 @@ import com.rmasolucoes.app.core.network.PartInputDto
 import com.rmasolucoes.app.core.network.PartPhotoDto
 import com.rmasolucoes.app.core.network.PartUpdateDto
 import com.rmasolucoes.app.core.network.PartsGateway
+import com.rmasolucoes.app.data.session.SessionCleanup
 import com.rmasolucoes.app.data.session.SessionManager
 import com.rmasolucoes.app.data.session.SessionStore
 import com.rmasolucoes.app.data.session.StoredSession
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,6 +68,9 @@ class PartsRepositoryTest {
         var photosByPart: Map<String, List<PartPhotoDto>> = emptyMap()
         val uploads = mutableListOf<Triple<String, String, String>>()
         var uploadFailure: Exception? = null
+        var uploadGate: CompletableDeferred<Unit>? = null
+        var uploadStarted: CompletableDeferred<Unit>? = null
+        var uploadCalls: Int = 0
 
         private fun gate() { failure?.let { throw it } }
 
@@ -103,6 +111,11 @@ class PartsRepositoryTest {
             kind: String,
             file: File,
         ): PartPhotoDto {
+            uploadCalls += 1
+            uploadGate?.let { gate ->
+                uploadStarted?.complete(Unit)
+                gate.await()
+            }
             uploadFailure?.let { throw it }
             uploads += Triple(partId, kind, file.name)
             return PartPhotoDto(id = "ph-${uploads.size}", kind = kind, contentType = "image/jpeg", sizeBytes = file.length())
@@ -116,7 +129,9 @@ class PartsRepositoryTest {
 
     private class FakeCache : PartsCacheStore {
         val snapshots = mutableMapOf<String, Pair<EntryPartsData, Long>>()
+        var saveFailure: Exception? = null
         override suspend fun save(entryId: String, data: EntryPartsData, savedAtEpochMs: Long) {
+            saveFailure?.let { throw it }
             snapshots[entryId] = data to savedAtEpochMs
         }
         override suspend fun load(entryId: String): Pair<EntryPartsData, Long>? = snapshots[entryId]
@@ -210,7 +225,7 @@ class PartsRepositoryTest {
         gateway: FakePartsGateway,
         store: FakeQueueStore = FakeQueueStore(),
         files: FakeFiles = FakeFiles(),
-    ): PhotoUploadManager = PhotoUploadManager(gateway, sessionManager(), store, files)
+    ): PhotoUploadManager = PhotoUploadManager(gateway, dagger.Lazy { sessionManager() }, store, files)
 
     @Test
     fun `enqueue stores the file once and dedupes identical bytes`() = runTest {
@@ -298,6 +313,52 @@ class PartsRepositoryTest {
     }
 
     @Test
+    fun `logout clears the queue in memory and cancels the active drain before the next login`() = runTest {
+        val gateway = FakePartsGateway()
+        val files = FakeFiles()
+        val store = FakeQueueStore()
+        val sessionStore = FakeStore().apply {
+            saved = StoredSession(
+                accessToken = "access", refreshToken = "refresh",
+                accessExpiresAtEpochSec = Long.MAX_VALUE / 2,
+                userId = "u1", userName = "Ronaldo Mendes", userEmail = "op@example.com",
+                mfaEnabled = false, sessionExpiresAt = null,
+            )
+        }
+        lateinit var manager: PhotoUploadManager
+        val cleanup = object : SessionCleanup {
+            override suspend fun clearBusinessData() {
+                manager.onSessionEnded()
+                val queued = store.load()
+                queued.forEach { files.delete(it.id) }
+                store.save(emptyList())
+            }
+        }
+        val session = SessionManager(FakeAuthGateway(), sessionStore, "Emulator", sessionCleanup = cleanup)
+        manager = PhotoUploadManager(gateway, dagger.Lazy { session }, store, files)
+
+        val previousUserPhoto = manager.enqueue("p-old", "BEFORE", byteArrayOf(1))
+        gateway.uploadGate = CompletableDeferred()
+        gateway.uploadStarted = CompletableDeferred()
+        val drain = launch { runCatching { manager.drain() } }
+        gateway.uploadStarted!!.await()
+
+        session.logout()
+        drain.join()
+
+        assertTrue(manager.queue.value.isEmpty())
+        assertTrue(store.queue.isEmpty())
+        assertTrue(files.contents.isEmpty())
+        assertTrue(gateway.uploads.isEmpty())
+
+        val nextUserPhoto = manager.enqueue("p-new", "BEFORE", byteArrayOf(2))
+        assertEquals(listOf(nextUserPhoto.id), manager.queue.value.map { it.id })
+        assertFalse(manager.queue.value.any { it.partId == "p-old" })
+        assertEquals(listOf(nextUserPhoto.id), store.queue.map { it.id })
+        assertFalse(files.contents.containsKey(previousUserPhoto.id))
+    }
+
+    @Test
     fun `discarding a part's photos removes their records and files`() = runTest {
         val files = FakeFiles()
         val manager = manager(FakePartsGateway(), files = files)
@@ -306,5 +367,38 @@ class PartsRepositoryTest {
         manager.discardPart("p-1")
         assertEquals(listOf("p-2"), manager.queue.value.map { it.partId })
         assertEquals(1, files.contents.size)
+    }
+
+    @Test
+    fun `concurrent drains upload each pending photo only once`() = runTest {
+        val gateway = FakePartsGateway()
+        val files = FakeFiles()
+        val manager = manager(gateway, files = files)
+        manager.enqueue("p-1", "BEFORE", byteArrayOf(1))
+        gateway.uploadGate = CompletableDeferred()
+        gateway.uploadStarted = CompletableDeferred()
+        val first = async { manager.drain() }
+        gateway.uploadStarted!!.await()
+        val second = async { manager.drain() }
+        repeat(20) { yield() }
+        val callsWhileFirstHeld = gateway.uploadCalls
+        gateway.uploadGate!!.complete(Unit)
+        val firstOutcome = first.await()
+        val secondOutcome = second.await()
+
+        assertEquals(1, callsWhileFirstHeld)
+        assertEquals(1, gateway.uploads.size)
+        assertEquals(1, firstOutcome.uploaded + secondOutcome.uploaded)
+        assertTrue(manager.queue.value.isEmpty())
+        assertTrue(files.contents.isEmpty())
+    }
+
+    @Test
+    fun `a cache save failure still serves the fresh parts`() = runTest {
+        val gateway = FakePartsGateway().apply { parts = listOf(part()) }
+        val cache = FakeCache().apply { saveFailure = RuntimeException("disk full") }
+        val load = repository(gateway, cache).loadParts("e-1")
+        assertFalse(load.fromCache)
+        assertEquals(1, load.data.items.size)
     }
 }

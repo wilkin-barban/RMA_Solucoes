@@ -17,6 +17,7 @@ const entryInput = z.strictObject({
   equipmentIds: z.array(z.uuid()).default([]),
   materials: z.array(z.strictObject({ description: z.string().min(1).max(200), quantity: z.number().positive(), unitPriceCents: z.number().int().nonnegative().optional() })).default([])
 }).refine(value => !(value.lunch && value.lunchMinutes === 0) && !(value.dinner && value.dinnerMinutes === 0), 'Selected meal duration must be positive');
+const previewEntryInput = entryInput.extend({ id: z.uuid().optional() });
 const invalidHoliday = (db, entry) => entry.holiday && !db.prepare('SELECT 1 FROM holidays WHERE date = ? AND enabled = 1').get(entry.date);
 const closed = (db, contractId, date) => db.prepare(`SELECT 1 FROM monthly_closings WHERE contract_id = ? AND month = ? AND state != 'DRAFT'`).get(contractId, date.slice(0, 7));
 const bad = (reply, issues) => reply.code(400).send({ error: 'invalid_request', issues });
@@ -123,19 +124,20 @@ export function registerEntries(app, { db }) {
     });
 
     api.post('/entries/preview', async (request, reply) => {
-      const parsed = entryInput.safeParse(request.body);
+      const parsed = previewEntryInput.safeParse(request.body);
       if (!parsed.success) return bad(reply, parsed.error.issues);
-      if (invalidHoliday(db, parsed.data)) return reply.code(400).send({ error: 'invalid_holiday' });
-      if (equalWindow(parsed.data)) return equalStartEndError(parsed.data.start)(reply);
-      const entry = serviceEntrySchema.safeParse({ id: randomUUID(), ...parsed.data });
+      const { id, ...input } = parsed.data;
+      if (invalidHoliday(db, input)) return reply.code(400).send({ error: 'invalid_holiday' });
+      if (equalWindow(input)) return equalStartEndError(input.start)(reply);
+      const entry = serviceEntrySchema.safeParse({ id: randomUUID(), ...input });
       if (!entry.success) return bad(reply, entry.error.issues);
-      const contract = db.prepare('SELECT contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
+      const contract = db.prepare('SELECT contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(input.contractId);
       if (!contract) return missing(reply);
-      if (contract.contract_type !== 'FIXED_MONTHLY' && parsed.data.chargeTreatment) return reply.code(400).send({ error: 'charge_treatment_not_supported' });
-      if (contract.contract_type === 'FIXED_MONTHLY' && !parsed.data.chargeTreatment) return reply.code(400).send({ error: 'charge_treatment_required' });
-      return calculateEntry(db, parsed.data.contractId, {
-        date: parsed.data.date, start_time: parsed.data.start ?? null, end_time: parsed.data.end ?? null,
-        attendance: parsed.data.attendance, charge_treatment: parsed.data.chargeTreatment ?? null, lunch: Number(parsed.data.lunch), dinner: Number(parsed.data.dinner), lunch_minutes: parsed.data.lunchMinutes ?? null, dinner_minutes: parsed.data.dinnerMinutes ?? null, lunch_minutes_explicit: Number(parsed.data.lunchMinutes != null), dinner_minutes_explicit: Number(parsed.data.dinnerMinutes != null), holiday: Number(parsed.data.holiday)
+      if (contract.contract_type !== 'FIXED_MONTHLY' && input.chargeTreatment) return reply.code(400).send({ error: 'charge_treatment_not_supported' });
+      if (contract.contract_type === 'FIXED_MONTHLY' && !input.chargeTreatment) return reply.code(400).send({ error: 'charge_treatment_required' });
+      return calculateEntry(db, input.contractId, {
+        id, date: input.date, start_time: input.start ?? null, end_time: input.end ?? null,
+        attendance: input.attendance, charge_treatment: input.chargeTreatment ?? null, lunch: Number(input.lunch), dinner: Number(input.dinner), lunch_minutes: input.lunchMinutes ?? null, dinner_minutes: input.dinnerMinutes ?? null, lunch_minutes_explicit: Number(input.lunchMinutes != null), dinner_minutes_explicit: Number(input.dinnerMinutes != null), holiday: Number(input.holiday)
       });
     });
 
@@ -205,11 +207,17 @@ export function registerEntries(app, { db }) {
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
       const current = db.prepare('SELECT * FROM service_entries WHERE id = ?').get(params.data.id);
       if (!current) return missing(reply);
+      const currentContract = db.prepare('SELECT client_id FROM contracts WHERE id = ?').get(current.contract_id);
+      if (!currentContract) return missing(reply);
       if (invalidHoliday(db, parsed.data) && !(current.holiday === 1 && current.date === parsed.data.date)) return reply.code(400).send({ error: 'invalid_holiday' });
       if (new Set(parsed.data.equipmentIds).size !== parsed.data.equipmentIds.length) return reply.code(400).send({ error: 'duplicate_equipment' });
       if (closed(db, current.contract_id, current.date) || closed(db, parsed.data.contractId, parsed.data.date)) return reply.code(409).send({ error: 'closed_month_immutable' });
       const contract = db.prepare('SELECT client_id, contract_type FROM contracts WHERE id = ? AND deleted_at IS NULL').get(parsed.data.contractId);
       if (!contract) return missing(reply);
+      // A visit belongs to one client: moving it to a contract of another client would
+      // drag its equipment, parts and monthly totals across the tenant boundary. Only
+      // another contract of the same client is a legitimate edit.
+      if (contract.client_id !== currentContract.client_id) return reply.code(400).send({ error: 'contract_client_mismatch' });
       if (contract.contract_type !== 'FIXED_MONTHLY' && (parsed.data.chargeTreatment || (current.contract_id !== parsed.data.contractId && current.charge_treatment))) return reply.code(400).send({ error: 'charge_treatment_not_supported' });
       if (contract.contract_type === 'FIXED_MONTHLY' && !(parsed.data.chargeTreatment ?? (current.contract_id === parsed.data.contractId ? current.charge_treatment : null))) return reply.code(400).send({ error: 'charge_treatment_required' });
       if (equalWindow(parsed.data)) return equalStartEndError(parsed.data.start)(reply);

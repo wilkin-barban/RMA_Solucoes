@@ -96,6 +96,7 @@ export default function Equipment({ shared }) {
   const [error, setError] = useErrorState();
   const dialog = useDialog();
   const loadToken = useRef(0);
+  const editRevision = useRef(0);
 
   const load = () => {
     const token = ++loadToken.current;
@@ -111,11 +112,14 @@ export default function Equipment({ shared }) {
   useEffect(() => {
     let alive = true;
     if (!selectedId) { setDetail(null); setDetailError(''); return () => { alive = false; }; }
+    const revision = editRevision.current;
     setDetailBusy(true); setDetailError('');
     api.equipmentUsage(selectedId).then(data => {
       if (!alive) return;
       setDetail(data);
-      setEditForm({ name: data.name, category: data.category });
+      // The operator may type while the usage loads; only an untouched form adopts the
+      // response, so a late reply cannot erase edits made after selecting the machine.
+      if (editRevision.current === revision) setEditForm({ name: data.name, category: data.category });
     }).catch(problem => { if (alive) setDetailError(parameterError(problem)); }).finally(() => { if (alive) setDetailBusy(false); });
     return () => { alive = false; };
   }, [selectedId]);
@@ -143,6 +147,7 @@ export default function Equipment({ shared }) {
     setError(''); setEditError('');
     try {
       const updated = await api.updateEquipment(selectedId, { clientId, name: editForm.name, category: editForm.category });
+      editRevision.current += 1;
       setDetail(previous => previous ? { ...previous, ...updated } : previous);
       setEditForm({ name: updated.name, category: updated.category });
       setEditNotice('Equipamento atualizado.');
@@ -163,6 +168,7 @@ export default function Equipment({ shared }) {
   }
 
   function select(item) {
+    editRevision.current += 1;
     setSelectedId(item.id);
     setEditForm({ name: item.name, category: item.category });
     setEditNotice(''); setEditError('');
@@ -172,6 +178,7 @@ export default function Equipment({ shared }) {
     const saved = detail ?? selected;
     if (!saved) return;
     const changed = editForm && (editForm.name !== saved.name || editForm.category !== saved.category);
+    editRevision.current += 1;
     setEditForm({ name: saved.name, category: saved.category });
     setEditNotice(changed ? 'Campos restaurados.' : 'Nenhuma alteração pendente.');
   }
@@ -278,8 +285,8 @@ export default function Equipment({ shared }) {
           <form id="equipment-edit-form" onSubmit={update} className="equipment-detail-section">
             <div className="equipment-section-head"><h3>Identificação</h3><span>Nome e categoria</span></div>
             <div className="equipment-edit-fields">
-              <label className="text-xs text-muted">Nome<input className="field mt-1" required maxLength="200" value={editForm?.name ?? ''} onChange={event => { setEditNotice(''); setEditError(''); setEditForm(previous => ({ ...previous, name: event.target.value })); }} /></label>
-              <label className="text-xs text-muted">Categoria<select className="field mt-1" value={editForm?.category ?? selected.category} onChange={event => { setEditNotice(''); setEditError(''); setEditForm(previous => ({ ...previous, category: event.target.value })); }}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+              <label className="text-xs text-muted">Nome<input className="field mt-1" required maxLength="200" value={editForm?.name ?? ''} onChange={event => { editRevision.current += 1; setEditNotice(''); setEditError(''); setEditForm(previous => ({ ...previous, name: event.target.value })); }} /></label>
+              <label className="text-xs text-muted">Categoria<select className="field mt-1" value={editForm?.category ?? selected.category} onChange={event => { editRevision.current += 1; setEditNotice(''); setEditError(''); setEditForm(previous => ({ ...previous, category: event.target.value })); }}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
             </div>
             {editError && <p className="inline-message inline-message--danger" role="alert">{editError}</p>}
           </form>

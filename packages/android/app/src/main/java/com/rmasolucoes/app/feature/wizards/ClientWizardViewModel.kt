@@ -23,9 +23,11 @@ import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.feature.contracts.ContractFormState
 import com.rmasolucoes.app.feature.contracts.RateFormState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -83,6 +85,27 @@ class ClientWizardViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(ClientWizardUiState())
     val uiState: StateFlow<ClientWizardUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            clientsRepository.revision.drop(1).collect { refreshCreatedClient() }
+        }
+    }
+
+    private suspend fun refreshCreatedClient() {
+        val id = _uiState.value.createdClientId ?: return
+        val load = try {
+            clientsRepository.load()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            return
+        }
+        val current = load.clients.firstOrNull { it.id == id }
+        _uiState.update { state ->
+            if (state.createdClientId != id) state else state.copy(createdClientName = current?.name)
+        }
+    }
 
     // ── Step 1: the client ──────────────────────────────────────────────
 

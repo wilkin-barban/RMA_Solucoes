@@ -217,7 +217,7 @@ export function registerClosings(app, { db }) {
       db.transaction(() => {
         db.prepare(`INSERT INTO monthly_closings (id, contract_id, month, state, snapshot_json, created_at, updated_at) VALUES (?, ?, ?, 'DRAFT', ?, ?, ?)`)
           .run(id, parsed.data.contractId, parsed.data.month, null, timestamp, timestamp);
-        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), id, 'CREATE', null, 'DRAFT', timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
+        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), id, 'CREATE', null, 'DRAFT', request.user.sub, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
       })();
       return reply.code(201).send({ id, contractId: parsed.data.contractId, month: parsed.data.month, state: 'DRAFT' });
     });
@@ -246,7 +246,7 @@ export function registerClosings(app, { db }) {
         const timestamp = now();
         db.prepare('UPDATE monthly_closings SET state = ?, snapshot_json = ?, locked_at = ?, updated_at = ? WHERE id = ?')
           .run(parsed.data.to, JSON.stringify(summary), timestamp, timestamp, row.id);
-        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'TRANSITION', row.state, parsed.data.to, parsed.data.reason ?? null, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
+        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'TRANSITION', row.state, parsed.data.to, parsed.data.reason ?? null, request.user.sub, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
         return { body: { id: row.id, state: parsed.data.to } };
       });
       if (outcome.status) return reply.code(outcome.status).send(outcome.body);
@@ -314,8 +314,8 @@ export function registerClosings(app, { db }) {
           }
           db.prepare(`UPDATE monthly_closings SET state = 'PAID', paid_at = ?, paid_by = ?, payer_cnpj = ?, pix_reference = ?, paid_amount_cents = ?, payment_note = ?, updated_at = ? WHERE id = ?`)
             .run(paidAt, request.user.sub, payerCnpj, pixReference, parsed.data.amountCents, parsed.data.note ?? null, timestamp, row.id);
-          db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            .run(randomUUID(), row.id, 'PAYMENT', row.state, 'PAID', parsed.data.note ?? null, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
+          db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(randomUUID(), row.id, 'PAYMENT', row.state, 'PAID', parsed.data.note ?? null, request.user.sub, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
           return { body: { id: row.id, state: 'PAID', payment: mapPayment(payment) } };
         });
       } catch (error) {
@@ -373,7 +373,7 @@ export function registerClosings(app, { db }) {
         captureLegacyPayment(db, row);
         const timestamp = now();
         db.prepare(`UPDATE monthly_closings SET state = 'DRAFT', snapshot_json = NULL, locked_at = NULL, reopened_reason = ?, reopened_at = ?, updated_at = ? WHERE id = ?`).run(parsed.data.reason, timestamp, timestamp, row.id);
-        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'REOPEN', row.state, 'DRAFT', parsed.data.reason, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
+        db.prepare('INSERT INTO closing_events (id, closing_id, action, from_state, to_state, reason, actor_id, created_at, client_origin, correlation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), row.id, 'REOPEN', row.state, 'DRAFT', parsed.data.reason, request.user.sub, timestamp, auditContext(request).clientOrigin, auditContext(request).correlationId);
         return { body: { id: row.id, state: 'DRAFT' } };
       });
       if (outcome.status) return reply.code(outcome.status).send(outcome.body);

@@ -204,3 +204,12 @@ test('entry with parts explains the blocker and the way out, never the generic m
   assert.match(message, /Abra Peças neste lançamento, exclua as peças/);
   assert.doesNotMatch(message, /Não foi possível concluir a operação/);
 });
+
+test('entries and parts explain cross-client moves and unlinked equipment', () => {
+  const moved = parameterError({ payload: { error: 'contract_client_mismatch' } });
+  assert.match(moved, /outro cliente/i);
+  assert.doesNotMatch(moved, /Não foi possível concluir a operação/);
+  const linked = parameterError({ payload: { error: 'equipment_not_linked' } });
+  assert.match(linked, /vinculado a este lançamento/i);
+  assert.doesNotMatch(linked, /Não foi possível concluir a operação/);
+});

@@ -1,5 +1,7 @@
 package com.rmasolucoes.app.data.parts
 
+import com.rmasolucoes.app.data.cache.saveCacheBestEffort
+
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.core.network.PartApiException
@@ -39,7 +41,7 @@ class PartsRepository @Inject constructor(
     suspend fun loadParts(entryId: String): EntryPartsLoad {
         try {
             val data = fetchParts(entryId)
-            cache.save(entryId, data, now().toEpochMilli())
+            saveCacheBestEffort("PartsCache") { cache.save(entryId, data, now().toEpochMilli()) }
             return EntryPartsLoad(data, cachedAtEpochMs = null)
         } catch (error: NetworkException) {
             return cachedOrThrow(entryId, error)

@@ -892,3 +892,91 @@ test('equipment names are unique per client trimmed and case-insensitively, and 
     assert.equal(recase.json().name, 'GELADEIRA EXPOSITORA');
   } finally { await app.close(); }
 });
+
+test('equipment with an orphaned part cannot be deleted or moved to another client', async () => {
+  const { app, db, headers, clientId, contractId, equipmentId } = await setup();
+  try {
+    const entry = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, equipmentIds: [] }) });
+    assert.equal(entry.statusCode, 201, entry.body);
+    const now = new Date().toISOString();
+    db.prepare('INSERT INTO parts (id, client_id, entry_id, equipment_id, name, cost_cents, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)')
+      .run(randomUUID(), clientId, entry.json().id, equipmentId, 'Peça legada', 1500, now, now);
+    const removed = await app.inject({ method: 'DELETE', url: `/api/equipments/${equipmentId}`, headers });
+    assert.equal(removed.statusCode, 409, removed.body);
+    assert.equal(removed.json().error, 'equipment_has_entries');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM equipments WHERE id = ?').get(equipmentId).n, 1);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM parts WHERE equipment_id = ?').get(equipmentId).n, 1);
+
+    const other = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Cliente destino', cnpj: '11222333000181' } });
+    assert.equal(other.statusCode, 201, other.body);
+    const moved = await app.inject({ method: 'PUT', url: `/api/equipments/${equipmentId}`, headers, payload: { clientId: other.json().id, name: 'Fornalha', category: 'flow' } });
+    assert.equal(moved.statusCode, 409, moved.body);
+    assert.equal(moved.json().error, 'equipment_has_entries');
+    assert.equal(db.prepare('SELECT client_id FROM equipments WHERE id = ?').get(equipmentId).client_id, clientId);
+  } finally { await app.close(); }
+});
+
+test('internal failures hide SQLite details while integrity violations map to a client conflict', async () => {
+  const { app, db, headers } = await setup();
+  try {
+    db.exec("CREATE TRIGGER forced_integrity_failure BEFORE INSERT ON clients BEGIN SELECT RAISE(ABORT, 'part_client_mismatch'); END");
+    const conflicted = await app.inject({ method: 'POST', url: '/api/clients', headers, payload: { name: 'Cliente em conflito', cnpj: '11222333000181' } });
+    assert.equal(conflicted.statusCode, 409, conflicted.body);
+    assert.equal(conflicted.json().error, 'conflict');
+    assert.doesNotMatch(conflicted.json().message, /part_client_mismatch|SQLITE_/);
+    db.exec('DROP TRIGGER forced_integrity_failure');
+
+    db.exec('DROP TABLE holidays');
+    const failed = await app.inject({ method: 'GET', url: '/api/holidays', headers });
+    assert.equal(failed.statusCode, 500, failed.body);
+    assert.equal(failed.json().error, 'internal_error');
+    assert.doesNotMatch(failed.json().message, /no such table|holidays|SQLITE_/i);
+  } finally { await app.close(); }
+});
+
+
+test('contract create and update follow the OpenAPI defaults and calculation guard', async () => {
+  const { app, db, headers, clientId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId } });
+    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.json().contractType, 'VARIABLE');
+    assert.equal(created.json().billingMode, 'HOURLY_FROM_FIRST_VISIT');
+    assert.equal(created.json().includedVisits, 0);
+    assert.equal(created.json().retainerFeeCents, 0);
+    assert.equal(created.json().monthlyFeeCents, 0);
+    assert.equal(created.json().paymentTermDays, 30);
+
+    const id = created.json().id;
+    const date = new Date().toISOString();
+    db.prepare("INSERT INTO monthly_closings (id, contract_id, month, state, created_at, updated_at) VALUES (?, ?, '2026-09', 'SENT', ?, ?)").run(randomUUID(), id, date, date);
+
+    const terms = await app.inject({ method: 'PUT', url: `/api/contracts/${id}`, headers, payload: { paymentTermDays: 45 } });
+    assert.equal(terms.statusCode, 200, terms.body);
+    assert.equal(terms.json().paymentTermDays, 45);
+    assert.equal(terms.json().billingMode, 'HOURLY_FROM_FIRST_VISIT');
+
+    const sameCalculation = await app.inject({ method: 'PUT', url: `/api/contracts/${id}`, headers, payload: {
+      billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE', includedVisits: 0, retainerFeeCents: 0, monthlyFeeCents: 0, paymentTermDays: 60
+    } });
+    assert.equal(sameCalculation.statusCode, 200, sameCalculation.body);
+    assert.equal(sameCalculation.json().paymentTermDays, 60);
+
+    const blocked = await app.inject({ method: 'PUT', url: `/api/contracts/${id}`, headers, payload: { includedVisits: 3, retainerFeeCents: 5000 } });
+    assert.equal(blocked.statusCode, 409);
+    assert.equal(blocked.json().error, 'closed_month_immutable');
+    assert.equal(db.prepare('SELECT included_visits, retainer_fee_cents, payment_term_days FROM contracts WHERE id = ?').get(id).included_visits, 0);
+  } finally { await app.close(); }
+});
+
+test('equipment category accepts the documented 80-character limit', async () => {
+  const { app, headers, clientId } = await setup();
+  try {
+    const category = 'c'.repeat(80);
+    const accepted = await app.inject({ method: 'POST', url: '/api/equipments', headers, payload: { clientId, name: 'Equipamento Categoria Limite', category } });
+    assert.equal(accepted.statusCode, 201, accepted.body);
+    assert.equal(accepted.json().category, category);
+    const tooLong = await app.inject({ method: 'POST', url: '/api/equipments', headers, payload: { clientId, name: 'Equipamento Categoria Longa', category: 'c'.repeat(81) } });
+    assert.equal(tooLong.statusCode, 400);
+  } finally { await app.close(); }
+});

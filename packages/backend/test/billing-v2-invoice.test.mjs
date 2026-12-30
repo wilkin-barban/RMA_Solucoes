@@ -136,3 +136,19 @@ test('billing requires the registered external invoice: SENT without one is refu
     assert.equal((await app.inject({ method: 'GET', url: `/api/closings/${id}`, headers })).json().state, 'BILLED');
   } finally { await app.close(); }
 });
+
+
+test('invoice number accepts the 200-character contract limit', async () => {
+  const { app, headers, contractId } = await setup();
+  try {
+    await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, start: '08:00', end: '09:00' }) });
+    const id = (await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } })).json().id;
+    assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${id}/transition`, headers, payload: { to: 'SENT' } })).statusCode, 200);
+    const number = 'N'.repeat(200);
+    const accepted = await app.inject({ method: 'PUT', url: `/api/closings/${id}/invoice`, headers, payload: { number, totalCents: 20000, issuedAt: '2026-09-30' } });
+    assert.equal(accepted.statusCode, 200, accepted.body);
+    assert.equal(accepted.json().invoiceNumber, number);
+    const tooLong = await app.inject({ method: 'PUT', url: `/api/closings/${id}/invoice`, headers, payload: { number: 'N'.repeat(201), totalCents: 20000, issuedAt: '2026-09-30' } });
+    assert.equal(tooLong.statusCode, 400);
+  } finally { await app.close(); }
+});

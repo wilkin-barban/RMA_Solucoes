@@ -83,6 +83,7 @@ data class UpdateDownloadRecord(
     val sizeBytes: Long?,
     val phase: UpdatePhase,
     val fileName: String,
+    val attemptId: String? = null,
 )
 
 object UpdateDownloadLogic {

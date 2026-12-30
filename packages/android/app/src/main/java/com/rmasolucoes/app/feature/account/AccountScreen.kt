@@ -32,6 +32,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,8 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmasolucoes.app.BuildConfig
+import com.rmasolucoes.app.data.cache.writePdfCacheFile
 import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.SessionDto
+import com.rmasolucoes.app.core.security.RecoveryCodeClipboard
+import com.rmasolucoes.app.core.security.RecoveryCodeClipboardLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.AppAlertKind
@@ -84,21 +88,27 @@ fun AccountScreen(
     val guideContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(state.guidePdf) {
         val bytes = state.guidePdf ?: return@LaunchedEffect
-        val dir = java.io.File(guideContext.cacheDir, "guia").apply { mkdirs() }
-        val file = java.io.File(dir, "central-noturna-guia-primeiros-passos.pdf")
-        file.writeBytes(bytes)
-        val uri = androidx.core.content.FileProvider.getUriForFile(
-            guideContext, "${guideContext.packageName}.fileprovider", file,
-        )
-        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "application/pdf"
-            putExtra(android.content.Intent.EXTRA_STREAM, uri)
-            putExtra(android.content.Intent.EXTRA_SUBJECT, "Guia de primeiros passos — Central Noturna")
-            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val dir = java.io.File(guideContext.cacheDir, "guia")
+        val file = writePdfCacheFile(dir, "central-noturna-guia-primeiros-passos.pdf", bytes) {
+            viewModel.reportGuideShareFailure()
         }
-        guideContext.startActivity(
-            android.content.Intent.createChooser(intent, "Abrir ou compartilhar o guia"),
-        )
+        if (file != null) {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                guideContext, "${guideContext.packageName}.fileprovider", file,
+            )
+            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                putExtra(android.content.Intent.EXTRA_SUBJECT, "Guia de primeiros passos — Central Noturna")
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val launched = runCatching {
+                guideContext.startActivity(
+                    android.content.Intent.createChooser(intent, "Abrir ou compartilhar o guia"),
+                )
+            }.isSuccess
+            if (!launched) viewModel.reportGuideShareFailure()
+        }
         viewModel.consumeGuide()
     }
 
@@ -924,6 +934,17 @@ private fun RecoveryCodesView(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var copied by remember { mutableStateOf(false) }
+    var copyGeneration by remember { mutableStateOf(0) }
+    LaunchedEffect(copyGeneration) {
+        if (copyGeneration > 0) {
+            kotlinx.coroutines.delay(RecoveryCodeClipboardLogic.CLEAR_TIMEOUT_MS)
+            RecoveryCodeClipboard.clear(context)
+            copied = false
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { RecoveryCodeClipboard.clear(context) }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -969,12 +990,9 @@ private fun RecoveryCodesView(
         }
         OutlinedButton(
             onClick = {
-                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                    as android.content.ClipboardManager
-                clipboard.setPrimaryClip(
-                    android.content.ClipData.newPlainText("Códigos de recuperação", codes.codes.joinToString("\n")),
-                )
+                RecoveryCodeClipboard.copy(context, codes.codes)
                 copied = true
+                copyGeneration++
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Copiar códigos") }

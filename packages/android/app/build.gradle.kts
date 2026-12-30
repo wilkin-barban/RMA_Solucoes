@@ -11,6 +11,10 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+// Single source of truth for the released Android version (shared by APK and BuildConfig).
+val appVersionName = "1.2.9"
+val appVersionCode = 15
+
 // The API base URL is build configuration, never a constant buried in code:
 // -PapiBaseUrl=... or the RMA_API_BASE_URL environment variable wins; the
 // default is production. Debug builds may point at a local backend through
@@ -82,14 +86,15 @@ android {
         // 12 = 1.2.6 (la fatura externa se identifica como «Fatura externa da Receita Federal» en el título del formulario, la tarjeta del fechamento y la etiqueta del Histórico, espejo del renombre web del PR #109; y «Salvar fatura» queda deshabilitado mientras el borrador coincide con la fatura registrada — número, total por valor, emisión y vencimiento — y se habilita al primer cambio real, la pieza 1 del PR #109 en versión Kotlin).
         // 13 = 1.2.7 (cierre del programa de remediación de la auditoría Android de diciembre de 2026: contraste y accesibilidad, limpieza de sesión y notificaciones privadas, espera real ante el bloqueo 429, gate biométrico corregido, duplicado de equipo en línea, confirmación de fecha futura, textos y fuso del operador, mostrar/ocultar contraseña y anexos de visita).
         // 14 = 1.2.8 (micro-pase post-1.2.7: al cerrar sesión se borran también la última foto de anexo y el PDF de fechamento que sobrevivían en la caché temporal; ajustes de colores y contraste, del «Resumo do mês» y de equipos; y mensaje claro al borrar una visita con anexos, que el servidor ahora rechaza con entry_has_attachments).
-        versionCode = 14
-        versionName = "1.2.8"
+        // 15 = 1.2.9 (release publicada que corrige la deriva 1.2.8/14; la versión vive en appVersionName/appVersionCode).
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "API_BASE_URL", "\"$declaredApiBaseUrl\"")
-        buildConfigField("String", "APP_VERSION_NAME", "\"1.2.8\"")
-        buildConfigField("int", "APP_VERSION_CODE", "14")
+        buildConfigField("String", "APP_VERSION_NAME", "\"$appVersionName\"")
+        buildConfigField("int", "APP_VERSION_CODE", "$appVersionCode")
     }
 
     signingConfigs {
@@ -142,13 +147,6 @@ android {
         // keeps the lint report readable: what remains is real signal.
         disable += "GradleDependency"
         disable += "AndroidGradlePluginVersion"
-        // One known issue, baselined on purpose (see lint-baseline.xml):
-        // themes.xml sets android:windowLightNavigationBar, an API 27
-        // attribute, with minSdk 26; on API 26 the platform ignores it, so
-        // the only cost is cosmetic (no light navigation bar there). Its
-        // real fix (a values-v27 split) is its own change, flagged in the
-        // Fase 5 PR (B-A8) instead of being mixed into the lint adoption.
-        baseline = file("lint-baseline.xml")
     }
 }
 

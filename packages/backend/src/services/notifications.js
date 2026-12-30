@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { businessDate } from './business-date.js';
 
 // Notification rules are derived from the frozen closing data: a notification never recalculates
 // an amount, it only points the administrator at a condition that needs attention.
@@ -27,7 +28,7 @@ const monthEnd = month => {
 };
 
 // Collects the current conditions. Pure read: the caller decides when to persist them.
-export function collectNotifications(db, today = new Date().toISOString().slice(0, 10)) {
+export function collectNotifications(db, today = businessDate()) {
   const items = [];
   const closings = db.prepare(
     `SELECT c.id, c.contract_id, c.month, c.state, c.due_date, c.invoice_number, c.invoice_total_cents,

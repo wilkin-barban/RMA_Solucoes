@@ -11,6 +11,7 @@ import com.rmasolucoes.app.data.dashboard.DashboardCacheStore
 import com.rmasolucoes.app.data.dashboard.DashboardData
 import com.rmasolucoes.app.data.entries.EntriesCacheStore
 import com.rmasolucoes.app.data.entries.EntriesMonthData
+import com.rmasolucoes.app.data.entries.EntriesSessionCleaner
 import com.rmasolucoes.app.data.history.HistoryCacheStore
 import com.rmasolucoes.app.data.holidays.HolidaysCacheStore
 import com.rmasolucoes.app.data.inbox.CachedInbox
@@ -19,6 +20,7 @@ import com.rmasolucoes.app.data.inbox.NotificationSeenStore
 import com.rmasolucoes.app.data.inbox.PostedNotificationCanceller
 import com.rmasolucoes.app.data.parts.EntryPartsData
 import com.rmasolucoes.app.data.parts.PartsCacheStore
+import com.rmasolucoes.app.data.parts.PhotoQueueSessionCleaner
 import com.rmasolucoes.app.data.parts.PhotoQueueStore
 import com.rmasolucoes.app.data.parts.QueuedPhoto
 import com.rmasolucoes.app.data.parts.QueuedPhotoFiles
@@ -119,6 +121,16 @@ class SessionCleanupTest {
         override suspend fun save(queue: List<QueuedPhoto>) { this.queue = queue }
     }
 
+    private class FakePhotoQueueCleaner : PhotoQueueSessionCleaner {
+        var sessionEndCalls = 0
+        override suspend fun onSessionEnded() { sessionEndCalls++ }
+    }
+
+    private class FakeEntriesSessionCleaner : EntriesSessionCleaner {
+        var sessionEndCalls = 0
+        override suspend fun onSessionEnded() { sessionEndCalls++ }
+    }
+
     private class FakePhotoFiles : QueuedPhotoFiles {
         val deletedIds = mutableListOf<String>()
         override fun fileFor(id: String): File = File("queue/$id.jpg")
@@ -143,6 +155,7 @@ class SessionCleanupTest {
     private class Fixture {
         val dashboard = FakeDashboardCache()
         val entries = FakeEntriesCache()
+        val entriesCleaner = FakeEntriesSessionCleaner()
         val closings = FakeClosingsCache()
         val clients = FakeClientsCache()
         val history = FakeHistoryCache()
@@ -152,6 +165,7 @@ class SessionCleanupTest {
         val inbox = FakeInboxCache()
         val seen = FakeNotificationSeen()
         val photoQueue = FakePhotoQueue()
+        val photoQueueCleaner = FakePhotoQueueCleaner()
         val photoFiles = FakePhotoFiles()
         val canceller = FakeCanceller()
         val cacheFiles = FakeCacheFiles()
@@ -162,6 +176,7 @@ class SessionCleanupTest {
         fun cleanup(): DefaultSessionCleanup = DefaultSessionCleanup(
             dashboardCache = dashboard,
             entriesCache = entries,
+            entriesSessionCleaner = object : dagger.Lazy<EntriesSessionCleaner> { override fun get(): EntriesSessionCleaner = entriesCleaner },
             closingsCache = closings,
             clientsCache = clients,
             historyCache = history,
@@ -169,6 +184,7 @@ class SessionCleanupTest {
             holidaysCache = holidays,
             partsCache = parts,
             photoQueue = photoQueue,
+            photoQueueSessionCleaner = photoQueueCleaner,
             queuedPhotoFiles = photoFiles,
             inboxCache = inbox,
             notificationSeen = seen,
@@ -192,6 +208,8 @@ class SessionCleanupTest {
             assertFalse(cache.hasData)
         }
         assertTrue(f.photoQueue.queue.isEmpty())
+        assertEquals(1, f.entriesCleaner.sessionEndCalls)
+        assertEquals(1, f.photoQueueCleaner.sessionEndCalls)
         assertEquals(listOf("p1", "p2"), f.photoFiles.deletedIds)
         assertEquals(1, f.canceller.cancelCalls)
         assertEquals(1, f.cacheFiles.purgeCalls)

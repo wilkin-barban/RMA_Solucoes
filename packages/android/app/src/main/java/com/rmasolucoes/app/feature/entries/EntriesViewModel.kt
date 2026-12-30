@@ -22,6 +22,7 @@ import com.rmasolucoes.app.data.entries.EntryFormLogic
 import com.rmasolucoes.app.data.entries.EntryListItem
 import com.rmasolucoes.app.data.session.SessionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,6 +96,12 @@ class EntriesViewModel @Inject constructor(
     val uiState: StateFlow<EntriesUiState> = _uiState.asStateFlow()
 
     private var previewJob: Job? = null
+    private var monthLoadJob: Job? = null
+
+    private fun stillSelected(clientId: String?, contractId: String?, month: String): Boolean {
+        val state = _uiState.value
+        return state.selectedClientId == clientId && state.selectedContractId == contractId && state.month == month
+    }
 
     fun load() {
         if (_uiState.value.contexts.isNotEmpty()) {
@@ -213,6 +220,9 @@ class EntriesViewModel @Inject constructor(
                 month = month ?: it.month,
                 monthData = null,
                 form = null,
+                pendingDelete = null,
+                pendingLongVisit = null,
+                pendingFutureVisit = null,
             )
         }
         loadMonth()
@@ -224,18 +234,18 @@ class EntriesViewModel @Inject constructor(
             context.contracts, context.ratesByContract, _uiState.value.month,
         ) ?: return
         _uiState.update {
-            it.copy(selectedClientId = clientId, selectedContractId = contract.id, monthData = null, form = null)
+            it.copy(selectedClientId = clientId, selectedContractId = contract.id, monthData = null, form = null, pendingDelete = null, pendingLongVisit = null, pendingFutureVisit = null)
         }
         loadMonth()
     }
 
     fun selectContract(contractId: String) {
-        _uiState.update { it.copy(selectedContractId = contractId, monthData = null, form = null) }
+        _uiState.update { it.copy(selectedContractId = contractId, monthData = null, form = null, pendingDelete = null, pendingLongVisit = null, pendingFutureVisit = null) }
         loadMonth()
     }
 
     fun shiftMonth(delta: Long) {
-        _uiState.update { it.copy(month = EntryFormLogic.shiftMonth(it.month, delta), monthData = null, form = null) }
+        _uiState.update { it.copy(month = EntryFormLogic.shiftMonth(it.month, delta), monthData = null, form = null, pendingDelete = null, pendingLongVisit = null, pendingFutureVisit = null) }
         loadMonth()
     }
 
@@ -245,10 +255,16 @@ class EntriesViewModel @Inject constructor(
         val state = _uiState.value
         val context = state.selectedContext ?: return
         val contract = context.contracts.firstOrNull { it.id == state.selectedContractId } ?: return
-        viewModelScope.launch {
+        val clientId = state.selectedClientId
+        val contractId = contract.id
+        val month = state.month
+        monthLoadJob?.cancel()
+        monthLoadJob = viewModelScope.launch {
+            if (!stillSelected(clientId, contractId, month)) return@launch
             _uiState.update { it.copy(isRefreshing = refreshing, isLoading = it.monthData == null && !refreshing, errorMessage = null) }
             try {
-                val load = repository.loadMonth(contract, context.client.name, state.month)
+                val load = repository.loadMonth(contract, context.client.name, month)
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -258,7 +274,10 @@ class EntriesViewModel @Inject constructor(
                         actionError = null,
                     )
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 _uiState.update { it.copy(isRefreshing = false) }
                 showLoadError(error)
             }
@@ -448,10 +467,14 @@ class EntriesViewModel @Inject constructor(
         val monthData = state.monthData ?: return
         val input = EntryFormLogic.toInput(form.draft, monthData.contractId, monthData.fixedMonthly) ?: return
         val wasEditing = form.editing != null
+        val clientId = state.selectedClientId
+        val contractId = state.selectedContractId
+        val month = state.month
         _uiState.update { it.copy(form = form.copy(isSaving = true, alert = null)) }
         viewModelScope.launch {
             try {
                 if (form.editing != null) repository.update(form.editing.id, input) else repository.create(input)
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 val savedDate = EntryFormLogic.formatDateBr(input.date)
                 _uiState.update {
                     it.copy(
@@ -465,17 +488,20 @@ class EntriesViewModel @Inject constructor(
                     // Session over (audit H-05): the gate reacts on its own.
                     return@launch
                 }
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 val alert = EntryAlerts.saveAlert(error.code, error.serverMessage, error.detail)
                 _uiState.update { current ->
                     val currentForm = current.form ?: return@update current
                     current.copy(form = currentForm.copy(isSaving = false, alert = alert))
                 }
             } catch (error: NetworkException) {
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 _uiState.update { current ->
                     val currentForm = current.form ?: return@update current
                     current.copy(form = currentForm.copy(isSaving = false, alert = AlertPresentation.fromMessage(error.userMessage)))
                 }
             } catch (error: Exception) {
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 _uiState.update { current ->
                     val currentForm = current.form ?: return@update current
                     current.copy(form = currentForm.copy(isSaving = false, alert = AlertPresentation.fromMessage(AuthErrorMessages.UNKNOWN)))
@@ -487,7 +513,9 @@ class EntriesViewModel @Inject constructor(
     // --- Delete & recalculation ----------------------------------------------
 
     fun requestDelete(item: EntryListItem) {
-        if (_uiState.value.readOnlyOffline || _uiState.value.monthClosed) return
+        val state = _uiState.value
+        if (state.readOnlyOffline || state.monthClosed) return
+        if (state.monthData?.items?.none { it.entry.id == item.entry.id } != false) return
         _uiState.update { it.copy(pendingDelete = item, actionError = null) }
     }
 
@@ -496,11 +524,20 @@ class EntriesViewModel @Inject constructor(
     }
 
     fun confirmDelete() {
-        val item = _uiState.value.pendingDelete ?: return
+        val state = _uiState.value
+        val item = state.pendingDelete ?: return
+        val clientId = state.selectedClientId
+        val contractId = state.selectedContractId
+        val month = state.month
+        if (state.monthData?.items?.none { it.entry.id == item.entry.id } != false) {
+            _uiState.update { it.copy(pendingDelete = null) }
+            return
+        }
         _uiState.update { it.copy(pendingDelete = null) }
         viewModelScope.launch {
             try {
                 repository.delete(item.entry.id)
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 _uiState.update {
                     it.copy(notice = "Lançamento de ${EntryFormLogic.formatDateBr(item.entry.date)} excluído.")
                 }
@@ -510,26 +547,36 @@ class EntriesViewModel @Inject constructor(
                     // Session over (audit H-05): the gate reacts on its own.
                     return@launch
                 }
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 _uiState.update { it.copy(actionError = error.userMessage) }
             } catch (error: NetworkException) {
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 _uiState.update { it.copy(actionError = error.userMessage) }
             } catch (error: Exception) {
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 _uiState.update { it.copy(actionError = AuthErrorMessages.UNKNOWN) }
             }
         }
     }
 
     fun retryCalculation(item: EntryListItem) {
+        val state = _uiState.value
+        val data = state.monthData ?: return
+        if (data.items.none { it.entry.id == item.entry.id }) return
+        val clientId = state.selectedClientId
+        val contractId = state.selectedContractId
+        val month = state.month
         viewModelScope.launch {
             try {
                 val calculation = repository.recalculate(item.entry.id)
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 _uiState.update { current ->
                     val data = current.monthData ?: return@update current
                     current.copy(
                         monthData = data.copy(
                             items = data.items.map { row ->
                                 if (row.entry.id == item.entry.id) {
-                                    EntryListItem(row.entry, calculation.amountCents, null, calculation)
+                                    row.copy(amountCents = calculation.amountCents, calcError = null, calculation = calculation)
                                 } else row
                             },
                         ),
@@ -537,6 +584,7 @@ class EntriesViewModel @Inject constructor(
                     )
                 }
             } catch (error: EntryApiException) {
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 _uiState.update { current ->
                     val data = current.monthData ?: return@update current
                     current.copy(
@@ -548,6 +596,7 @@ class EntriesViewModel @Inject constructor(
                     )
                 }
             } catch (error: Exception) {
+                if (!stillSelected(clientId, contractId, month)) return@launch
                 _uiState.update { it.copy(actionError = AuthErrorMessages.UNKNOWN) }
             }
         }

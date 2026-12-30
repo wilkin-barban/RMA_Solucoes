@@ -1,5 +1,7 @@
 package com.rmasolucoes.app.data.clients
 
+import com.rmasolucoes.app.data.cache.saveCacheBestEffort
+
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.ClientApiException
 import com.rmasolucoes.app.core.network.ClientDto
@@ -8,6 +10,9 @@ import com.rmasolucoes.app.core.network.ClientUpdateDto
 import com.rmasolucoes.app.core.network.ClientsGateway
 import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.data.session.SessionManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -45,6 +50,11 @@ class ClientsRepository @Inject constructor(
     /** Clock, replaceable in tests. Not injected: Hilt cannot provide it. */
     internal var now: () -> Instant = { Instant.now() }
 
+    private val _revision = MutableStateFlow(0L)
+
+    /** Bumped after every accepted client write, so screens sharing this repository refresh. */
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
     suspend fun load(): ClientsLoad {
         try {
             val clients = gateway.clients(sessionManager.validAccessToken())
@@ -52,7 +62,7 @@ class ClientsRepository @Inject constructor(
             // encryption hitting a broken Keystore, a full disk) must never
             // discard a valid server response — the list is served anyway
             // and the snapshot simply stays stale.
-            runCatching { cache.save(clients, now().toEpochMilli()) }
+            saveCacheBestEffort("ClientsCache") { cache.save(clients, now().toEpochMilli()) }
             return ClientsLoad(clients)
         } catch (error: NetworkException) {
             return cachedOrThrow(error)
@@ -71,6 +81,7 @@ class ClientsRepository @Inject constructor(
             ClientInputDto(name = name, cnpj = cnpj, endereco = endereco, whatsapp = whatsapp),
         )
         refreshSnapshot()
+        _revision.value += 1
         return created
     }
 
@@ -83,12 +94,14 @@ class ClientsRepository @Inject constructor(
             ClientUpdateDto(name = name, cnpj = cnpj, endereco = endereco, whatsapp = whatsapp),
         )
         refreshSnapshot()
+        _revision.value += 1
         return updated
     }
 
     suspend fun delete(id: String) {
         gateway.delete(sessionManager.validAccessToken(), id)
         refreshSnapshot()
+        _revision.value += 1
     }
 
     /** The wizard's early question; throws `cnpj_already_used` on conflict. */
@@ -99,7 +112,7 @@ class ClientsRepository @Inject constructor(
     private suspend fun refreshSnapshot() {
         runCatching {
             val clients = gateway.clients(sessionManager.validAccessToken())
-            cache.save(clients, now().toEpochMilli())
+            saveCacheBestEffort("ClientsCache") { cache.save(clients, now().toEpochMilli()) }
         }
     }
 

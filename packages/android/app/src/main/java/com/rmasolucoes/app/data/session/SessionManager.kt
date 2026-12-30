@@ -224,6 +224,10 @@ class SessionManager @Inject constructor(
         return fresh.accessToken
     }
 
+    /** Stable identity of the session's operator, used to scope in-memory session data. */
+    suspend fun currentOwnerKey(): String? =
+        ((_state.value as? SessionState.Active)?.session ?: store.load())?.userId
+
     /** Identity of the signed-in operator, read from the server (`/auth/me`). */
     suspend fun currentUser(): MeDto {
         try {

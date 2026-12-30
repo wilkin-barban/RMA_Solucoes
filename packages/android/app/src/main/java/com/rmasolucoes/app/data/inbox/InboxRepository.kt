@@ -1,5 +1,7 @@
 package com.rmasolucoes.app.data.inbox
 
+import com.rmasolucoes.app.data.cache.saveCacheBestEffort
+
 import com.rmasolucoes.app.core.network.DashboardGateway
 import com.rmasolucoes.app.core.network.InboxItemDto
 import com.rmasolucoes.app.core.network.InboxPageDto
@@ -47,7 +49,7 @@ class InboxRepository @Inject constructor(
     suspend fun firstPage(): InboxLoad {
         return try {
             val page = gateway.inbox(sessionManager.validAccessToken(), limit = PAGE_SIZE)
-            cache.save(page.items, page.unreadCount, nowEpochMs())
+            saveCacheBestEffort("InboxCache") { cache.save(page.items, page.unreadCount, nowEpochMs()) }
             InboxLoad(page.items, page.unreadCount, cachedAtEpochMs = null)
         } catch (error: NetworkException) {
             val cached = cache.load()

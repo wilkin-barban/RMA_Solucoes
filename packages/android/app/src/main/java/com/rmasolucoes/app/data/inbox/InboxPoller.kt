@@ -18,24 +18,38 @@ class InboxPoller @Inject constructor(
     private val gateway: DashboardGateway,
     private val seenStore: NotificationSeenStore,
     private val poster: InboxNotificationPoster,
+    private val sessionManager: SessionManager,
 ) {
+
+    private fun sameActiveSession(accessToken: String): Boolean {
+        val active = sessionManager.state.value as? SessionState.Active ?: return false
+        return active.session.accessToken == accessToken
+    }
 
     /** @return how many system notifications were posted. */
     suspend fun poll(accessToken: String): Int {
+        if (!sameActiveSession(accessToken)) return 0
         val page = gateway.inbox(accessToken, limit = InboxRepository.PAGE_SIZE)
-        val plan = InboxNotificationLogic.plan(page.items, seenStore.notifiedIds())
+        if (!sameActiveSession(accessToken)) return 0
+        val notifiedIds = seenStore.notifiedIds()
+        if (!sameActiveSession(accessToken)) return 0
+        val plan = InboxNotificationLogic.plan(page.items, notifiedIds)
         val delivered = mutableSetOf<String>()
         var posted = 0
         for (post in plan.posts) {
+            if (!sameActiveSession(accessToken)) return posted
             if (poster.post(post)) {
                 posted++
                 delivered += post.items.map { it.id }
             }
         }
+        // A logout while the request or the posts were in flight wins: the
+        // ended session must not recreate notifications or repopulate ids.
+        if (!sameActiveSession(accessToken)) return posted
         // Ids of posts that could not be delivered stay OUT of the memory:
         // the next poll plans them again instead of losing them silently.
         val postedIds = plan.posts.flatMap { p -> p.items.map { it.id } }.toSet()
-        seenStore.saveNotifiedIds((plan.notifiedIds - postedIds) + delivered)
+        seenStore.saveNotifiedIds((notifiedIds - postedIds) + delivered)
         return posted
     }
 }

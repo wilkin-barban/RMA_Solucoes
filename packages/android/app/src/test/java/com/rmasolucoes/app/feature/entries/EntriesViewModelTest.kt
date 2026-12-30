@@ -25,6 +25,8 @@ import com.rmasolucoes.app.core.network.InboxPageDto
 import com.rmasolucoes.app.core.network.LatestReleaseDto
 import com.rmasolucoes.app.core.network.MeDto
 import com.rmasolucoes.app.core.network.MonthSummaryDto
+import com.rmasolucoes.app.core.network.SummaryPartDto
+import com.rmasolucoes.app.core.network.SummaryTotalsDto
 import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.core.network.RadarDto
 import com.rmasolucoes.app.data.contracts.ContractsRepository
@@ -34,6 +36,8 @@ import com.rmasolucoes.app.data.entries.EntriesRepository
 import com.rmasolucoes.app.data.session.SessionManager
 import com.rmasolucoes.app.data.session.SessionStore
 import com.rmasolucoes.app.data.session.StoredSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -109,8 +113,9 @@ class EntriesViewModelTest {
             failure?.let { throw it }
             return clientsList
         }
+        var summaryOverride: MonthSummaryDto? = null
         override suspend fun monthSummary(accessToken: String, contractId: String, month: String): MonthSummaryDto =
-            MonthSummaryDto(contractId = contractId, month = month)
+            summaryOverride ?: MonthSummaryDto(contractId = contractId, month = month)
         override suspend fun radar(accessToken: String): RadarDto = RadarDto()
         override suspend fun inbox(accessToken: String, limit: Int, beforeId: String?): InboxPageDto = InboxPageDto()
         override suspend fun markInboxRead(accessToken: String, id: String): InboxItemDto =
@@ -122,6 +127,40 @@ class EntriesViewModelTest {
     private class FakeEntriesGateway : EntriesGateway {
         override suspend fun entries(accessToken: String, contractId: String, month: String): List<EntryDto> = emptyList()
         override suspend fun calculation(accessToken: String, entryId: String): EntryCalculationDto = EntryCalculationDto()
+        override suspend fun preview(accessToken: String, input: EntryInputDto): EntryCalculationDto = EntryCalculationDto()
+        override suspend fun create(accessToken: String, input: EntryInputDto): EntrySaveResultDto =
+            throw UnsupportedOperationException()
+        override suspend fun update(accessToken: String, entryId: String, input: EntryInputDto): EntrySaveResultDto =
+            throw UnsupportedOperationException()
+        override suspend fun delete(accessToken: String, entryId: String) {}
+        override suspend fun equipments(accessToken: String, clientId: String): List<EquipmentDto> = emptyList()
+        override suspend fun entry(accessToken: String, entryId: String): EntryDto =
+            throw UnsupportedOperationException()
+        override suspend fun uploadAttachment(accessToken: String, entryId: String, bytes: ByteArray): EntryAttachmentDto =
+            throw UnsupportedOperationException()
+        override suspend fun attachmentBytes(accessToken: String, entryId: String, attachmentId: String): ByteArray =
+            throw UnsupportedOperationException()
+        override suspend fun deleteAttachment(accessToken: String, entryId: String, attachmentId: String) {}
+    }
+
+    private class GatedEntriesGateway : EntriesGateway {
+        val entriesGates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val calculationGates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        var entriesByContract: Map<String, List<EntryDto>> = emptyMap()
+        var blockRecalculation = false
+
+        override suspend fun entries(accessToken: String, contractId: String, month: String): List<EntryDto> {
+            val gate = entriesGates.getOrPut(contractId) { CompletableDeferred() }
+            try { gate.await() } catch (_: CancellationException) { /* stale server reply continues */ }
+            return entriesByContract[contractId].orEmpty()
+        }
+        override suspend fun calculation(accessToken: String, entryId: String): EntryCalculationDto {
+            if (blockRecalculation) {
+                val gate = calculationGates.getOrPut(entryId) { CompletableDeferred() }
+                try { gate.await() } catch (_: CancellationException) { /* stale server reply continues */ }
+            }
+            return EntryCalculationDto(amountCents = 1000)
+        }
         override suspend fun preview(accessToken: String, input: EntryInputDto): EntryCalculationDto = EntryCalculationDto()
         override suspend fun create(accessToken: String, input: EntryInputDto): EntrySaveResultDto =
             throw UnsupportedOperationException()
@@ -372,5 +411,119 @@ class EntriesViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf("cl-1"), vm.uiState.value.contexts.map { it.client.id })
         assertEquals("cl-1", vm.uiState.value.selectedClientId)
+    }
+
+    @Test
+    fun `a late entries response from another client does not overwrite the selected month`() = runTest(dispatcher) {
+        val dashboard = FakeDashboardGateway().apply {
+            clientsList = listOf(
+                ClientDto("cl-1", "Mercado Bom Dia", "11222333000181"),
+                ClientDto("cl-2", "Padaria Aurora", "99888777000155"),
+            )
+            contractsList = listOf(
+                ContractDto("ct-1", "cl-1", "HOURLY_FROM_FIRST_VISIT", "VARIABLE"),
+                ContractDto("ct-2", "cl-2", "HOURLY_FROM_FIRST_VISIT", "VARIABLE"),
+            )
+        }
+        val gateway = GatedEntriesGateway().apply {
+            entriesByContract = mapOf(
+                "ct-1" to listOf(EntryDto("e1", "u1", "ct-1", "2026-09-02", "BILLED", "08:00", "09:00")),
+                "ct-2" to listOf(EntryDto("e2", "u2", "ct-2", "2026-09-03", "BILLED", "10:00", "11:00")),
+            )
+        }
+        val vm = viewModel(gateway, dashboard)
+        vm.load()
+        advanceUntilIdle()
+        assertEquals("ct-1", vm.uiState.value.selectedContractId)
+        assertTrue(gateway.entriesGates.containsKey("ct-1"))
+
+        vm.selectClient("cl-2")
+        advanceUntilIdle()
+        assertEquals("ct-2", vm.uiState.value.selectedContractId)
+        assertNull(vm.uiState.value.monthData)
+
+        gateway.entriesGates.getValue("ct-1").complete(Unit)
+        advanceUntilIdle()
+        assertEquals("the late response from ct-1 must not fill the month of ct-2", null, vm.uiState.value.monthData)
+        assertNull(vm.uiState.value.errorMessage)
+
+        gateway.entriesGates.getValue("ct-2").complete(Unit)
+        advanceUntilIdle()
+        assertEquals("ct-2", vm.uiState.value.monthData?.contractId)
+        assertEquals("Padaria Aurora", vm.uiState.value.monthData?.clientName)
+        assertEquals(listOf("e2"), vm.uiState.value.monthData?.items?.map { it.entry.id })
+    }
+
+    @Test
+    fun `a failed recalculation from the previous client does not surface on the new month`() = runTest(dispatcher) {
+        val dashboard = FakeDashboardGateway().apply {
+            clientsList = listOf(
+                ClientDto("cl-1", "Mercado Bom Dia", "11222333000181"),
+                ClientDto("cl-2", "Padaria Aurora", "99888777000155"),
+            )
+            contractsList = listOf(
+                ContractDto("ct-1", "cl-1", "HOURLY_FROM_FIRST_VISIT", "VARIABLE"),
+                ContractDto("ct-2", "cl-2", "HOURLY_FROM_FIRST_VISIT", "VARIABLE"),
+            )
+        }
+        val gateway = GatedEntriesGateway().apply {
+            entriesByContract = mapOf(
+                "ct-1" to listOf(EntryDto("e1", "u1", "ct-1", "2026-09-02", "BILLED", "08:00", "09:00")),
+                "ct-2" to listOf(EntryDto("e2", "u2", "ct-2", "2026-09-03", "BILLED", "10:00", "11:00")),
+            )
+        }
+        val vm = viewModel(gateway, dashboard)
+        vm.load()
+        advanceUntilIdle()
+        gateway.entriesGates.getValue("ct-1").complete(Unit)
+        advanceUntilIdle()
+        val oldItem = vm.uiState.value.monthData!!.items.first()
+        gateway.blockRecalculation = true
+        vm.retryCalculation(oldItem)
+        advanceUntilIdle()
+        assertTrue(gateway.calculationGates.containsKey("e1"))
+        gateway.blockRecalculation = false
+
+        vm.selectClient("cl-2")
+        advanceUntilIdle()
+        gateway.entriesGates.getValue("ct-2").complete(Unit)
+        advanceUntilIdle()
+        assertEquals("ct-2", vm.uiState.value.monthData?.contractId)
+
+        gateway.calculationGates.getValue("e1").completeExceptionally(IllegalStateException("stale failure"))
+        advanceUntilIdle()
+        assertNull("a stale recalculation failure must not show on the new month", vm.uiState.value.actionError)
+        assertEquals("ct-2", vm.uiState.value.monthData?.contractId)
+        assertEquals(listOf("e2"), vm.uiState.value.monthData?.items?.map { it.entry.id })
+    }
+
+    @Test
+    fun `retrying a calculation keeps the card's parts breakdown`() = runTest(dispatcher) {
+        val dashboard = FakeDashboardGateway().apply {
+            summaryOverride = MonthSummaryDto(
+                contractId = "ct-1", month = "2026-12",
+                totals = SummaryTotalsDto(1_000),
+                partsTotalCents = 9_990,
+                parts = listOf(SummaryPartDto(id = "p1", entryId = "e1", name = "Peça", costCents = 9_990)),
+            )
+        }
+        val gateway = GatedEntriesGateway().apply {
+            entriesByContract = mapOf(
+                "ct-1" to listOf(EntryDto("e1", "u1", "ct-1", "2026-12-02", "BILLED", "08:00", "09:00")),
+            )
+        }
+        val vm = viewModel(gateway, dashboard)
+        vm.load()
+        advanceUntilIdle()
+        gateway.entriesGates.getValue("ct-1").complete(Unit)
+        advanceUntilIdle()
+        val before = vm.uiState.value.monthData!!.items.single()
+        assertEquals(9_990L, before.partsCents)
+
+        vm.retryCalculation(before)
+        advanceUntilIdle()
+        val after = vm.uiState.value.monthData!!.items.single()
+        assertEquals(9_990L, after.partsCents)
+        assertEquals(1_000L, after.amountCents)
     }
 }

@@ -2,11 +2,11 @@
 <resources>
     <!-- Splash/launch window behind Compose: the Clara background colour, so
          the first frame already matches design B while the app starts. -->
-    <style name="Theme.CentralNoturna" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="CentralNoturnaBase" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/clara_background</item>
         <item name="android:statusBarColor">@color/clara_background</item>
         <item name="android:navigationBarColor">@color/clara_surface</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
     </style>
+    <style name="Theme.CentralNoturna" parent="@style/CentralNoturnaBase" />
 </resources>

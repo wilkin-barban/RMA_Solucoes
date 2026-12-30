@@ -89,3 +89,51 @@ test('arbitrary holiday selection is rejected before any entry is stored', async
     assert.deepEqual(list.json(),[]);
   } finally { await app.close(); }
 });
+
+test('a closed month refuses holiday changes until it is reopened', async () => {
+  const { app, headers, contractId } = await setup();
+  try {
+    const entry = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId, date: '2026-09-16', start: '08:00', end: '09:00' }) });
+    assert.equal(entry.statusCode, 201);
+    const draftHoliday = await app.inject({ method: 'POST', url: '/api/holidays', headers, payload: { date: '2026-09-17', name: 'Feriado local', scope: 'municipal' } });
+    assert.equal(draftHoliday.statusCode, 201);
+    const closing = await app.inject({ method: 'POST', url: '/api/closings', headers, payload: { contractId, month: '2026-09' } });
+    const closingId = closing.json().id;
+    const summary = async () => (await app.inject({ method: 'GET', url: `/api/contracts/${contractId}/months/2026-09/summary`, headers })).json();
+    assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${closingId}/transition`, headers, payload: { to: 'SENT' } })).statusCode, 200);
+    const frozen = await summary();
+
+    for (const request of [
+      { method: 'POST', url: '/api/holidays', payload: { date: '2026-09-16', name: 'Feriado local', scope: 'municipal' } },
+      { method: 'PUT', url: '/api/holidays/2026-09-17', payload: { name: 'Outro nome', scope: 'national' } },
+      { method: 'PATCH', url: '/api/holidays/2026-09-17', payload: { enabled: false } },
+      { method: 'DELETE', url: '/api/holidays/2026-09-17' },
+    ]) {
+      const blocked = await app.inject({ method: request.method, url: request.url, headers, payload: request.payload });
+      assert.equal(blocked.statusCode, 409, `${request.method} ${request.url}: ${blocked.body}`);
+      assert.equal(blocked.json().error, 'closed_month_immutable');
+    }
+    const untouched = await app.inject({ method: 'GET', url: '/api/holidays', headers });
+    assert.equal(untouched.json().some(holiday => holiday.date === '2026-09-16'), false);
+    assert.equal(untouched.json().find(holiday => holiday.date === '2026-09-17').enabled, true);
+    assert.deepEqual(await summary(), frozen);
+
+    const reopened = await app.inject({ method: 'POST', url: `/api/closings/${closingId}/reopen`, headers, payload: { reason: 'Ajuste de feriado' } });
+    assert.equal(reopened.statusCode, 200);
+    const added = await app.inject({ method: 'POST', url: '/api/holidays', headers, payload: { date: '2026-09-16', name: 'Feriado local', scope: 'municipal' } });
+    assert.equal(added.statusCode, 201);
+    const withHoliday = await summary();
+    assert.equal(withHoliday.entries[0].holiday, true);
+    assert.equal(withHoliday.entries[0].specialMinutes, 60);
+    assert.notEqual(withHoliday.totals.amountCents, frozen.totals.amountCents);
+
+    assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${closingId}/transition`, headers, payload: { to: 'SENT' } })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'DELETE', url: '/api/holidays/2026-09-16', headers })).statusCode, 409);
+    assert.equal((await app.inject({ method: 'POST', url: `/api/closings/${closingId}/reopen`, headers, payload: { reason: 'Remover feriado' } })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'DELETE', url: '/api/holidays/2026-09-16', headers })).statusCode, 204);
+    const restored = await summary();
+    assert.equal(restored.entries[0].holiday, false);
+    assert.equal(restored.entries[0].normalMinutes, 60);
+    assert.equal(restored.totals.amountCents, frozen.totals.amountCents);
+  } finally { await app.close(); }
+});

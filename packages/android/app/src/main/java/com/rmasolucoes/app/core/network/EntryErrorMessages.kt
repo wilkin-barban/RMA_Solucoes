@@ -39,6 +39,10 @@ object EntryErrorMessages {
                 "Um equipamento foi selecionado mais de uma vez. Confira a seleção e tente novamente."
             "equipment_client_mismatch" ->
                 "Um dos equipamentos selecionados não pertence a este cliente. Atualize a lista e tente novamente."
+            "equipment_not_linked" ->
+                "Um dos equipamentos selecionados não está vinculado a este lançamento. Atualize a lista e tente novamente."
+            "contract_client_mismatch" ->
+                "Este lançamento não pode ser movido para um contrato de outro cliente. Escolha um contrato do mesmo cliente."
             "charge_treatment_required" ->
                 "Selecione se o atendimento está incluído na mensalidade ou é extra."
             "charge_treatment_not_supported" ->

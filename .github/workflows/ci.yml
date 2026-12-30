@@ -28,6 +28,8 @@ jobs:
       - run: npm test
       - name: Test paired retention report
         run: python3 -B scripts/test-retention-pairs.py
+      - name: Test Android release version guard
+        run: node --test scripts/check-android-release-version.test.mjs
       - name: Test deploy network contract
         run: bash scripts/test-deploy-edge.sh
       - name: Rehearse the shared-network alias in a throwaway network
@@ -128,8 +130,8 @@ jobs:
   # emulator: a bounded set (sign-in gate on a fresh install, the app lock and
   # the universal create button) against a single API level (34, the target
   # SDK), with the AVD snapshot cached between runs to keep the job's time
-  # bounded. Comparing against the published latest-release belongs to the
-  # release flow, not to CI, and stays out on purpose.
+  # bounded. The project version is also compared with the published
+  # latest-release so the tree can never fall behind production unnoticed.
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -167,14 +169,23 @@ jobs:
         run: |
           set -euo pipefail
           gradle_file=packages/android/app/build.gradle.kts
-          declared_name=$(grep -oP 'versionName\s*=\s*"\K[^"]+' "$gradle_file")
-          declared_code=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' "$gradle_file")
+          declared_name=$(grep -oP 'appVersionName\s*=\s*"\K[^"]+' "$gradle_file")
+          declared_code=$(grep -oP 'appVersionCode\s*=\s*\K[0-9]+' "$gradle_file")
           aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
           badging=$("$aapt" dump badging packages/android/app/build/outputs/apk/debug/app-debug.apk)
           apk_name=$(grep -oP "versionName='\K[^']+" <<<"$badging")
           apk_code=$(grep -oP "versionCode='\K[^']+" <<<"$badging")
           echo "build.gradle.kts: $declared_name ($declared_code) - APK: $apk_name ($apk_code)"
           test "$declared_name" = "$apk_name" && test "$declared_code" = "$apk_code"
+      - name: The project version matches the published release
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 3 --retry-delay 2 --max-time 15 \
+            https://rmasolucoes.duckdns.org/api/app/latest-release -o /tmp/latest-release.json
+          node scripts/check-android-release-version.mjs \
+            --gradle packages/android/app/build.gradle.kts \
+            --release /tmp/latest-release.json
       # Instrumented tests (B-A8): one API level (34 = targetSdk), x86_64
       # google_apis image, software GPU — the smallest surface that still
       # exercises the real gates. The AVD snapshot is cached so later runs

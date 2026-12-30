@@ -6,10 +6,10 @@ import BrDateField from './BrDateField.jsx';
 import { localIsoDate } from '../api.js';
 
 /**
- * Manual payment component (slice 3 of the payment UI).
- *
- * It is intentionally standalone: no Closing, wizard or App module imports it yet, so the
- * component is not reachable from the app until a host adopts it. The host contract is:
+ * Manual payment component (slice 3 of the payment UI), hosted by
+ * `modules/Closing.jsx`: the closing screen renders it while a closing is
+ * BILLED and owns the payment workflow; this component stays reusable by
+ * tests and any future host. The host contract is:
  *
  * - `closing`: the closing row (`id`, `state`, invoice fields, paid_* summary).
  * - `detail`: the closing detail (`payments`, `previousPaymentId`, `paymentHistoryStatus`,

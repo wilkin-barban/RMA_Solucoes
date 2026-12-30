@@ -128,7 +128,9 @@ class HistoryRepositoryTest {
 
     private class FakeCache : HistoryCacheStore {
         val snapshots = mutableMapOf<String, Pair<List<HistoryRowDto>, Long>>()
+        var saveFailure: Exception? = null
         override suspend fun save(key: String, rows: List<HistoryRowDto>, savedAtEpochMs: Long) {
+            saveFailure?.let { throw it }
             snapshots[key] = rows to savedAtEpochMs
         }
         override suspend fun load(key: String): Pair<List<HistoryRowDto>, Long>? = snapshots[key]
@@ -248,5 +250,14 @@ class HistoryRepositoryTest {
         assertEquals(1, contexts.size)
         assertEquals("Mercado Bom Dia", contexts.single().client.name)
         assertEquals(listOf("ct-1"), contexts.single().contracts.map { it.id })
+    }
+
+    @Test
+    fun `a cache save failure still serves the fresh history rows`() = runTest {
+        val gateway = FakeHistoryGateway().apply { rows = listOf(row("new", paidAt = "2026-12-15T10:00:00Z")) }
+        val cache = FakeCache().apply { saveFailure = RuntimeException("disk full") }
+        val load = repository(gateway, cache).load(HistoryFilters())
+        assertNull(load.cachedAtEpochMs)
+        assertEquals(listOf("new"), load.rows.map { it.closingId })
     }
 }

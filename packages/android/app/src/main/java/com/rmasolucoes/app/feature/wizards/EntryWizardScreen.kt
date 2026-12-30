@@ -206,6 +206,7 @@ private fun EntryWizardStep1(
         isSelected = { it.client.id == state.selectedClientId },
         onSelect = { viewModel.selectClient(it.client.id) },
         itemLabel = { it.client.name },
+        itemKey = { it.client.id },
     )
     val context = state.selectedContext
     when {
@@ -222,6 +223,7 @@ private fun EntryWizardStep1(
                     else -> "Por hora"
                 } + if (contract.active) "" else " (inativo)"
             },
+            itemKey = { it.id },
         )
         context.contracts.size == 1 -> SingleContractBand(
             contractTypeLabel = ContractFormLogic.contractTypeLabel(context.contracts.first()),

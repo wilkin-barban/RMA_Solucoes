@@ -31,10 +31,39 @@ export function buildApp({ config = loadConfig(), db, audit, supportFetch = glob
   app.setErrorHandler((error, request, reply) => {
     const statusCode = error.statusCode ?? 500;
     const exposed = statusCode < 500 || error.exposeDetail === true;
-    const body = { error: error.code ?? 'internal_error', message: exposed ? error.message : 'Erro interno. Tente novamente ou entre em contato com o suporte.' };
-    if (exposed && error.detail != null) body.detail = error.detail;
-    if (exposed && (error.issues ?? error.validation) != null) body.issues = error.issues ?? error.validation;
-    return reply.code(statusCode).send(body);
+    const integrityMessage = String(error.message ?? '');
+    const integrityConflict = error.code === 'SQLITE_CONSTRAINT_FOREIGNKEY'
+      || error.code === 'SQLITE_CONSTRAINT_UNIQUE'
+      || error.code === 'SQLITE_CONSTRAINT_PRIMARYKEY'
+      || (error.code === 'SQLITE_CONSTRAINT_TRIGGER' && (integrityMessage.includes('part_client_mismatch') || integrityMessage.includes('cnpj_already_used')));
+    const invalidInput = error.code === 'SQLITE_CONSTRAINT_CHECK' || error.code === 'SQLITE_CONSTRAINT_NOTNULL';
+    let responseStatus = statusCode;
+    let body;
+    if (statusCode >= 500 && !exposed && (integrityConflict || invalidInput)) {
+      responseStatus = invalidInput ? 400 : 409;
+      body = invalidInput
+        ? { error: 'invalid_request', message: 'Dados inválidos para a operação.' }
+        : { error: 'conflict', message: 'A operação não pôde ser concluída porque o registro está vinculado a outros dados.' };
+    } else {
+      body = exposed ? { error: error.code ?? 'internal_error', message: error.message } : { error: 'internal_error', message: 'Erro interno. Tente novamente ou entre em contato com o suporte.' };
+      if (exposed && error.detail != null) body.detail = error.detail;
+      if (exposed && (error.issues ?? error.validation) != null) body.issues = error.issues ?? error.validation;
+    }
+    if (responseStatus >= 500) {
+      try {
+        request.log.error({
+          err: error,
+          stack: error?.stack,
+          correlationId: request.correlationId ?? null,
+          method: request.method,
+          route: request.routeOptions?.url ?? request.url,
+          statusCode: responseStatus,
+        }, `request failed (${request.correlationId ?? 'no-correlation-id'})`);
+      } catch {
+        /* diagnostic logging must never replace the error response */
+      }
+    }
+    return reply.code(responseStatus).send(body);
   });
   if (audit) app.addHook('onResponse', async (request, reply) => {
     if (reply.statusCode >= 500) {

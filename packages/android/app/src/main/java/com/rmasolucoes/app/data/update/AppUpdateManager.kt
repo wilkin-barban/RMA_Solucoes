@@ -230,7 +230,7 @@ class AppUpdateManager @Inject constructor(
     fun readyApkFile(): File? {
         val current = record ?: return null
         if (current.phase != com.rmasolucoes.app.core.update.UpdatePhase.READY) return null
-        val file = File(updateApkDir(context), current.fileName)
+        val file = updateApkFile(updateApkDir(context), current.fileName) ?: return null
         return file.takeIf { it.exists() && it.length() > 0 }
     }
 

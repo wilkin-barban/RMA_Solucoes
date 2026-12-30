@@ -8,7 +8,7 @@ import { auditContext } from '../services/request-context.js';
 const idParam = z.object({ id: z.uuid() });
 const now = () => new Date().toISOString();
 const clientInput = z.strictObject({ name: z.string().min(1).max(200).regex(/\S/) });
-const equipmentInput = clientInput.extend({ clientId: z.uuid(), category: z.string().min(1).max(40).default('other') });
+const equipmentInput = clientInput.extend({ clientId: z.uuid(), category: z.string().min(1).max(80).default('other') });
 // B3 follow-up (re-verification of Android 1.2.7, 2026-12-27): the duplicate
 // rule compares the trimmed, case-folded name, and the name is STORED
 // trimmed. The exact-match check let "  freezer horizontal 1  " create a
@@ -59,12 +59,12 @@ const contractInput = z.strictObject({
   clientId: z.uuid(), billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']).optional(),
   includedVisits: z.number().int().nonnegative().default(0), retainerFeeCents: z.number().int().nonnegative().default(0),
   contractType: z.enum(['VARIABLE','FIXED_MONTHLY']).optional(), monthlyFeeCents: z.number().int().nonnegative().default(0), paymentTermDays: z.number().int().nonnegative().default(30)
-}).refine(value => value.billingMode !== undefined || value.contractType !== undefined, 'Contract type is required');
+});
 const contractUpdateInput = z.strictObject({
   billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']).optional(),
   includedVisits: z.number().int().nonnegative().optional(), retainerFeeCents: z.number().int().nonnegative().optional(),
   contractType: z.enum(['VARIABLE','FIXED_MONTHLY']).optional(), monthlyFeeCents: z.number().int().nonnegative().optional(), paymentTermDays: z.number().int().nonnegative().optional()
-}).refine(value => value.billingMode !== undefined || value.contractType !== undefined, 'Contract type is required');
+});
 const rateUpdateInput = z.strictObject({
   effectiveFrom: z.iso.date(), effectiveTo: z.iso.date().nullable().default(null),
   normalStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), normalEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), extraEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
@@ -269,7 +269,10 @@ export function registerResources(app, { db }) {
       const current = db.prepare('SELECT client_id FROM equipments WHERE id = ?').get(params.data.id);
       if (!current) return missing(reply);
       if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(parsed.data.clientId)) return missing(reply);
-      if (current.client_id !== parsed.data.clientId && db.prepare('SELECT 1 FROM entry_equipments WHERE equipment_id = ? LIMIT 1').get(params.data.id)) {
+      if (current.client_id !== parsed.data.clientId && (
+        db.prepare('SELECT 1 FROM entry_equipments WHERE equipment_id = ? LIMIT 1').get(params.data.id)
+        || db.prepare('SELECT 1 FROM parts WHERE equipment_id = ? LIMIT 1').get(params.data.id)
+      )) {
         return reply.code(409).send({ error: 'equipment_has_entries', message: 'Este equipamento possui lançamentos vinculados e não pode ser movido para outro cliente. O histórico das visitas precisa ser preservado.' });
       }
       // B3: the rename (or a move into a client that already uses the name) meets
@@ -287,12 +290,15 @@ export function registerResources(app, { db }) {
     api.delete('/equipments/:id', async (request, reply) => {
       const params = idParam.safeParse(request.params);
       if (!params.success) return bad(reply, params.error.issues);
-      if (db.prepare('SELECT 1 FROM entry_equipments WHERE equipment_id = ? LIMIT 1').get(params.data.id)) {
+      if (db.prepare('SELECT 1 FROM entry_equipments WHERE equipment_id = ? LIMIT 1').get(params.data.id)
+        || db.prepare('SELECT 1 FROM parts WHERE equipment_id = ? LIMIT 1').get(params.data.id)) {
         return reply.code(409).send({ error: 'equipment_has_entries', message: 'Este equipamento possui lançamentos vinculados e não pode ser excluído. O histórico das visitas precisa ser preservado.' });
       }
       return db.prepare('DELETE FROM equipments WHERE id = ?').run(params.data.id).changes ? reply.code(204).send() : missing(reply);
     });
 
+    const holidayInClosedMonth = date => Boolean(db.prepare("SELECT 1 FROM monthly_closings WHERE month = substr(?, 1, 7) AND state != 'DRAFT' LIMIT 1").get(date));
+    const closedHoliday = reply => reply.code(409).send({ error: 'closed_month_immutable', message: 'Este feriado afeta um mês que já saiu do rascunho. Reabra o fechamento antes de alterar feriados desse mês.' });
     api.get('/holidays', async () => db.prepare('SELECT * FROM holidays ORDER BY date').all().map(mapHoliday));
     api.patch('/holidays/:date', async (request, reply) => {
       const params = z.object({ date: z.iso.date() }).safeParse(request.params);
@@ -301,6 +307,7 @@ export function registerResources(app, { db }) {
       // The read, the revision check and the write share one IMMEDIATE transaction, so a stale
       // writer is rejected deterministically and performs no write at all.
       const outcome = db.transaction(() => {
+        if (holidayInClosedMonth(params.data.date)) return { status: 'closed_month' };
         const current = db.prepare('SELECT version FROM holidays WHERE date = ?').get(params.data.date);
         if (!current) return { status: 'missing' };
         if (parsed.data.version !== undefined && parsed.data.version !== current.version) return { status: 'conflict' };
@@ -309,6 +316,7 @@ export function registerResources(app, { db }) {
         if (!result.changes) return { status: 'conflict' };
         return { status: 'ok', holiday: mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(params.data.date)) };
       }).immediate();
+      if (outcome.status === 'closed_month') return closedHoliday(reply);
       if (outcome.status === 'missing') return missing(reply);
       if (outcome.status === 'conflict') return holidayConflict(reply);
       return outcome.holiday;
@@ -318,6 +326,7 @@ export function registerResources(app, { db }) {
       const parsed = holidayUpdateInput.safeParse(request.body);
       if (!params.success || !parsed.success) return bad(reply, params.success ? parsed.error.issues : params.error.issues);
       const outcome = db.transaction(() => {
+        if (holidayInClosedMonth(params.data.date)) return { status: 'closed_month' };
         const current = db.prepare('SELECT version FROM holidays WHERE date = ?').get(params.data.date);
         if (!current) return { status: 'missing' };
         if (parsed.data.version !== undefined && parsed.data.version !== current.version) return { status: 'conflict' };
@@ -326,6 +335,7 @@ export function registerResources(app, { db }) {
         if (!result.changes) return { status: 'conflict' };
         return { status: 'ok', holiday: mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(params.data.date)) };
       }).immediate();
+      if (outcome.status === 'closed_month') return closedHoliday(reply);
       if (outcome.status === 'missing') return missing(reply);
       if (outcome.status === 'conflict') return holidayConflict(reply);
       return outcome.holiday;
@@ -336,17 +346,24 @@ export function registerResources(app, { db }) {
       // Creation keeps the historical upsert behavior and never changes the enabled state. The
       // upsert takes its revision from the same counter, so a recreated date starts above every
       // revision ever issued: a client holding the deleted row's revision cannot overwrite it.
-      const holiday = db.transaction(() => {
+      const outcome = db.transaction(() => {
+        if (holidayInClosedMonth(parsed.data.date)) return { status: 'closed_month' };
         const version = nextHolidayRevision(db);
         db.prepare('INSERT INTO holidays (date, name, scope, version) VALUES (?, ?, ?, ?) ON CONFLICT(date) DO UPDATE SET name = excluded.name, scope = excluded.scope, version = excluded.version').run(parsed.data.date, parsed.data.name, parsed.data.scope, version);
-        return mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(parsed.data.date));
+        return { status: 'ok', holiday: mapHoliday(db.prepare('SELECT * FROM holidays WHERE date = ?').get(parsed.data.date)) };
       }).immediate();
-      return reply.code(201).send(holiday);
+      if (outcome.status === 'closed_month') return closedHoliday(reply);
+      return reply.code(201).send(outcome.holiday);
     });
     api.delete('/holidays/:date', async (request, reply) => {
       const parsed = z.object({ date: z.iso.date() }).safeParse(request.params);
       if (!parsed.success) return bad(reply, parsed.error.issues);
-      return db.prepare('DELETE FROM holidays WHERE date = ?').run(parsed.data.date).changes ? reply.code(204).send() : missing(reply);
+      const outcome = db.transaction(() => {
+        if (holidayInClosedMonth(parsed.data.date)) return { status: 'closed_month' };
+        return db.prepare('DELETE FROM holidays WHERE date = ?').run(parsed.data.date).changes ? { status: 'deleted' } : { status: 'missing' };
+      }).immediate();
+      if (outcome.status === 'closed_month') return closedHoliday(reply);
+      return outcome.status === 'deleted' ? reply.code(204).send() : missing(reply);
     });
 
     api.get('/contracts', async (request, reply) => {
@@ -464,8 +481,13 @@ export function registerResources(app, { db }) {
       const billingMode = parsed.data.billingMode ?? (unchangedTerms ? existing.billing_mode : contractType === 'VARIABLE' && (includedVisits > 0 || retainerFeeCents > 0) ? 'RETAINER_WITH_INCLUDED_VISITS' : 'HOURLY_FROM_FIRST_VISIT');
       const contract = contractSchema.safeParse({ id: params.data.id, clientId: existing.client_id, monthlyFeeCents: existing.monthly_fee_cents, paymentTermDays: existing.payment_term_days, ...parsed.data, contractType, billingMode, includedVisits, retainerFeeCents });
       if (!contract.success) return bad(reply, contract.error.issues);
+      const calculationChanged = contract.data.billingMode !== existing.billing_mode
+        || contract.data.includedVisits !== existing.included_visits
+        || contract.data.retainerFeeCents !== existing.retainer_fee_cents
+        || contract.data.contractType !== existing.contract_type
+        || contract.data.monthlyFeeCents !== existing.monthly_fee_cents;
       const guarded = db.transaction(() => {
-        if (db.prepare("SELECT 1 FROM monthly_closings WHERE contract_id = ? AND state != 'DRAFT'").get(params.data.id)) return { error: 'closed_month_immutable' };
+        if (calculationChanged && db.prepare("SELECT 1 FROM monthly_closings WHERE contract_id = ? AND state != 'DRAFT'").get(params.data.id)) return { error: 'closed_month_immutable' };
         if (contract.data.contractType !== existing.contract_type && db.prepare('SELECT 1 FROM service_entries WHERE contract_id = ? LIMIT 1').get(params.data.id)) return { error: 'contract_type_has_entries' };
         db.prepare('UPDATE contracts SET billing_mode = ?, included_visits = ?, retainer_fee_cents = ?, contract_type = ?, monthly_fee_cents = ?, payment_term_days = ? WHERE id = ?')
           .run(contract.data.billingMode, contract.data.includedVisits, contract.data.retainerFeeCents, contract.data.contractType, contract.data.monthlyFeeCents, contract.data.paymentTermDays, params.data.id);

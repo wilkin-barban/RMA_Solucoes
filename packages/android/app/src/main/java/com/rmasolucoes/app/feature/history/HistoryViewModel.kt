@@ -17,6 +17,7 @@ import com.rmasolucoes.app.data.history.HistoryFilters
 import com.rmasolucoes.app.data.history.HistoryLogic
 import com.rmasolucoes.app.data.history.HistoryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,6 +95,8 @@ class HistoryViewModel @Inject constructor(
     val uiState: StateFlow<HistoryUiState> = _uiState.asStateFlow()
 
     private var textReloadJob: Job? = null
+    private var reloadJob: Job? = null
+    private var reloadGeneration = 0
 
     init {
         loadContexts()
@@ -208,6 +211,17 @@ class HistoryViewModel @Inject constructor(
         }
     }
 
+    fun reportPdfShareFailure() {
+        _uiState.update {
+            it.copy(
+                shareError = AlertPresentation.fromMessage(
+                    "Não foi possível salvar ou compartilhar o PDF no aparelho.",
+                    title = "Não foi possível compartilhar o PDF",
+                ),
+            )
+        }
+    }
+
     fun consumePdf() {
         _uiState.update { it.copy(pdfToShare = null) }
     }
@@ -235,15 +249,34 @@ class HistoryViewModel @Inject constructor(
 
     private fun reload() {
         val filters = _uiState.value.filters
+        reloadJob?.cancel()
+        val generation = ++reloadGeneration
         if (HistoryLogic.yearError(filters.year) != null) {
             // The web names the year and does not call the API.
-            _uiState.update { it.copy(isLoading = false) }
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    rows = emptyList(),
+                    cachedAtLabel = null,
+                    errorMessage = null,
+                )
+            }
             return
         }
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = it.rows.isEmpty(), errorMessage = null) }
+        // A new filter starts a new answer: the previous rows and any
+        // still-running request belong to the old selection.
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                rows = emptyList(),
+                cachedAtLabel = null,
+                errorMessage = null,
+            )
+        }
+        reloadJob = viewModelScope.launch {
             try {
                 val load = repository.load(filters)
+                if (generation != reloadGeneration) return@launch
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -251,7 +284,10 @@ class HistoryViewModel @Inject constructor(
                         cachedAtLabel = load.cachedAtEpochMs?.let { epoch -> BrFormat.timeLabel(epoch) },
                     )
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
+                if (generation != reloadGeneration) return@launch
                 // The web clears the list on a failed load: keeping the
                 // previous filter set's rows under the new selection
                 // would dress one answer up as another.

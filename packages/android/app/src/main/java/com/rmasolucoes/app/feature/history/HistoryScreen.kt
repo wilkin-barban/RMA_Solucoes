@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.AlertPresentation
 import com.rmasolucoes.app.core.network.HistoryRowDto
+import com.rmasolucoes.app.data.cache.writePdfCacheFile
 import com.rmasolucoes.app.data.clients.ClientFormLogic
 import com.rmasolucoes.app.data.history.HistoryLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
@@ -84,17 +86,23 @@ fun HistoryScreen(
     // system share sheet — the same route Fechamento uses.
     LaunchedEffect(state.pdfToShare) {
         val share = state.pdfToShare ?: return@LaunchedEffect
-        val dir = File(context.cacheDir, "fechamentos").apply { mkdirs() }
-        val file = File(dir, "fechamento-${share.month}.pdf")
-        file.writeBytes(share.bytes)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Fechamento ${share.month} — ${share.clientName}")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val dir = File(context.cacheDir, "fechamentos")
+        val file = writePdfCacheFile(dir, "fechamento-${share.month}.pdf", share.bytes) {
+            viewModel.reportPdfShareFailure()
         }
-        context.startActivity(Intent.createChooser(intent, "Compartilhar PDF do fechamento"))
+        if (file != null) {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "Fechamento ${share.month} — ${share.clientName}")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val launched = runCatching {
+                context.startActivity(Intent.createChooser(intent, "Compartilhar PDF do fechamento"))
+            }.isSuccess
+            if (!launched) viewModel.reportPdfShareFailure()
+        }
         viewModel.consumePdf()
     }
 
@@ -258,6 +266,41 @@ fun HistoryScreen(
 }
 
 @Composable
+internal fun HistoryFiltersHeader(
+    expanded: Boolean,
+    hasActiveFilters: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onToggle)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Filtros",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        if (hasActiveFilters) {
+            Text(
+                text = "ativos",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Icon(
+            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            contentDescription = if (expanded) "Recolher filtros" else "Expandir filtros",
+        )
+    }
+}
+
+@Composable
 private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
     val filters = state.filters
     // Collapsed until asked (auditoria Android 30/12/2026, H6): the panel
@@ -277,31 +320,11 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = !expanded },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Filtros",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                if (!filters.isBlank || state.clientFilterLabel != null) {
-                    Text(
-                        text = "ativos",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
-                Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = if (expanded) "Recolher filtros" else "Expandir filtros",
-                )
-            }
+            HistoryFiltersHeader(
+                expanded = expanded,
+                hasActiveFilters = !filters.isBlank || state.clientFilterLabel != null,
+                onToggle = { expanded = !expanded },
+            )
             if (expanded) {
             OutlinedTextField(
                 value = filters.client,

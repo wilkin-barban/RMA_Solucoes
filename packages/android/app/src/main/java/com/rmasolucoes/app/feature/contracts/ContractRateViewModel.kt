@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.rmasolucoes.app.data.contracts.ContractsRepository
 import com.rmasolucoes.app.data.contracts.RateFormLogic
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,20 +32,40 @@ class ContractRateViewModel @Inject constructor(
     val vigenteDesde: StateFlow<String?> = _vigenteDesde.asStateFlow()
 
     private var loadedKey: String? = null
+    private var loadJob: Job? = null
+    private var requestGeneration = 0
 
     fun load(contractId: String?, month: String) {
         if (contractId == null) {
+            requestGeneration++
+            loadJob?.cancel()
+            loadJob = null
             loadedKey = null
             _vigenteDesde.value = null
             return
         }
         val key = "$contractId@$month"
         if (key == loadedKey) return
-        loadedKey = key
-        viewModelScope.launch {
-            _vigenteDesde.value = runCatching {
-                RateFormLogic.rateCoveringMonth(repository.rates(contractId), month)?.effectiveFrom
-            }.getOrNull()
+        val generation = ++requestGeneration
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val start = try {
+                Result.success(RateFormLogic.rateCoveringMonth(repository.rates(contractId), month)?.effectiveFrom)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            if (generation != requestGeneration) return@launch
+            start.onSuccess { value ->
+                loadedKey = key
+                _vigenteDesde.value = value
+            }.onFailure {
+                // A transient read failure is not remembered: the band
+                // stays blank and the next load for this pair retries.
+                loadedKey = null
+                _vigenteDesde.value = null
+            }
         }
     }
 }

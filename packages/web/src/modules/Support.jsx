@@ -136,16 +136,24 @@ export default function Support({ userId, preference, onToggle, settings, onConf
 function SupportPrompt(){
   const [state,setState]=useState({content:'',version:0,customized:false});
   const [versions,setVersions]=useState([]);
+  const [versionsFailed,setVersionsFailed]=useState(false), [versionsAttempt,setVersionsAttempt]=useState(0);
   const [password,setPassword]=useState(''), [working,setWorking]=useState(false);
   const [error,setError]=useState(''), [saved,setSaved]=useState('');
   const [trial,setTrial]=useState(null), [trialError,setTrialError]=useState('');
-  const loadVersions=()=>api.supportPromptHistory().then(data=>setVersions(Array.isArray(data?.versions)?data.versions:[])).catch(()=>{});
+  const loadVersions=()=>setVersionsAttempt(value=>value+1);
   useEffect(()=>{
     let live=true;
     api.supportPrompt().then(data=>{if(live&&data&&typeof data==='object')setState(previous=>({...previous,...data}));}).catch(()=>{if(live)setError('Não foi possível carregar as instruções.');});
-    api.supportPromptHistory().then(data=>{if(live&&Array.isArray(data?.versions))setVersions(data.versions);}).catch(()=>{});
     return ()=>{live=false;};
   },[]);
+  useEffect(()=>{
+    let live=true;
+    setVersionsFailed(false);
+    api.supportPromptHistory()
+      .then(data=>{if(live&&Array.isArray(data?.versions))setVersions(data.versions);})
+      .catch(()=>{if(live)setVersionsFailed(true);});
+    return ()=>{live=false;};
+  },[versionsAttempt]);
   async function submit(event){
     event.preventDefault();
     if(working)return;
@@ -194,14 +202,15 @@ function SupportPrompt(){
       <small>{trial.verdict==='approved'?'Prévia redigida pelo sistema a partir da classificação e dos fatos do painel.':'Resposta do servidor. Nenhum texto do provedor é mostrado ao operador.'}</small>
     </div>}
     {trialError&&<p className="inline-message inline-message--danger" role="alert">{trialError}</p>}
-    {versions.length>0&&<section className="support-prompt-history" aria-labelledby="support-prompt-history">
+    {(versions.length>0||versionsFailed)&&<section className="support-prompt-history" aria-labelledby="support-prompt-history">
       <h4 id="support-prompt-history">Versões anteriores</h4>
-      <ul>{versions.map(version=><li key={version.version}>
+      {versionsFailed&&<p className="inline-message inline-message--danger" role="alert">Não foi possível carregar as versões anteriores. <button data-support-target="global-retry" type="button" className="btn" onClick={loadVersions}>Tentar novamente</button></p>}
+      {versions.length>0&&<ul>{versions.map(version=><li key={version.version}>
         <span>Versão {version.version} · {new Date(version.updatedAt).toLocaleString('pt-BR')}</span>
         <button data-support-target="support-prompt-draft" data-support-version={version.version} type="button" className="btn" onClick={()=>setState(previous=>({...previous,content:version.content}))} disabled={working}>Carregar como rascunho</button>
         <button data-support-target="support-prompt-restore" data-support-version={version.version} type="button" className="btn" onClick={()=>restore(version.version)} disabled={working||!password}>Restaurar</button>
-      </li>)}</ul>
-      <small>Restaurar usa sua senha atual e cria uma versão nova, sem apagar o histórico.</small>
+      </li>)}</ul>}
+      {versions.length>0&&<small>Restaurar usa sua senha atual e cria uma versão nova, sem apagar o histórico.</small>}
     </section>}
   </form>;
 }
@@ -831,7 +840,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
   const [viewport,setViewport]=useState(visibleViewport);
   const transcript=useRef(null), submitting=useRef(false), pendingFetch=useRef(null);
   const close=useRef(null), alive=useRef(true), questionInput=useRef(null);
-  const commandButton=useRef(null), commandMenuRef=useRef(null), waitToken=useRef(0);
+  const commandButton=useRef(null), commandMenuRef=useRef(null), waitToken=useRef(0), waitTimer=useRef(null);
   const nickname=readMascotName(browserMascotStorage(),userId);
   const {direction,...position}=chatPlacement(anchor,viewport);
   useEffect(()=>{
@@ -844,15 +853,34 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
   },[]);
   useEffect(()=>{if(commandMenu)commandMenuRef.current?.querySelector('[role="menuitem"]')?.focus();},[commandMenu]);
   // R8-OBS-11: bounded, cancellable wait. The API wrapper has no AbortSignal,
-  // so cancelling/timeout abandons the wait and ignores the late answer.
+  // so cancelling/timeout abandons the wait and ignores the late answer; the
+  // timeout handle is cleared on settlement and on cancel so it cannot fire later.
+  function clearWaitTimer(){
+    if(waitTimer.current!=null){clearTimeout(waitTimer.current);waitTimer.current=null;}
+  }
   function boundedWait(request){
     const token=++waitToken.current;
-    return Promise.race([
-      Promise.resolve(request).then(value=>({value,token})),
-      new Promise((_,reject)=>setTimeout(()=>reject(Object.assign(new Error('support_wait_timeout'),{waitTimeout:true,token})),20000))
-    ]);
+    clearWaitTimer();
+    return new Promise((resolve,reject)=>{
+      let settled=false;
+      const timer=setTimeout(()=>{
+        if(settled)return;
+        settled=true;
+        if(waitTimer.current===timer)waitTimer.current=null;
+        reject(Object.assign(new Error('support_wait_timeout'),{waitTimeout:true,token}));
+      },20000);
+      waitTimer.current=timer;
+      const finish=(callback,value)=>{
+        if(settled)return;
+        settled=true;
+        if(waitTimer.current===timer)clearWaitTimer();
+        callback(value);
+      };
+      Promise.resolve(request).then(value=>finish(resolve,{value,token}),error=>finish(reject,error));
+    });
   }
   function cancelWait(){
+    clearWaitTimer();
     waitToken.current++;
     submitting.current=false;setBusy(false);setTyping(false);
     setProblem('Espera cancelada. Sua pergunta continua no campo; envie de novo quando quiser.');
@@ -897,12 +925,12 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       if(delay){setTyping(true);await new Promise(resolve=>setTimeout(resolve,delay));if(alive.current)setTyping(false);}
       setTurns(previous=>[...previous.slice(-5),{source:['model','provider'].includes(response.source)?'model':'local',serial,question:`/livre ${question}`,at:Date.now(),answer:response.answer,composed:response.composed===true,privacy:['model','provider'].includes(response.source)&&response.composed!==true}]);
     }catch(e){
-      if(waitToken.current!==token&&!e?.waitTimeout)return;
+      if(waitToken.current!==token)return;
       // R8-OBS-11: one visible error, not a banner plus a duplicate turn.
       setProblem(e?.waitTimeout?'A resposta demorou demais e a espera foi encerrada. Sua pergunta continua no campo; tente de novo.':messageFor(e));
       if(e?.payload?.error==='support_unavailable')void onUnavailable();
     }finally{
-      if(waitToken.current===token){submitting.current=false;if(alive.current){setTyping(false);setBusy(false);}}
+      if(waitToken.current===token){clearWaitTimer();submitting.current=false;if(alive.current){setTyping(false);setBusy(false);}}
     }
   }
   async function sendQuestion(event){
@@ -968,7 +996,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
       if(delay){setTyping(true);await new Promise(resolve=>setTimeout(resolve,delay));if(alive.current)setTyping(false);}
       setTurns(previous=>[...previous.slice(-5),turn]);
     }catch(e){
-      if(waitToken.current!==token&&!e?.waitTimeout)return;
+      if(waitToken.current!==token)return;
       if(e?.payload?.error==='support_unavailable'){
         // Local fallback turn is the single visible explanation (no duplicate banner).
         const serial=++speech.current;
@@ -980,7 +1008,7 @@ function MascotChat({userId,profileName,module,scope,issue,onUnavailable,anchor,
         setProblem(e?.waitTimeout?'A resposta demorou demais e a espera foi encerrada. Sua pergunta continua no campo; tente de novo.':messageFor(e));
       }
     }
-    finally{pendingFetch.current=null;if(waitToken.current===token){submitting.current=false;if(alive.current){setTyping(false);setBusy(false);}}}
+    finally{pendingFetch.current=null;if(waitToken.current===token){clearWaitTimer();submitting.current=false;if(alive.current){setTyping(false);setBusy(false);}}}
   }
   function commandMenuKey(event){
     const items=[...(commandMenuRef.current?.querySelectorAll('[role="menuitem"]')??[])];

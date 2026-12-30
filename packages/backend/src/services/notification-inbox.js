@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { collectNotifications } from './notifications.js';
+import { businessDate } from './business-date.js';
 
 // Fase 0.3: the per-user notification mailbox (the future Android notification center, and the
 // record the panel will also be able to read). It lives BESIDE the web radar, not inside it:
@@ -47,7 +48,7 @@ function collectInboxFacts(db, now) {
   // 1) Current radar conditions. The invoice divergence is only a mailbox event when the
   // external invoice is BELOW the assessed total (money blocked); a larger invoice is the
   // official document and stays a web-radar warning, not a mobile alert.
-  for (const item of collectNotifications(db, now.toISOString().slice(0, 10))) {
+  for (const item of collectNotifications(db, businessDate(now))) {
     if (item.rule === 'invoice_mismatch') {
       const closing = db.prepare('SELECT invoice_total_cents, snapshot_json FROM monthly_closings WHERE id = ?').get(item.closingId);
       let frozen = null;

@@ -1,7 +1,9 @@
 package com.rmasolucoes.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -28,11 +29,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -179,9 +182,24 @@ fun <T> ContextChips(
     isSelected: (T) -> Boolean,
     onSelect: (T) -> Unit,
     itemLabel: (T) -> String,
+    itemKey: (T) -> Any,
     modifier: Modifier = Modifier,
 ) {
-    val scrollState = rememberScrollState()
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val selectedIndex = items.indexOfFirst(isSelected)
+    val selectedKey = if (selectedIndex >= 0) itemKey(items[selectedIndex]) else null
+    LaunchedEffect(selectedIndex, selectedKey, items.size) {
+        if (selectedIndex < 0) return@LaunchedEffect
+        val fadeWidth = with(density) { 44.dp.toPx() }.toInt()
+        val viewportEnd = listState.layoutInfo.viewportEndOffset
+        val fullyVisible = listState.layoutInfo.visibleItemsInfo.any { info ->
+            info.index == selectedIndex &&
+                info.offset >= 0 &&
+                info.offset + info.size <= viewportEnd - fadeWidth
+        }
+        if (!fullyVisible) listState.animateScrollToItem(selectedIndex)
+    }
     Column(modifier = modifier) {
         Text(
             text = label,
@@ -190,11 +208,11 @@ fun <T> ContextChips(
         )
         Spacer(Modifier.height(6.dp))
         Box {
-            Row(
-                modifier = Modifier.horizontalScroll(scrollState),
+            LazyRow(
+                state = listState,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items.forEach { item ->
+                itemsIndexed(items, key = { _, item -> itemKey(item) }) { _, item ->
                     ContextChip(
                         selected = isSelected(item),
                         onClick = { onSelect(item) },
@@ -202,7 +220,7 @@ fun <T> ContextChips(
                     )
                 }
             }
-            if (scrollState.canScrollForward) {
+            if (listState.canScrollForward) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
@@ -218,7 +236,7 @@ fun <T> ContextChips(
                 )
             }
         }
-        if (scrollState.canScrollForward) {
+        if (listState.canScrollForward) {
             Text(
                 text = "deslize para ver mais ›",
                 style = MaterialTheme.typography.bodySmall,

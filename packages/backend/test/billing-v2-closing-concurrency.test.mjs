@@ -184,7 +184,7 @@ if (!isMainThread) {
       await next(worker);
       const pending = next(worker);
       worker.postMessage({ method: 'POST', url: `/api/closings/${f.id}/reopen`, headers: f.headers, payload: { reason: 'Test' } });
-      assert.deepEqual(await pending, { status: 500, body: { error: 'SQLITE_IOERR', message: 'Erro interno. Tente novamente ou entre em contato com o suporte.' } });
+      assert.deepEqual(await pending, { status: 500, body: { error: 'internal_error', message: 'Erro interno. Tente novamente ou entre em contato com o suporte.' } });
     } finally {
       await worker.terminate(); await f.app.close();
       rmSync(dirname(f.path), { recursive: true, force: true });

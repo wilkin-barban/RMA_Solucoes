@@ -87,6 +87,18 @@ import java.io.File
  * excluir — com o mês fechado valendo a regra do servidor: leitura aberta,
  * escrita recusada com o motivo (`closing_closed`) no catálogo.
  */
+/** Resolves [filename] only when it names a direct child of [dir]. */
+internal fun attachmentCacheFile(dir: File, filename: String): File? {
+    if (filename.isEmpty() || filename == "." || filename == ".." ||
+        filename.contains('/') || filename.contains('\\')
+    ) return null
+    return runCatching {
+        val base = dir.canonicalFile
+        val candidate = File(dir, filename).canonicalFile
+        candidate.takeIf { it.parentFile == base }
+    }.getOrNull()
+}
+
 @Composable
 fun AttachmentsScreen(
     onBack: () -> Unit,
@@ -159,7 +171,11 @@ fun AttachmentsScreen(
         val open = state.toOpen ?: return@LaunchedEffect
         val (attachment, bytes) = open
         val dir = File(context.cacheDir, "anexos").apply { mkdirs() }
-        val file = File(dir, attachment.filename)
+        val file = attachmentCacheFile(dir, attachment.filename)
+        if (file == null) {
+            viewModel.consumeOpen()
+            return@LaunchedEffect
+        }
         withContext(Dispatchers.IO) { file.writeBytes(bytes) }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {

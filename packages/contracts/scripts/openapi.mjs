@@ -61,12 +61,13 @@ const document = {
       post: {
         operationId: 'registerHoliday',
         summary: 'Create a holiday or update name/scope of an existing date',
-        description: 'Creation keeps the historical upsert behavior by date and never changes the enabled state. The write takes the next database-wide revision, so a date recreated after a delete starts above every revision ever issued and a stale client can never overwrite it.',
+        description: 'Creation keeps the historical upsert behavior by date and never changes the enabled state. The write takes the next database-wide revision, so a date recreated after a delete starts above every revision ever issued and a stale client can never overwrite it. A date whose month already left DRAFT is refused with 409 closed_month_immutable and nothing is written.',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['date', 'name', 'scope'], additionalProperties: false, properties: { date: { type: 'string', format: 'date' }, name: { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' }, scope: { type: 'string', enum: ['national', 'state', 'municipal'] } } } } } },
         responses: {
           201: { description: 'Holiday stored with its new revision', content: { 'application/json': { schema: { $ref: '#/components/schemas/Holiday' } } } },
           400: { description: 'invalid_request: malformed date, name or scope' },
-          401: { description: 'unauthorized' }
+          401: { description: 'unauthorized' },
+          409: { description: 'closed_month_immutable: the date belongs to a month that already left DRAFT' }
         }
       }
     },
@@ -75,37 +76,39 @@ const document = {
       put: {
         operationId: 'updateHoliday',
         summary: 'Change the name and scope of an existing holiday',
-        description: 'The date is immutable and the enabled state is untouched. Send the revision you read: a stale revision, including one held for a deleted or reseeded date, is rejected with 409 holiday_version_conflict and nothing is written. Omitting the revision keeps the historical unconditional behavior for legacy callers.',
+        description: 'The date is immutable and the enabled state is untouched. Send the revision you read: a stale revision, including one held for a deleted or reseeded date, is rejected with 409 holiday_version_conflict and nothing is written. Omitting the revision keeps the historical unconditional behavior for legacy callers. A date whose month already left DRAFT is refused with 409 closed_month_immutable and nothing is written.',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'scope'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' }, scope: { type: 'string', enum: ['national', 'state', 'municipal'] }, version: { type: 'integer', minimum: 0 } } } } } },
         responses: {
           200: { description: 'Holiday updated with its new revision', content: { 'application/json': { schema: { $ref: '#/components/schemas/Holiday' } } } },
           400: { description: 'invalid_request: malformed body' },
           401: { description: 'unauthorized' },
           404: { description: 'not_found: the date does not exist' },
-          409: { description: 'holiday_version_conflict: the revision is stale and nothing was written' }
+          409: { description: 'closed_month_immutable or holiday_version_conflict: the month is closed or the revision is stale and nothing was written' }
         }
       },
       patch: {
         operationId: 'setHolidayEnabled',
         summary: 'Activate or deactivate an existing holiday',
-        description: 'Only the enabled flag changes; name, scope and date stay untouched. Send the revision you read: a stale revision is rejected with 409 holiday_version_conflict and nothing is written. A disabled holiday is not treated as a holiday when classifying visits.',
+        description: 'Only the enabled flag changes; name, scope and date stay untouched. Send the revision you read: a stale revision is rejected with 409 holiday_version_conflict and nothing is written. A disabled holiday is not treated as a holiday when classifying visits. A date whose month already left DRAFT is refused with 409 closed_month_immutable and nothing is written.',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['enabled'], properties: { enabled: { type: 'boolean' }, version: { type: 'integer', minimum: 0 } }, additionalProperties: false } } } },
         responses: {
           200: { description: 'Holiday with its new revision', content: { 'application/json': { schema: { $ref: '#/components/schemas/Holiday' } } } },
           400: { description: 'invalid_request: malformed body' },
           401: { description: 'unauthorized' },
           404: { description: 'not_found: the date does not exist' },
-          409: { description: 'holiday_version_conflict: the revision is stale and nothing was written' }
+          409: { description: 'closed_month_immutable or holiday_version_conflict: the month is closed or the revision is stale and nothing was written' }
         }
       },
       delete: {
         operationId: 'deleteHoliday',
         summary: 'Delete a holiday from the calendar',
+        description: 'Deleting a holiday whose month already left DRAFT is refused with 409 closed_month_immutable and nothing is written. Reopen the closing first.',
         responses: {
           204: { description: 'Holiday deleted' },
           400: { description: 'invalid_request: malformed date' },
           401: { description: 'unauthorized' },
-          404: { description: 'not_found: the date does not exist' }
+          404: { description: 'not_found: the date does not exist' },
+          409: { description: 'closed_month_immutable: the date belongs to a month that already left DRAFT' }
         }
       }
     },
@@ -415,8 +418,8 @@ const document = {
     post: {
       operationId: 'createClient',
       summary: 'Create a client',
-      description: 'The CNPJ must be valid (the documented CNPJ rules, including the alphanumeric format) and unique among active clients; a duplicate answers 409 cnpj_already_used with the message and the id of the client that already holds it. Validation failures answer 400 invalid_request with the Zod issues.',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'cnpj'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, cnpj: { $ref: '#/components/schemas/Cnpj' } } } } } },
+      description: 'The CNPJ must be valid (the documented CNPJ rules, including the alphanumeric format) and unique among active clients; a duplicate answers 409 cnpj_already_used with the message and the id of the client that already holds it. The optional contact fields endereco and whatsapp are stored trimmed and blank values normalize to null. Validation failures answer 400 invalid_request with the Zod issues.',
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'cnpj'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, cnpj: { $ref: '#/components/schemas/Cnpj' }, endereco: { type: 'string', maxLength: 300 }, whatsapp: { type: 'string', maxLength: 32 } } } } } },
       responses: {
         201: { description: 'Created client', content: { 'application/json': { schema: { $ref: '#/components/schemas/Client' } } } },
         400: { description: 'invalid_request with the Zod issues' },
@@ -429,9 +432,9 @@ const document = {
     parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
     put: {
       operationId: 'updateClient',
-      summary: 'Update a client name and CNPJ',
-      description: 'The CNPJ is optional: omitting it keeps the stored one. A changed CNPJ must be valid and unique among active clients. Validation failures answer 400 invalid_request with the Zod issues.',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, cnpj: { $ref: '#/components/schemas/Cnpj' } } } } } },
+      summary: 'Update a client name, CNPJ and contact fields',
+      description: 'The CNPJ is optional: omitting it keeps the stored one. A changed CNPJ must be valid and unique among active clients. The optional contact fields endereco and whatsapp are kept when omitted and cleared when sent blank or whitespace-only. Validation failures answer 400 invalid_request with the Zod issues.',
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, cnpj: { $ref: '#/components/schemas/Cnpj' }, endereco: { type: 'string', maxLength: 300 }, whatsapp: { type: 'string', maxLength: 32 } } } } } },
       responses: {
         200: { description: 'Updated client', content: { 'application/json': { schema: { $ref: '#/components/schemas/Client' } } } },
         400: { description: 'invalid_request with the Zod issues' },
@@ -586,7 +589,7 @@ const document = {
     put: {
       operationId: 'updateContract',
       summary: 'Update a contract',
-      description: 'Every field is optional and only the sent ones change. The type derivation is reapplied: FIXED_MONTHLY forces HOURLY billing with zero included visits and fee. Changing the billing mode, the included visits or the fee of a month that already left DRAFT answers 409 closed_month_immutable; switching the contract type of a contract that already has entries answers 409 contract_type_has_entries. Validation failures answer 400 invalid_request with the Zod issues. The answer is the Contract plus its active flag.',
+      description: 'Every field is optional and only the sent ones change. The type derivation is reapplied: FIXED_MONTHLY forces HOURLY billing with zero included visits and fee. Changing billingMode, includedVisits, retainerFeeCents, contractType or monthlyFeeCents of a contract that already has a month that left DRAFT answers 409 closed_month_immutable; paymentTermDays remains editable. Switching the contract type of a contract that already has entries answers 409 contract_type_has_entries. Validation failures answer 400 invalid_request with the Zod issues. The answer is the Contract plus its active flag.',
       requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: false, properties: { billingMode: { $ref: '#/components/schemas/BillingMode' }, includedVisits: { type: 'integer', minimum: 0 }, retainerFeeCents: { type: 'integer', minimum: 0 }, contractType: { type: 'string', enum: ['VARIABLE', 'FIXED_MONTHLY'] }, monthlyFeeCents: { type: 'integer', minimum: 0 }, paymentTermDays: { type: 'integer', minimum: 0 } } } } } },
       responses: {
         200: { description: 'Updated contract, with its active flag', content: { 'application/json': { schema: { allOf: [{ $ref: '#/components/schemas/Contract' }, { type: 'object', required: ['active'], properties: { active: { type: 'boolean' } } }] } } } },
@@ -699,7 +702,7 @@ const document = {
     post: {
       operationId: 'createEntry',
       summary: 'Create a service entry (lançamento)',
-      description: 'The save calculates the visit inside its own transaction before persisting: a chargeable visit on a date no rate schedule covers is rejected with 409 missing_rate_schedule and nothing is stored, while an included, unbilled (sem cobrança) or absent visit on such a date is stored at R$ 0,00. The answer carries the calculated amountCents so the caller never re-reads the row to price it. Repeating a create with an already stored clientUuid answers 200 with idempotent true and the stored entry. A month that already left DRAFT refuses the write (409 closed_month_immutable); a retainer save that would push an earlier visit out of the included quota without a covering schedule answers 409 quota_shift_requires_rate. An exact repetition of a stored visit — same contract, date, start, end and attendance type — is refused with 409 duplicate_visit naming the visit that already exists; two services on the same day with their own schedules stay allowed. chargeTreatment is required on FIXED_MONTHLY contracts and refused elsewhere; a holiday flag on a date that is not a registered holiday answers 400 invalid_holiday; equipment of another client answers 400 equipment_client_mismatch.',
+      description: 'The save calculates the visit inside its own transaction before persisting: a chargeable visit on a date no rate schedule covers is rejected with 409 missing_rate_schedule and nothing is stored, while an included, unbilled (sem cobrança) or absent visit on such a date is stored at R$ 0,00. The answer carries the calculated amountCents so the caller never re-reads the row to price it. Repeating a create with an already stored clientUuid answers 200 with idempotent true and the stored entry. A month that already left DRAFT refuses the write (409 closed_month_immutable); a retainer save that would push an earlier visit out of the included quota without a covering schedule answers 409 quota_shift_requires_rate. An exact repetition of a stored visit — same contract, date, start, end and attendance type — is refused with 409 duplicate_visit naming the visit that already exists; two services on the same day with their own schedules stay allowed. chargeTreatment is required on FIXED_MONTHLY contracts and refused elsewhere; a holiday flag on a date that is not a registered holiday answers 400 invalid_holiday; equipment of another client answers 400 equipment_client_mismatch; a visit whose start equals its end answers 409 equal_start_end.',
       requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/EntrySaveInput' } } } },
       responses: {
         201: { description: 'Created entry with its calculated amount', content: { 'application/json': { schema: { $ref: '#/components/schemas/EntrySaveResult' } } } },
@@ -707,7 +710,7 @@ const document = {
         400: { description: 'invalid_request, invalid_holiday, duplicate_equipment, charge_treatment_not_supported, charge_treatment_required or equipment_client_mismatch' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found: the contract does not exist' },
-        409: { description: 'closed_month_immutable, quota_shift_requires_rate, duplicate_visit or missing_rate_schedule' }
+        409: { description: 'closed_month_immutable, quota_shift_requires_rate, duplicate_visit, missing_rate_schedule or equal_start_end' }
       }
     }
   },
@@ -715,14 +718,14 @@ const document = {
     post: {
       operationId: 'previewEntry',
       summary: 'Price an entry without saving it',
-      description: 'Runs the same calculation a save would run, against the month as it stands, and persists nothing. The preview of a stored entry excludes that entry itself from the included-quota count when the body carries its id. Invalid visit times answer 422 invalid_visit_times; a chargeable visit with no covering schedule answers 409 missing_rate_schedule.',
+      description: 'Runs the same calculation a save would run, against the month as it stands, and persists nothing. The preview of a stored entry excludes that entry itself from the included-quota count when the body carries its id. Invalid visit times answer 422 invalid_visit_times; a chargeable visit with no covering schedule answers 409 missing_rate_schedule; a visit whose start equals its end answers 409 equal_start_end.',
       requestBody: { required: true, content: { 'application/json': { schema: { allOf: [{ $ref: '#/components/schemas/EntrySaveInput' }, { type: 'object', properties: { id: { type: 'string', format: 'uuid', description: 'Id of the stored entry being edited, when the preview is for an update' } } }] } } } },
       responses: {
         200: { description: 'The priced visit', content: { 'application/json': { schema: { $ref: '#/components/schemas/EntryCalculation' } } } },
         400: { description: 'invalid_request, invalid_holiday, charge_treatment_not_supported or charge_treatment_required' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found: the contract does not exist' },
-        409: { description: 'missing_rate_schedule' },
+        409: { description: 'missing_rate_schedule or equal_start_end' },
         422: { description: 'invalid_visit_times: the visit times do not form a priceable visit' }
       }
     }
@@ -742,14 +745,14 @@ const document = {
     put: {
       operationId: 'updateEntry',
       summary: 'Update a service entry',
-      description: 'Same validation and in-transaction calculation as create: moving the visit to a date no schedule covers is rejected with 409 missing_rate_schedule and the stored entry is left untouched. An edit that would land the visit exactly on another visit of the same contract (same date, start, end and attendance type) is refused with 409 duplicate_visit; saving a visit with its own unchanged slot is not a duplicate of itself. The answer carries the recalculated amountCents. A month that already left DRAFT refuses the write (409 closed_month_immutable).',
+      description: 'Same validation and in-transaction calculation as create: moving the visit to a contract of another client is refused with 400 contract_client_mismatch and nothing is written. Moving the visit to a date no schedule covers is rejected with 409 missing_rate_schedule and the stored entry is left untouched. An edit that would land the visit exactly on another visit of the same contract (same date, start, end and attendance type) is refused with 409 duplicate_visit; saving a visit with its own unchanged slot is not a duplicate of itself. The answer carries the recalculated amountCents. A month that already left DRAFT refuses the write (409 closed_month_immutable); a visit whose start equals its end answers 409 equal_start_end.',
       requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/EntrySaveInput' } } } },
       responses: {
         200: { description: 'Updated entry with its recalculated amount', content: { 'application/json': { schema: { $ref: '#/components/schemas/EntrySaveResult' } } } },
-        400: { description: 'invalid_request, invalid_holiday, duplicate_equipment, charge_treatment_not_supported, charge_treatment_required or equipment_client_mismatch' },
+        400: { description: 'invalid_request, invalid_holiday, duplicate_equipment, charge_treatment_not_supported, charge_treatment_required, equipment_client_mismatch or contract_client_mismatch' },
         401: { description: 'unauthorized' },
-        404: { description: 'not_found' },
-        409: { description: 'closed_month_immutable, quota_shift_requires_rate, duplicate_visit or missing_rate_schedule' }
+        404: { description: 'not_found: the entry or destination contract does not exist' },
+        409: { description: 'closed_month_immutable, quota_shift_requires_rate, duplicate_visit, missing_rate_schedule or equal_start_end' }
       }
     },
     delete: {
@@ -786,15 +789,16 @@ const document = {
     post: {
       operationId: 'uploadEntryAttachment',
       summary: 'Attach a photo to an entry',
-      description: 'Multipart upload of a single file field. Only JPEG and PNG are accepted and the type is verified from the file bytes, not the declared type; the limit is 2 MB. The stored filename is generated; the answer filename is the sanitized original name.',
+      description: 'Multipart upload of a single file field. Only JPEG and PNG are accepted and the type is verified from the file bytes, not the declared type; the limit is 2 MB. The stored filename is generated; the answer filename is the sanitized original name. A month whose closing already left DRAFT refuses the upload with 409 closing_closed; reads stay open.',
       requestBody: { required: true, content: { 'multipart/form-data': { schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } } } },
       responses: {
         201: { description: 'Stored attachment', content: { 'application/json': { schema: { type: 'object', required: ['id', 'filename', 'contentType', 'size'], properties: { id: { type: 'string', format: 'uuid' }, filename: { type: 'string' }, contentType: { type: 'string', enum: ['image/jpeg', 'image/png'] }, size: { type: 'integer', minimum: 1 } } } } } },
         400: { description: 'invalid_request or file_required' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found' },
+        409: { description: 'closing_closed: the month of the entry already left DRAFT' },
         413: { description: 'file_too_large: over the 2 MB limit' },
-        415: { description: 'unsupported_media_type: not a JPEG or PNG' }
+        415: { description: 'unsupported_media_type: not a JPEG or PNG upload (file bytes, declared file type, or a non-multipart request)' }
       }
     }
   },
@@ -820,7 +824,8 @@ const document = {
         204: { description: 'Attachment deleted' },
         400: { description: 'invalid_request: an id is not a UUID' },
         401: { description: 'unauthorized' },
-        404: { description: 'not_found' }
+        404: { description: 'not_found' },
+        409: { description: 'closing_closed: the month of the entry already left DRAFT' }
       }
     }
   },
@@ -839,11 +844,11 @@ const document = {
     post: {
       operationId: 'createPart',
       summary: 'Add a part (peça) to an entry',
-      description: 'The equipment must belong to the same client as the entry (400 equipment_client_mismatch). Parts always add to the month total, including on visits covered by the included quota. A month whose closing already left DRAFT refuses the write (409 closing_closed). Validation failures answer 400 invalid_request with the Zod issues.',
+      description: 'The equipment must belong to the same client as the entry (400 equipment_client_mismatch) and must be linked to that entry in entry_equipments (400 equipment_not_linked). Parts always add to the month total, including on visits covered by the included quota. A month whose closing already left DRAFT refuses the write (409 closing_closed). Validation failures answer 400 invalid_request with the Zod issues.',
       requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['entryId', 'equipmentId', 'name', 'costCents'], additionalProperties: false, properties: { entryId: { type: 'string', format: 'uuid' }, equipmentId: { type: 'string', format: 'uuid' }, name: { type: 'string', minLength: 1, maxLength: 200 }, costCents: { type: 'integer', minimum: 0 }, notes: { type: 'string', maxLength: 2000 } } } } } },
       responses: {
         201: { description: 'Created part', content: { 'application/json': { schema: { $ref: '#/components/schemas/PartView' } } } },
-        400: { description: 'invalid_request with the Zod issues, entry_required or equipment_client_mismatch' },
+        400: { description: 'invalid_request with the Zod issues, entry_required, equipment_client_mismatch or equipment_not_linked' },
         401: { description: 'unauthorized' },
         409: { description: 'closing_closed: the month of the entry is already closed' }
       }
@@ -854,11 +859,11 @@ const document = {
     put: {
       operationId: 'updatePart',
       summary: 'Update a part (peça)',
-      description: 'Sending version pins the expected revision: a mismatch answers 409 part_version_conflict with the current version in the answer. Omitting version updates unconditionally. A month whose closing already left DRAFT refuses the write (409 closing_closed).',
+      description: 'Sending version pins the expected revision: a mismatch answers 409 part_version_conflict with the current version in the answer. Omitting version updates unconditionally. The equipment must belong to the same client as the entry (400 equipment_client_mismatch) and be linked to the entry in entry_equipments (400 equipment_not_linked). A month whose closing already left DRAFT refuses the write (409 closing_closed).',
       requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['equipmentId', 'name', 'costCents'], additionalProperties: false, properties: { equipmentId: { type: 'string', format: 'uuid' }, name: { type: 'string', minLength: 1, maxLength: 200 }, costCents: { type: 'integer', minimum: 0 }, notes: { type: 'string', maxLength: 2000 }, version: { type: 'integer', minimum: 0 } } } } } },
       responses: {
         200: { description: 'Updated part', content: { 'application/json': { schema: { $ref: '#/components/schemas/PartView' } } } },
-        400: { description: 'invalid_request with the Zod issues, or equipment_client_mismatch' },
+        400: { description: 'invalid_request with the Zod issues, equipment_client_mismatch or equipment_not_linked' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found' },
         409: { description: 'closing_closed or part_version_conflict' }
@@ -939,14 +944,13 @@ const document = {
     delete: {
       operationId: 'deletePartPhoto',
       summary: 'Delete a part photo',
-      description: 'A month whose closing already left DRAFT refuses the write (409 closing_closed).',
+      description: 'The row is deleted in an IMMEDIATE transaction that revalidates the closing; a month whose closing already left DRAFT refuses the write (409 closing_closed). The stored file is removed after the commit; a failed unlink is logged while the row stays deleted.',
       responses: {
         204: { description: 'Photo deleted' },
         400: { description: 'invalid_request: an id is not a UUID' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found' },
-        409: { description: 'closing_closed' },
-        500: { description: 'photo_delete_failed: the stored file could not be removed' }
+        409: { description: 'closing_closed' }
       }
     }
   },
@@ -1054,8 +1058,8 @@ const document = {
     put: {
       operationId: 'registerClosingInvoice',
       summary: 'Register or correct the external invoice of a closing',
-      description: 'Only on a frozen closing (SENT, BILLED or PAID before payment capture rules apply): a draft answers 409 closing_not_frozen and a paid closing answers 409 paid_closing_immutable. An invoice total below the frozen assessed total is refused; a higher total becomes the official document and the answer reports differenceCents and matchesTotal. Omitting dueDate derives it from the contract payment term. A concurrent write answers 503 closing_busy.',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['number', 'totalCents', 'issuedAt'], additionalProperties: false, properties: { number: { type: 'string', minLength: 1, maxLength: 80 }, totalCents: { type: 'integer', minimum: 0 }, issuedAt: { type: 'string', format: 'date' }, dueDate: { type: 'string', format: 'date' } } } } } },
+      description: 'Only on a frozen closing (SENT or BILLED): a draft answers 409 closing_not_frozen and a paid closing answers 409 paid_closing_immutable. An invoice total below the frozen assessed total is recorded as evidence with differenceCents < 0 and matchesTotal false, but it cannot advance the closing: marking it BILLED or paying it answers 409 invoice_below_calculated_total until the invoice matches or exceeds the assessed total. A higher total becomes the official document and the answer reports differenceCents and matchesTotal. Omitting dueDate derives it from the contract payment term. A concurrent write answers 503 closing_busy.',
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['number', 'totalCents', 'issuedAt'], additionalProperties: false, properties: { number: { type: 'string', minLength: 1, maxLength: 200 }, totalCents: { type: 'integer', minimum: 0 }, issuedAt: { type: 'string', format: 'date' }, dueDate: { type: 'string', format: 'date' } } } } } },
       responses: {
         200: { description: 'The registered invoice and its comparison with the frozen total', content: { 'application/json': { schema: { type: 'object', required: ['invoiceNumber', 'invoiceTotalCents', 'invoiceIssuedAt', 'dueDate', 'differenceCents', 'matchesTotal'], properties: { invoiceNumber: { type: 'string' }, invoiceTotalCents: { type: 'integer', minimum: 0 }, invoiceIssuedAt: { type: 'string', format: 'date' }, dueDate: { type: ['string', 'null'], format: 'date' }, differenceCents: { type: ['integer', 'null'] }, matchesTotal: { type: ['boolean', 'null'] } } } } } },
         400: { description: 'invalid_request with the Zod issues, or invalid_payment_term' },
