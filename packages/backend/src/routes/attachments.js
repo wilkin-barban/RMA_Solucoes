@@ -38,9 +38,25 @@ export function registerAttachments(app, { db, config }) {
       const storedPath = join(directory, `${id}${extension}`);
       await mkdir(directory, { recursive: true });
       await writeFile(storedPath, buffer);
-      db.prepare('INSERT INTO entry_attachments (id, entry_id, filename, content_type, stored_path, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(id, params.data.id, `${id}${extension}`, file.mimetype, storedPath, new Date().toISOString());
-      return reply.code(201).send({ id, filename: safeName(file.filename), contentType: file.mimetype, size: buffer.length });
+      let outcome;
+      try {
+        outcome = db.transaction(() => {
+          const current = db.prepare('SELECT id, contract_id, date FROM service_entries WHERE id = ?').get(params.data.id);
+          if (!current) return { status: 404, body: { error: 'not_found' } };
+          if (monthClosed(db, current.contract_id, current.date)) return { status: 409, body: { error: 'closing_closed' } };
+          db.prepare('INSERT INTO entry_attachments (id, entry_id, filename, content_type, stored_path, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+            .run(id, params.data.id, `${id}${extension}`, file.mimetype, storedPath, new Date().toISOString());
+          return { status: 201, body: { id, filename: safeName(file.filename), contentType: file.mimetype, size: buffer.length } };
+        }).immediate();
+      } catch (error) {
+        await rm(storedPath, { force: true });
+        throw error;
+      }
+      if (outcome.status !== 201) {
+        await rm(storedPath, { force: true });
+        return reply.code(outcome.status).send(outcome.body);
+      }
+      return reply.code(201).send(outcome.body);
     });
 
     api.get('/entries/:id/attachments/:attachmentId', async (request, reply) => {
@@ -54,12 +70,18 @@ export function registerAttachments(app, { db, config }) {
     api.delete('/entries/:id/attachments/:attachmentId', async (request, reply) => {
       const params = attachmentParam.safeParse(request.params);
       if (!params.success) return reply.code(400).send({ error: 'invalid_request', issues: params.error.issues });
-      const row = db.prepare('SELECT * FROM entry_attachments WHERE id = ? AND entry_id = ?').get(params.data.attachmentId, params.data.id);
-      if (!row) return reply.code(404).send({ error: 'not_found' });
-      const entry = db.prepare('SELECT contract_id, date FROM service_entries WHERE id = ?').get(row.entry_id);
-      if (entry && monthClosed(db, entry.contract_id, entry.date)) return reply.code(409).send({ error: 'closing_closed' });
-      await rm(row.stored_path, { force: true });
-      db.prepare('DELETE FROM entry_attachments WHERE id = ?').run(row.id);
+      const outcome = db.transaction(() => {
+        const row = db.prepare('SELECT * FROM entry_attachments WHERE id = ? AND entry_id = ?').get(params.data.attachmentId, params.data.id);
+        if (!row) return { status: 404, body: { error: 'not_found' } };
+        const entry = db.prepare('SELECT contract_id, date FROM service_entries WHERE id = ?').get(row.entry_id);
+        if (!entry) return { status: 404, body: { error: 'not_found' } };
+        if (monthClosed(db, entry.contract_id, entry.date)) return { status: 409, body: { error: 'closing_closed' } };
+        db.prepare('DELETE FROM entry_attachments WHERE id = ?').run(row.id);
+        return { status: 204, storedPath: row.stored_path, id: row.id };
+      }).immediate();
+      if (outcome.status !== 204) return reply.code(outcome.status).send(outcome.body);
+      try { await rm(outcome.storedPath, { force: true }); }
+      catch (error) { request.log.error({ err: error, attachmentId: outcome.id }, 'attachment stored file removal failed after commit'); }
       return reply.code(204).send();
     });
   }, { prefix: '/api' });
