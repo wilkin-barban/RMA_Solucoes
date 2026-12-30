@@ -8,7 +8,7 @@ import { openDatabase } from '../src/db.js';
 import Database from 'better-sqlite3';
 import { countOperationalRows, resetOperationalData } from '../scripts/reset-data.mjs';
 
-const tables = ['part_photos', 'parts', 'closing_payment_ids', 'closing_payments', 'closing_events', 'monthly_closings', 'entry_attachments', 'entry_materials', 'entry_equipments', 'service_entries', 'rate_schedules', 'equipments', 'contracts', 'clients', 'notifications', 'audit_events'];
+const tables = ['part_photos', 'parts', 'closing_payment_ids', 'closing_payments', 'closing_events', 'user_notifications', 'monthly_closings', 'entry_attachments', 'entry_materials', 'entry_equipments', 'service_entries', 'rate_schedules', 'equipments', 'contracts', 'clients', 'notifications', 'audit_events'];
 const preserved = ['users', 'refresh_tokens', 'mfa_recovery_codes', 'holidays', 'revision_counter', 'rate_limits'];
 const snapshot = (db, names) => Object.fromEntries(names.map(name => [name, db.prepare(`SELECT * FROM ${name} ORDER BY rowid`).all()]));
 
@@ -30,6 +30,7 @@ function seed(db, photo, attachment = 'unused') {
     INSERT INTO closing_payments (id,closing_id,source,sequence) VALUES ('pay','cl','LEGACY_PAID',1);
     INSERT INTO closing_payment_ids (closing_id,payment_id) VALUES ('cl','pay');
     INSERT INTO notifications (id,key,rule,severity,closing_id,contract_id,client_id,title,message,created_at,updated_at) VALUES ('n','key','rule','warning','cl','co','c','title','message','2020','2020');
+    INSERT INTO user_notifications (id,user_id,source_key,kind,level,title,message,closing_id,contract_id,client_id,created_at) VALUES ('un','u','src','closing','info','title','message','cl','co','c','2020');
     INSERT INTO audit_events (id,action) VALUES ('audit','create');
     INSERT INTO parts (id,client_id,entry_id,equipment_id,name,cost_cents,created_at,updated_at) VALUES ('p','c','e','eq','Part',1,'2020','2020');
     INSERT INTO holidays (date,name,scope) VALUES ('2030-01-01','Custom','national');

@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 const operational = [
   'part_photos', 'parts', 'closing_payment_ids', 'closing_payments', 'closing_events',
-  'notifications', 'monthly_closings', 'entry_attachments', 'entry_materials',
+  'user_notifications', 'notifications', 'monthly_closings', 'entry_attachments', 'entry_materials',
   'entry_equipments', 'service_entries', 'rate_schedules', 'equipments', 'contracts',
   'clients', 'audit_events'
 ];
