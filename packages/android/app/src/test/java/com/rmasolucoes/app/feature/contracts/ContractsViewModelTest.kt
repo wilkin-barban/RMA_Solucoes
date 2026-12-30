@@ -21,6 +21,7 @@ import com.rmasolucoes.app.core.network.InboxPageDto
 import com.rmasolucoes.app.core.network.LatestReleaseDto
 import com.rmasolucoes.app.core.network.MeDto
 import com.rmasolucoes.app.core.network.MonthSummaryDto
+import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.core.network.RadarDto
 import com.rmasolucoes.app.core.network.RateDto
 import com.rmasolucoes.app.core.network.RateInputDto
@@ -145,6 +146,10 @@ class ContractsViewModelTest {
         var serverRates: List<RateDto> = listOf(
             RateDto("r1", "k1", "2026-12-01", null, "08:00", "18:00", "22:00", 20000, 28600, 33000),
         )
+        val rateGates = mutableMapOf<String, kotlinx.coroutines.CompletableDeferred<Unit>>()
+        val ratesByContract = mutableMapOf<String, List<RateDto>>()
+        val rateFailures = mutableMapOf<String, Exception>()
+        var rateCalls: List<String> = emptyList()
 
         override suspend fun contracts(accessToken: String, clientId: String): List<ContractDto> =
             serverContracts.filter { it.clientId == clientId }
@@ -162,7 +167,12 @@ class ContractsViewModelTest {
             failure?.let { throw it }
         }
 
-        override suspend fun rates(accessToken: String, contractId: String): List<RateDto> = serverRates
+        override suspend fun rates(accessToken: String, contractId: String): List<RateDto> {
+            rateCalls += contractId
+            rateGates[contractId]?.await()
+            rateFailures[contractId]?.let { throw it }
+            return ratesByContract[contractId] ?: serverRates
+        }
 
         override suspend fun createRate(accessToken: String, contractId: String, input: RateInputDto) {
             failure?.let { throw it }
@@ -386,5 +396,61 @@ class ContractsViewModelTest {
         // The refusal is per client: switching the client retires it too.
         vm.onEquipmentClientChange("c2")
         assertNull(vm.uiState.value.equipmentForm?.nameError)
+    }
+
+    private fun rateViewModel(gateway: FakeContractsGateway): ContractRateViewModel {
+        val store = FakeStore().apply {
+            saved = StoredSession(
+                accessToken = "access", refreshToken = "refresh",
+                accessExpiresAtEpochSec = Long.MAX_VALUE / 2,
+                userId = "u1", userName = "Ronaldo Mendes", userEmail = "op@example.com",
+                mfaEnabled = false, sessionExpiresAt = null,
+            )
+        }
+        val session = SessionManager(FakeAuthGateway(), store, "Emulator")
+        return ContractRateViewModel(ContractsRepository(gateway, session))
+    }
+
+    @Test
+    fun `a slow vigencia from the previous contract cannot overwrite the current one`() = runTest {
+        val gateway = FakeContractsGateway().apply {
+            ratesByContract["A"] = listOf(RateDto("ra", "A", "2026-01-01", null, "08:00", "18:00", "22:00", 20000, 28600, 33000))
+            ratesByContract["B"] = listOf(RateDto("rb", "B", "2026-06-01", null, "08:00", "18:00", "22:00", 20000, 28600, 33000))
+        }
+        val gateA = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val gateB = kotlinx.coroutines.CompletableDeferred<Unit>()
+        gateway.rateGates["A"] = gateA
+        gateway.rateGates["B"] = gateB
+        val vm = rateViewModel(gateway)
+        vm.load("A", "2026-12")
+        advanceUntilIdle()
+        vm.load("B", "2026-12")
+        advanceUntilIdle()
+        gateB.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("2026-06-01", vm.vigenteDesde.value)
+        gateA.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("2026-06-01", vm.vigenteDesde.value)
+    }
+
+    @Test
+    fun `a failed vigencia read is not remembered and can be retried`() = runTest {
+        val gateway = FakeContractsGateway().apply {
+            ratesByContract["A"] = listOf(RateDto("ra", "A", "2026-01-01", null, "08:00", "18:00", "22:00", 20000, 28600, 33000))
+            ratesByContract["B"] = listOf(RateDto("rb", "B", "2026-06-01", null, "08:00", "18:00", "22:00", 20000, 28600, 33000))
+            rateFailures["B"] = NetworkException()
+        }
+        val vm = rateViewModel(gateway)
+        vm.load("A", "2026-12")
+        advanceUntilIdle()
+        assertEquals("2026-01-01", vm.vigenteDesde.value)
+        vm.load("B", "2026-12")
+        advanceUntilIdle()
+        assertNull(vm.vigenteDesde.value)
+        gateway.rateFailures.remove("B")
+        vm.load("B", "2026-12")
+        advanceUntilIdle()
+        assertEquals("2026-06-01", vm.vigenteDesde.value)
     }
 }

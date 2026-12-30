@@ -53,6 +53,7 @@ import com.rmasolucoes.app.data.history.HistoryRepository
 import com.rmasolucoes.app.data.session.SessionManager
 import com.rmasolucoes.app.data.session.SessionStore
 import com.rmasolucoes.app.data.session.StoredSession
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -115,11 +116,15 @@ class HistoryViewModelTest {
         var failure: Exception? = null
         var rows: List<HistoryRowDto> = emptyList()
         val queries = mutableListOf<Map<String, String>>()
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val rowsByStatus = mutableMapOf<String, List<HistoryRowDto>>()
 
         override suspend fun history(accessToken: String, query: Map<String, String>): List<HistoryRowDto> {
             failure?.let { throw it }
             queries += query
-            return rows
+            val status = query["paymentStatus"].orEmpty()
+            gates[status]?.await()
+            return rowsByStatus[status] ?: rows
         }
     }
 
@@ -389,5 +394,40 @@ class HistoryViewModelTest {
             "Fechamento 12/2026 · Mercado Bom Dia\nTotal 07h30 · R$ 2.190,00",
             vm.uiState.value.summaryToShare,
         )
+    }
+
+    @Test
+    fun `a filter change shows loading, drops stale rows and a late answer cannot win`() = runTest(dispatcher) {
+        val gateway = FakeHistoryGateway().apply { rows = listOf(row("old")) }
+        val vm = viewModel(gateway)
+        advanceUntilIdle()
+        assertEquals(listOf("old"), vm.uiState.value.rows.map { it.closingId })
+
+        val paidGate = CompletableDeferred<Unit>()
+        val pendingGate = CompletableDeferred<Unit>()
+        gateway.gates["paid"] = paidGate
+        gateway.gates["pending"] = pendingGate
+        gateway.rowsByStatus["paid"] = listOf(row("paid"))
+        gateway.rowsByStatus["pending"] = listOf(row("pending"))
+
+        vm.onPaymentStatusChange("paid")
+        assertTrue(vm.uiState.value.isLoading)
+        assertTrue(vm.uiState.value.rows.isEmpty())
+        advanceUntilIdle()
+
+        vm.onPaymentStatusChange("pending")
+        assertTrue(vm.uiState.value.isLoading)
+        assertTrue(vm.uiState.value.rows.isEmpty())
+        advanceUntilIdle()
+
+        pendingGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("pending"), vm.uiState.value.rows.map { it.closingId })
+        assertEquals(false, vm.uiState.value.isLoading)
+
+        paidGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("pending"), vm.uiState.value.rows.map { it.closingId })
+        assertEquals(false, vm.uiState.value.isLoading)
     }
 }
