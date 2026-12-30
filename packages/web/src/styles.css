@@ -692,6 +692,11 @@ input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: va
    10 characters, a time is 5; neither needs the panel's whole width. */
 .field-date { max-width: 11rem; }
 .field-time { max-width: 8rem; }
+/* The label of a content-sized field still reads over its field, like every
+   other label in the form: a plain label is inline, so a capped field fits
+   beside its text on the same line and the label lands wherever the line
+   leaves it. As a column the text always sits over the field. */
+.field-stack { display: flex; flex-direction: column; }
 /* Santa Clara H5: the radar's collapsed badge — a compact pill where the panel
    would open, never the panel itself over the overview cards. */
 .support-radar-badge { width: auto; display: flex; align-items: center; gap: .5rem; cursor: pointer; font-weight: 600; }
