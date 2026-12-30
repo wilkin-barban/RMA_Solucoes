@@ -1510,7 +1510,7 @@ if (!isMainThread) {
       worker.postMessage({ method: 'POST', url: `/api/closings/${fixture.first}/payment`, headers: fixture.ctx.headers, payload: { amountCents: RATE_CENTS, payerCnpj: FORMATTED_CLIENT_CNPJ, pixReference: 'PIX-FAIL-1' } });
       const response = await pending;
       assert.equal(response.status, 500);
-      assert.equal(response.body.error, 'SQLITE_IOERR');
+      assert.equal(response.body.error, 'internal_error');
       assert.deepEqual(storedState(fixture.ctx.db), before);
       assert.equal(closingRow(fixture.ctx.db, fixture.first).state, 'BILLED');
       assert.deepEqual(storedPayments(fixture.ctx.db, fixture.first), []);

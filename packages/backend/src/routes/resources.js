@@ -269,7 +269,10 @@ export function registerResources(app, { db }) {
       const current = db.prepare('SELECT client_id FROM equipments WHERE id = ?').get(params.data.id);
       if (!current) return missing(reply);
       if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND deleted_at IS NULL').get(parsed.data.clientId)) return missing(reply);
-      if (current.client_id !== parsed.data.clientId && db.prepare('SELECT 1 FROM entry_equipments WHERE equipment_id = ? LIMIT 1').get(params.data.id)) {
+      if (current.client_id !== parsed.data.clientId && (
+        db.prepare('SELECT 1 FROM entry_equipments WHERE equipment_id = ? LIMIT 1').get(params.data.id)
+        || db.prepare('SELECT 1 FROM parts WHERE equipment_id = ? LIMIT 1').get(params.data.id)
+      )) {
         return reply.code(409).send({ error: 'equipment_has_entries', message: 'Este equipamento possui lançamentos vinculados e não pode ser movido para outro cliente. O histórico das visitas precisa ser preservado.' });
       }
       // B3: the rename (or a move into a client that already uses the name) meets
@@ -287,7 +290,8 @@ export function registerResources(app, { db }) {
     api.delete('/equipments/:id', async (request, reply) => {
       const params = idParam.safeParse(request.params);
       if (!params.success) return bad(reply, params.error.issues);
-      if (db.prepare('SELECT 1 FROM entry_equipments WHERE equipment_id = ? LIMIT 1').get(params.data.id)) {
+      if (db.prepare('SELECT 1 FROM entry_equipments WHERE equipment_id = ? LIMIT 1').get(params.data.id)
+        || db.prepare('SELECT 1 FROM parts WHERE equipment_id = ? LIMIT 1').get(params.data.id)) {
         return reply.code(409).send({ error: 'equipment_has_entries', message: 'Este equipamento possui lançamentos vinculados e não pode ser excluído. O histórico das visitas precisa ser preservado.' });
       }
       return db.prepare('DELETE FROM equipments WHERE id = ?').run(params.data.id).changes ? reply.code(204).send() : missing(reply);

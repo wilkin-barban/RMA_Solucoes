@@ -64,7 +64,13 @@ export function registerAttachments(app, { db, config }) {
       if (!params.success) return reply.code(400).send({ error: 'invalid_request', issues: params.error.issues });
       const row = db.prepare('SELECT * FROM entry_attachments WHERE id = ? AND entry_id = ?').get(params.data.attachmentId, params.data.id);
       if (!row) return reply.code(404).send({ error: 'not_found' });
-      return reply.header('Content-Type', row.content_type).header('Content-Disposition', `inline; filename="${row.filename}"`).send(await readFile(row.stored_path));
+      let buffer;
+      try { buffer = await readFile(row.stored_path); }
+      catch (error) {
+        if (error?.code === 'ENOENT') return reply.code(404).send({ error: 'not_found' });
+        throw error;
+      }
+      return reply.header('Content-Type', row.content_type).header('Content-Disposition', `inline; filename="${row.filename}"`).send(buffer);
     });
 
     api.delete('/entries/:id/attachments/:attachmentId', async (request, reply) => {

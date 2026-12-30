@@ -31,7 +31,18 @@ export function buildApp({ config = loadConfig(), db, audit, supportFetch = glob
   app.setErrorHandler((error, request, reply) => {
     const statusCode = error.statusCode ?? 500;
     const exposed = statusCode < 500 || error.exposeDetail === true;
-    const body = { error: error.code ?? 'internal_error', message: exposed ? error.message : 'Erro interno. Tente novamente ou entre em contato com o suporte.' };
+    const integrityMessage = String(error.message ?? '');
+    const integrityConflict = error.code === 'SQLITE_CONSTRAINT_FOREIGNKEY'
+      || error.code === 'SQLITE_CONSTRAINT_UNIQUE'
+      || error.code === 'SQLITE_CONSTRAINT_PRIMARYKEY'
+      || (error.code === 'SQLITE_CONSTRAINT_TRIGGER' && (integrityMessage.includes('part_client_mismatch') || integrityMessage.includes('cnpj_already_used')));
+    const invalidInput = error.code === 'SQLITE_CONSTRAINT_CHECK' || error.code === 'SQLITE_CONSTRAINT_NOTNULL';
+    if (statusCode >= 500 && !exposed && (integrityConflict || invalidInput)) {
+      return reply.code(invalidInput ? 400 : 409).send(invalidInput
+        ? { error: 'invalid_request', message: 'Dados inválidos para a operação.' }
+        : { error: 'conflict', message: 'A operação não pôde ser concluída porque o registro está vinculado a outros dados.' });
+    }
+    const body = exposed ? { error: error.code ?? 'internal_error', message: error.message } : { error: 'internal_error', message: 'Erro interno. Tente novamente ou entre em contato com o suporte.' };
     if (exposed && error.detail != null) body.detail = error.detail;
     if (exposed && (error.issues ?? error.validation) != null) body.issues = error.issues ?? error.validation;
     return reply.code(statusCode).send(body);

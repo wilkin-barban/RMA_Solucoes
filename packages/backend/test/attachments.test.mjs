@@ -237,3 +237,22 @@ test('attachment delete racing a closing never removes evidence from a closed mo
     rmSync(config.photosDir, { recursive: true, force: true });
   }
 });
+
+test('an attachment whose stored file is missing answers not_found instead of 500', async () => {
+  const { app, db, headers, contractId } = await setup();
+  try {
+    const boundary = '----rma-missing-file';
+    const entry = await app.inject({ method: 'POST', url: '/api/entries', headers, payload: entryPayload({ contractId }) });
+    const entryId = entry.json().id;
+    const created = await app.inject({
+      method: 'POST', url: `/api/entries/${entryId}/attachments`, headers: { ...headers, 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: uploadPayload(boundary, pngBytes)
+    });
+    assert.equal(created.statusCode, 201, created.body);
+    const row = db.prepare('SELECT stored_path FROM entry_attachments WHERE id = ?').get(created.json().id);
+    rmSync(row.stored_path, { force: true });
+    const fetched = await app.inject({ method: 'GET', url: `/api/entries/${entryId}/attachments/${created.json().id}`, headers });
+    assert.equal(fetched.statusCode, 404, fetched.body);
+    assert.equal(fetched.json().error, 'not_found');
+  } finally { await app.close(); rmSync(config.photosDir, { recursive: true, force: true }); }
+});
