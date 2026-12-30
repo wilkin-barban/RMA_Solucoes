@@ -344,24 +344,23 @@ export function registerParts(app, { db, config }) {
     api.delete('/parts/:id/photos/:photoId', async (request, reply) => {
       const params = photoParam.safeParse(request.params);
       if (!params.success) return bad(reply, params.error.issues);
-      const row = db.prepare('SELECT ph.*, e.contract_id, e.date FROM part_photos ph JOIN parts p ON p.id = ph.part_id JOIN service_entries e ON e.id = p.entry_id WHERE ph.id = ? AND ph.part_id = ?').get(params.data.photoId, params.data.id);
-      if (!row) return reply.code(404).send({ error: 'not_found' });
-      if (monthClosed(db, row.contract_id, row.date)) return reply.code(409).send({ error: 'closing_closed' });
-      // The file is removed before the row: if the unlink fails the row survives and the
-      // operator can retry, instead of keeping an unreferenced private file on disk.
-      try { await rm(row.stored_path); }
-      catch (error) {
-        if (error?.code === 'ENOENT') { /* file already gone: the row is safe to delete */ }
-        else return reply.code(500).send({ error: 'photo_delete_failed' });
-      }
       const outcome = db.transaction(() => {
+        const row = db.prepare('SELECT ph.*, e.contract_id, e.date FROM part_photos ph JOIN parts p ON p.id = ph.part_id JOIN service_entries e ON e.id = p.entry_id WHERE ph.id = ? AND ph.part_id = ?').get(params.data.photoId, params.data.id);
+        if (!row) return { status: 404, body: { error: 'not_found' } };
+        if (monthClosed(db, row.contract_id, row.date)) return { status: 409, body: { error: 'closing_closed' } };
         const removed = db.prepare('DELETE FROM part_photos WHERE id = ? AND part_id = ?').run(params.data.photoId, params.data.id);
         if (!removed.changes) return { status: 404, body: { error: 'not_found' } };
         audit(db, request, 'part.photo_deleted', params.data.id);
-        return { status: 204 };
+        return { status: 204, storedPath: row.stored_path, id: row.id };
       }).immediate();
-      if (outcome.status === 204) return reply.code(204).send();
-      return reply.code(outcome.status).send(outcome.body);
+      if (outcome.status !== 204) return reply.code(outcome.status).send(outcome.body);
+      // The row is gone only after the commit; removing the file afterwards keeps a failed
+      // transaction from leaving a listed photo with no bytes (an unlink failure is logged).
+      try { await rm(outcome.storedPath); }
+      catch (error) {
+        if (error?.code !== 'ENOENT') request.log.error({ err: error, photoId: outcome.id }, 'part photo stored file removal failed after commit');
+      }
+      return reply.code(204).send();
     });
   }, { prefix: '/api' });
 }

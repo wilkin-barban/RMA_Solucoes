@@ -939,14 +939,13 @@ const document = {
     delete: {
       operationId: 'deletePartPhoto',
       summary: 'Delete a part photo',
-      description: 'A month whose closing already left DRAFT refuses the write (409 closing_closed).',
+      description: 'The row is deleted in an IMMEDIATE transaction that revalidates the closing; a month whose closing already left DRAFT refuses the write (409 closing_closed). The stored file is removed after the commit; a failed unlink is logged while the row stays deleted.',
       responses: {
         204: { description: 'Photo deleted' },
         400: { description: 'invalid_request: an id is not a UUID' },
         401: { description: 'unauthorized' },
         404: { description: 'not_found' },
-        409: { description: 'closing_closed' },
-        500: { description: 'photo_delete_failed: the stored file could not be removed' }
+        409: { description: 'closing_closed' }
       }
     }
   },
