@@ -160,8 +160,8 @@ private fun InvoiceForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
         // amount in the app — never free pt-BR text again (H1 sweep).
         MaskedMoneyField(
             label = "Total da fatura (R$)",
-            value = draft.totalText,
-            onValueChange = { viewModel.updateInvoiceDraft(draft.copy(totalText = it)) },
+            value = form.invoiceTotalField,
+            onValueChange = viewModel::onInvoiceTotalChange,
             enabled = !form.isSaving,
             supportingText = "Se ficar abaixo do total apurado (${data?.let { BrFormat.brl(it.totalCents) } ?: ""}), " +
                 "o fechamento não pode ser faturado nem pago. Acima, a fatura é o documento oficial.",
@@ -320,8 +320,8 @@ private fun PaymentForm(state: ClosingsUiState, viewModel: ClosingsViewModel) {
         // amount in the app — never free pt-BR text again (H1 sweep).
         MaskedMoneyField(
             label = "Valor recebido (R$)",
-            value = draft.amountText,
-            onValueChange = { viewModel.updatePaymentDraft(draft.copy(amountText = it)) },
+            value = form.paymentAmountField,
+            onValueChange = viewModel::onPaymentAmountChange,
             enabled = !form.isSaving,
         )
         Spacer(Modifier.height(10.dp))

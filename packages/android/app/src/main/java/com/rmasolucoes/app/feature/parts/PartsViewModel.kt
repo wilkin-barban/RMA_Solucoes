@@ -1,6 +1,8 @@
 package com.rmasolucoes.app.feature.parts
 
 import android.content.Context
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +14,7 @@ import com.rmasolucoes.app.core.network.EquipmentDto
 import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.core.network.PartApiException
 import com.rmasolucoes.app.core.network.PartErrorMessages
+import com.rmasolucoes.app.data.contracts.ContractFormLogic
 import com.rmasolucoes.app.data.entries.EntriesRepository
 import com.rmasolucoes.app.data.parts.EntryPartsData
 import com.rmasolucoes.app.data.parts.PartDraft
@@ -35,6 +38,13 @@ import javax.inject.Inject
 
 data class PartFormState(
     val draft: PartDraft,
+    /**
+     * The cost field's own value, cursor and all, living in the form
+     * state like the contract money fields: a copy remembered inside the
+     * composable desynced from Gboard's composition and interleaved the
+     * digits. [PartDraft.costText] stays its text, for the form logic.
+     */
+    val costField: TextFieldValue = TextFieldValue(""),
     val alert: AlertContent? = null,
     val isSaving: Boolean = false,
 )
@@ -159,13 +169,39 @@ class PartsViewModel @Inject constructor(
     fun startNewPart() {
         if (!writable()) return
         val draft = PartFormLogic.blankDraft(_uiState.value.equipments.map { it.id })
-        _uiState.update { it.copy(form = PartFormState(draft = draft), actionError = null) }
+        _uiState.update {
+            it.copy(form = PartFormState(draft = draft, costField = costFieldOf(draft)), actionError = null)
+        }
     }
 
     fun startEditPart(item: PartWithPhotos) {
         if (!writable()) return
+        val draft = PartFormLogic.draftFrom(item.part)
         _uiState.update {
-            it.copy(form = PartFormState(draft = PartFormLogic.draftFrom(item.part)), actionError = null)
+            it.copy(form = PartFormState(draft = draft, costField = costFieldOf(draft)), actionError = null)
+        }
+    }
+
+    private fun costFieldOf(draft: PartDraft): TextFieldValue =
+        TextFieldValue(draft.costText, TextRange(draft.costText.length))
+
+    /**
+     * The part cost typed: the money mask runs here, in the ViewModel,
+     * like the contract money handlers — the field value (text and
+     * selection) lives in the form state, so the IME's composition can
+     * never desync from a copy remembered inside the composable.
+     */
+    fun onCostChange(value: TextFieldValue) {
+        _uiState.update { current ->
+            val form = current.form ?: return@update current
+            val masked = ContractFormLogic.maskMoneyWithCursor(value.text, value.selection.end)
+            current.copy(
+                form = form.copy(
+                    draft = form.draft.copy(costText = masked.text),
+                    costField = masked,
+                    alert = null,
+                ),
+            )
         }
     }
 

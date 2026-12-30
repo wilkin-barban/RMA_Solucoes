@@ -941,26 +941,35 @@ internal fun MaskedDateField(
  * typed the same way (auditoria Android 30/12/2026, H1: the part cost used
  * to be free pt-BR text read as reais, so the habit this mask teaches —
  * typing 18000 for R$ 180,00 — silently recorded R$ 18.000,00 there).
+ *
+ * Bound straight to the caller's [TextFieldValue] — the wiring the
+ * contract money fields use — never to a copy remembered inside the
+ * composable: that local copy desynced from Gboard's composition, the
+ * cursor landing behind the last digit so the next digits interleaved
+ * («12000» typed, «2.000,01» shown; candidata 1.2.9, pasada visual
+ * 30/12/2026), while the same mask fed from the ViewModel's state stayed
+ * exact under the same keyboard. The mask itself never changed: each
+ * ViewModel's change handler re-derives the text and the selection from
+ * the digits typed, exactly like the contract handlers.
  */
 @Composable
 internal fun MaskedMoneyField(
     label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
     enabled: Boolean = true,
     supportingText: String? = null,
 ) {
-    MaskedField(
-        label = label,
+    OutlinedTextField(
         value = value,
-        placeholder = "0,00",
-        mask = { text, cursor ->
-            val masked = ContractFormLogic.maskMoneyWithCursor(text, cursor)
-            EntryFormLogic.MaskedText(masked.text, masked.selection.start)
-        },
         onValueChange = onValueChange,
+        label = { Text(label) },
+        placeholder = { Text("0,00") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
         enabled = enabled,
-        supportingText = supportingText,
+        supportingText = supportingText?.let { text -> { Text(text) } },
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
