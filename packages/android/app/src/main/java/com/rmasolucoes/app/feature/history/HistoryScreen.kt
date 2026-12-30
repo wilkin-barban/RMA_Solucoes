@@ -2,6 +2,7 @@ package com.rmasolucoes.app.feature.history
 
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -33,6 +37,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -253,6 +260,13 @@ fun HistoryScreen(
 @Composable
 private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
     val filters = state.filters
+    // Collapsed until asked (auditoria Android 30/12/2026, H6): the panel
+    // used to take ~75% of the first screen before the first result. It
+    // opens already expanded when a filter is active, so what is
+    // filtering the list is never hidden.
+    var expanded by remember {
+        mutableStateOf(!filters.isBlank || state.clientFilterLabel != null)
+    }
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -263,6 +277,32 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Filtros",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!filters.isBlank || state.clientFilterLabel != null) {
+                    Text(
+                        text = "ativos",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "Recolher filtros" else "Expandir filtros",
+                )
+            }
+            if (expanded) {
             OutlinedTextField(
                 value = filters.client,
                 onValueChange = viewModel::onClientTextChange,
@@ -362,6 +402,7 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
 
             if (!filters.isBlank || state.clientFilterLabel != null) {
                 CardActionButton(onClick = viewModel::clearFilters) { Text("Limpar filtros") }
+            }
             }
         }
     }

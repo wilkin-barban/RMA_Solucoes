@@ -74,6 +74,7 @@ fun DashboardScreen(
     onOpenInbox: () -> Unit,
     onOpenLancamentos: () -> Unit,
     onOpenFechamento: () -> Unit,
+    onOpenClient: (String) -> Unit = {},
     onOpenClientWizard: () -> Unit = {},
     onOpenEntryWizard: () -> Unit = {},
     onOpenClosingWizard: () -> Unit = {},
@@ -281,9 +282,14 @@ fun DashboardScreen(
                                             .background(MaterialTheme.colorScheme.outlineVariant),
                                     )
                                 }
+                                // A client row opens the client's ficha,
+                                // like everywhere else a client is listed
+                                // (auditoria Android 30/12/2026, H6): the
+                                // rows looked like cards but went nowhere.
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clickable { onOpenClient(client.clientId) }
                                         .padding(vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {

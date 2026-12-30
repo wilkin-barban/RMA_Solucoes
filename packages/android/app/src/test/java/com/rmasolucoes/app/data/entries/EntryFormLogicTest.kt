@@ -109,6 +109,38 @@ class EntryFormLogicTest {
     }
 
     @Test
+    fun equalStartAndEndIsAValidationErrorFromTheStart() {
+        // H5 (auditoria Android 30/12/2026): never a «24 h» confirmation —
+        // the form names the error in the server's own words before any
+        // dialog, exactly what equal_start_end answers after two wasted
+        // confirmations today.
+        val draft = EntryDraft(dateBr = "02/12/2026", start = "08:00", end = "08:00")
+        assertEquals(
+            "O início e o fim da visita são o mesmo horário (08:00).",
+            EntryFormLogic.validationError(draft, fixedMonthly = false),
+        )
+        assertNull(EntryFormLogic.toInput(draft, "ct-1", fixedMonthly = false))
+        // A real night shift keeps validating: different times, wrapping
+        // past midnight, are not the error.
+        val night = EntryDraft(dateBr = "02/12/2026", start = "22:00", end = "06:00")
+        assertNull(EntryFormLogic.validationError(night, fixedMonthly = false))
+        // An absence has no window to compare.
+        val absence = EntryDraft(dateBr = "02/12/2026", attendance = "ABSENCE", start = "", end = "")
+        assertNull(EntryFormLogic.validationError(absence, fixedMonthly = false))
+    }
+
+    @Test
+    fun treatmentErrorStandsAloneForTheInlineMessage() {
+        val fixed = EntryDraft(dateBr = "02/12/2026")
+        assertEquals(
+            "Selecione se o atendimento está incluído na mensalidade ou é extra.",
+            EntryFormLogic.treatmentError(fixed, fixedMonthly = true),
+        )
+        assertNull(EntryFormLogic.treatmentError(fixed.copy(chargeTreatment = "INCLUDED"), fixedMonthly = true))
+        assertNull(EntryFormLogic.treatmentError(fixed, fixedMonthly = false))
+    }
+
+    @Test
     fun inputCarriesExplicitMealMinutesOnlyWhenTyped() {
         val draft = EntryDraft(
             dateBr = "02/12/2026", start = "22:00", end = "02:00",

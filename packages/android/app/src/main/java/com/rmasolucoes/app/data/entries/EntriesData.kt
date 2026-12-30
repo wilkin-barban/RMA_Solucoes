@@ -289,10 +289,17 @@ object EntryFormLogic {
                 }
                 return "Informe $which do atendimento em HH:MM, de 00:00 a 23:59."
             }
+            // Equal start and end is an error from the start, in the
+            // server's own words (auditoria Android 30/12/2026, H5): the
+            // server refuses it with equal_start_end, so it must never
+            // reach the long-visit confirmation as a «24 h» visit the
+            // operator could «Salvar mesmo assim». A real night shift
+            // (22:00–06:00) has different times and is untouched.
+            if (draft.start.trim() == draft.end.trim()) {
+                return "O início e o fim da visita são o mesmo horário (${draft.start.trim()})."
+            }
         }
-        if (fixedMonthly && draft.chargeTreatment.isNullOrBlank()) {
-            return "Selecione se o atendimento está incluído na mensalidade ou é extra."
-        }
+        treatmentError(draft, fixedMonthly)?.let { return it }
         if (draft.lunch && draft.lunchMinutesText.isNotBlank() && draft.lunchMinutesText.trim().toIntOrNull() == null) {
             return "Informe a duração do almoço em minutos, por exemplo 60."
         }
@@ -301,6 +308,17 @@ object EntryFormLogic {
         }
         return null
     }
+
+    /**
+     * The charge-treatment error alone, so the form can also print it
+     * beside its own control: the save alert sits by the button, far
+     * below the «Tratamento da cobrança» chips (auditoria Android
+     * 30/12/2026, H6).
+     */
+    fun treatmentError(draft: EntryDraft, fixedMonthly: Boolean): String? =
+        if (fixedMonthly && draft.chargeTreatment.isNullOrBlank()) {
+            "Selecione se o atendimento está incluído na mensalidade ou é extra."
+        } else null
 
     /** Builds the strict server input; null when the draft is not sendable. */
     fun toInput(draft: EntryDraft, contractId: String, fixedMonthly: Boolean): EntryInputDto? {

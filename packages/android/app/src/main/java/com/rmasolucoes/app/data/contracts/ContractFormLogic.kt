@@ -472,4 +472,30 @@ object RateFormLogic {
             rate.effectiveFrom <= monthEnd && (rate.effectiveTo == null || rate.effectiveTo >= monthStart)
         }.maxByOrNull { it.effectiveFrom }
     }
+
+    /**
+     * The contract card's vigência line, worded by the vigência's real
+     * state on [todayIso] (auditoria Android 30/12/2026, H6): «Vigência
+     * atual desde…» only while one is actually in force — an encerrada
+     * reads «Última vigência: X a Y» and a future one «Vigência a partir
+     * de…». Null when the contract has no vigência at all.
+     */
+    fun currentRateLine(rates: List<RateDto>, todayIso: String): String? {
+        val valid = rates.filter { it.effectiveFrom.isNotBlank() }
+        if (valid.isEmpty()) return null
+        rateCoveringDate(valid, todayIso)?.let { covering ->
+            return "Vigência atual desde ${EntryFormLogic.formatDateBr(covering.effectiveFrom)}"
+        }
+        val past = valid.filter { it.effectiveFrom <= todayIso }.maxByOrNull { it.effectiveFrom }
+        if (past != null) {
+            val end = past.effectiveTo
+            return if (end != null) {
+                "Última vigência: ${EntryFormLogic.formatDateBr(past.effectiveFrom)} a ${EntryFormLogic.formatDateBr(end)}"
+            } else {
+                "Vigência atual desde ${EntryFormLogic.formatDateBr(past.effectiveFrom)}"
+            }
+        }
+        val next = valid.minByOrNull { it.effectiveFrom } ?: return null
+        return "Vigência a partir de ${EntryFormLogic.formatDateBr(next.effectiveFrom)}"
+    }
 }

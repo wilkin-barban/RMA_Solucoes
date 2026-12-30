@@ -325,6 +325,9 @@ private fun SignedInShell(
                             restoreState = true
                         }
                     },
+                    onOpenClient = { clientId ->
+                        navController.navigate("clientes/$clientId")
+                    },
                     onOpenClientWizard = { navController.navigate(ROUTE_ASSISTENTE_CLIENTE) },
                     onOpenEntryWizard = { navController.navigate(ROUTE_ASSISTENTE_LANCAMENTO) },
                     onOpenClosingWizard = { navController.navigate(ROUTE_ASSISTENTE_FECHAMENTO) },
