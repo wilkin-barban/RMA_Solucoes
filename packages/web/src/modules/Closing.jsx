@@ -293,7 +293,7 @@ export default function Closing({ shared }) {
           <HelpButton moduleId="closing" />
         </div>
       </div>
-      <Scope shared={scopeShared} />
+      <Scope shared={scopeShared} disabled={paymentLocked} describedBy={paymentLocked ? 'closing-payment-locked' : undefined} />
       {paymentLocked && <p id="closing-payment-locked" className="mb-4 inline-message inline-message--warn" role="status">Há um pagamento pendente ou não confirmado neste fechamento. Conclua, reenvie ou verifique a situação antes de trocar cliente, contrato ou mês, reabrir ou avançar.</p>}
       {progress && <p id="closing-progress" className="mb-4 inline-message inline-message--info" role="status">{progress}</p>}
       {!summary && !error && !progress && month && <Loading />}

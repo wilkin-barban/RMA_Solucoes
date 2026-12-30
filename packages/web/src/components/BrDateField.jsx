@@ -11,7 +11,7 @@ import { dateInputBR, maskDateBR, monthInputBR, maskMonthBR, parseDateBR, parseM
  *
  * `notice` is rendered beside the field when the operator leaves an impossible date, so the refusal
  * is visible where the value was typed. `onBlur` stays free for the caller. */
-export default function BrDateField({ kind = 'date', id, label, value, required = true, labelClassName = 'text-xs text-muted', inputClassName = 'field mt-1 tabular', onChange, onBlur }) {
+export default function BrDateField({ kind = 'date', id, label, value, required = true, disabled = false, describedBy, labelClassName = 'text-xs text-muted', inputClassName = 'field mt-1 tabular', onChange, onBlur }) {
   // One field, two readings: a full date and a month scope share the same behaviour, so they cannot
   // drift apart. The month reading exists because a native month control prints in browser language.
   const month = kind === 'month';
@@ -64,6 +64,8 @@ export default function BrDateField({ kind = 'date', id, label, value, required 
         autoComplete="off"
         placeholder={placeholder}
         required={required}
+        disabled={disabled}
+        aria-describedby={describedBy}
         value={draft}
         onChange={event => change(event.currentTarget.value)}
         onPaste={month ? pasteMonth : undefined}
