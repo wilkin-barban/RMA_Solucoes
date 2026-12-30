@@ -71,9 +71,21 @@ export function summarizeMonth(db, contractId, month) {
   const entries = db.prepare(`SELECT * FROM service_entries WHERE contract_id = ? AND date >= ? AND date <= ?
     ORDER BY date, created_at, id`).all(contractId, `${month}-01`, `${month}-31`);
   const calculated = entries.map(entry => ({ id: entry.id, date: entry.date, start: entry.start_time, end: entry.end_time, attendance: entry.attendance, ...calculateEntry(db, contractId, entry) }));
-  const terms = contract.contract_type === 'FIXED_MONTHLY' ? { billingMode: 'HOURLY_FROM_FIRST_VISIT', retainerFeeCents: 0 } : { billingMode: contract.billing_mode, retainerFeeCents: contract.retainer_fee_cents };
+  // The month's fee (the fixed mensalidade, or the retainer's abono) is money
+  // of the month only when a vigência covers some day of it: a contract whose
+  // vigência has not started yet, or has already ended, bills no fee for the
+  // month — the Android audit of 30/12/2026 (H2) found December presenting a
+  // R$ 1.500,00 «Total do mês» for a contract encerrado in October, and the
+  // Dashboard summing it. A vigência that covers part of the month carries
+  // the whole fee: the system has no prorating. The breakdown reports the
+  // same zero, so every client's composition (fee + visits + parts) keeps
+  // reconciling with the total.
+  const feeApplies = db.prepare(`SELECT 1 AS covered FROM rate_schedules WHERE contract_id = ?
+    AND effective_from <= ? AND (effective_to IS NULL OR effective_to >= ?) LIMIT 1`)
+    .get(contractId, `${month}-31`, `${month}-01`) != null;
+  const terms = contract.contract_type === 'FIXED_MONTHLY' ? { billingMode: 'HOURLY_FROM_FIRST_VISIT', retainerFeeCents: 0 } : { billingMode: contract.billing_mode, retainerFeeCents: feeApplies ? contract.retainer_fee_cents : 0 };
   const totals = summarizeVisits(calculated.map(({ normalMinutes, extraMinutes, specialMinutes, totalMinutes, amountCents }) => ({ normalMinutes, extraMinutes, specialMinutes, totalMinutes, amountCents })), terms);
-  if (contract.contract_type === 'FIXED_MONTHLY') totals.amountCents += contract.monthly_fee_cents;
+  if (contract.contract_type === 'FIXED_MONTHLY' && feeApplies) totals.amountCents += contract.monthly_fee_cents;
   const parts = db.prepare(`SELECT p.id, p.entry_id AS entryId, p.equipment_id AS equipmentId, p.name, p.cost_cents AS costCents
     FROM parts p JOIN service_entries e ON e.id = p.entry_id WHERE e.contract_id = ? AND e.date >= ? AND e.date <= ? ORDER BY e.date, p.created_at, p.id`).all(contractId, `${month}-01`, `${month}-31`);
   const partsTotalCents = parts.reduce((sum, part) => sum + part.costCents, 0);
@@ -97,8 +109,8 @@ export function summarizeMonth(db, contractId, month) {
   }));
   // Bands are rounded once per month; totals and visits are authoritative because
   // their per-visit rounding can make the sum of band amounts differ.
-  const breakdown = { modality: contract.contract_type === 'FIXED_MONTHLY' ? 'FIXED_MONTHLY' : contract.billing_mode, retainerFeeCents: contract.contract_type === 'FIXED_MONTHLY' ? 0 : contract.retainer_fee_cents,
-    ...(contract.contract_type === 'FIXED_MONTHLY' ? { fixedFeeCents: contract.monthly_fee_cents } : {}),
+  const breakdown = { modality: contract.contract_type === 'FIXED_MONTHLY' ? 'FIXED_MONTHLY' : contract.billing_mode, retainerFeeCents: contract.contract_type === 'FIXED_MONTHLY' ? 0 : (feeApplies ? contract.retainer_fee_cents : 0),
+    ...(contract.contract_type === 'FIXED_MONTHLY' ? { fixedFeeCents: feeApplies ? contract.monthly_fee_cents : 0 } : {}),
     includedVisits: contract.included_visits, includedUsed: calculated.filter(v => v.included).length,
     workedMinutes: calculated.reduce((sum, visit) => sum + (visit.workedMinutes ?? 0), 0),
     excessVisits: calculated.filter(v => v.attendance === 'BILLED' && !v.included).length,

@@ -172,7 +172,7 @@ class HistoryRepositoryTest {
 
     private fun repository(gateway: FakeHistoryGateway, cache: FakeCache): HistoryRepository {
         val session = sessionManager()
-        val entries = EntriesRepository(FakeEntriesGateway(), FakeDashboardGateway(), session, FakeEntriesCache())
+        val entries = EntriesRepository(FakeEntriesGateway(), FakeDashboardGateway(), ContractsRepository(FakeContractsGateway(), session), session, FakeEntriesCache())
         val contracts = ContractsRepository(FakeContractsGateway(), session)
         val repo = HistoryRepository(gateway, entries, contracts, session, cache)
         repo.now = { Instant.parse("2026-12-20T12:00:00Z") }

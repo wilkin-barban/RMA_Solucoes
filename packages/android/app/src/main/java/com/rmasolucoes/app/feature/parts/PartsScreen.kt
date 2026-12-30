@@ -24,7 +24,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -59,7 +58,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -79,6 +77,7 @@ import com.rmasolucoes.app.data.parts.PartWithPhotos
 import com.rmasolucoes.app.data.parts.PartsFabLogic
 import com.rmasolucoes.app.data.parts.QueuedPhoto
 import com.rmasolucoes.app.data.parts.QueuedPhotoState
+import com.rmasolucoes.app.feature.entries.MaskedMoneyField
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.AppAlertKind
@@ -818,16 +817,13 @@ private fun PartFormContent(
         }
         Spacer(Modifier.height(12.dp))
 
-        OutlinedTextField(
+        // The app's one money mask (digits are cents), like every other
+        // amount in the app — never free pt-BR text again (H1).
+        MaskedMoneyField(
+            label = "Custo (R$)",
             value = draft.costText,
-            onValueChange = { value ->
-                update { it.copy(costText = value.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(14)) }
-            },
-            label = { Text("Custo (R$)") },
-            placeholder = { Text("99,90") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            onValueChange = { value -> update { it.copy(costText = value) } },
+            enabled = !form.isSaving,
         )
         Spacer(Modifier.height(12.dp))
 

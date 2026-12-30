@@ -4,6 +4,14 @@ import com.rmasolucoes.app.core.network.AuthGateway
 import com.rmasolucoes.app.core.network.AuthResponseDto
 import com.rmasolucoes.app.core.network.ClientDto
 import com.rmasolucoes.app.core.network.ContractDto
+import com.rmasolucoes.app.core.network.ContractInputDto
+import com.rmasolucoes.app.core.network.ContractsGateway
+import com.rmasolucoes.app.core.network.ContractUpdateDto
+import com.rmasolucoes.app.core.network.EquipmentInputDto
+import com.rmasolucoes.app.core.network.EquipmentListItemDto
+import com.rmasolucoes.app.core.network.RateDto
+import com.rmasolucoes.app.core.network.RateInputDto
+import com.rmasolucoes.app.core.network.RateUpdateDto
 import com.rmasolucoes.app.core.network.DashboardGateway
 import com.rmasolucoes.app.core.network.EntriesGateway
 import com.rmasolucoes.app.core.network.EntryAttachmentDto
@@ -19,6 +27,7 @@ import com.rmasolucoes.app.core.network.MeDto
 import com.rmasolucoes.app.core.network.MonthSummaryDto
 import com.rmasolucoes.app.core.network.NetworkException
 import com.rmasolucoes.app.core.network.RadarDto
+import com.rmasolucoes.app.data.contracts.ContractsRepository
 import com.rmasolucoes.app.data.entries.EntriesCacheStore
 import com.rmasolucoes.app.data.entries.EntriesMonthData
 import com.rmasolucoes.app.data.entries.EntriesRepository
@@ -172,6 +181,26 @@ class EntriesViewModelTest {
         )
     }
 
+
+    /** Vigências for the contexts H3 reads (auditoria Android 30/12/2026): empty unless a test says otherwise. */
+    private class FakeContractsGateway(
+        var ratesByContract: Map<String, List<RateDto>> = emptyMap(),
+    ) : ContractsGateway {
+        override suspend fun contracts(accessToken: String, clientId: String): List<ContractDto> = emptyList()
+        override suspend fun createContract(accessToken: String, input: ContractInputDto) = Unit
+        override suspend fun updateContract(accessToken: String, contractId: String, input: ContractUpdateDto) = Unit
+        override suspend fun deleteContract(accessToken: String, contractId: String) = Unit
+        override suspend fun rates(accessToken: String, contractId: String): List<RateDto> =
+            ratesByContract[contractId] ?: emptyList()
+        override suspend fun createRate(accessToken: String, contractId: String, input: RateInputDto) = Unit
+        override suspend fun updateRate(accessToken: String, contractId: String, rateId: String, input: RateUpdateDto) = Unit
+        override suspend fun deleteRate(accessToken: String, contractId: String, rateId: String) = Unit
+        override suspend fun equipments(accessToken: String, clientId: String): List<EquipmentListItemDto> = emptyList()
+        override suspend fun createEquipment(accessToken: String, input: EquipmentInputDto) = Unit
+        override suspend fun updateEquipment(accessToken: String, equipmentId: String, input: EquipmentInputDto) = Unit
+        override suspend fun deleteEquipment(accessToken: String, equipmentId: String) = Unit
+    }
+
     private class FakeEntriesCache : EntriesCacheStore {
         override suspend fun save(key: String, data: EntriesMonthData, savedAtEpochMs: Long) {}
         override suspend fun load(key: String): Pair<EntriesMonthData, Long>? = null
@@ -188,7 +217,7 @@ class EntriesViewModelTest {
             )
         }
         val session = SessionManager(FakeAuthGateway(), store, "Emulator")
-        val entries = EntriesRepository(FakeEntriesGateway(), dashboard, session, FakeEntriesCache())
+        val entries = EntriesRepository(FakeEntriesGateway(), dashboard, ContractsRepository(FakeContractsGateway(), session), session, FakeEntriesCache())
         return EntriesViewModel(entries, session)
     }
 
@@ -202,7 +231,7 @@ class EntriesViewModelTest {
             )
         }
         val session = SessionManager(FakeAuthGateway(), store, "Emulator")
-        val repository = EntriesRepository(entries, dashboard, session, FakeEntriesCache())
+        val repository = EntriesRepository(entries, dashboard, ContractsRepository(FakeContractsGateway(), session), session, FakeEntriesCache())
         return EntriesViewModel(repository, session)
     }
 
