@@ -168,3 +168,25 @@ test('a load started during a pending dismissal cannot restore it afterwards', a
     assert.equal(container.textContent.includes('Pagamento atrasado'), false, 'a load started during the dismissal cannot restore it');
   } finally { await act(async () => root.unmount()); container.remove(); globalThis.fetch = original; }
 });
+
+test('every notification action names its record for assistive technology', async () => {
+  const original = globalThis.fetch;
+  setSession({ accessToken: 'test-token' });
+  const list = [...items];
+  globalThis.fetch = async (url, options = {}) => {
+    if (url.endsWith('/notifications/refresh')) return json({ refreshed: list.length });
+    if (url.includes('/notifications/') && options.method === 'PATCH') return json({ ...items[0] });
+    if (url.includes('/notifications')) return json(list);
+    return json([], 404);
+  };
+  const container = document.createElement('div'); document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(React.createElement(NotificationCenter, { onOpenClosing: () => {} })); }); await settle();
+    await act(async () => { container.querySelector('button[aria-label^="Notificações"]').click(); }); await settle();
+    const names = target => [...container.querySelectorAll(`[data-support-target="${target}"]`)].map(button => button.getAttribute('aria-label'));
+    assert.deepEqual(names('global-notification-closing'), [`Abrir fechamento: ${items[0].title}`]);
+    assert.deepEqual(names('global-notification-contract'), [`Abrir contrato: ${items[1].title}`]);
+    assert.deepEqual(names('global-dismiss-notification'), [`Dispensar: ${items[0].title}`, `Dispensar: ${items[1].title}`]);
+  } finally { await act(async () => root.unmount()); container.remove(); globalThis.fetch = original; }
+});

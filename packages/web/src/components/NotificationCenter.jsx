@@ -91,9 +91,9 @@ export default function NotificationCenter({ onOpenClosing }) {
             </div>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
-            {item.closingId && <button data-support-target="global-notification-closing" type="button" className="btn text-xs" onClick={() => { onOpenClosing?.(item); setOpen(false); }}>Abrir fechamento</button>}
-            {!item.closingId && item.contractId && <button data-support-target="global-notification-contract" type="button" className="btn text-xs" onClick={() => { onOpenClosing?.(item); setOpen(false); }}>Abrir contrato</button>}
-            <button data-support-target="global-dismiss-notification" type="button" className="btn text-xs" disabled={busy} onClick={() => dismiss(item)}>Dispensar</button>
+            {item.closingId && <button data-support-target="global-notification-closing" type="button" className="btn text-xs" aria-label={`Abrir fechamento: ${item.title}`} onClick={() => { onOpenClosing?.(item); setOpen(false); }}>Abrir fechamento</button>}
+            {!item.closingId && item.contractId && <button data-support-target="global-notification-contract" type="button" className="btn text-xs" aria-label={`Abrir contrato: ${item.title}`} onClick={() => { onOpenClosing?.(item); setOpen(false); }}>Abrir contrato</button>}
+            <button data-support-target="global-dismiss-notification" type="button" className="btn text-xs" aria-label={`Dispensar: ${item.title}`} disabled={busy} onClick={() => dismiss(item)}>Dispensar</button>
           </div>
         </li>)}
       </ul>}
