@@ -614,6 +614,19 @@ internal fun EntryVisitFields(state: EntriesUiState, viewModel: EntriesViewModel
                 label = "Extra",
             )
         }
+        // The same error the save shows by the button, repeated beside
+        // its control (H6): the form's alert sits far below these chips.
+        // It only appears after a save attempt (form.alert is set) and
+        // clears the moment a treatment is picked.
+        if (form.alert != null) {
+            EntryFormLogic.treatmentError(draft, fixedMonthly)?.let { error ->
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
 
     if (draft.attendance != "ABSENCE") {

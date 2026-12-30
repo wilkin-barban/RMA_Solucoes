@@ -282,9 +282,10 @@ fun AttachmentsScreen(
                         )
                     }
                 } else {
-                    state.attachments.forEach { attachment ->
+                    state.attachments.forEachIndexed { index, attachment ->
                         AttachmentRow(
                             attachment = attachment,
+                            displayName = attachmentDisplayName(attachment, index),
                             viewModel = viewModel,
                             writable = writable,
                             onOpenViewer = { viewer = attachment },
@@ -317,7 +318,12 @@ fun AttachmentsScreen(
         AlertDialog(
             onDismissRequest = viewModel::dismissDelete,
             title = { Text("Excluir anexo") },
-            text = { Text("Excluir o anexo ${pending.filename}?") },
+            text = {
+                Text(
+                    "Excluir o anexo " +
+                        "${attachmentDisplayName(pending, state.attachments.indexOf(pending).coerceAtLeast(0))}?",
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = viewModel::confirmDelete,
@@ -338,6 +344,9 @@ fun AttachmentsScreen(
     viewer?.let { attachment ->
         AttachmentViewer(
             attachment = attachment,
+            displayName = attachmentDisplayName(
+                attachment, state.attachments.indexOf(attachment).coerceAtLeast(0),
+            ),
             viewModel = viewModel,
             writable = writable,
             onDismiss = { viewer = null },
@@ -356,6 +365,7 @@ fun AttachmentsScreen(
 @Composable
 private fun AttachmentRow(
     attachment: EntryAttachmentDto,
+    displayName: String,
     viewModel: AttachmentsViewModel,
     writable: Boolean,
     onOpenViewer: () -> Unit,
@@ -370,11 +380,11 @@ private fun AttachmentRow(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AttachmentThumb(attachment, viewModel)
+            AttachmentThumb(attachment, displayName, viewModel)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    attachment.filename,
+                    displayName,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
@@ -405,6 +415,7 @@ private fun AttachmentRow(
 @Composable
 private fun AttachmentThumb(
     attachment: EntryAttachmentDto,
+    displayName: String,
     viewModel: AttachmentsViewModel,
 ) {
     var bytes by remember(attachment.id) { mutableStateOf<ByteArray?>(null) }
@@ -426,7 +437,7 @@ private fun AttachmentThumb(
         if (bitmap != null) {
             Image(
                 bitmap = bitmap.asImageBitmap(),
-                contentDescription = "Anexo ${attachment.filename}",
+                contentDescription = displayName,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -444,6 +455,7 @@ private fun AttachmentThumb(
 @Composable
 private fun AttachmentViewer(
     attachment: EntryAttachmentDto,
+    displayName: String,
     viewModel: AttachmentsViewModel,
     writable: Boolean,
     onDismiss: () -> Unit,
@@ -463,7 +475,7 @@ private fun AttachmentViewer(
                 if (bitmap != null) {
                     Image(
                         bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "Anexo ${attachment.filename}",
+                        contentDescription = displayName,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -488,7 +500,7 @@ private fun AttachmentViewer(
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    attachment.filename,
+                    displayName,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
@@ -528,6 +540,21 @@ private fun AttachmentViewer(
         }
     }
 }
+
+/**
+ * The operator-facing name of an attachment (auditoria Android
+ * 30/12/2026, H6): the stored filename is the server's UUID
+ * («3f2a…c1.jpg»), which means nothing on screen — a photo reads «Foto N»
+ * by its place in the visit's list, anything else «Anexo N». The real
+ * filename still names the file on disk and in other apps; only the
+ * display changes.
+ */
+internal fun attachmentDisplayName(attachment: EntryAttachmentDto, index: Int): String =
+    if (attachment.contentType.startsWith("image", ignoreCase = true)) {
+        "Foto ${index + 1}"
+    } else {
+        "Anexo ${index + 1}"
+    }
 
 private fun attachmentTypeLabel(contentType: String): String = when {
     contentType.contains("png", ignoreCase = true) -> "Imagem PNG"

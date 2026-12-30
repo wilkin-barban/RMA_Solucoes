@@ -282,6 +282,7 @@ internal fun ContractsIntegratedMain(state: ContractsUiState, viewModel: Contrac
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IntegratedContractCard(
     contract: ContractDto,
@@ -301,8 +302,12 @@ private fun IntegratedContractCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            // FlowRow, not Row (auditoria Android 30/12/2026, H6): with the
+            // vigência state spelled out, the three header pieces no longer
+            // fit one line on a narrow phone — wrapping keeps every piece
+            // whole instead of squeezing the last chip off the card.
+            FlowRow(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
@@ -336,6 +341,9 @@ private fun IntegratedContractCard(
                 // D3 (Santa Clara review, 29/12/2026): the state derived from the vigência —
                 // «Vigente» while any vigência is open or running, «Encerrado» once all ended.
                 // It is not the stored Ativo/Inativo flag beside it: that one is administrative.
+                // H6 (auditoria Android 30/12/2026): the chip names its object — «Vigência
+                // encerrada», not a bare «Encerrado» beside the contract's «Ativo», which read
+                // as two states of the same thing.
                 ContractFormLogic.contractStatus(rates, LocalDate.now(BrFormat.OPERATOR_ZONE))?.let { status ->
                     Box(
                         modifier = Modifier
@@ -350,7 +358,7 @@ private fun IntegratedContractCard(
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = status,
+                            text = if (status == "Vigente") "Vigência vigente" else "Vigência encerrada",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = if (status == "Vigente") {
@@ -367,21 +375,26 @@ private fun IntegratedContractCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val todayIso = LocalDate.now(BrFormat.OPERATOR_ZONE).toString()
-            val currentRate = RateFormLogic.rateCoveringDate(rates, todayIso)
-                ?: rates.filter { it.effectiveFrom <= todayIso }.maxByOrNull { it.effectiveFrom }
-                ?: rates.minByOrNull { it.effectiveFrom }
-            if (currentRate != null) {
+            // The line names the vigência's real state (H6): «atual» only
+            // while one is in force, never for an encerrada or a future one.
+            RateFormLogic.currentRateLine(rates, LocalDate.now(BrFormat.OPERATOR_ZONE).toString())?.let { line ->
                 Text(
-                    text = "Vigência atual desde ${EntryFormLogic.formatDateBr(currentRate.effectiveFrom)}",
+                    text = line,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // FlowRow, not Row: with the longer «Editar contrato» label
+            // (H6) a plain Row crushed «Lixeira» into a vertical letter
+            // stack; wrapping moves it to a second line at natural size —
+            // the same remedy as the attachment viewer's actions.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 CardActionButton(onClick = onRates) { Text("Vigências") }
                 if (writable) {
-                    CardActionButton(onClick = onEdit) { Text("Editar") }
+                    CardActionButton(onClick = onEdit) { Text("Editar contrato") }
                     CardDangerActionButton(onClick = onTrash) { Text("Lixeira") }
                 }
             }
@@ -673,7 +686,7 @@ private fun RateCard(
             )
             if (writable) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CardActionButton(onClick = onEdit) { Text("Editar") }
+                    CardActionButton(onClick = onEdit) { Text("Editar vigência") }
                     CardDangerActionButton(onClick = onDelete) { Text("Excluir") }
                 }
             }
@@ -865,8 +878,16 @@ internal fun EquipmentForm(state: ContractsUiState, viewModel: ContractsViewMode
             }
         }
         Text(text = "Cliente", style = MaterialTheme.typography.titleSmall)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state.clients, key = { it.id }) { client ->
+        // FlowRow, not LazyRow (auditoria Android 30/12/2026, H6): the
+        // preselected client — the one whose ficha opened this form — sat
+        // third in the row, cut off at the screen's edge, so the
+        // preselection read as none. Wrapping keeps every client whole
+        // and the selected one visible, like the categories above.
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            state.clients.forEach { client ->
                 ClaraFilterChip(
                     selected = form.clientId == client.id,
                     onClick = { viewModel.onEquipmentClientChange(client.id) },

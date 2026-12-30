@@ -76,4 +76,26 @@ class RatePeriodLogicTest {
         assertEquals("new", RateFormLogic.rateCoveringDate(rates, "2026-12-15")?.id)
         assertNull(RateFormLogic.rateCoveringDate(rates, "2025-12-31"))
     }
+
+    // ── The card's vigência line (auditoria Android 30/12/2026, H6) ─────
+
+    @Test
+    fun `the card line says atual only for a vigência in force`() {
+        val today = "2026-12-30"
+        assertEquals(
+            "Vigência atual desde 01/12/2026",
+            RateFormLogic.currentRateLine(listOf(rate("c", "2026-12-01")), today),
+        )
+        // The audit's case: the vigência ended in October and the card
+        // still called it «atual».
+        assertEquals(
+            "Última vigência: 01/08/2026 a 31/10/2026",
+            RateFormLogic.currentRateLine(listOf(rate("a", "2026-08-01", "2026-10-31")), today),
+        )
+        assertEquals(
+            "Vigência a partir de 05/01/2027",
+            RateFormLogic.currentRateLine(listOf(rate("f", "2027-01-05")), today),
+        )
+        assertNull(RateFormLogic.currentRateLine(emptyList(), today))
+    }
 }
