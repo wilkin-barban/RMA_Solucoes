@@ -933,3 +933,50 @@ test('internal failures hide SQLite details while integrity violations map to a 
     assert.doesNotMatch(failed.json().message, /no such table|holidays|SQLITE_/i);
   } finally { await app.close(); }
 });
+
+
+test('contract create and update follow the OpenAPI defaults and calculation guard', async () => {
+  const { app, db, headers, clientId } = await setup();
+  try {
+    const created = await app.inject({ method: 'POST', url: '/api/contracts', headers, payload: { clientId } });
+    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.json().contractType, 'VARIABLE');
+    assert.equal(created.json().billingMode, 'HOURLY_FROM_FIRST_VISIT');
+    assert.equal(created.json().includedVisits, 0);
+    assert.equal(created.json().retainerFeeCents, 0);
+    assert.equal(created.json().monthlyFeeCents, 0);
+    assert.equal(created.json().paymentTermDays, 30);
+
+    const id = created.json().id;
+    const date = new Date().toISOString();
+    db.prepare("INSERT INTO monthly_closings (id, contract_id, month, state, created_at, updated_at) VALUES (?, ?, '2026-09', 'SENT', ?, ?)").run(randomUUID(), id, date, date);
+
+    const terms = await app.inject({ method: 'PUT', url: `/api/contracts/${id}`, headers, payload: { paymentTermDays: 45 } });
+    assert.equal(terms.statusCode, 200, terms.body);
+    assert.equal(terms.json().paymentTermDays, 45);
+    assert.equal(terms.json().billingMode, 'HOURLY_FROM_FIRST_VISIT');
+
+    const sameCalculation = await app.inject({ method: 'PUT', url: `/api/contracts/${id}`, headers, payload: {
+      billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE', includedVisits: 0, retainerFeeCents: 0, monthlyFeeCents: 0, paymentTermDays: 60
+    } });
+    assert.equal(sameCalculation.statusCode, 200, sameCalculation.body);
+    assert.equal(sameCalculation.json().paymentTermDays, 60);
+
+    const blocked = await app.inject({ method: 'PUT', url: `/api/contracts/${id}`, headers, payload: { includedVisits: 3, retainerFeeCents: 5000 } });
+    assert.equal(blocked.statusCode, 409);
+    assert.equal(blocked.json().error, 'closed_month_immutable');
+    assert.equal(db.prepare('SELECT included_visits, retainer_fee_cents, payment_term_days FROM contracts WHERE id = ?').get(id).included_visits, 0);
+  } finally { await app.close(); }
+});
+
+test('equipment category accepts the documented 80-character limit', async () => {
+  const { app, headers, clientId } = await setup();
+  try {
+    const category = 'c'.repeat(80);
+    const accepted = await app.inject({ method: 'POST', url: '/api/equipments', headers, payload: { clientId, name: 'Equipamento Categoria Limite', category } });
+    assert.equal(accepted.statusCode, 201, accepted.body);
+    assert.equal(accepted.json().category, category);
+    const tooLong = await app.inject({ method: 'POST', url: '/api/equipments', headers, payload: { clientId, name: 'Equipamento Categoria Longa', category: 'c'.repeat(81) } });
+    assert.equal(tooLong.statusCode, 400);
+  } finally { await app.close(); }
+});

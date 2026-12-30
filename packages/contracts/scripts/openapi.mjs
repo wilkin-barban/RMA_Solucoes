@@ -418,8 +418,8 @@ const document = {
     post: {
       operationId: 'createClient',
       summary: 'Create a client',
-      description: 'The CNPJ must be valid (the documented CNPJ rules, including the alphanumeric format) and unique among active clients; a duplicate answers 409 cnpj_already_used with the message and the id of the client that already holds it. Validation failures answer 400 invalid_request with the Zod issues.',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'cnpj'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, cnpj: { $ref: '#/components/schemas/Cnpj' } } } } } },
+      description: 'The CNPJ must be valid (the documented CNPJ rules, including the alphanumeric format) and unique among active clients; a duplicate answers 409 cnpj_already_used with the message and the id of the client that already holds it. The optional contact fields endereco and whatsapp are stored trimmed and blank values normalize to null. Validation failures answer 400 invalid_request with the Zod issues.',
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'cnpj'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, cnpj: { $ref: '#/components/schemas/Cnpj' }, endereco: { type: 'string', maxLength: 300 }, whatsapp: { type: 'string', maxLength: 32 } } } } } },
       responses: {
         201: { description: 'Created client', content: { 'application/json': { schema: { $ref: '#/components/schemas/Client' } } } },
         400: { description: 'invalid_request with the Zod issues' },
@@ -432,9 +432,9 @@ const document = {
     parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
     put: {
       operationId: 'updateClient',
-      summary: 'Update a client name and CNPJ',
-      description: 'The CNPJ is optional: omitting it keeps the stored one. A changed CNPJ must be valid and unique among active clients. Validation failures answer 400 invalid_request with the Zod issues.',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, cnpj: { $ref: '#/components/schemas/Cnpj' } } } } } },
+      summary: 'Update a client name, CNPJ and contact fields',
+      description: 'The CNPJ is optional: omitting it keeps the stored one. A changed CNPJ must be valid and unique among active clients. The optional contact fields endereco and whatsapp are kept when omitted and cleared when sent blank or whitespace-only. Validation failures answer 400 invalid_request with the Zod issues.',
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, cnpj: { $ref: '#/components/schemas/Cnpj' }, endereco: { type: 'string', maxLength: 300 }, whatsapp: { type: 'string', maxLength: 32 } } } } } },
       responses: {
         200: { description: 'Updated client', content: { 'application/json': { schema: { $ref: '#/components/schemas/Client' } } } },
         400: { description: 'invalid_request with the Zod issues' },
@@ -589,7 +589,7 @@ const document = {
     put: {
       operationId: 'updateContract',
       summary: 'Update a contract',
-      description: 'Every field is optional and only the sent ones change. The type derivation is reapplied: FIXED_MONTHLY forces HOURLY billing with zero included visits and fee. Changing the billing mode, the included visits or the fee of a month that already left DRAFT answers 409 closed_month_immutable; switching the contract type of a contract that already has entries answers 409 contract_type_has_entries. Validation failures answer 400 invalid_request with the Zod issues. The answer is the Contract plus its active flag.',
+      description: 'Every field is optional and only the sent ones change. The type derivation is reapplied: FIXED_MONTHLY forces HOURLY billing with zero included visits and fee. Changing billingMode, includedVisits, retainerFeeCents, contractType or monthlyFeeCents of a contract that already has a month that left DRAFT answers 409 closed_month_immutable; paymentTermDays remains editable. Switching the contract type of a contract that already has entries answers 409 contract_type_has_entries. Validation failures answer 400 invalid_request with the Zod issues. The answer is the Contract plus its active flag.',
       requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: false, properties: { billingMode: { $ref: '#/components/schemas/BillingMode' }, includedVisits: { type: 'integer', minimum: 0 }, retainerFeeCents: { type: 'integer', minimum: 0 }, contractType: { type: 'string', enum: ['VARIABLE', 'FIXED_MONTHLY'] }, monthlyFeeCents: { type: 'integer', minimum: 0 }, paymentTermDays: { type: 'integer', minimum: 0 } } } } } },
       responses: {
         200: { description: 'Updated contract, with its active flag', content: { 'application/json': { schema: { allOf: [{ $ref: '#/components/schemas/Contract' }, { type: 'object', required: ['active'], properties: { active: { type: 'boolean' } } }] } } } },

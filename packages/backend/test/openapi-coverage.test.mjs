@@ -63,3 +63,25 @@ test('entry preview documents the edited id exclusion and equal_start_end confli
   assert.match(operation.description, /excludes that entry itself/);
   assert.match(operation.responses['409'].description, /equal_start_end/);
 });
+
+
+test('resource request schemas document client contact fields, category limit and contract partial updates', async () => {
+  const document = JSON.parse(await readFile(new URL('../../contracts/openapi.json', import.meta.url), 'utf8'));
+  const requestSchema = operation => operation.requestBody.content['application/json'].schema;
+  for (const [method, operation] of [['post', document.paths['/api/clients'].post], ['put', document.paths['/api/clients/{id}'].put]]) {
+    const schema = requestSchema(operation);
+    assert.equal(schema.properties.endereco.type, 'string', `${method} client endereco`);
+    assert.equal(schema.properties.endereco.maxLength, 300, `${method} client endereco limit`);
+    assert.equal(schema.properties.whatsapp.type, 'string', `${method} client whatsapp`);
+    assert.equal(schema.properties.whatsapp.maxLength, 32, `${method} client whatsapp limit`);
+  }
+  for (const operation of [document.paths['/api/equipments'].post, document.paths['/api/equipments/{id}'].put]) {
+    assert.equal(requestSchema(operation).properties.category.maxLength, 80);
+  }
+  const contractPost = requestSchema(document.paths['/api/contracts'].post);
+  assert.deepEqual(contractPost.required, ['clientId']);
+  assert.equal(contractPost.properties.contractType.default, 'VARIABLE');
+  const contractPut = requestSchema(document.paths['/api/contracts/{id}'].put);
+  assert.equal(contractPut.required, undefined);
+  assert.equal(contractPut.properties.paymentTermDays.type, 'integer');
+});

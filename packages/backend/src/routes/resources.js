@@ -8,7 +8,7 @@ import { auditContext } from '../services/request-context.js';
 const idParam = z.object({ id: z.uuid() });
 const now = () => new Date().toISOString();
 const clientInput = z.strictObject({ name: z.string().min(1).max(200).regex(/\S/) });
-const equipmentInput = clientInput.extend({ clientId: z.uuid(), category: z.string().min(1).max(40).default('other') });
+const equipmentInput = clientInput.extend({ clientId: z.uuid(), category: z.string().min(1).max(80).default('other') });
 // B3 follow-up (re-verification of Android 1.2.7, 2026-12-27): the duplicate
 // rule compares the trimmed, case-folded name, and the name is STORED
 // trimmed. The exact-match check let "  freezer horizontal 1  " create a
@@ -59,12 +59,12 @@ const contractInput = z.strictObject({
   clientId: z.uuid(), billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']).optional(),
   includedVisits: z.number().int().nonnegative().default(0), retainerFeeCents: z.number().int().nonnegative().default(0),
   contractType: z.enum(['VARIABLE','FIXED_MONTHLY']).optional(), monthlyFeeCents: z.number().int().nonnegative().default(0), paymentTermDays: z.number().int().nonnegative().default(30)
-}).refine(value => value.billingMode !== undefined || value.contractType !== undefined, 'Contract type is required');
+});
 const contractUpdateInput = z.strictObject({
   billingMode: z.enum(['HOURLY_FROM_FIRST_VISIT', 'RETAINER_WITH_INCLUDED_VISITS']).optional(),
   includedVisits: z.number().int().nonnegative().optional(), retainerFeeCents: z.number().int().nonnegative().optional(),
   contractType: z.enum(['VARIABLE','FIXED_MONTHLY']).optional(), monthlyFeeCents: z.number().int().nonnegative().optional(), paymentTermDays: z.number().int().nonnegative().optional()
-}).refine(value => value.billingMode !== undefined || value.contractType !== undefined, 'Contract type is required');
+});
 const rateUpdateInput = z.strictObject({
   effectiveFrom: z.iso.date(), effectiveTo: z.iso.date().nullable().default(null),
   normalStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), normalEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), extraEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
@@ -481,8 +481,13 @@ export function registerResources(app, { db }) {
       const billingMode = parsed.data.billingMode ?? (unchangedTerms ? existing.billing_mode : contractType === 'VARIABLE' && (includedVisits > 0 || retainerFeeCents > 0) ? 'RETAINER_WITH_INCLUDED_VISITS' : 'HOURLY_FROM_FIRST_VISIT');
       const contract = contractSchema.safeParse({ id: params.data.id, clientId: existing.client_id, monthlyFeeCents: existing.monthly_fee_cents, paymentTermDays: existing.payment_term_days, ...parsed.data, contractType, billingMode, includedVisits, retainerFeeCents });
       if (!contract.success) return bad(reply, contract.error.issues);
+      const calculationChanged = contract.data.billingMode !== existing.billing_mode
+        || contract.data.includedVisits !== existing.included_visits
+        || contract.data.retainerFeeCents !== existing.retainer_fee_cents
+        || contract.data.contractType !== existing.contract_type
+        || contract.data.monthlyFeeCents !== existing.monthly_fee_cents;
       const guarded = db.transaction(() => {
-        if (db.prepare("SELECT 1 FROM monthly_closings WHERE contract_id = ? AND state != 'DRAFT'").get(params.data.id)) return { error: 'closed_month_immutable' };
+        if (calculationChanged && db.prepare("SELECT 1 FROM monthly_closings WHERE contract_id = ? AND state != 'DRAFT'").get(params.data.id)) return { error: 'closed_month_immutable' };
         if (contract.data.contractType !== existing.contract_type && db.prepare('SELECT 1 FROM service_entries WHERE contract_id = ? LIMIT 1').get(params.data.id)) return { error: 'contract_type_has_entries' };
         db.prepare('UPDATE contracts SET billing_mode = ?, included_visits = ?, retainer_fee_cents = ?, contract_type = ?, monthly_fee_cents = ?, payment_term_days = ? WHERE id = ?')
           .run(contract.data.billingMode, contract.data.includedVisits, contract.data.retainerFeeCents, contract.data.contractType, contract.data.monthlyFeeCents, contract.data.paymentTermDays, params.data.id);
