@@ -1,5 +1,7 @@
 package com.rmasolucoes.app.data.closings
 
+import com.rmasolucoes.app.data.cache.saveCacheBestEffort
+
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.ClosingApiException
 import com.rmasolucoes.app.core.network.ClosingDetailDto
@@ -67,7 +69,7 @@ class ClosingsRepository @Inject constructor(
             // write failure (the Fase 7 encryption hitting a broken
             // Keystore, a full disk) must never discard a valid server
             // response — the month is served anyway, uncached.
-            runCatching { cache.save(key, data, now().toEpochMilli()) }
+            saveCacheBestEffort("ClosingsCache") { cache.save(key, data, now().toEpochMilli()) }
             return ClosingLoad(data, cachedAtEpochMs = null)
         } catch (error: NetworkException) {
             return cachedOrThrow(key, error)

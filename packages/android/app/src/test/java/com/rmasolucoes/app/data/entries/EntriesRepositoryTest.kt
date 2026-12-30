@@ -181,7 +181,9 @@ class EntriesRepositoryTest {
 
     private class FakeCache : EntriesCacheStore {
         val snapshots = mutableMapOf<String, Pair<EntriesMonthData, Long>>()
+        var saveFailure: Exception? = null
         override suspend fun save(key: String, data: EntriesMonthData, savedAtEpochMs: Long) {
+            saveFailure?.let { throw it }
             snapshots[key] = data to savedAtEpochMs
         }
         override suspend fun load(key: String): Pair<EntriesMonthData, Long>? = snapshots[key]
@@ -423,5 +425,15 @@ class EntriesRepositoryTest {
         }
         assertTrue(thrown is EntryApiException)
         assertEquals(401, (thrown as EntryApiException).httpStatus)
+    }
+
+    @Test
+    fun `a cache save failure still serves the fresh month`() = runTest {
+        val entries = FakeEntriesGateway().apply { this.entries = listOf(entryRow("e1")) }
+        val cache = FakeCache().apply { saveFailure = RuntimeException("disk full") }
+        val load = repository(entries, FakeDashboardGateway(), cache)
+            .loadMonth(contract, "Mercado Bom Dia", "2026-12")
+        assertNull(load.cachedAtEpochMs)
+        assertEquals(1, load.data.items.size)
     }
 }

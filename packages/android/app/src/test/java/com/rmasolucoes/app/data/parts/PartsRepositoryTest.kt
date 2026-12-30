@@ -129,7 +129,9 @@ class PartsRepositoryTest {
 
     private class FakeCache : PartsCacheStore {
         val snapshots = mutableMapOf<String, Pair<EntryPartsData, Long>>()
+        var saveFailure: Exception? = null
         override suspend fun save(entryId: String, data: EntryPartsData, savedAtEpochMs: Long) {
+            saveFailure?.let { throw it }
             snapshots[entryId] = data to savedAtEpochMs
         }
         override suspend fun load(entryId: String): Pair<EntryPartsData, Long>? = snapshots[entryId]
@@ -389,5 +391,14 @@ class PartsRepositoryTest {
         assertEquals(1, firstOutcome.uploaded + secondOutcome.uploaded)
         assertTrue(manager.queue.value.isEmpty())
         assertTrue(files.contents.isEmpty())
+    }
+
+    @Test
+    fun `a cache save failure still serves the fresh parts`() = runTest {
+        val gateway = FakePartsGateway().apply { parts = listOf(part()) }
+        val cache = FakeCache().apply { saveFailure = RuntimeException("disk full") }
+        val load = repository(gateway, cache).loadParts("e-1")
+        assertFalse(load.fromCache)
+        assertEquals(1, load.data.items.size)
     }
 }

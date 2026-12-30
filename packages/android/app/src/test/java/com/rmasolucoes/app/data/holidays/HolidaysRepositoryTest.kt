@@ -109,7 +109,9 @@ class HolidaysRepositoryTest {
 
     private class FakeCache : HolidaysCacheStore {
         var snapshot: Pair<List<HolidayDto>, Long>? = null
+        var saveFailure: Exception? = null
         override suspend fun save(holidays: List<HolidayDto>, savedAtEpochMs: Long) {
+            saveFailure?.let { throw it }
             snapshot = holidays to savedAtEpochMs
         }
         override suspend fun load(): Pair<List<HolidayDto>, Long>? = snapshot
@@ -200,5 +202,14 @@ class HolidaysRepositoryTest {
         repository(gateway, cache).delete(natal)
         assertEquals(listOf("2026-12-25"), gateway.deletedDates)
         assertEquals(emptyList<HolidayDto>(), cache.snapshot?.first)
+    }
+
+    @Test
+    fun `a cache save failure still serves the fresh holidays`() = runTest {
+        val gateway = FakeGateway().apply { rows = listOf(natal) }
+        val cache = FakeCache().apply { saveFailure = RuntimeException("disk full") }
+        val load = repository(gateway, cache).load()
+        assertNull(load.cachedAtEpochMs)
+        assertEquals(listOf(natal), load.holidays)
     }
 }

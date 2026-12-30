@@ -1,5 +1,7 @@
 package com.rmasolucoes.app.data.trash
 
+import com.rmasolucoes.app.data.cache.saveCacheBestEffort
+
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.AuditEventDto
 import com.rmasolucoes.app.core.network.NetworkException
@@ -104,7 +106,7 @@ class TrashRepository @Inject constructor(
             gateway.audit(token, TrashLogic.AUDIT_PAGE_SIZE, 0)
         }
         val snapshot = TrashSnapshot(trash, audit.getOrDefault(emptyList()))
-        cache.save(snapshot, now().toEpochMilli())
+        saveCacheBestEffort("TrashCache") { cache.save(snapshot, now().toEpochMilli()) }
         return TrashLoad(
             trash = trash,
             audit = snapshot.audit,

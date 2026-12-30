@@ -108,7 +108,9 @@ class TrashRepositoryTest {
 
     private class FakeCache : TrashCacheStore {
         var snapshot: Pair<TrashSnapshot, Long>? = null
+        var saveFailure: Exception? = null
         override suspend fun save(snapshot: TrashSnapshot, savedAtEpochMs: Long) {
+            saveFailure?.let { throw it }
             this.snapshot = snapshot to savedAtEpochMs
         }
         override suspend fun load(): Pair<TrashSnapshot, Long>? = snapshot
@@ -260,5 +262,14 @@ class TrashRepositoryTest {
         } catch (error: TrashApiException) {
             assertEquals("purge_blocked", error.code)
         }
+    }
+
+    @Test
+    fun `a cache save failure still serves the fresh trash`() = runTest {
+        val gateway = FakeTrashGateway().apply { trashResult = sampleTrash() }
+        val cache = FakeCache().apply { saveFailure = RuntimeException("disk full") }
+        val load = repository(gateway, cache).load()
+        assertNull(load.cachedAtEpochMs)
+        assertEquals(1, load.trash.clients.size)
     }
 }

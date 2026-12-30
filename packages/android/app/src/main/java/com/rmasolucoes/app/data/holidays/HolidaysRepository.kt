@@ -1,5 +1,7 @@
 package com.rmasolucoes.app.data.holidays
 
+import com.rmasolucoes.app.data.cache.saveCacheBestEffort
+
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.HolidayApiException
 import com.rmasolucoes.app.core.network.HolidayCreateDto
@@ -58,7 +60,7 @@ class HolidaysRepository @Inject constructor(
     suspend fun load(): HolidaysLoad {
         try {
             val holidays = gateway.holidays(sessionManager.validAccessToken())
-            cache.save(holidays, now().toEpochMilli())
+            saveCacheBestEffort("HolidaysCache") { cache.save(holidays, now().toEpochMilli()) }
             return HolidaysLoad(holidays)
         } catch (error: NetworkException) {
             return cachedOrThrow(error)

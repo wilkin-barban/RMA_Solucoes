@@ -1,5 +1,7 @@
 package com.rmasolucoes.app.data.dashboard
 
+import com.rmasolucoes.app.data.cache.saveCacheBestEffort
+
 import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.ContractDto
@@ -40,7 +42,7 @@ class DashboardRepository @Inject constructor(
     suspend fun load(): DashboardLoad {
         try {
             val data = fetchFromServer()
-            cache.save(data, now().toEpochMilli())
+            saveCacheBestEffort("DashboardCache") { cache.save(data, now().toEpochMilli()) }
             return DashboardLoad(data, cachedAtEpochMs = null)
         } catch (error: NetworkException) {
             return cachedOrThrow(error)

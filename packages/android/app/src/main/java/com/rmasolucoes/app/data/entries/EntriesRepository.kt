@@ -1,5 +1,7 @@
 package com.rmasolucoes.app.data.entries
 
+import com.rmasolucoes.app.data.cache.saveCacheBestEffort
+
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.ClientDto
 import com.rmasolucoes.app.core.network.ContractDto
@@ -135,7 +137,7 @@ class EntriesRepository @Inject constructor(
         val key = "${contract.id}:$month"
         try {
             val data = fetchMonth(contract, clientName, month)
-            cache.save(key, data, now().toEpochMilli())
+            saveCacheBestEffort("EntriesCache") { cache.save(key, data, now().toEpochMilli()) }
             return EntriesLoad(data, cachedAtEpochMs = null)
         } catch (error: NetworkException) {
             return cachedOrThrow(key, error)

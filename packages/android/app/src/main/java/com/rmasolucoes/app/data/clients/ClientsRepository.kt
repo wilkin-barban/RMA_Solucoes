@@ -1,5 +1,7 @@
 package com.rmasolucoes.app.data.clients
 
+import com.rmasolucoes.app.data.cache.saveCacheBestEffort
+
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.ClientApiException
 import com.rmasolucoes.app.core.network.ClientDto
@@ -60,7 +62,7 @@ class ClientsRepository @Inject constructor(
             // encryption hitting a broken Keystore, a full disk) must never
             // discard a valid server response — the list is served anyway
             // and the snapshot simply stays stale.
-            runCatching { cache.save(clients, now().toEpochMilli()) }
+            saveCacheBestEffort("ClientsCache") { cache.save(clients, now().toEpochMilli()) }
             return ClientsLoad(clients)
         } catch (error: NetworkException) {
             return cachedOrThrow(error)
@@ -110,7 +112,7 @@ class ClientsRepository @Inject constructor(
     private suspend fun refreshSnapshot() {
         runCatching {
             val clients = gateway.clients(sessionManager.validAccessToken())
-            cache.save(clients, now().toEpochMilli())
+            saveCacheBestEffort("ClientsCache") { cache.save(clients, now().toEpochMilli()) }
         }
     }
 

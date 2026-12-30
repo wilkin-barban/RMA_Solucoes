@@ -1,5 +1,7 @@
 package com.rmasolucoes.app.data.history
 
+import com.rmasolucoes.app.data.cache.saveCacheBestEffort
+
 import com.rmasolucoes.app.core.network.ApiException
 import com.rmasolucoes.app.core.network.HistoryGateway
 import com.rmasolucoes.app.core.network.HistoryRowDto
@@ -68,7 +70,7 @@ class HistoryRepository @Inject constructor(
                 HistoryLogic.queryMap(filters),
             )
             val ordered = HistoryLogic.sortByCompetenceDesc(rows)
-            cache.save(key, ordered, now().toEpochMilli())
+            saveCacheBestEffort("HistoryCache") { cache.save(key, ordered, now().toEpochMilli()) }
             return HistoryLoad(ordered)
         } catch (error: NetworkException) {
             return cachedOrThrow(key, error)
