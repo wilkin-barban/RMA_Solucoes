@@ -48,4 +48,9 @@ class PartErrorMessagesTest {
         assertEquals(409, error.httpStatus)
         assertTrue(error.userMessage.contains("mês está fechado"))
     }
+
+    @Test
+    fun unlinkedEquipmentExplainsTheLinkRequirement() {
+        assertTrue(PartErrorMessages.forError("equipment_not_linked").contains("vinculado a este lançamento"))
+    }
 }

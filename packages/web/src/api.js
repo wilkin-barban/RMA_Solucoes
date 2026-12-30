@@ -550,6 +550,8 @@ export function parameterError(problem) {
     client_has_equipments: 'Não é possível excluir o cliente: existem equipamentos vinculados.',
     equipment_has_entries: 'Este equipamento possui lançamentos vinculados e não pode ser excluído ou movido. O histórico das visitas precisa ser preservado.',
     equipment_client_mismatch: 'O equipamento selecionado não pertence ao cliente deste contrato. Atualize a seleção e tente novamente.',
+    equipment_not_linked: 'O equipamento selecionado não está vinculado a este lançamento. Atualize a seleção e tente novamente.',
+    contract_client_mismatch: 'O lançamento não pode ser movido para um contrato de outro cliente. Escolha um contrato do mesmo cliente e tente novamente.',
     photo_limit_reached: 'Limite de 5 fotos nesta coluna atingido. Exclua uma foto antes de adicionar outra.',
     closing_closed: closedMonthMessage('alterar peças ou fotos'),
     unsupported_media_type: 'Foto inválida. Escolha uma imagem JPEG ou PNG válida.',

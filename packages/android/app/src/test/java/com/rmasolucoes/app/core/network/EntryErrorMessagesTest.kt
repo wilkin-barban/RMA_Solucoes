@@ -98,4 +98,10 @@ class EntryErrorMessagesTest {
         assertTrue(!quota.contains("Parâmetros"))
         assertTrue(!quota.contains("Histórico de tarifas"))
     }
+
+    @Test
+    fun crossClientContractMoveAndUnlinkedEquipmentReadActionably() {
+        assertTrue(EntryErrorMessages.forError("contract_client_mismatch").contains("outro cliente"))
+        assertTrue(EntryErrorMessages.forError("equipment_not_linked").contains("vinculado a este lançamento"))
+    }
 }

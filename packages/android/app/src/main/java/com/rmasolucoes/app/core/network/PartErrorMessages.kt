@@ -31,6 +31,8 @@ object PartErrorMessages {
             "Esta peça foi alterada em outro lugar enquanto você editava. A lista foi atualizada: confira os dados e tente salvar novamente."
         "equipment_client_mismatch" ->
             "O equipamento selecionado não pertence a este cliente. Atualize a lista e tente novamente."
+        "equipment_not_linked" ->
+            "O equipamento selecionado não está vinculado a este lançamento. Atualize a lista e tente novamente."
         "arquivo_local_ausente" ->
             "O arquivo desta foto não está mais neste aparelho e ela não chegou ao servidor. Tire a foto novamente ou descarte este item da fila."
         "entry_required" ->
