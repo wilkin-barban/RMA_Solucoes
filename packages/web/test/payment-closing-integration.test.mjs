@@ -52,6 +52,10 @@ const type = (input, value) => {
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
 };
+const choose = (select, value) => {
+  Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set.call(select, value);
+  select.dispatchEvent(new window.Event('change', { bubbles: true }));
+};
 const submit = async form => {
   assert.ok(form, 'form must exist');
   await act(async () => { form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await tick(); });
@@ -87,7 +91,7 @@ const clientWithCnpj = { id: 'c1', name: 'Padaria Central', cnpj: '1122233300018
 
 function scope(overrides = {}) {
   const events = { setClientId: [], setContractId: [], setMonth: [], selectScope: [], openModule: [] };
-  const contracts = overrides.contracts ?? [{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT' }];
+  const contracts = overrides.contracts ?? [{ id: 'ct1', clientId: 'c1', billingMode: 'HOURLY_FROM_FIRST_VISIT', rates: [{ id: 'rate-1', contractId: 'ct1', effectiveFrom: '2026-01-01', effectiveTo: '2026-12-31' }] }];
   const shared = {
     clients: [clientWithCnpj],
     contracts,
@@ -289,7 +293,7 @@ test('a pending payment blocks reopen and scope changes until it resolves', asyn
       assert.equal(control.getAttribute('aria-describedby'), 'closing-payment-locked', `${control.id} points at the payment lock notice`);
     }
     assert.equal(container.querySelector('#closing-payment-locked')?.getAttribute('role'), 'status', 'the lock notice is announced');
-    type(container.querySelector('#scope-month'), '10/2026');
+    choose(container.querySelector('#scope-month'), '2026-10');
     assert.deepEqual(events.setMonth, [], 'the month cannot change while the payment form owns the closing');
     const reopenButton = buttonByText(container, 'Reabrir');
     assert.equal(reopenButton.disabled, true, 'reopen is disabled while the payment is pending');
@@ -308,7 +312,7 @@ test('a pending payment blocks reopen and scope changes until it resolves', asyn
       assert.equal(control.disabled, false, `${control.id} is enabled again after the payment resolves`);
       assert.equal(control.getAttribute('aria-describedby'), null, `${control.id} stops pointing at the removed lock notice`);
     }
-    type(container.querySelector('#scope-month'), '10/2026');
+    choose(container.querySelector('#scope-month'), '2026-10');
     assert.deepEqual(events.setMonth, ['2026-10'], 'scope changes work again after the payment resolves');
   } finally { globalThis.fetch = original; await unmount(container, root); }
 });

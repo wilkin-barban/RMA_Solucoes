@@ -79,6 +79,13 @@ const type = (input, value) => {
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
   });
 };
+const choose = (select, value) => {
+  assert.ok(select, 'the select must exist before choosing');
+  act(() => {
+    Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set.call(select, value);
+    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+  });
+};
 const submit = async form => {
   assert.ok(form, 'form must exist');
   await act(async () => { form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await tick(); });
@@ -143,6 +150,7 @@ function appServer() {
     if (url === '/api/auth/logout' && method === 'POST') return reply({ success: true });
     if (url === '/api/clients' && method === 'GET') return reply([client]);
     if (url === '/api/contracts' && method === 'GET') return reply([contract]);
+    if (url === `/api/contracts/${contract.id}/rates` && method === 'GET') return reply([{ id: 'rate-1', contractId: contract.id, effectiveFrom: '2026-01-01', effectiveTo: '2026-12-31' }]);
     if (url.endsWith('/summary') && method === 'GET') return reply(summary);
     if (url.startsWith('/api/closings?') && method === 'GET') return reply(state.closings);
     if (url === `/api/closings/${baseClosing.id}` && method === 'GET') return state.detailStatus ? reply({ error: 'unauthorized' }, state.detailStatus) : reply(state.detail);
@@ -187,10 +195,10 @@ async function unmount(container, root) {
 // The closing module reads the month of the app scope: the fixture month is selected before the
 // closing module is opened, so the test never depends on the real calendar month.
 async function openClosing(container) {
-  // The scope control only exists once the authenticated lists are rendered; typing before that
-  // would be typing into nothing.
+  // The scope control only exists once the authenticated lists are rendered; choosing before that
+  // would be choosing into nothing.
   assert.equal(await until(() => Boolean(container.querySelector('#scope-month'))), true, 'the scope month control is rendered');
-  type(container.querySelector('#scope-month'), baseClosing.month.split('-').reverse().join('/'));
+  choose(container.querySelector('#scope-month'), baseClosing.month);
   await settle(2);
   await click(navButton(container, 'Fechamento'));
   assert.equal(await until(() => Boolean(container.querySelector('#closing-title'))), true, 'the closing module is open');

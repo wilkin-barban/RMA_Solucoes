@@ -5,8 +5,8 @@ import React from 'react';
 import { build } from 'esbuild';
 import { Window } from 'happy-dom';
 
-// The month scope is typed by the operator, so it reads month/year in pt-BR whatever locale the
-// browser runs under — the same class of defect the date fields had.
+// The month field of the closing wizard is typed by the operator, so it reads month/year in pt-BR
+// whatever locale the browser runs under — the same class of defect the date fields had.
 const window = new Window({ url: 'http://localhost/app/' });
 Object.assign(globalThis, { window, document: window.document, HTMLElement: window.HTMLElement, HTMLInputElement: window.HTMLInputElement, Event: window.Event, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true });
 const require = createRequire(import.meta.url);
@@ -17,12 +17,11 @@ const bundle = await build({
     contents: `
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import Scope from './packages/web/src/components/Scope.jsx';
+import BrDateField from './packages/web/src/components/BrDateField.jsx';
 import { maskMonthBR, parseMonthBR, monthInputBR } from './packages/web/src/format.js';
 function Harness({ initial = '2026-03' }) {
   const [month, setMonth] = useState(initial);
-  const shared = { clients: [{ id: 'c', name: 'Cliente' }], clientId: 'c', setClientId() {}, contracts: [], visibleContracts: [{ id: 't', label: 'Contrato' }], contractId: 't', setContractId() {}, month, setMonth };
-  return <><Scope shared={shared} withContract={false} /><output data-testid="month">{month}</output></>;
+  return <><BrDateField kind="month" id="scope-month" label="Mês" value={month} onChange={setMonth} /><output data-testid="month">{month}</output></>;
 }
 export { Harness, createRoot, maskMonthBR, parseMonthBR, monthInputBR };
 `,
@@ -43,7 +42,7 @@ const { Harness, createRoot, maskMonthBR, parseMonthBR, monthInputBR } = host.ex
 
 const type = (input, value) => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value); input.dispatchEvent(new window.Event('input', { bubbles: true })); input.dispatchEvent(new window.Event('change', { bubbles: true })); };
 
-test('the month scope reads and types month/year in pt-BR', async () => {
+test('the month field reads and types month/year in pt-BR', async () => {
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
