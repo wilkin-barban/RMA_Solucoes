@@ -56,7 +56,7 @@ import com.rmasolucoes.app.data.clients.ClientFormLogic
 import com.rmasolucoes.app.ui.components.AppAlertDialog
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.CreateAction
-import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.CreateFabHost
 
 /**
  * Clientes (Fase 2, increment 1): the web panel's client management — the
@@ -74,10 +74,14 @@ fun ClientsScreen(
 
     LaunchedEffect(Unit) { viewModel.load() }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+    val showCreateFab = state.form == null && !state.isLoading &&
+        state.errorMessage == null && state.isWritable
+    CreateFabHost(
+        actions = if (showCreateFab) {
+            listOf(CreateAction("Novo cliente", Icons.Filled.PersonAdd) { viewModel.openCreate() })
+        } else {
+            emptyList()
+        },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
@@ -87,7 +91,13 @@ fun ClientsScreen(
                 IconButton(onClick = { if (state.form != null) viewModel.cancelForm() else onBack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
                 }
-                Text(text = "Clientes", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    text = when {
+                        state.form != null -> if (state.form!!.editingId == null) "Novo cliente" else "Editar cliente"
+                        else -> "Clientes"
+                    },
+                    style = MaterialTheme.typography.headlineSmall,
+                )
             }
             when {
                 state.form != null -> ClientForm(
@@ -120,13 +130,6 @@ fun ClientsScreen(
                 }
                 else -> ClientsList(state = state, viewModel = viewModel, onOpenClient = onOpenClient)
             }
-        }
-        if (state.form == null && !state.isLoading && state.errorMessage == null && state.isWritable) {
-            CreateFab(
-                actions = listOf(
-                    CreateAction("Novo cliente", Icons.Filled.PersonAdd) { viewModel.openCreate() },
-                ),
-            )
         }
     }
 
@@ -295,10 +298,6 @@ internal fun ClientForm(
             .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(
-            text = if (form.editingId == null) "Novo cliente" else "Editar cliente",
-            style = MaterialTheme.typography.titleLarge,
-        )
         AppAlertDialog(alert = form.alert)
         OutlinedTextField(
             value = form.name,

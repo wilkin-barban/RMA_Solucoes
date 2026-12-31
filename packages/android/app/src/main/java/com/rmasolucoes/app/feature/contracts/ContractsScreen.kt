@@ -284,7 +284,7 @@ internal fun ContractsIntegratedMain(state: ContractsUiState, viewModel: Contrac
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun IntegratedContractCard(
+internal fun IntegratedContractCard(
     contract: ContractDto,
     rates: List<RateDto>,
     writable: Boolean,
@@ -310,28 +310,26 @@ private fun IntegratedContractCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .background(
-                            color = if (contract.active) {
-                                ClaraSuccessContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            shape = RoundedCornerShape(50),
+                // AV-08 (visual audit 31/12/2026): the default administrative
+                // «Ativo» no longer sits beside «Vigência encerrada» and reads
+                // as two states of the same thing; the administrative chip
+                // appears only when the contract is disabled, naming its object.
+                if (!contract.active) {
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(50),
+                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = "Contrato inativo",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = if (contract.active) "Ativo" else "Inativo",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (contract.active) {
-                            ClaraSuccess
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
+                    }
                 }
                 Text(
                     text = ContractFormLogic.contractTypeLabel(contract),

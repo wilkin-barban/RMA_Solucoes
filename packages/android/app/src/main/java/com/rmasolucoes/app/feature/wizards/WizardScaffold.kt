@@ -67,6 +67,7 @@ fun WizardScaffold(
             }
             Column(Modifier.weight(1f)) {
                 Text(text = title, style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = "Assistente — como em Visão geral no painel web",
                     style = MaterialTheme.typography.bodySmall,
@@ -108,6 +109,7 @@ fun WizardScaffold(
                         text = "${index + 1}. $label",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (index + 1 == step) FontWeight.SemiBold else FontWeight.Normal,
+                        minLines = 2,
                         color = if (index + 1 == step) {
                             ClaraIndigo
                         } else {

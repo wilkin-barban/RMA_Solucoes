@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rmasolucoes.app.core.format.BrFormat
 import com.rmasolucoes.app.core.network.ContractDto
@@ -84,11 +86,14 @@ fun ClientAccumulatedCard(
                         text = BrFormat.monthLabel(bucket.month),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(0.22f),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.width(118.dp),
                     )
                     Box(
                         modifier = Modifier
-                            .weight(0.5f)
+                            .weight(1f)
                             .height(12.dp)
                             .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -103,22 +108,21 @@ fun ClientAccumulatedCard(
                     Text(
                         text = BrFormat.brl(bucket.totalCents),
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(0.28f),
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
             totals.contracts.forEach { bucket ->
                 val contract = contracts.firstOrNull { it.id == bucket.contractId }
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = contract?.let {
                             ContractFormLogic.contractLabel(it, ratesByContract[it.id] ?: emptyList())
                         } ?: "Contrato removido",
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = if (bucket.pendingCents > 0) {

@@ -102,6 +102,7 @@ private fun FormShell(
                 .padding(horizontal = 20.dp, vertical = 20.dp),
         ) {
             Text(title, style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(2.dp))
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,

@@ -83,6 +83,7 @@ fun TrashScreen(
             }
             Column {
                 Text(text = "Lixeira", style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = "Recuperação e histórico",
                     style = MaterialTheme.typography.bodyMedium,

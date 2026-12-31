@@ -3,7 +3,6 @@ package com.rmasolucoes.app.feature.history
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -59,6 +57,7 @@ import com.rmasolucoes.app.data.history.HistoryLogic
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.ClaraFilterChip
+import com.rmasolucoes.app.ui.components.SelectableChipFlow
 import java.io.File
 
 /**
@@ -345,24 +344,12 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
             )
 
             Text("Mês", style = MaterialTheme.typography.labelLarge)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ClaraFilterChip(
-                    selected = filters.month.isEmpty(),
-                    onClick = { viewModel.onMonthChange("") },
-                    label = "Todos",
-                )
-                for (month in 1..12) {
-                    val value = month.toString().padStart(2, '0')
-                    ClaraFilterChip(
-                        selected = filters.month == value,
-                        onClick = { viewModel.onMonthChange(value) },
-                        label = value,
-                    )
-                }
-            }
+            SelectableChipFlow(
+                items = listOf("") + (1..12).map { it.toString().padStart(2, '0') },
+                isSelected = { filters.month == it },
+                onSelect = { viewModel.onMonthChange(it) },
+                itemLabel = { if (it.isEmpty()) "Todos" else it },
+            )
 
             Text("Tipo de contrato", style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -404,23 +391,14 @@ private fun HistoryFilters(state: HistoryUiState, viewModel: HistoryViewModel) {
 
             if (state.contractOptions.isNotEmpty()) {
                 Text("Contrato", style = MaterialTheme.typography.labelLarge)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ClaraFilterChip(
-                        selected = filters.contractId == null,
-                        onClick = { viewModel.onContractChange(null) },
-                        label = "Todos",
-                    )
-                    state.contractOptions.forEach { (id, label) ->
-                        ClaraFilterChip(
-                            selected = filters.contractId == id,
-                            onClick = { viewModel.onContractChange(id) },
-                            label = label,
-                        )
-                    }
-                }
+                SelectableChipFlow(
+                    items = listOf<String?>(null) + state.contractOptions.map { it.first },
+                    isSelected = { filters.contractId == it },
+                    onSelect = { viewModel.onContractChange(it) },
+                    itemLabel = { id ->
+                        if (id == null) "Todos" else state.contractOptions.firstOrNull { it.first == id }?.second.orEmpty()
+                    },
+                )
             }
 
             if (!filters.isBlank || state.clientFilterLabel != null) {
@@ -519,13 +497,15 @@ private fun HistoryRowCard(
 }
 
 @Composable
-private fun HistoryFact(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth()) {
+internal fun HistoryFact(label: String, value: String) {
+    // Label and value stack instead of sharing one row (AV-04, visual
+    // audit 31/12/2026): «Fatura externa da Receita Federal» no longer
+    // breaks into two lines against a long invoice value.
+    Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
         )
         Text(
             text = value,

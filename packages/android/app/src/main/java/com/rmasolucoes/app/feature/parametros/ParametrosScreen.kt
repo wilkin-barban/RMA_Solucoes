@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,6 +35,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -49,7 +54,7 @@ import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.CreateAction
-import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.CreateFabHost
 import com.rmasolucoes.app.ui.components.ClaraFilterChip
 
 /**
@@ -79,10 +84,14 @@ fun ParametrosScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+    val showCreateFab = state.form == null && !state.isLoading &&
+        state.errorMessage == null && state.isWritable
+    CreateFabHost(
+        actions = if (showCreateFab) {
+            listOf(CreateAction("Novo feriado", Icons.Filled.Add) { viewModel.openCreate() })
+        } else {
+            emptyList()
+        },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
@@ -128,13 +137,6 @@ fun ParametrosScreen(
                 else -> HolidayList(state = state, viewModel = viewModel)
             }
         }
-        if (state.form == null && !state.isLoading && state.errorMessage == null && state.isWritable) {
-            CreateFab(
-                actions = listOf(
-                    CreateAction("Novo feriado", Icons.Filled.Add) { viewModel.openCreate() },
-                ),
-            )
-        }
     }
 
     // A refused holiday action (the server's word on a toggle or a
@@ -179,6 +181,59 @@ fun ParametrosScreen(
     }
 }
 
+/**
+ * The «Feriados (globais)» intro with its own collapsible «Descrição»
+ * (AV-06, visual audit 31/12/2026), mirroring the web panel's
+ * collapsed-by-default description: the card stays compact until the
+ * operator asks for the rules.
+ */
+@Composable
+internal fun HolidayIntroCard() {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val description = "Os feriados valem para todos os contratos e clientes. " +
+        "Um atendimento em feriado ativo tem as horas classificadas como " +
+        "especiais (tarifa especial), em qualquer dia da semana. Feriados " +
+        "desativados continuam no cadastro, mas deixam de classificar novas " +
+        "horas. A data de um feriado não pode ser alterada, para preservar o " +
+        "histórico já lançado."
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Feriados (globais)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text("Descrição")
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = if (expanded) "Recolher descrição" else "Expandir descrição",
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
+            if (expanded) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun HolidayList(state: ParametrosUiState, viewModel: ParametrosViewModel) {
     LazyColumn(
@@ -186,33 +241,7 @@ private fun HolidayList(state: ParametrosUiState, viewModel: ParametrosViewModel
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Feriados (globais)",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Os feriados valem para todos os contratos e clientes. " +
-                            "Um atendimento em feriado ativo tem as horas classificadas como " +
-                            "especiais (tarifa especial), em qualquer dia da semana. Feriados " +
-                            "desativados continuam no cadastro, mas deixam de classificar novas " +
-                            "horas. A data de um feriado não pode ser alterada, para preservar o " +
-                            "histórico já lançado.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
+        item { HolidayIntroCard() }
         if (state.cachedAtLabel != null) {
             item {
                 InfoBanner(
