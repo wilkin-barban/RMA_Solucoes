@@ -69,7 +69,7 @@ import com.rmasolucoes.app.data.contracts.ContractFormLogic
 import com.rmasolucoes.app.feature.contracts.ContractRateViewModel
 import com.rmasolucoes.app.ui.components.ContextChips
 import com.rmasolucoes.app.ui.components.CreateAction
-import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.CreateFabHost
 import com.rmasolucoes.app.ui.components.MonthNavRow
 import com.rmasolucoes.app.ui.components.SingleContractBand
 import com.rmasolucoes.app.ui.components.ClaraFilterChip
@@ -119,7 +119,23 @@ fun EntriesScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val showCreateFab = state.form == null && state.monthData != null && !state.readOnlyOffline
+    CreateFabHost(
+        actions = if (showCreateFab) {
+            listOf(
+                CreateAction("Novo lançamento", Icons.Filled.Add) {
+                    if (state.monthClosed) {
+                        val contractId = state.selectedContractId
+                        if (contractId != null) onOpenEntryWizard(contractId, state.month)
+                    } else {
+                        viewModel.startNew()
+                    }
+                },
+            )
+        } else {
+            emptyList()
+        },
+    ) {
         when {
             state.form != null -> EntryFormContent(state, viewModel)
 
@@ -142,30 +158,6 @@ fun EntriesScreen(
             else -> EntriesListContent(state, viewModel, onOpenParts, onOpenAttachments, vigenteDesde)
         }
 
-        if (state.form == null && state.monthData != null && !state.readOnlyOffline) {
-            // The universal create button (see CreateFab): this screen's
-            // one create action, a new entry. It replaces both the old
-            // plain «+» and the «+ Nova visita» button at the list's end.
-            // Remediation round 2 (22/12/2026): the button no longer vanishes
-            // on a closed month — the state the operator sees most of the
-            // month. Open month: the form, as before. Closed month: the
-            // «Novo lançamento» wizard with this client and contract
-            // preselected and the closed month marked ineligible there.
-            // The month itself stays immutable — no path from here writes
-            // into it; the wizard only creates in an open month.
-            CreateFab(
-                actions = listOf(
-                    CreateAction("Novo lançamento", Icons.Filled.Add) {
-                        if (state.monthClosed) {
-                            val contractId = state.selectedContractId
-                            if (contractId != null) onOpenEntryWizard(contractId, state.month)
-                        } else {
-                            viewModel.startNew()
-                        }
-                    },
-                ),
-            )
-        }
     }
 
     LongVisitDialog(state, viewModel)
@@ -230,6 +222,7 @@ private fun EntriesListContent(
                 .padding(horizontal = 20.dp, vertical = 20.dp),
         ) {
             Text("Lançamentos", style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = data?.let { "${it.clientName} · ${BrFormat.monthLabel(state.month)}" }
                     ?: BrFormat.monthLabel(state.month),

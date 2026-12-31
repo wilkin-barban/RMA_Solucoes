@@ -53,7 +53,7 @@ import com.rmasolucoes.app.core.network.RadarLabels
 import com.rmasolucoes.app.data.dashboard.RadarPendency
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.CreateAction
-import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.CreateFabHost
 import com.rmasolucoes.app.ui.components.UpdateStatusCard
 import com.rmasolucoes.app.ui.components.launchUpdateInstall
 import com.rmasolucoes.app.core.update.UpdateStatus
@@ -84,7 +84,17 @@ fun DashboardScreen(
 
     LaunchedEffect(Unit) { viewModel.load() }
 
-    Box(Modifier.fillMaxSize()) {
+    CreateFabHost(
+        actions = listOf(
+            CreateAction(
+                "Fechamento assistido",
+                Icons.AutoMirrored.Filled.ReceiptLong,
+                onOpenClosingWizard,
+            ),
+            CreateAction("Novo lançamento", Icons.Filled.Add, onOpenEntryWizard),
+            CreateAction("Novo cliente e contrato", Icons.Filled.PersonAdd, onOpenClientWizard),
+        ),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -330,22 +340,6 @@ fun DashboardScreen(
             }
         }
 
-        // The universal create button (see CreateFab): from the
-        // Dashboard it opens the three wizards of the web's Visão geral
-        // (organization remediation, 21/12/2026 — the approved mockup,
-        // in its top-to-bottom order): the assisted closing, a new entry
-        // and a new client with its contract.
-        CreateFab(
-            actions = listOf(
-                CreateAction(
-                    "Fechamento assistido",
-                    Icons.AutoMirrored.Filled.ReceiptLong,
-                    onOpenClosingWizard,
-                ),
-                CreateAction("Novo lançamento", Icons.Filled.Add, onOpenEntryWizard),
-                CreateAction("Novo cliente e contrato", Icons.Filled.PersonAdd, onOpenClientWizard),
-            ),
-        )
     }
 }
 

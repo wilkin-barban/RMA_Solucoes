@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -30,6 +32,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +48,7 @@ import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.theme.ClaraOnPrimary
 import com.rmasolucoes.app.ui.theme.ClaraInk
 import com.rmasolucoes.app.ui.theme.ClaraSurface
+import kotlinx.coroutines.flow.first
 
 /**
  * Shared action controls with real affordance (affordance audit,
@@ -189,14 +193,20 @@ fun <T> ContextChips(
     val density = LocalDensity.current
     val selectedIndex = items.indexOfFirst(isSelected)
     val selectedKey = if (selectedIndex >= 0) itemKey(items[selectedIndex]) else null
-    LaunchedEffect(selectedIndex, selectedKey, items.size) {
+    LaunchedEffect(items, selectedIndex, selectedKey) {
         if (selectedIndex < 0) return@LaunchedEffect
+        // The first composition starts before LazyRow has measured, so
+        // layoutInfo.viewportEndOffset is still 0 and every item reads as
+        // off-screen. Wait for the first real layout before deciding, or
+        // the selected chip (AV-01, visual audit 31/12/2026) stays hidden
+        // until the operator swipes the row.
+        val layout = snapshotFlow { listState.layoutInfo }
+            .first { info -> info.totalItemsCount > 0 && info.viewportEndOffset > 0 }
         val fadeWidth = with(density) { 44.dp.toPx() }.toInt()
-        val viewportEnd = listState.layoutInfo.viewportEndOffset
-        val fullyVisible = listState.layoutInfo.visibleItemsInfo.any { info ->
+        val fullyVisible = layout.visibleItemsInfo.any { info ->
             info.index == selectedIndex &&
                 info.offset >= 0 &&
-                info.offset + info.size <= viewportEnd - fadeWidth
+                info.offset + info.size <= layout.viewportEndOffset - fadeWidth
         }
         if (!fullyVisible) listState.animateScrollToItem(selectedIndex)
     }
@@ -245,6 +255,36 @@ fun <T> ContextChips(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 2.dp),
+            )
+        }
+    }
+}
+
+/**
+ * A set of selectable filter chips that wraps onto as many rows as it
+ * needs (AV-03, visual audit 31/12/2026). The old horizontal rows hid
+ * months and contract labels past the right edge with no complete
+ * affordance; wrapping keeps every option visible at once.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun <T> SelectableChipFlow(
+    items: List<T>,
+    isSelected: (T) -> Boolean,
+    onSelect: (T) -> Unit,
+    itemLabel: (T) -> String,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items.forEach { item ->
+            ClaraFilterChip(
+                selected = isSelected(item),
+                onClick = { onSelect(item) },
+                label = itemLabel(item),
             )
         }
     }

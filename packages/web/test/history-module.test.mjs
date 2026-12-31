@@ -124,7 +124,10 @@ test('opening a history month selects its client, contract and month in Fechamen
     assert.ok(calls.some(url => url === '/api/contracts/ct1/months/2026-09/summary'));
     const selects = [...container.querySelectorAll('select')];
     assert.ok(selects.some(el => el.value === 'c1')); assert.ok(selects.some(el => el.value === 'ct1'));
-    assert.ok([...container.querySelectorAll('input')].some(el => el.value === '09/2026'), 'the month scope reads month/year');
+    const monthScope = container.querySelector('#scope-month');
+    assert.equal(monthScope?.tagName, 'SELECT', 'the month scope is a select over contract months');
+    assert.equal(monthScope.value, '2026-09');
+    assert.equal(monthScope.selectedOptions[0]?.textContent.trim(), '09/2026', 'the month scope reads month/year');
   } finally { await act(async () => root.unmount()); container.remove(); globalThis.fetch = original; window.sessionStorage.clear(); }
 });
 

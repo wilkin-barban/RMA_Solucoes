@@ -162,11 +162,12 @@ test('H4/H6: trocar cliente, contrato ou mês reinicia o rascunho; 20h pede conf
   await expect(note).toHaveValue('');
   const previous = new Date(Number(year), Number(monthNumber) - 2, 1);
   const previousLabel = `${String(previous.getMonth() + 1).padStart(2, '0')}/${previous.getFullYear()}`;
+  const previousKey = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, '0')}`;
   await note.fill('rascunho do mês');
-  await page.locator('#scope-month').fill(previousLabel);
+  await page.locator('#scope-month').selectOption(previousKey);
   await expect(page.locator('#entry-date')).toHaveValue(`01/${previousLabel}`);
   await expect(note).toHaveValue('');
-  await page.locator('#scope-month').fill(`${monthNumber}/${year}`);
+  await page.locator('#scope-month').selectOption(month);
 
   // The entry wizard resets the whole visit when its client changes, not only the machines.
   await openModule(page, 'Visão geral', 'overview');

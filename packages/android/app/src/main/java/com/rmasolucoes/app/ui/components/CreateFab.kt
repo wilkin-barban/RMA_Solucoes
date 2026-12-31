@@ -35,11 +35,42 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 import com.rmasolucoes.app.ui.theme.ClaraSurface
 import com.rmasolucoes.app.ui.theme.ClaraOnPrimary
 import com.rmasolucoes.app.ui.theme.ClaraInk
+
+/** Bottom clearance the scrollable content keeps above the round button. */
+val CreateFabClearance: Dp = 84.dp
+
+/**
+ * Hosts a screen's content and its [CreateFab] (AV-02, visual audit
+ * 31/12/2026). The content viewport stops [CreateFabClearance] above
+ * the bottom edge, so the last card action of the first viewport is
+ * never covered by the FAB; the host keeps the Clara background in the
+ * reserved band and the FAB keeps its usual bottom end placement.
+ */
+@Composable
+fun CreateFabHost(
+    actions: List<CreateAction>,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(bottom = if (actions.isEmpty()) 0.dp else CreateFabClearance),
+        ) {
+            content()
+        }
+        if (actions.isNotEmpty()) {
+            CreateFab(actions = actions)
+        }
+    }
+}
 
 /** One real create action a screen offers through the round button. */
 data class CreateAction(

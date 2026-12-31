@@ -73,6 +73,7 @@ import com.rmasolucoes.app.feature.parts.CameraCapture
 import com.rmasolucoes.app.feature.parts.PhotoImageProcessor
 import com.rmasolucoes.app.ui.components.AppAlertCard
 import com.rmasolucoes.app.ui.components.AppAlertDialog
+import com.rmasolucoes.app.ui.components.EmptyStateCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -212,6 +213,7 @@ fun AttachmentsScreen(
             }
             Column {
                 Text("Anexos", style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = "Lançamento de ${EntryFormLogic.formatDateBr(viewModel.entryDate)}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -285,18 +287,14 @@ fun AttachmentsScreen(
                 }
 
                 if (state.attachments.isEmpty()) {
-                    Text(
-                        "Nenhum anexo ainda",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    EmptyStateCard(
+                        title = "Nenhum anexo ainda",
+                        body = if (writable) {
+                            "Fotografe ou escolha da galeria a imagem que é a evidência desta visita."
+                        } else {
+                            null
+                        },
                     )
-                    if (writable) {
-                        Text(
-                            "Fotografe ou escolha da galeria a imagem que é a evidência desta visita.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 } else {
                     state.attachments.forEachIndexed { index, attachment ->
                         AttachmentRow(

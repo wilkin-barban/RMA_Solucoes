@@ -26,6 +26,36 @@ class ContextChipsTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun initiallySelectedChipBeyondTheFirstViewportIsVisibleOnFirstComposition() {
+        val first = "Abono 2 visitas · desde 08/2026 · R$ 450,00/mês"
+        val second = "Mensal fixo · 1 visita · desde 10/2026 · R$ 1.500,00/mês"
+        val third = "Mensal fixo · 2 visitas · desde 12/2026 · R$ 1.800,00/mês"
+        val items = listOf(
+            "first" to first,
+            "second" to second,
+            "third" to third,
+        )
+        composeRule.setContent {
+            CentralNoturnaTheme {
+                Column {
+                    ContextChips(
+                        label = "Contrato",
+                        items = items,
+                        isSelected = { it.first == "third" },
+                        onSelect = {},
+                        itemLabel = { it.second },
+                        itemKey = { it.first },
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText(third).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(third).assertIsDisplayed()
+    }
+
+    @Test
     fun selectedContractChipIsRevealedAfterRecomposition() {
         val abono = "Abono 2 visitas · desde 12/2026 · R$ 450,00/mês"
         val fixo = "Mensal fixo · 1 visita · desde 12/2026 · R$ 600,00/mês"

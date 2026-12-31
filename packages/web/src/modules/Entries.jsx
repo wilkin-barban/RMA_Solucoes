@@ -447,7 +447,7 @@ export default function Entries({ shared }) {
               <option value="BILLED">Cobrado</option><option value="UNBILLED_SERVICE">Sem cobrança</option><option value="ABSENCE">Ausência</option>
             </select></label>
             <div className="sm:col-span-2 inline-message inline-message--warn" role="status" aria-live="polite">{dateNotice || (calendarHoliday ? `Este dia é feriado: ${calendarHoliday.name}.` : holidayCalendar.date === form.date && holidayCalendar.error ? 'Não foi possível consultar o calendário de feriados.' : '')}</div>
-            {fixed && <label className="text-xs text-muted sm:col-span-2">Tratamento da cobrança<select className="field mt-1" value={form.chargeTreatment} onChange={event => update('chargeTreatment', event.target.value)}><option value="">Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
+            {fixed && <label className="text-xs text-muted sm:col-span-2">Tratamento da cobrança<select className="field mt-1" value={form.chargeTreatment} onChange={event => update('chargeTreatment', event.target.value)}><option value="" disabled hidden>Selecione</option><option value="INCLUDED">Incluído na mensalidade</option><option value="EXTRA">Extra</option></select></label>}
             {form.attendance !== 'ABSENCE' && <>
               <BrTimeField label="Início" required={false} value={form.start} onChange={next => update('start', next)} labelClassName="text-xs text-muted field-stack" inputClassName="field mt-1 tabular field-time" />
               <BrTimeField label="Fim" required={false} value={form.end} onChange={next => update('end', next)} labelClassName="text-xs text-muted field-stack" inputClassName="field mt-1 tabular field-time" />
@@ -793,7 +793,7 @@ export function PartsPanel({ entry, equipments, contractId, month, onChanged, on
       </div>}
       <label>Nome<input className="field" required maxLength={200} value={form.name} disabled={!writable || busy} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
       <label>Custo (R$)<BrMoneyField className="field" required value={form.cost} disabled={!writable || busy} onChange={text => setForm(current => ({ ...current, cost: text }))} /></label>
-      {!checkingClosing && <label>Máquina<select className="field parts-machine-select" required value={selectedMachineId} disabled={!writable || busy || !machines.length} onChange={event => setForm(current => ({ ...current, equipmentId: event.target.value }))}><option value="">Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+      {!checkingClosing && <label>Máquina<select className="field parts-machine-select" required value={selectedMachineId} disabled={!writable || busy || !machines.length} onChange={event => setForm(current => ({ ...current, equipmentId: event.target.value }))}><option value="" disabled hidden>Selecione</option>{machines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {machines.length > 0 && equipments.length > machines.length && <div className="parts-need-machine">
         <p>A lista mostra apenas as máquinas vinculadas a este lançamento. Para usar outra máquina do cliente, edite o lançamento e vincule-a antes de adicionar a peça.</p>
         <button data-support-target="entries-link-machine" type="button" className="btn text-xs" onClick={onEditEntry}>Editar lançamento e associar máquina</button>

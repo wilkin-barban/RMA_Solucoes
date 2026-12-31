@@ -84,7 +84,8 @@ import com.rmasolucoes.app.ui.components.AppAlertKind
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.CreateAction
-import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.CreateFabHost
+import com.rmasolucoes.app.ui.components.EmptyStateCard
 import com.rmasolucoes.app.ui.components.ClaraFilterChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -216,7 +217,34 @@ fun PartsScreen(
 
     val writable = viewModel.writable()
 
-    Box(Modifier.fillMaxSize()) {
+    val partsItems = state.data?.items.orEmpty()
+    val showCreateFab = writable && state.form == null &&
+        !(state.isLoading && state.data == null) &&
+        !(state.errorMessage != null && state.data == null)
+    CreateFabHost(
+        actions = if (showCreateFab) buildList {
+            add(CreateAction("Nova peça", Icons.Filled.Add) { viewModel.startNewPart() })
+            if (PartsFabLogic.anySideHasRoom(partsItems, state.queuedPhotos, "BEFORE")) {
+                add(CreateAction("Foto de antes", Icons.Filled.PhotoCamera) {
+                    resolveFabPhoto(FabPhotoRequest.Camera("BEFORE"))
+                })
+            }
+            if (PartsFabLogic.anySideHasRoom(partsItems, state.queuedPhotos, "AFTER")) {
+                add(CreateAction("Foto de depois", Icons.Filled.AddAPhoto) {
+                    resolveFabPhoto(FabPhotoRequest.Camera("AFTER"))
+                })
+            }
+            if (PartsFabLogic.anySideHasRoom(partsItems, state.queuedPhotos, "BEFORE") ||
+                PartsFabLogic.anySideHasRoom(partsItems, state.queuedPhotos, "AFTER")
+            ) {
+                add(CreateAction("Foto da galeria", Icons.Filled.PhotoLibrary) {
+                    resolveFabPhoto(FabPhotoRequest.Gallery)
+                })
+            }
+        } else {
+            emptyList()
+        },
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -230,6 +258,7 @@ fun PartsScreen(
             }
             Column {
                 Text("Peças", style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = "Lançamento de ${EntryFormLogic.formatDateBr(viewModel.entryDate)}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -289,17 +318,10 @@ fun PartsScreen(
             else -> {
                 val data = state.data
                 if (data == null || data.items.isEmpty()) {
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            "Nenhuma peça neste lançamento.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(18.dp),
-                        )
-                    }
+                    EmptyStateCard(
+                        title = "Nenhuma peça neste lançamento.",
+                        body = if (writable) "Use o botão + para adicionar uma peça ou uma foto." else null,
+                    )
                 } else {
                     data.items.forEach { item ->
                         PartCard(
@@ -315,41 +337,8 @@ fun PartsScreen(
                 }
             }
         }
-        Spacer(Modifier.height(88.dp))
     }
 
-    // The universal create button (see CreateFab), with this screen's own
-    // actions: a new part, a camera photo for either side, or a photo from
-    // the gallery. It replaces the old full-width «Nova peça» button and
-    // the «Adicionar» tiles of the photo grids — same actions, one place.
-    val partsItems = state.data?.items.orEmpty()
-    val showCreateFab = writable && state.form == null &&
-        !(state.isLoading && state.data == null) &&
-        !(state.errorMessage != null && state.data == null)
-    if (showCreateFab) {
-        CreateFab(
-            actions = buildList {
-                add(CreateAction("Nova peça", Icons.Filled.Add) { viewModel.startNewPart() })
-                if (PartsFabLogic.anySideHasRoom(partsItems, state.queuedPhotos, "BEFORE")) {
-                    add(CreateAction("Foto de antes", Icons.Filled.PhotoCamera) {
-                        resolveFabPhoto(FabPhotoRequest.Camera("BEFORE"))
-                    })
-                }
-                if (PartsFabLogic.anySideHasRoom(partsItems, state.queuedPhotos, "AFTER")) {
-                    add(CreateAction("Foto de depois", Icons.Filled.AddAPhoto) {
-                        resolveFabPhoto(FabPhotoRequest.Camera("AFTER"))
-                    })
-                }
-                if (PartsFabLogic.anySideHasRoom(partsItems, state.queuedPhotos, "BEFORE") ||
-                    PartsFabLogic.anySideHasRoom(partsItems, state.queuedPhotos, "AFTER")
-                ) {
-                    add(CreateAction("Foto da galeria", Icons.Filled.PhotoLibrary) {
-                        resolveFabPhoto(FabPhotoRequest.Gallery)
-                    })
-                }
-            },
-        )
-    }
     }
 
     state.pendingDeletePart?.let { item ->

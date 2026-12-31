@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,7 +70,7 @@ import com.rmasolucoes.app.data.contracts.ContractFormLogic
 import com.rmasolucoes.app.feature.contracts.ContractRateViewModel
 import com.rmasolucoes.app.ui.components.ContextChips
 import com.rmasolucoes.app.ui.components.CreateAction
-import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.CreateFabHost
 import com.rmasolucoes.app.ui.components.MonthNavRow
 import com.rmasolucoes.app.ui.components.SingleContractBand
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
@@ -139,7 +140,15 @@ fun ClosingsScreen(
         viewModel.consumePdf()
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val showCreateFab = state.form == null && state.monthData != null &&
+        state.monthData?.closing == null && !state.readOnlyOffline
+    CreateFabHost(
+        actions = if (showCreateFab) {
+            listOf(CreateAction("Gerar fechamento", Icons.Filled.Add) { viewModel.requestCreate() })
+        } else {
+            emptyList()
+        },
+    ) {
         when {
             state.form != null -> ClosingFormContent(state, viewModel)
 
@@ -162,16 +171,6 @@ fun ClosingsScreen(
             else -> ClosingsContent(state, viewModel, vigenteDesde)
         }
 
-        val data = state.monthData
-        if (state.form == null && data != null && data.closing == null && !state.readOnlyOffline) {
-            // The universal create button: this screen's one create action —
-            // generating the month's closing (a live draft).
-            CreateFab(
-                actions = listOf(
-                    CreateAction("Gerar fechamento", Icons.Filled.Add) { viewModel.requestCreate() },
-                ),
-            )
-        }
     }
 
     ClosingDialogs(state, viewModel)
@@ -293,6 +292,7 @@ private fun ClosingsContent(
                 .padding(horizontal = 20.dp, vertical = 20.dp),
         ) {
             Text("Fechamento", style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = data?.let { "${it.clientName} · ${BrFormat.monthLabel(state.month)}" }
                     ?: BrFormat.monthLabel(state.month),
@@ -443,6 +443,8 @@ private fun ClosingsContent(
                         )
                     }
                 }
+                Spacer(Modifier.height(14.dp))
+                ClosingHistoryCard(events = emptyList(), state = null)
                 return@Column
             }
 
@@ -459,13 +461,11 @@ private fun ClosingsContent(
 
             PaymentSection(state, viewModel, data)
 
-            // The history as one collapsible card, collapsed by default
-            // (organization remediation, 21/12/2026): the cycle's buttons
-            // close the screen, so the history steps out of their way.
-            if (closing.events.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
-                ClosingHistoryCard(events = closing.events)
-            }
+            // The history card is always present, as on the web panel
+            // (AV-07, visual audit 31/12/2026): even a month with no events
+            // carries the «Entenda as situações» guide, collapsed by default.
+            Spacer(Modifier.height(14.dp))
+            ClosingHistoryCard(events = closing.events, state = closing.state)
 
             Spacer(Modifier.height(14.dp))
 
@@ -805,7 +805,7 @@ private fun PaymentHistoryLine(
  * divided, only when the operator asks. Collapsed by default.
  */
 @Composable
-private fun ClosingHistoryCard(events: List<ClosingEventDto>) {
+private fun ClosingHistoryCard(events: List<ClosingEventDto>, state: String?) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -816,7 +816,7 @@ private fun ClosingHistoryCard(events: List<ClosingEventDto>) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { expanded = !expanded }
+                .clickable(enabled = events.isNotEmpty()) { expanded = !expanded }
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -826,64 +826,139 @@ private fun ClosingHistoryCard(events: List<ClosingEventDto>) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
-            Box(
-                modifier = Modifier
-                    .background(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(50),
+            if (events.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .background(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(50),
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = if (events.size == 1) "1 evento" else "${events.size} eventos",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ClaraIndigo,
                     )
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = if (events.size == 1) "1 evento" else "${events.size} eventos",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ClaraIndigo,
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "Recolher histórico" else "Expandir histórico",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+        if (events.isNotEmpty()) {
+            if (expanded) {
+                events.forEachIndexed { index, event ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                    }
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text(
+                            ClosingLogic.eventLabel(event),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        val subtitle = ClosingLogic.eventSubtitle(event)
+                        if (subtitle.isNotBlank()) {
+                            Text(
+                                subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        event.reason?.takeIf { it.isNotBlank() }?.let { reason ->
+                            Text(
+                                "Motivo: $reason",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            ClosingLogic.dateTimeLabel(event.createdAt),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        } else {
+            Text(
+                text = if (state == null) "Ainda não há fechamento para este mês." else "Nenhum evento registrado ainda.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+        }
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+        ClosingStatusGuide(state = state)
+    }
+}
+
+private val closingStatusMeanings = listOf(
+    Triple("DRAFT", "Rascunho", "Mês aberto para lançamentos e correções. O cálculo acompanha as alterações em tempo real."),
+    Triple("SENT", "Enviado", "Fechamento enviado ao cliente para conferência. O valor é congelado e novas alterações ficam bloqueadas."),
+    Triple("BILLED", "Faturado", "Nota emitida e cobrança registrada. O mês permanece congelado."),
+    Triple("PAID", "Pago", "Cobrança liquidada. O ciclo do mês está encerrado."),
+)
+
+/** The web's «Entenda as situações» guide, collapsed by default (AV-07). */
+@Composable
+internal fun ClosingStatusGuide(state: String?) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        TextButton(
+            onClick = { expanded = !expanded },
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+        ) {
+            Text("Entenda as situações")
             Icon(
                 imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                contentDescription = if (expanded) "Recolher histórico" else "Expandir histórico",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                contentDescription = if (expanded) "Recolher situações" else "Expandir situações",
+                modifier = Modifier.padding(start = 4.dp),
             )
         }
         if (expanded) {
-            events.forEachIndexed { index, event ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                }
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Text(
-                        ClosingLogic.eventLabel(event),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    val subtitle = ClosingLogic.eventSubtitle(event)
-                    if (subtitle.isNotBlank()) {
+            Column(Modifier.padding(bottom = 12.dp)) {
+                Text(
+                    text = "Situações do fechamento",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                closingStatusMeanings.forEach { (code, label, meaning) ->
+                    Column(Modifier.padding(top = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (code == state) {
+                                Text(
+                                    text = "atual",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ClaraIndigo,
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
+                        }
                         Text(
-                            subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = meaning,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    event.reason?.takeIf { it.isNotBlank() }?.let { reason ->
-                        Text(
-                            "Motivo: $reason",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(
-                        ClosingLogic.dateTimeLabel(event.createdAt),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
-            Spacer(Modifier.height(6.dp))
         }
     }
 }

@@ -52,7 +52,7 @@ import com.rmasolucoes.app.feature.contracts.contractsInSubView
 import com.rmasolucoes.app.ui.components.CardActionButton
 import com.rmasolucoes.app.ui.components.CardDangerActionButton
 import com.rmasolucoes.app.ui.components.CreateAction
-import com.rmasolucoes.app.ui.components.CreateFab
+import com.rmasolucoes.app.ui.components.CreateFabHost
 import com.rmasolucoes.app.ui.theme.ClaraIndigo
 
 /**
@@ -101,11 +101,25 @@ fun ClientDetailScreen(
     val inContractsSubView = contractsInSubView(contractsState)
     val showTopBar = clientsState.form != null || inContractsSubView
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
+    val fabActions = when {
+        clientsState.form == null && !inContractsSubView && !contractsState.isLoading &&
+            contractsState.errorMessage == null && contractsState.isWritable -> listOf(
+            CreateAction("Novo contrato", Icons.Filled.Description) {
+                contractsViewModel.openNewContract()
+            },
+            CreateAction("Novo equipamento", Icons.Filled.Settings) {
+                contractsViewModel.openNewEquipment()
+            },
+        )
+        contractsState.ratesContract != null && contractsState.rateForm == null &&
+            contractsState.isWritable -> listOf(
+            CreateAction("Nova vigência", Icons.Filled.Schedule) {
+                contractsViewModel.openNewRate()
+            },
+        )
+        else -> emptyList()
+    }
+    CreateFabHost(actions = fabActions) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (showTopBar) {
                 Row(
@@ -185,37 +199,6 @@ fun ClientDetailScreen(
                     onBack = onBack,
                 )
             }
-        }
-        // The detail's own create button (remediation round 2, 22/12/2026 —
-        // the approved mockup): contract and equipment creation integrated
-        // in the universal (+), calling the same functions the section-end
-        // buttons called, which are gone. Shown only over the main view:
-        // forms and sub-views keep the screen to themselves.
-        if (clientsState.form == null && !inContractsSubView && !contractsState.isLoading &&
-            contractsState.errorMessage == null && contractsState.isWritable
-        ) {
-            CreateFab(
-                actions = listOf(
-                    CreateAction("Novo contrato", Icons.Filled.Description) {
-                        contractsViewModel.openNewContract()
-                    },
-                    CreateAction("Novo equipamento", Icons.Filled.Settings) {
-                        contractsViewModel.openNewEquipment()
-                    },
-                ),
-            )
-        }
-        // The vigências view keeps its universal create button.
-        if (contractsState.ratesContract != null && contractsState.rateForm == null &&
-            contractsState.isWritable
-        ) {
-            CreateFab(
-                actions = listOf(
-                    CreateAction("Nova vigência", Icons.Filled.Schedule) {
-                        contractsViewModel.openNewRate()
-                    },
-                ),
-            )
         }
     }
 
