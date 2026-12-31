@@ -12,8 +12,8 @@ plugins {
 }
 
 // Single source of truth for the released Android version (shared by APK and BuildConfig).
-val appVersionName = "1.2.9"
-val appVersionCode = 15
+val appVersionName = "1.2.10"
+val appVersionCode = 16
 
 // The API base URL is build configuration, never a constant buried in code:
 // -PapiBaseUrl=... or the RMA_API_BASE_URL environment variable wins; the
@@ -87,6 +87,7 @@ android {
         // 13 = 1.2.7 (cierre del programa de remediación de la auditoría Android de diciembre de 2026: contraste y accesibilidad, limpieza de sesión y notificaciones privadas, espera real ante el bloqueo 429, gate biométrico corregido, duplicado de equipo en línea, confirmación de fecha futura, textos y fuso del operador, mostrar/ocultar contraseña y anexos de visita).
         // 14 = 1.2.8 (micro-pase post-1.2.7: al cerrar sesión se borran también la última foto de anexo y el PDF de fechamento que sobrevivían en la caché temporal; ajustes de colores y contraste, del «Resumo do mês» y de equipos; y mensaje claro al borrar una visita con anexos, que el servidor ahora rechaza con entry_has_attachments).
         // 15 = 1.2.9 (release publicada que corrige la deriva 1.2.8/14; la versión vive en appVersionName/appVersionCode).
+        // 16 = 1.2.10 (remediación visual de la auditoría Android AV-01 a AV-08 y liberación del FAB con CreateFabHost; misma API de producción y sin cambios de reglas de negocio).
         versionCode = appVersionCode
         versionName = appVersionName
 
