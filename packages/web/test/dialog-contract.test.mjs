@@ -36,8 +36,20 @@ test('contract panel labels the current scope as selected, not active', async ()
   const clientContracts = ['contract-1', 'contract-2'].map(id => ({ id, billingMode: 'HOURLY_FROM_FIRST_VISIT' }));
   const html = renderToStaticMarkup(React.createElement(ContractPanel, { clientContracts, newContract: {}, contractId: 'contract-2' }));
   assert.match(html, />selecionado</i);
-  assert.match(html, />selecionar</i);
   assert.doesNotMatch(html, />ativo<|tornar ativo/i);
+});
+
+test('contract panel makes the select action an unmistakable primary button', async () => {
+  const { default: ContractPanel } = await load('packages/web/src/modules/parameters/ContractPanel.jsx');
+  const clientContracts = ['contract-1', 'contract-2'].map(id => ({ id, billingMode: 'HOURLY_FROM_FIRST_VISIT' }));
+  const html = renderToStaticMarkup(React.createElement(ContractPanel, { clientContracts, newContract: {}, contractId: 'contract-2' }));
+  const buttons = [...html.matchAll(/<button\b[^>]*data-support-target="parameters-select-contract"[^>]*>([^<]*)<\/button>/g)];
+  assert.equal(buttons.length, 1, 'only the unselected contract offers the select action');
+  const button = buttons[0][0];
+  assert.match(button, /class="btn btn-primary text-xs"/);
+  assert.match(button, /type="button"/);
+  assert.match(button, /Selecionar contrato/);
+  assert.doesNotMatch(html, /text-xs text-link underline/, 'the select action is no longer a tiny inline link');
 });
 
 test('identical failures notify twice after the first notification closes', async () => {

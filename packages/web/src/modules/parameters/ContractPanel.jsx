@@ -71,18 +71,10 @@ export default function ContractPanel({
                           {status}
                         </span>
                       )}
-                      {isSelected ? (
+                      {isSelected && (
                         <span className="rounded bg-success-bg px-1.5 py-0.5 text-xs font-semibold text-success">
                           selecionado
                         </span>
-                      ) : (
-                        <button data-support-target="parameters-select-contract"
-                          type="button"
-                          className="text-xs text-link underline hover:text-success"
-                          onClick={() => onActivate(contract.id)}
-                        >
-                          selecionar
-                        </button>
                       )}
                     </div>
                     <span className="tabular text-xs text-muted">{contractReference(contract)}</span>
@@ -100,6 +92,16 @@ export default function ContractPanel({
                       )}
                     </div>
                     <div className="actions-row actions-row-start">
+                      {!isSelected && (
+                        <button data-support-target="parameters-select-contract"
+                          type="button"
+                          className="btn btn-primary text-xs"
+                          aria-label={`Selecionar contrato ${contractLabel(contract)}`}
+                          onClick={() => onActivate(contract.id)}
+                        >
+                          Selecionar contrato
+                        </button>
+                      )}
                       <button data-support-target="parameters-edit-contract" className="btn text-xs" type="button" disabled={saving} onClick={() => onStartEdit(contract)}>Editar contrato</button>
                       <button data-support-target="parameters-trash-contract" className="btn text-xs" type="button" disabled={saving} onClick={() => onDelete(contract)}>Mover para a lixeira</button>
                     </div>

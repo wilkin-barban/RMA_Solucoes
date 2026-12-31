@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setup, entryPayload } from './helpers.mjs';
 import { collectNotifications, refreshNotifications } from '../src/services/notifications.js';
+import { businessDate } from '../src/services/business-date.js';
 
 const req = (ctx, method, url, payload) => ctx.app.inject({ method, url, headers: ctx.headers, ...(payload === undefined ? {} : { payload }) });
 const ok = (r, status = 200) => { assert.equal(r.statusCode, status, r.body); return r.json(); };
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = businessDate();
 const MONTH = TODAY.slice(0, 7);
 const PREV = (() => { const [y, m] = MONTH.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
 const PREV2 = (() => { const [y, m] = PREV.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
