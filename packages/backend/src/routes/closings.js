@@ -174,6 +174,7 @@ export function registerClosings(app, { db }) {
           invoiceNumber: row.invoice_number ?? null, invoiceTotalCents: row.invoice_total_cents ?? null,
           invoiceIssuedAt: row.invoice_issued_at ?? null, dueDate: row.due_date ?? null,
           paymentStatus: paid ? 'paid' : 'pending', paidAt: paid ? row.paid_at ?? null : null,
+          paidAmountCents: paid ? row.paid_amount_cents ?? null : null,
           pixReference: paid ? row.pix_reference ?? null : null, internalPdfAvailable: total !== null,
           parts: frozenParts(row) };
       });

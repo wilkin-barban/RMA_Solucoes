@@ -82,3 +82,47 @@ export function monthContractBreakdown(summary, month) {
     .map(entry => ({ ...entry, pendingCents: entry.totalCents - entry.paidCents }))
     .sort((a, b) => b.totalCents - a.totalCents || String(a.contractId).localeCompare(String(b.contractId)));
 }
+
+/**
+ * The composition of one contract's fechamento for the «Detalhe» (Visão geral,
+ * 01/01/2027): the compact lines of the same month summary Fechamento prints —
+ * `summarizeMonth`'s return, frozen snapshot included — never a second account.
+ * A visit is counted the way the calculator leaves it: charged (BILLED outside
+ * the quota), included (the fee already pays it), courtesy (sem cobrança) or an
+ * absence; only charged visits carry money, because the calculator zeroes the
+ * others, so visits + fee + parts rebuild the closing total to the cent. The
+ * `reconciles` flag carries that identity instead of assuming it, the same
+ * honesty BillingBreakdown prints when its lines disagree with the total.
+ */
+export function closingComposition(summary) {
+  const breakdown = summary?.breakdown;
+  if (!summary?.totals || !breakdown) return null;
+  const visits = { charged: 0, included: 0, courtesy: 0, absence: 0 };
+  let visitsCents = 0;
+  for (const visit of breakdown.visits ?? []) {
+    visitsCents += visit.amountCents ?? 0;
+    if (visit.included) visits.included += 1;
+    else if (visit.attendance === 'BILLED') visits.charged += 1;
+    else if (visit.attendance === 'ABSENCE') visits.absence += 1;
+    else visits.courtesy += 1;
+  }
+  const feeKind = breakdown.modality === 'FIXED_MONTHLY' ? 'fixed'
+    : breakdown.modality === 'RETAINER_WITH_INCLUDED_VISITS' ? 'retainer' : null;
+  const feeCents = feeKind === 'fixed' ? (breakdown.fixedFeeCents ?? 0)
+    : feeKind === 'retainer' ? (breakdown.retainerFeeCents ?? 0) : 0;
+  const partsTotalCents = summary.partsTotalCents ?? 0;
+  const totalCents = summary.totals.amountCents ?? 0;
+  return {
+    modality: breakdown.modality ?? null,
+    feeKind,
+    feeCents,
+    includedVisits: breakdown.includedVisits ?? 0,
+    includedUsed: breakdown.includedUsed ?? 0,
+    visits,
+    visitsCents,
+    partsCount: (summary.parts ?? []).length,
+    partsTotalCents,
+    totalCents,
+    reconciles: feeCents + visitsCents + partsTotalCents === totalCents
+  };
+}
