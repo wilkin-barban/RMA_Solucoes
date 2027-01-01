@@ -526,4 +526,141 @@ class EntriesViewModelTest {
         assertEquals(9_990L, after.partsCents)
         assertEquals(1_000L, after.amountCents)
     }
+    // ── The month follows the contract (the web's rule, PR #170) ─────────
+
+    private fun rateDto(contractId: String, from: String, to: String? = null) = RateDto(
+        id = "r-$contractId-$from", contractId = contractId, effectiveFrom = from, effectiveTo = to,
+        normalStart = "08:00", normalEnd = "18:00", extraEnd = "22:00",
+        normalRateCents = 20000, extraRateCents = 28600, specialRateCents = 33000,
+    )
+
+    private fun viewModelWithRates(
+        dashboard: FakeDashboardGateway,
+        ratesByContract: Map<String, List<RateDto>>,
+    ): EntriesViewModel {
+        val store = FakeStore().apply {
+            saved = StoredSession(
+                accessToken = "access", refreshToken = "refresh",
+                accessExpiresAtEpochSec = Long.MAX_VALUE / 2,
+                userId = "u1", userName = "Ronaldo Mendes", userEmail = "op@example.com",
+                mfaEnabled = false, sessionExpiresAt = null,
+            )
+        }
+        val session = SessionManager(FakeAuthGateway(), store, "Emulator")
+        val entries = EntriesRepository(
+            FakeEntriesGateway(), dashboard,
+            ContractsRepository(FakeContractsGateway(ratesByContract), session),
+            session, FakeEntriesCache(),
+        )
+        return EntriesViewModel(entries, session)
+    }
+
+    /** Steps the month stepper to an absolute month, from wherever it is. */
+    private fun shiftTo(vm: EntriesViewModel, target: String) {
+        val delta = java.time.temporal.ChronoUnit.MONTHS.between(
+            java.time.YearMonth.parse(vm.uiState.value.month), java.time.YearMonth.parse(target),
+        )
+        if (delta != 0L) vm.shiftMonth(delta)
+    }
+
+    private fun twoContractDashboard() = FakeDashboardGateway().apply {
+        contractsList = listOf(
+            ContractDto("ct-wide", "cl-1", "HOURLY_FROM_FIRST_VISIT", "VARIABLE"),
+            ContractDto("ct-narrow", "cl-1", "HOURLY_FROM_FIRST_VISIT", "FIXED_MONTHLY"),
+        )
+    }
+
+    private val twoContractRates = mapOf(
+        "ct-wide" to listOf(rateDto("ct-wide", "2026-01-01", "2026-12-31")),
+        "ct-narrow" to listOf(rateDto("ct-narrow", "2026-08-01", "2026-10-31")),
+    )
+
+    @Test
+    fun `switching contract moves the month into the vigencia in both directions`() = runTest(dispatcher) {
+        val vm = viewModelWithRates(twoContractDashboard(), twoContractRates)
+        vm.load()
+        advanceUntilIdle()
+        vm.selectContract("ct-wide")
+        advanceUntilIdle()
+        shiftTo(vm, "2026-05")
+        advanceUntilIdle()
+        assertEquals("2026-05", vm.uiState.value.month)
+        assertEquals("ct-wide", vm.uiState.value.selectedContractId)
+
+        vm.selectContract("ct-narrow")
+        advanceUntilIdle()
+        assertEquals("a month before the vigencia moves to its first month", "2026-08", vm.uiState.value.month)
+
+        vm.selectContract("ct-wide")
+        advanceUntilIdle()
+        assertEquals("a month already inside the wider contract is not moved", "2026-08", vm.uiState.value.month)
+
+        shiftTo(vm, "2026-12")
+        advanceUntilIdle()
+        assertEquals("2026-12", vm.uiState.value.month)
+        vm.selectContract("ct-narrow")
+        advanceUntilIdle()
+        assertEquals("a month past the end moves back to the last month", "2026-10", vm.uiState.value.month)
+    }
+
+    @Test
+    fun `re-selecting the same contract never moves the month`() = runTest(dispatcher) {
+        val vm = viewModelWithRates(twoContractDashboard(), twoContractRates)
+        vm.load()
+        advanceUntilIdle()
+        vm.selectContract("ct-narrow")
+        advanceUntilIdle()
+        // The operator steps deliberately to a month outside the span:
+        // that month is theirs, and a refresh on the same contract must
+        // not drag it back.
+        shiftTo(vm, "2026-12")
+        advanceUntilIdle()
+        assertEquals("2026-12", vm.uiState.value.month)
+        vm.selectContract("ct-narrow")
+        advanceUntilIdle()
+        assertEquals("2026-12", vm.uiState.value.month)
+    }
+
+    @Test
+    fun `a deep link's explicit month wins over the follow-the-contract rule`() = runTest(dispatcher) {
+        val vm = viewModelWithRates(twoContractDashboard(), twoContractRates)
+        vm.load()
+        advanceUntilIdle()
+        vm.applyDeepLink("ct-narrow", "2026-05")
+        advanceUntilIdle()
+        assertEquals("ct-narrow", vm.uiState.value.selectedContractId)
+        assertEquals("the explicit month of the link is kept, outside the vigencia", "2026-05", vm.uiState.value.month)
+    }
+
+    @Test
+    fun `switching client moves the month into the new client's contract span`() = runTest(dispatcher) {
+        val dashboard = FakeDashboardGateway().apply {
+            clientsList = listOf(
+                ClientDto("cl-1", "Mercado Bom Dia", "11222333000181"),
+                ClientDto("cl-2", "Mercado Santa Clara", "45678901000175"),
+            )
+            contractsList = listOf(
+                ContractDto("ct-wide", "cl-1", "HOURLY_FROM_FIRST_VISIT", "VARIABLE"),
+                ContractDto("ct-sc", "cl-2", "HOURLY_FROM_FIRST_VISIT", "FIXED_MONTHLY"),
+            )
+        }
+        val rates = mapOf(
+            "ct-wide" to listOf(rateDto("ct-wide", "2026-01-01", "2026-12-31")),
+            "ct-sc" to listOf(rateDto("ct-sc", "2026-08-01", "2026-10-31")),
+        )
+        val vm = viewModelWithRates(dashboard, rates)
+        vm.load()
+        advanceUntilIdle()
+        assertEquals("cl-1", vm.uiState.value.selectedClientId)
+        shiftTo(vm, "2026-05")
+        advanceUntilIdle()
+        assertEquals("2026-05", vm.uiState.value.month)
+
+        // The case Wilkin captured (01/01/2027): Santa Clara's contract
+        // runs 08/2026-10/2026 and the screen sat on 05/2026, all zero.
+        vm.selectClient("cl-2")
+        advanceUntilIdle()
+        assertEquals("ct-sc", vm.uiState.value.selectedContractId)
+        assertEquals("2026-08", vm.uiState.value.month)
+    }
 }

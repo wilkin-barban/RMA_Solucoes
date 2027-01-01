@@ -350,6 +350,69 @@ object ContractFormLogic {
         return contracts.first()
     }
 
+    // ── The month follows the contract (the web's contractMonths.js, PR #170) ──
+
+    /** A «2026-08» month key, the shape every month in the app already travels in. */
+    private val MONTH_KEY = Regex("""^\d{4}-(0[1-9]|1[0-2])$""")
+
+    /** The «yyyy-MM» of an ISO date or datetime, or "" when it does not read as one. */
+    private fun monthOf(value: String?): String {
+        val key = (value ?: "").take(7)
+        return if (MONTH_KEY.matches(key)) key else ""
+    }
+
+    /**
+     * The contract's whole vigência span as month keys: the earliest
+     * vigência start and, when every vigência is closed, the latest
+     * vigência end. A contract with any open vigência has no end ("").
+     */
+    data class ContractMonthRange(val start: String, val end: String)
+
+    /**
+     * The span of [rates] — a faithful port of the web's
+     * `contractMonthRange` (`contractMonths.js`, PR #170). Null when no
+     * vigência carries a usable start (rates missing or failed to load):
+     * without a span there is nothing to reconcile against, and the
+     * caller's month is left alone — the same fallback the contract
+     * label takes.
+     */
+    fun contractMonthRange(rates: List<RateDto>): ContractMonthRange? {
+        var start = ""
+        var end = ""
+        var open = false
+        for (rate in rates) {
+            val from = monthOf(rate.effectiveFrom)
+            if (from.isEmpty()) continue
+            if (start.isEmpty() || from < start) start = from
+            val to = monthOf(rate.effectiveTo)
+            if (to.isEmpty()) {
+                open = true
+            } else if (to > end) {
+                end = to
+            }
+        }
+        if (start.isEmpty()) return null
+        return ContractMonthRange(start, if (open) "" else end)
+    }
+
+    /**
+     * The month the scope should show for a contract — the web's
+     * `monthForContract`, with the same semantics: the selected month
+     * when it already falls inside the contract's vigência span, or the
+     * nearest month inside the span when it falls outside (before the
+     * first vigência → its first month; past a closed span → its last
+     * month). An open contract only pulls a month forward, never back.
+     * Without a usable span — or without a valid month — the month is
+     * returned untouched.
+     */
+    fun monthForContract(month: String, rates: List<RateDto>): String {
+        if (!MONTH_KEY.matches(month)) return month
+        val range = contractMonthRange(rates) ?: return month
+        if (month < range.start) return range.start
+        if (range.end.isNotEmpty() && month > range.end) return range.end
+        return month
+    }
+
     /** The terms line under a contract, as the web's ContractPanel prints it. */
     fun contractTermsLine(contract: ContractDto): String = when {
         contract.contractType == TYPE_FIXED ->

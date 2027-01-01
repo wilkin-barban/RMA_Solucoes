@@ -233,14 +233,35 @@ class EntriesViewModel @Inject constructor(
         val contract = ContractFormLogic.defaultContractForMonth(
             context.contracts, context.ratesByContract, _uiState.value.month,
         ) ?: return
+        // The client switch lands on the client's default contract, and
+        // the month follows that contract (the web's one scope path,
+        // PR #170): a default that does not cover the month — a contract
+        // that only starts later — pulls the month into its span instead
+        // of opening on an empty month with no explanation.
+        val month = ContractFormLogic.monthForContract(
+            _uiState.value.month, context.ratesByContract[contract.id] ?: emptyList(),
+        )
         _uiState.update {
-            it.copy(selectedClientId = clientId, selectedContractId = contract.id, monthData = null, form = null, pendingDelete = null, pendingLongVisit = null, pendingFutureVisit = null)
+            it.copy(selectedClientId = clientId, selectedContractId = contract.id, month = month, monthData = null, form = null, pendingDelete = null, pendingLongVisit = null, pendingFutureVisit = null)
         }
         loadMonth()
     }
 
     fun selectContract(contractId: String) {
-        _uiState.update { it.copy(selectedContractId = contractId, monthData = null, form = null, pendingDelete = null, pendingLongVisit = null, pendingFutureVisit = null) }
+        val state = _uiState.value
+        // The month follows the contract (the web's rule, PR #170): a
+        // contract change reconciles the month into the new contract's
+        // vigencia span. Re-selecting the same contract — a refresh —
+        // never moves it, and the month the operator steps to afterwards
+        // is theirs; a deep link's explicit month never passes through
+        // here, so it keeps winning.
+        val month = if (contractId == state.selectedContractId) {
+            state.month
+        } else {
+            val rates = state.selectedContext?.ratesByContract?.get(contractId) ?: emptyList()
+            ContractFormLogic.monthForContract(state.month, rates)
+        }
+        _uiState.update { it.copy(selectedContractId = contractId, month = month, monthData = null, form = null, pendingDelete = null, pendingLongVisit = null, pendingFutureVisit = null) }
         loadMonth()
     }
 
