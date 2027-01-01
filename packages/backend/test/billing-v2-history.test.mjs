@@ -26,8 +26,9 @@ test('history exposes frozen closed rows, filters, ordering and current payment 
     const draft = ok(await req(ctx, 'POST', '/api/closings', { contractId: ctx.contractId, month: '2026-11' }), 201);
     let rows = ok(await req(ctx, 'GET', '/api/history'));
     assert.deepEqual(rows.map(r => r.month), ['2026-10', '2026-09']);
-    assert.deepEqual(rows[1], { contractId: ctx.contractId, clientId: ctx.clientId, clientName: 'Casa Croissant', clientCnpj: '11222333000181', contractType: 'VARIABLE', billingMode: 'HOURLY_FROM_FIRST_VISIT', month: '2026-09', closingId: closing.id, state: 'PAID', calculatedTotalCents: 20000, totalMinutes: 60, invoiceNumber: 'NF-1', invoiceTotalCents: 20000, invoiceIssuedAt: '2026-09-30', dueDate: '2026-10-30', paymentStatus: 'paid', paidAt: rows[1].paidAt, pixReference: 'PIX-HISTORY', internalPdfAvailable: true, parts: [] });
+    assert.deepEqual(rows[1], { contractId: ctx.contractId, clientId: ctx.clientId, clientName: 'Casa Croissant', clientCnpj: '11222333000181', contractType: 'VARIABLE', billingMode: 'HOURLY_FROM_FIRST_VISIT', month: '2026-09', closingId: closing.id, state: 'PAID', calculatedTotalCents: 20000, totalMinutes: 60, invoiceNumber: 'NF-1', invoiceTotalCents: 20000, invoiceIssuedAt: '2026-09-30', dueDate: '2026-10-30', paymentStatus: 'paid', paidAt: rows[1].paidAt, paidAmountCents: 20000, pixReference: 'PIX-HISTORY', internalPdfAvailable: true, parts: [] });
     assert.ok(rows[1].paidAt);
+    assert.equal(rows[0].paidAmountCents, null, 'a pending row exposes no paid amount');
     for (const [query, ids] of [['client=croissant', [newer.id, closing.id]], [`clientId=${ctx.clientId}`, [closing.id]], [`clientId=${other.id}`, [newer.id]], ['client=222333', [newer.id, closing.id]], [`contractId=${contract.id}`, [newer.id]], ['year=2026&month=09', [closing.id]], ['contractType=FIXED_MONTHLY', [newer.id]], ['paymentStatus=paid', [closing.id]], ['paymentStatus=pending', [newer.id]]]) {
       assert.deepEqual(ok(await req(ctx, 'GET', `/api/history?${query}`)).map(r => r.closingId), ids, query);
     }
@@ -38,6 +39,7 @@ test('history exposes frozen closed rows, filters, ordering and current payment 
     assert.equal(rows[2].totalMinutes, null);
     assert.equal(rows[2].paymentStatus, 'pending');
     assert.equal(rows[2].paidAt, null);
+    assert.equal(rows[2].paidAmountCents, null);
     assert.equal(rows[2].pixReference, null);
     assert.equal(rows[2].internalPdfAvailable, false);
     ok(await req(ctx, 'POST', `/api/closings/${closing.id}/transition`, { to: 'SENT' }));
