@@ -83,7 +83,7 @@ test('a failed ClientEvolution read keeps its panel header, explains the failure
     await settle();
     assert.equal(server.calls, 2, 'retry reads the history again');
     assert.equal(mounted.container.querySelector('[role="alert"]'), null, 'the alert clears after the retry succeeds');
-    assert.ok(mounted.container.querySelector('[role="img"]'), 'the evolution chart renders after the retry');
+    assert.ok(mounted.container.querySelector('[data-support-target="overview-evolution-month"]'), 'the evolution chart renders after the retry');
   } finally { globalThis.fetch = original; await mounted.unmount(); }
 });
 

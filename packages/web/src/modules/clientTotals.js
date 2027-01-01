@@ -58,3 +58,27 @@ export function evolutionBars(summary) {
     heightPx: bucket.totalCents > 0 ? Math.max(3, Math.round((bucket.totalCents / maxCents) * EVOLUTION_MAX_BAR_PX)) : 0,
   }));
 }
+
+/**
+ * The per-contract composition of one month of the same summary (Modelo B, Visão geral,
+ * 01/01/2027): the month bucket's rows grouped by contract, so the detail under the chart
+ * rebuilds — to the cent — the total printed over the month's bar. A contract with two
+ * fechamentos in the month is summed once and keeps both closing states, in row order.
+ * Every row here is a real fechamento: drafts never reach the history the chart reads.
+ * Ordered by value, largest first, so the contract that carries the month reads first.
+ */
+export function monthContractBreakdown(summary, month) {
+  const bucket = (summary?.months ?? []).find(item => item.month === month);
+  if (!bucket) return [];
+  const byContract = new Map();
+  for (const row of bucket.rows ?? []) {
+    const entry = byContract.get(row.contractId) ?? { contractId: row.contractId, totalCents: 0, paidCents: 0, states: [] };
+    entry.totalCents += row.calculatedTotalCents ?? 0;
+    if (row.paymentStatus === 'paid') entry.paidCents += row.calculatedTotalCents ?? 0;
+    if (row.state && !entry.states.includes(row.state)) entry.states.push(row.state);
+    byContract.set(row.contractId, entry);
+  }
+  return [...byContract.values()]
+    .map(entry => ({ ...entry, pendingCents: entry.totalCents - entry.paidCents }))
+    .sort((a, b) => b.totalCents - a.totalCents || String(a.contractId).localeCompare(String(b.contractId)));
+}
