@@ -13,6 +13,7 @@ import Closing from './modules/Closing.jsx';
 import History from './modules/History.jsx';
 import { currentMonth } from './format.js';
 import { contractTypeLabel } from './modules/parameters/contractLabel.js';
+import { monthForContract } from './modules/parameters/contractMonths.js';
 import { useDialog } from './components/DialogProvider.jsx';
 import NotificationCenter from './components/NotificationCenter.jsx';
 import Support, { mascotPreference, rememberMascot, SupportMascot } from './modules/Support.jsx';
@@ -181,6 +182,8 @@ export default function App() {
   const clearContractOnRefresh = useRef(false);
   const scopeRef = useRef({ clientId, contractId });
   scopeRef.current = { clientId, contractId };
+  const monthRef = useRef(month);
+  monthRef.current = month;
   paymentLockRef.current = paymentLock;
   paymentEscapedRef.current = paymentEscaped;
 
@@ -226,7 +229,16 @@ export default function App() {
         setContracts(contractList);
         const selection = reconcileScope(clientList, contractList, scopeRef.current.clientId, scopeRef.current.contractId);
         setClientId(selection.clientId);
-        setContractId(clearContractOnRefresh.current && !scopeRef.current.contractId ? '' : selection.contractId);
+        const resolvedContractId = clearContractOnRefresh.current && !scopeRef.current.contractId ? '' : selection.contractId;
+        setContractId(resolvedContractId);
+        // The month follows the contract on the first read and whenever reconciliation moves
+        // the selection to another contract: a stored or default month outside that contract's
+        // vigência would open Visão geral, Lançamentos and Fechamento on zeros (Wilkin,
+        // 01/01/2027). A refresh that keeps the same contract never moves the operator's month.
+        if (!scopeResolvedRef.current || resolvedContractId !== scopeRef.current.contractId) {
+          const followed = monthForContract(monthRef.current, contractList.find(contract => contract.id === resolvedContractId));
+          if (followed !== monthRef.current) setMonth(followed);
+        }
         clearContractOnRefresh.current = false;
         scopeResolvedRef.current = true; setScopeResolved(true); setScopeStatus('ready');
       }
@@ -496,6 +508,12 @@ export default function App() {
   const applyScope = scope => {
     scopeRef.current = { clientId: scope.clientId, contractId: scope.contractId };
     setClientId(scope.clientId); setContractId(scope.contractId);
+    // The month follows the contract: a month left outside the new contract's vigência made
+    // Visão geral, Lançamentos and Fechamento open on zeros for a client that has data
+    // (Wilkin, 01/01/2027). Callers that navigate to a specific month (Histórico, radar,
+    // notificações) set it after selectScope, so their explicit month still wins.
+    const followed = monthForContract(monthRef.current, contracts.find(contract => contract.id === scope.contractId));
+    if (followed !== monthRef.current) setMonth(followed);
   };
   const setModuleClient = id => applyScope(clientScope(id, contracts));
   const setModuleContract = (id, expectedClient = null) => {

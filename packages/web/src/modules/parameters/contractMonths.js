@@ -47,3 +47,42 @@ export function scopeMonths(contracts = [], contractId = '', options = {}) {
   if (selected) return contractMonths(selected, options);
   return contractMonths({ rates: list.flatMap(contract => contract?.rates ?? []) }, options);
 }
+
+/**
+ * The contract's whole vigência span as month keys: the earliest vigência start and, when every
+ * vigência is closed, the latest vigência end. A contract with any open vigência has no end.
+ * Null when the contract carries no usable vigência (rates missing or failed to load): without a
+ * span there is nothing to reconcile against, and the caller's month is left alone — the same
+ * fallback the contract label takes.
+ */
+export function contractMonthRange(contract, rates = contract?.rates) {
+  let start = '';
+  let end = '';
+  let open = false;
+  for (const rate of rates ?? []) {
+    const from = monthOf(rate?.effectiveFrom);
+    if (!from) continue;
+    if (!start || from < start) start = from;
+    const to = monthOf(rate?.effectiveTo);
+    if (!to) open = true;
+    else if (to > end) end = to;
+  }
+  if (!start) return null;
+  return { start, end: open ? '' : end };
+}
+
+/**
+ * The month the scope should show for a contract: the selected month when it already falls
+ * inside the contract's vigência span, or the nearest month inside the span when it falls
+ * outside (before the first vigência → its first month; past a closed span → its last month).
+ * An open contract only pulls a month forward, never back. Without a usable span — or without
+ * a valid month — the month is returned untouched.
+ */
+export function monthForContract(month, contract, rates = contract?.rates) {
+  if (!validMonth(month)) return month;
+  const range = contractMonthRange(contract, rates);
+  if (!range) return month;
+  if (month < range.start) return range.start;
+  if (range.end && month > range.end) return range.end;
+  return month;
+}
