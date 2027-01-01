@@ -297,6 +297,14 @@ private fun DetailMain(
                 )
             }
             Spacer(Modifier.height(14.dp))
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                ClientEvolutionCard(
+                    totals = accumulatedTotals,
+                    contracts = contractsState.contracts,
+                    ratesByContract = contractsState.ratesByContract,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
         }
         ContractsIntegratedMain(state = contractsState, viewModel = contractsViewModel)
     }

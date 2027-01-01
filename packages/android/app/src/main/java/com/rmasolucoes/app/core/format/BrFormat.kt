@@ -33,6 +33,17 @@ object BrFormat {
         return "${sign}R$ $grouped,${rest.toString().padStart(2, '0')}"
     }
 
+    /** Whole reais print without cents ("R$ 2.190"), the web's `brlShort`; anything else reads full. */
+    fun brlShort(cents: Long): String =
+        if (cents % 100L == 0L) {
+            val sign = if (cents < 0) "-" else ""
+            val reais = kotlin.math.abs(cents) / 100
+            val grouped = reais.toString().reversed().chunked(3).joinToString(".").reversed()
+            "${sign}R$ $grouped"
+        } else {
+            brl(cents)
+        }
+
     /** "2026-12" (the API month key) -> "dezembro". */
     fun monthName(monthKey: String): String {
         val index = monthKey.substring(5, 7).toIntOrNull()?.minus(1) ?: return monthKey

@@ -2,11 +2,23 @@ package com.rmasolucoes.app.data.history
 
 import com.rmasolucoes.app.core.network.HistoryRowDto
 
-/** One month of the accumulated reading: its total and the still-pending share. */
+/** One contract's share of one month: its total, its paid share and the closing's state. */
+data class ClientMonthContractTotal(
+    val contractId: String,
+    val totalCents: Long,
+    val paidCents: Long,
+    /** SENT | BILLED | PAID — the state of that contract's closing in the month. */
+    val state: String,
+) {
+    val pendingCents: Long get() = totalCents - paidCents
+}
+
+/** One month of the accumulated reading: its total, the still-pending share and its contracts. */
 data class ClientMonthTotal(
     val month: String,
     val totalCents: Long,
     val paidCents: Long,
+    val contracts: List<ClientMonthContractTotal> = emptyList(),
 ) {
     val pendingCents: Long get() = totalCents - paidCents
 }
@@ -27,6 +39,14 @@ data class ClientContractTotal(
  * aggregated from the rows the history endpoint already returns for one
  * client. A row's money is its frozen calculated total; a paid row counts
  * as paid in full, the same reading the web panel makes.
+ *
+ * The counting rule of «Evolução do cliente» (Modelo B, 01/01/2027) is the
+ * same on both apps: a month counts the fechamentos Enviado, Faturado and
+ * Pago of every contract of the client. Drafts never count: the history
+ * endpoint only returns them to a caller that asks for them, and this
+ * summary drops them defensively so the rule holds whatever the caller
+ * asked. A month's total is by construction the sum of its per-contract
+ * breakdown — the chart and its breakdown cannot disagree.
  */
 data class ClientTotals(
     val totalCents: Long,
@@ -40,9 +60,10 @@ data class ClientTotals(
 
     companion object {
         fun summarize(rows: List<HistoryRowDto>): ClientTotals {
-            val total = rows.sumOf { it.calculatedTotalCents ?: 0 }
-            val paid = rows.filter { it.paymentStatus == "paid" }.sumOf { it.calculatedTotalCents ?: 0 }
-            val months = rows.groupBy { it.month }
+            val counted = rows.filter { it.month.isNotEmpty() && it.state != "DRAFT" }
+            val total = counted.sumOf { it.calculatedTotalCents ?: 0 }
+            val paid = counted.filter { it.paymentStatus == "paid" }.sumOf { it.calculatedTotalCents ?: 0 }
+            val months = counted.groupBy { it.month }
                 .entries.sortedBy { it.key }
                 .map { (month, monthRows) ->
                     ClientMonthTotal(
@@ -50,9 +71,20 @@ data class ClientTotals(
                         totalCents = monthRows.sumOf { it.calculatedTotalCents ?: 0 },
                         paidCents = monthRows.filter { it.paymentStatus == "paid" }
                             .sumOf { it.calculatedTotalCents ?: 0 },
+                        contracts = monthRows.groupBy { it.contractId }
+                            .map { (contractId, contractRows) ->
+                                ClientMonthContractTotal(
+                                    contractId = contractId,
+                                    totalCents = contractRows.sumOf { it.calculatedTotalCents ?: 0 },
+                                    paidCents = contractRows.filter { it.paymentStatus == "paid" }
+                                        .sumOf { it.calculatedTotalCents ?: 0 },
+                                    state = contractRows.first().state,
+                                )
+                            }
+                            .sortedByDescending { it.totalCents },
                     )
                 }
-            val contracts = rows.groupBy { it.contractId }
+            val contracts = counted.groupBy { it.contractId }
                 .map { (contractId, contractRows) ->
                     ClientContractTotal(
                         contractId = contractId,
@@ -65,8 +97,8 @@ data class ClientTotals(
             return ClientTotals(
                 totalCents = total,
                 paidCents = paid,
-                closings = rows.size,
-                parts = rows.sumOf { it.parts.size },
+                closings = counted.size,
+                parts = counted.sumOf { it.parts.size },
                 months = months,
                 contracts = contracts,
             )
