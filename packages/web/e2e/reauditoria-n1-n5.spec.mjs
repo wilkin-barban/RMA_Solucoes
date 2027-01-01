@@ -8,9 +8,16 @@ import { randomUUID } from 'node:crypto';
 // they are; and Parâmetros keeps "Novo contrato" apart from the edited one.
 // Shared e2e database: unique CNPJs and ZZZ names.
 const API = 'http://127.0.0.1:3201/api';
-const month = new Date().toISOString().slice(0, 7);
+// The scenario calendar follows the run date in local time — the same clock the
+// app reads (localDateISO). The saved visit is dated today itself: a fixed
+// early-month day is still in the future on the first days of a month, and the
+// future-visit confirmation would intercept the save. The second typed date is
+// the 1st — another day of the month that is never in the future (on the 1st it
+// coincides with today, the only such day).
+const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const month = today.slice(0, 7);
 const [year, monthNumber] = month.split('-');
-const today = new Date().toISOString().slice(0, 10);
+const day = today.slice(8, 10);
 
 async function post(request, path, data, token) {
   const response = await request.post(`${API}${path}`, { data, headers: token ? { authorization: `Bearer ${token}` } : {} });
@@ -93,11 +100,11 @@ test('N4/N2: máquina única pré-selecionada; após salvar, formulário limpo e
   await expect(machineBox).toBeChecked();
 
   const times = page.locator('input[placeholder="HH:MM"]');
-  await page.locator('#entry-date').fill(`05/${monthNumber}/${year}`);
+  await page.locator('#entry-date').fill(`${day}/${monthNumber}/${year}`);
   await times.nth(0).fill('10:00');
   await times.nth(1).fill('11:00');
   await page.getByRole('button', { name: 'Salvar lançamento', exact: true }).click();
-  await expect(page.getByText(new RegExp(`Lançamento de 05/${monthNumber}/${year} salvo`))).toBeVisible({ timeout: 8000 });
+  await expect(page.getByText(new RegExp(`Lançamento de ${day}/${monthNumber}/${year} salvo`))).toBeVisible({ timeout: 8000 });
   expect(entryPosts).toHaveLength(1);
   expect(entryPosts[0].equipmentIds).toEqual([machine.id]);
 
@@ -107,7 +114,7 @@ test('N4/N2: máquina única pré-selecionada; após salvar, formulário limpo e
   await expect(times.nth(1)).toHaveValue('17:00');
   await page.waitForTimeout(700);
   await expect(page.getByText('prévia da visita')).toHaveCount(0);
-  await page.locator('#entry-date').fill(`06/${monthNumber}/${year}`);
+  await page.locator('#entry-date').fill(`01/${monthNumber}/${year}`);
   await page.waitForTimeout(700);
   await expect(page.getByText('prévia da visita')).toHaveCount(0);
 });
