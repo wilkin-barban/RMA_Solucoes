@@ -3,6 +3,7 @@ package com.rmasolucoes.app.data.history
 import com.rmasolucoes.app.core.network.HistoryRowDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -128,5 +129,35 @@ class ClientEvolutionTest {
         assertEquals("Enviado", ClientEvolution.stateLabel("SENT"))
         assertEquals("Faturado", ClientEvolution.stateLabel("BILLED"))
         assertEquals("Pago", ClientEvolution.stateLabel("PAID"))
+    }
+    @Test
+    fun `the breakdown carries each contract fatura and payment`() {
+        // The web's demanding fixture (PR #176): a fatura — and its payment —
+        // smaller than the closing total, both figures kept on the contract's
+        // share; and a billed contract whose fatura still awaits payment.
+        val totals = ClientTotals.summarize(
+            listOf(
+                row("2026-12", "ctA", 225000, "PAID", "paid").copy(
+                    invoiceNumber = "NF 2026-12-001",
+                    invoiceTotalCents = 220000,
+                    paidAmountCents = 220000,
+                ),
+                row("2026-12", "ctB", 130000, "BILLED", "pending").copy(
+                    invoiceNumber = "NF 2026-12-002",
+                    invoiceTotalCents = 130000,
+                ),
+            ),
+        )
+        val december = ClientEvolution.breakdown(totals, "2026-12")!!
+        val a = december.contracts.first { it.contractId == "ctA" }
+        assertEquals("NF 2026-12-001", a.invoiceNumber)
+        assertEquals(220000L, a.invoiceTotalCents)
+        assertEquals(220000L, a.paidAmountCents)
+        assertEquals("2026-12-20", a.paidAt)
+        val b = december.contracts.first { it.contractId == "ctB" }
+        assertEquals("NF 2026-12-002", b.invoiceNumber)
+        assertEquals(130000L, b.invoiceTotalCents)
+        assertNull(b.paidAmountCents)
+        assertNull(b.paidAt)
     }
 }

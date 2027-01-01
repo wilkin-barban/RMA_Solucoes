@@ -75,6 +75,7 @@ fun ClientDetailScreen(
     val clientsState by clientsViewModel.uiState.collectAsStateWithLifecycle()
     val contractsState by contractsViewModel.uiState.collectAsStateWithLifecycle()
     val accumulatedTotals by accumulatedViewModel.totals.collectAsStateWithLifecycle()
+    val accumulatedSummaries by accumulatedViewModel.summaries.collectAsStateWithLifecycle()
 
     LaunchedEffect(clientId) {
         contractsViewModel.selectClient(clientId)
@@ -194,6 +195,10 @@ fun ClientDetailScreen(
                     clientsState = clientsState,
                     contractsState = contractsState,
                     accumulatedTotals = accumulatedTotals,
+                    accumulatedSummaries = accumulatedSummaries,
+                    onEvolutionMonthSelected = { month, contractIds ->
+                        contractIds.forEach { accumulatedViewModel.ensureSummary(it, month) }
+                    },
                     clientsViewModel = clientsViewModel,
                     contractsViewModel = contractsViewModel,
                     onBack = onBack,
@@ -212,6 +217,8 @@ private fun DetailMain(
     clientsState: ClientsUiState,
     contractsState: ContractsUiState,
     accumulatedTotals: com.rmasolucoes.app.data.history.ClientTotals?,
+    accumulatedSummaries: Map<String, com.rmasolucoes.app.data.history.MonthSummarySlot>,
+    onEvolutionMonthSelected: (String, List<String>) -> Unit,
     clientsViewModel: ClientsViewModel,
     contractsViewModel: ContractsViewModel,
     onBack: () -> Unit,
@@ -302,6 +309,8 @@ private fun DetailMain(
                     totals = accumulatedTotals,
                     contracts = contractsState.contracts,
                     ratesByContract = contractsState.ratesByContract,
+                    summaries = accumulatedSummaries,
+                    onMonthSelected = onEvolutionMonthSelected,
                 )
             }
             Spacer(Modifier.height(14.dp))

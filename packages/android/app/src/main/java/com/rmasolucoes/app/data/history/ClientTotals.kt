@@ -9,6 +9,17 @@ data class ClientMonthContractTotal(
     val paidCents: Long,
     /** SENT | BILLED | PAID — the state of that contract's closing in the month. */
     val state: String,
+    /**
+     * The closing's fatura and payment, from the group's first row: the
+     * enriched «Detalhe» (PR #176's web shape) prints the fatura with its
+     * own value — when it differs from the closing total, both figures
+     * stay on screen — and the payment line while the closing is PAID.
+     */
+    val invoiceNumber: String? = null,
+    val invoiceTotalCents: Long? = null,
+    val invoicePaid: Boolean = false,
+    val paidAt: String? = null,
+    val paidAmountCents: Long? = null,
 ) {
     val pendingCents: Long get() = totalCents - paidCents
 }
@@ -73,12 +84,18 @@ data class ClientTotals(
                             .sumOf { it.calculatedTotalCents ?: 0 },
                         contracts = monthRows.groupBy { it.contractId }
                             .map { (contractId, contractRows) ->
+                                val first = contractRows.first()
                                 ClientMonthContractTotal(
                                     contractId = contractId,
                                     totalCents = contractRows.sumOf { it.calculatedTotalCents ?: 0 },
                                     paidCents = contractRows.filter { it.paymentStatus == "paid" }
                                         .sumOf { it.calculatedTotalCents ?: 0 },
-                                    state = contractRows.first().state,
+                                    state = first.state,
+                                    invoiceNumber = first.invoiceNumber,
+                                    invoiceTotalCents = first.invoiceTotalCents,
+                                    invoicePaid = first.paymentStatus == "paid",
+                                    paidAt = first.paidAt,
+                                    paidAmountCents = first.paidAmountCents,
                                 )
                             }
                             .sortedByDescending { it.totalCents },
