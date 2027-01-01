@@ -99,9 +99,9 @@ SHA="$(sha256sum "$TAR_GPG" | cut -c1-16)"
 log "local ok: $BYTES bytes · sha256 $SHA…"
 
 PASO="offsite"
-ssh -o BatchMode=yes "$OFFSITE_HOST" "mkdir -p $OFFSITE_DIR && chmod 700 $OFFSITE_DIR"
+ssh -o BatchMode=yes "$OFFSITE_HOST" "mkdir -p '$OFFSITE_DIR' && chmod 700 '$OFFSITE_DIR'"
 scp -o BatchMode=yes "$TAR_GPG" "$OFFSITE_HOST:$OFFSITE_DIR/$SET.tar.gpg"
-REMOTE_BYTES="$(ssh -o BatchMode=yes "$OFFSITE_HOST" "stat -c%s $OFFSITE_DIR/$SET.tar.gpg")"
+REMOTE_BYTES="$(ssh -o BatchMode=yes "$OFFSITE_HOST" "stat -c%s '$OFFSITE_DIR/$SET.tar.gpg'")"
 [ "$REMOTE_BYTES" = "$BYTES" ] || { log "tamaño remoto $REMOTE_BYTES != local $BYTES"; false; }
 log "offsite ok en $OFFSITE_HOST:$OFFSITE_DIR ($REMOTE_BYTES bytes)"
 
@@ -139,13 +139,13 @@ if [ "${#LOCAL_NAMES[@]}" -gt 0 ]; then
 fi
 
 PASO="retención offsite"
-mapfile -t REMOTE_NAMES < <(ssh -o BatchMode=yes "$OFFSITE_HOST" "ls $OFFSITE_DIR" | grep -E '^rma-[0-9TZ]+\.tar\.gpg$' || true)
+mapfile -t REMOTE_NAMES < <(ssh -o BatchMode=yes "$OFFSITE_HOST" "ls '$OFFSITE_DIR'" | grep -E '^rma-[0-9TZ]+\.tar\.gpg$' || true)
 if [ "${#REMOTE_NAMES[@]}" -gt 0 ]; then
   while IFS= read -r name; do
     [ -n "$name" ] || continue
     log "retención: borro offsite $name"
     # -n: sin esto, ssh consume el resto de la lista que lee el bucle.
-    ssh -n -o BatchMode=yes "$OFFSITE_HOST" "rm -f -- $OFFSITE_DIR/$name"
+    ssh -n -o BatchMode=yes "$OFFSITE_HOST" "rm -f -- '$OFFSITE_DIR/$name'"
   done < <(sobran "${REMOTE_NAMES[@]}")
 fi
 
