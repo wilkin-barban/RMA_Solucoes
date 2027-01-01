@@ -33,6 +33,8 @@ data class HistoryRowDto(
     /** pending | paid */
     val paymentStatus: String,
     val paidAt: String? = null,
+    /** What was actually paid, while the closing is PAID; null otherwise (PR #176). */
+    val paidAmountCents: Long? = null,
     val pixReference: String? = null,
     /** A frozen total exists, so the server can generate the internal PDF. */
     val internalPdfAvailable: Boolean = false,

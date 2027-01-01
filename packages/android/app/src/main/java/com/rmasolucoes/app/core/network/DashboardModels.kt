@@ -76,6 +76,46 @@ data class SummaryBreakdownDto(
     val workedMinutes: Int = 0,
     val retainerFeeCents: Long? = null,
     val fixedFeeCents: Long? = null,
+    /**
+     * The month's calculated visits, as the server's `summarizeMonth`
+     * leaves them (frozen inside the snapshot once the closing leaves
+     * DRAFT). The web's composition of the «Detalhe» reads them since
+     * PR #176; the enriched client detail reads them here too.
+     */
+    val visits: List<SummaryVisitDto> = emptyList(),
+)
+
+/** The vigência a calculated visit was billed under; null when none applied. */
+@Serializable
+data class SummaryScheduleDto(
+    val effectiveFrom: String? = null,
+    val normalRateCents: Long = 0,
+    val extraRateCents: Long = 0,
+    val specialRateCents: Long = 0,
+)
+
+/**
+ * One calculated visit of the month summary: its day and window, how the
+ * calculator left it (attendance, inclusion, its own amount in cents) and
+ * the band minutes behind that amount. Money is the server's; the app
+ * only counts and prints it.
+ */
+@Serializable
+data class SummaryVisitDto(
+    val id: String,
+    val date: String? = null,
+    val start: String? = null,
+    val end: String? = null,
+    /** BILLED | UNBILLED_SERVICE | ABSENCE */
+    val attendance: String? = null,
+    val included: Boolean = false,
+    val amountCents: Long = 0,
+    val normalMinutes: Int = 0,
+    val extraMinutes: Int = 0,
+    val specialMinutes: Int = 0,
+    val totalMinutes: Int = 0,
+    val workedMinutes: Int = 0,
+    val schedule: SummaryScheduleDto? = null,
 )
 
 @Serializable
