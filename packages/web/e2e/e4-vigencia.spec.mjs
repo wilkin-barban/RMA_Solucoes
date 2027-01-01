@@ -8,8 +8,15 @@ import { test, expect } from '@playwright/test';
 // - The same date as Sem cobrança saves fine at R$ 0,00 — zero-value visits
 //   never needed a schedule, and the warning must not read as their block.
 const API = 'http://127.0.0.1:3201/api';
-const month = new Date().toISOString().slice(0, 7);
+// The scenario calendar follows the run date in local time — the same clock the
+// app reads (localDateISO). The visit below is dated today itself: a fixed
+// early-month day is still in the future on the first days of a month, and the
+// future-visit confirmation (a product guard this scenario is not about) would
+// intercept the save before the behavior under test is reached.
+const todayISO = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const month = todayISO.slice(0, 7);
 const [year, monthNumber] = month.split('-');
+const day = todayISO.slice(8, 10);
 
 async function post(request, path, data, token) {
   const response = await request.post(`${API}${path}`, { data, headers: token ? { authorization: `Bearer ${token}` } : {} });
@@ -47,7 +54,7 @@ test('E4: cobrado sem vigência não salva; sem cobrança salva a zero na mesma 
 
   const form = page.locator('form', { has: page.getByRole('button', { name: 'Salvar lançamento', exact: true }) });
   const times = page.locator('input[placeholder="HH:MM"]');
-  await page.locator('#entry-date').fill(`05/${monthNumber}/${year}`);
+  await page.locator('#entry-date').fill(`${day}/${monthNumber}/${year}`);
   await typeTime(times.nth(0), '0900');
   await typeTime(times.nth(1), '1200');
 
@@ -67,7 +74,7 @@ test('E4: cobrado sem vigência não salva; sem cobrança salva a zero na mesma 
   // Same date, zero-value type: saves at R$ 0,00, with no blocking message.
   await form.locator('select').selectOption('UNBILLED_SERVICE');
   await page.getByRole('button', { name: 'Salvar lançamento', exact: true }).click();
-  await expect(page.getByText(new RegExp(`Lançamento de 05/${monthNumber}/${year} salvo`))).toBeVisible({ timeout: 8000 });
+  await expect(page.getByText(new RegExp(`Lançamento de ${day}/${monthNumber}/${year} salvo`))).toBeVisible({ timeout: 8000 });
   await expect(page.getByText(/O lançamento não foi salvo/)).toHaveCount(0);
   const row = page.locator('table.entries-table tbody tr').first();
   await expect(row).toContainText('Sem cobrança');
