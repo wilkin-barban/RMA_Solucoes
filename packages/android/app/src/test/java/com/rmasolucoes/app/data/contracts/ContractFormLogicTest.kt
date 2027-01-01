@@ -478,4 +478,105 @@ class ContractFormLogicTest {
         )
         assertNull(ContractFormLogic.defaultContractForMonth(emptyList(), emptyMap(), "2026-12"))
     }
+    // ── The month follows the contract (the web's monthForContract, PR #170) ──
+
+    @Test
+    fun `contract month range reads the total span of every vigencia of the contract`() {
+        val closed = listOf(rate("2026-08-01", "2026-10-31"))
+        assertEquals(
+            ContractFormLogic.ContractMonthRange("2026-08", "2026-10"),
+            ContractFormLogic.contractMonthRange(closed),
+        )
+        val open = listOf(rate("2026-08-01"))
+        assertEquals(
+            "an open vigencia leaves the span open",
+            ContractFormLogic.ContractMonthRange("2026-08", ""),
+            ContractFormLogic.contractMonthRange(open),
+        )
+        val several = listOf(rate("2026-09-01", "2026-11-30"), rate("2026-03-01", "2026-05-31"))
+        assertEquals(
+            "the total period runs from the first start to the last end",
+            ContractFormLogic.ContractMonthRange("2026-03", "2026-11"),
+            ContractFormLogic.contractMonthRange(several),
+        )
+        val mixed = listOf(rate("2026-03-01", "2026-05-31"), rate("2026-06-01"))
+        assertEquals(
+            "one open vigencia opens the whole span",
+            ContractFormLogic.ContractMonthRange("2026-03", ""),
+            ContractFormLogic.contractMonthRange(mixed),
+        )
+        assertNull("no vigencia, no span", ContractFormLogic.contractMonthRange(emptyList()))
+        assertNull(
+            "a vigencia without a readable start gives no span",
+            ContractFormLogic.contractMonthRange(listOf(rate(""))),
+        )
+    }
+
+    @Test
+    fun `month for contract moves an outside month to the nearest month inside the span`() {
+        val closed = listOf(rate("2026-08-01", "2026-10-31"))
+        // The case Wilkin captured (01/01/2027): Santa Clara, contract
+        // 08/2026-10/2026, month 05/2026.
+        assertEquals(
+            "a month before the vigencia moves to its first month",
+            "2026-08", ContractFormLogic.monthForContract("2026-05", closed),
+        )
+        assertEquals(
+            "a month past a closed span moves back to its last month",
+            "2026-10", ContractFormLogic.monthForContract("2026-12", closed),
+        )
+        assertEquals(
+            "a month inside the span is untouched",
+            "2026-09", ContractFormLogic.monthForContract("2026-09", closed),
+        )
+        assertEquals(
+            "the first month is inside",
+            "2026-08", ContractFormLogic.monthForContract("2026-08", closed),
+        )
+        assertEquals(
+            "the last month is inside",
+            "2026-10", ContractFormLogic.monthForContract("2026-10", closed),
+        )
+    }
+
+    @Test
+    fun `month for contract only pulls forward for an open contract`() {
+        val open = listOf(rate("2026-08-01"))
+        assertEquals(
+            "before the start it moves to the first month",
+            "2026-08", ContractFormLogic.monthForContract("2026-05", open),
+        )
+        assertEquals(
+            "an open contract never pulls a later month back",
+            "2027-03", ContractFormLogic.monthForContract("2027-03", open),
+        )
+    }
+
+    @Test
+    fun `month for contract judges a multi-vigencia contract by its total period`() {
+        val several = listOf(rate("2026-03-01", "2026-05-31"), rate("2026-09-01", "2026-11-30"))
+        assertEquals("2026-03", ContractFormLogic.monthForContract("2026-01", several))
+        assertEquals("2026-11", ContractFormLogic.monthForContract("2026-12", several))
+        assertEquals(
+            "a gap month is inside the total period and stays",
+            "2026-07", ContractFormLogic.monthForContract("2026-07", several),
+        )
+    }
+
+    @Test
+    fun `month for contract leaves the month alone when there is nothing to judge against`() {
+        val closed = listOf(rate("2026-08-01", "2026-10-31"))
+        assertEquals(
+            "a contract without vigencias keeps the month",
+            "2026-05", ContractFormLogic.monthForContract("2026-05", emptyList()),
+        )
+        assertEquals(
+            "an empty month is not invented",
+            "", ContractFormLogic.monthForContract("", closed),
+        )
+        assertEquals(
+            "an invalid month is not judged",
+            "2026-13", ContractFormLogic.monthForContract("2026-13", closed),
+        )
+    }
 }
