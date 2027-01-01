@@ -41,7 +41,7 @@ const dateField = node => {
   return field;
 };
 
-async function withScreen(run, entries = []) {
+async function withScreen(run, entries = [], month = '2026-12') {
   const original = globalThis.fetch, calls = [];
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method ?? 'GET';
@@ -58,7 +58,7 @@ async function withScreen(run, entries = []) {
   document.body.append(container);
   const root = createRoot(container);
   const contracts = [{ id: 't', clientId: 'c' }];
-  const shared = { clients: [{ id: 'c', name: 'Cliente' }], contracts, visibleContracts: contracts, clientId: 'c', contractId: 't', month: '2026-12' };
+  const shared = { clients: [{ id: 'c', name: 'Cliente' }], contracts, visibleContracts: contracts, clientId: 'c', contractId: 't', month };
   try {
     await act(async () => { root.render(React.createElement(DialogProvider, null, React.createElement(Entries, { shared }))); });
     await settle();
@@ -226,6 +226,9 @@ test('a changed edit cannot bring in a date outside the accepted window', async 
 
 test('a new record cannot be created with a date outside the accepted window', async () => {
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  // The screen opens on the current month: a fresh form starts from today only in
+  // the month being viewed (neutralDateForMonth), so the fixture month follows the
+  // run date instead of pinning the fallback to a month the calendar has left behind.
   await withScreen(async (node, calls) => {
     const date = dateField(node);
     await typeInto(date, '1999-05-05');
@@ -237,7 +240,7 @@ test('a new record cannot be created with a date outside the accepted window', a
 
     await submitOf(node);
     assert.equal(posts()[0]?.body.date, today, 'the saved date is the in-window date on screen');
-  });
+  }, [], today.slice(0, 7));
 });
 
 test('the accepted year window keeps its edges and rejects a date that does not exist', async () => {

@@ -16,8 +16,15 @@ import { randomUUID } from 'node:crypto';
 //   itself opens only when the operator taps it.
 // Shared e2e database: unique CNPJs and ZZZ names.
 const API = 'http://127.0.0.1:3201/api';
-const month = new Date().toISOString().slice(0, 7);
+// The scenario calendar follows the run date in local time — the same clock the
+// app reads (localDateISO). The visit below is dated today itself: a fixed
+// early-month day is still in the future on the first days of a month, and the
+// future-visit confirmation (a product guard this scenario is not about) would
+// intercept the save before the behavior under test is reached.
+const todayISO = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const month = todayISO.slice(0, 7);
 const [year, monthNumber] = month.split('-');
+const day = todayISO.slice(8, 10);
 
 async function post(request, path, data, token) {
   const response = await request.post(`${API}${path}`, { data, headers: token ? { authorization: `Bearer ${token}` } : {} });
@@ -75,7 +82,7 @@ test('destello/H1: prévia aparece uma única vez, fica, e volta ao digitar apó
 
   // Typing real keystrokes in the new form brings the preview (H1).
   const times = page.locator('input[placeholder="HH:MM"]');
-  await page.locator('#entry-date').fill(`05/${monthNumber}/${year}`);
+  await page.locator('#entry-date').fill(`${day}/${monthNumber}/${year}`);
   await typeTime(times.nth(1), '1300');
   await typeTime(times.nth(0), '0900');
   await expect(page.getByText('prévia da visita')).toHaveCount(1);
@@ -85,7 +92,7 @@ test('destello/H1: prévia aparece uma única vez, fica, e volta ao digitar apó
   // After saving, the clean form shows no preview (N2) — until a time is
   // typed again with real keystrokes, when it must come back (H1).
   await page.getByRole('button', { name: 'Salvar lançamento', exact: true }).click();
-  await expect(page.getByText(new RegExp(`Lançamento de 05/${monthNumber}/${year} salvo`))).toBeVisible({ timeout: 8000 });
+  await expect(page.getByText(new RegExp(`Lançamento de ${day}/${monthNumber}/${year} salvo`))).toBeVisible({ timeout: 8000 });
   await page.waitForTimeout(900);
   await expect(page.getByText('prévia da visita')).toHaveCount(0);
   await typeTime(times.nth(1), '1400');

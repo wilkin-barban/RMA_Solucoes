@@ -8,8 +8,15 @@ import { readFile } from 'node:fs/promises';
 // downloaded PDF, Parameters search, and the phone layout. Shared e2e
 // database: unique CNPJs and ZZZ names.
 const API = 'http://127.0.0.1:3201/api';
-const month = new Date().toISOString().slice(0, 7);
+// The scenario calendar follows the run date in local time — the same clock the
+// app reads (localDateISO). The visit below is dated today itself: a fixed
+// early-month day is still in the future on the first days of a month, and the
+// future-visit confirmation (a product guard this scenario is not about) would
+// intercept the save before the behavior under test is reached.
+const todayISO = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const month = todayISO.slice(0, 7);
 const [year, monthNumber] = month.split('-');
+const day = todayISO.slice(8, 10);
 
 async function post(request, path, data, token) {
   const response = await request.post(`${API}${path}`, { data, headers: token ? { authorization: `Bearer ${token}` } : {} });
@@ -85,7 +92,7 @@ test('guardado lento com spinner e um só resultado; hora, espaços, prévia e p
 
   // An incomplete time is named, never a generic refusal.
   const times = page.locator('input[placeholder="HH:MM"]');
-  await page.locator('#entry-date').fill(`05/${monthNumber}/${year}`);
+  await page.locator('#entry-date').fill(`${day}/${monthNumber}/${year}`);
   await times.nth(0).fill('10:0');
   await times.nth(0).press('Tab');
   await expect(page.getByText(/O horário 10:0 não é válido/)).toBeVisible();
@@ -106,7 +113,7 @@ test('guardado lento com spinner e um só resultado; hora, espaços, prévia e p
   await expect(page.getByRole('button', { name: /Salvando…/ })).toBeDisabled();
   await expect(page.locator('.save-spinner')).toBeVisible();
   await page.evaluate(() => document.querySelector('form')?.requestSubmit());
-  await expect(page.getByText(new RegExp(`Lançamento de 05/${monthNumber}/${year} salvo`))).toBeVisible({ timeout: 8000 });
+  await expect(page.getByText(new RegExp(`Lançamento de ${day}/${monthNumber}/${year} salvo`))).toBeVisible({ timeout: 8000 });
   expect(entryPosts.length).toBe(1);
   expect(entryPosts[0].note).toBe('QA observação com espaços');
   expect(entryPosts[0].start).toBe('21:00');
