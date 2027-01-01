@@ -284,7 +284,7 @@ export default function Overview({ shared }) {
               Sem vigência aplicada: {hours(summary.breakdown.workedMinutes)} registradas não entram nas faixas porque não há tarifa para classificá-las. Cadastre uma vigência em Parâmetros para ver a divisão normal/extra/especial.
             </p>
           )}
-          <ClientEvolution clientId={clientId} clientName={summary.clientName} dataRevision={dataRevision} />
+          <ClientEvolution clientId={clientId} clientName={summary.clientName} dataRevision={dataRevision} contracts={contracts} />
         </>
       )}
     </section>
