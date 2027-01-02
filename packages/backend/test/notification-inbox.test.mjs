@@ -237,3 +237,22 @@ test('cursor pagination walks the mailbox without overlaps', async () => {
     assert.equal(bad.statusCode, 400, 'an unknown cursor is refused, not silently ignored');
   } finally { await ctx.app.close(); }
 });
+
+// The sent-without-invoice radar condition is deliberately NOT mirrored into the mailbox:
+// it is the normal intermediate state of every closing (the invoice can only be registered
+// once the closing is sent and frozen), so a delivery would be recorded for each closing
+// ever sent and kept as history even when the invoice arrives minutes later. The radar
+// carries the live condition; this pins that the mailbox stays silent for it.
+test('the sent-without-invoice radar condition stays out of the mailbox', async () => {
+  const ctx = await setup();
+  try {
+    ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00', date: `${PREV}-02` })), 201);
+    const closing = ok(await req(ctx, 'POST', '/api/closings', { contractId: ctx.contractId, month: PREV }), 201);
+    ok(await req(ctx, 'POST', `/api/closings/${closing.id}/transition`, { to: 'SENT' }));
+    ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+    const radar = ok(await req(ctx, 'GET', '/api/notifications'));
+    assert.ok(radar.some(n => n.rule === 'sent_without_invoice' && n.closingId === closing.id), 'the radar shows the live condition');
+    const page = await inbox(ctx);
+    assert.equal(byKind(page, 'sent_without_invoice').length, 0, 'no mailbox delivery for the transient condition');
+  } finally { await ctx.app.close(); }
+});

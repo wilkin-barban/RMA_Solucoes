@@ -7,7 +7,8 @@ const RULES = {
   OVERDUE: 'overdue_payment',
   DUE_SOON: 'payment_due_soon',
   UNCLOSED: 'missing_closing',
-  MISMATCH: 'invoice_mismatch'
+  MISMATCH: 'invoice_mismatch',
+  SENT_NO_INVOICE: 'sent_without_invoice'
 };
 
 const isoDate = value => String(value ?? '').slice(0, 10);
@@ -65,6 +66,24 @@ export function collectNotifications(db, today = businessDate()) {
         contractId: row.contract_id, clientId: row.client_id, clientName: row.client_name, month: row.month,
         title: 'Fatura externa difere do total calculado',
         message: `${row.client_name} · ${monthLabel(row.month)}: fatura ${brl(row.invoice_total_cents)} contra ${brl(frozen)} apurados.`
+      });
+    }
+    // A sent closing without the registered external invoice is invisible to the rules above:
+    // the due-date rules need a date (which only the invoice registration sets) and the mismatch
+    // rule needs an invoice to compare. The condition mirrors the invoice_required guard of the
+    // billing and payment endpoints exactly — the invoice counts as registered only with both
+    // its number and its total — so this alert stands precisely while advancing is blocked.
+    // SENT is the only state that can sit in this gap: billing refuses to move a closing to
+    // BILLED without the invoice, payment requires BILLED, and the invoice itself can only be
+    // registered or corrected with real values, never cleared. No due date is involved: the
+    // pending state starts at sending, not at any deadline.
+    const hasInvoice = Boolean(row.invoice_number) && row.invoice_total_cents != null;
+    if (row.state === 'SENT' && !hasInvoice) {
+      items.push({
+        key: `${RULES.SENT_NO_INVOICE}:${row.id}`, rule: RULES.SENT_NO_INVOICE, severity: 'warning', closingId: row.id,
+        contractId: row.contract_id, clientId: row.client_id, clientName: row.client_name, month: row.month,
+        title: 'Fechamento enviado sem fatura externa',
+        message: `${row.client_name} · ${monthLabel(row.month)}: fechamento enviado sem o registro da fatura externa${frozen != null ? ` · ${brl(frozen)} apurados` : ''}.`
       });
     }
   }

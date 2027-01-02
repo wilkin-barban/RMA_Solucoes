@@ -49,6 +49,13 @@ function collectInboxFacts(db, now) {
   // external invoice is BELOW the assessed total (money blocked); a larger invoice is the
   // official document and stays a web-radar warning, not a mobile alert.
   for (const item of collectNotifications(db, businessDate(now))) {
+    // The sent-without-invoice condition is not mirrored: it is the normal intermediate state
+    // of every closing (the invoice can only be registered once the closing is sent and
+    // frozen), so mirroring it would record a delivery for each closing ever sent and keep it
+    // as history even when the invoice arrives minutes later. The web radar carries the live
+    // condition while it holds; the mailbox's durable counterpart for a closing that stays
+    // unbilled is the closing_sent_aging fact below.
+    if (item.rule === 'sent_without_invoice') continue;
     if (item.rule === 'invoice_mismatch') {
       const closing = db.prepare('SELECT invoice_total_cents, snapshot_json FROM monthly_closings WHERE id = ?').get(item.closingId);
       let frozen = null;

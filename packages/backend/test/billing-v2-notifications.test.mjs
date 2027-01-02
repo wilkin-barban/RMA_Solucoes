@@ -214,3 +214,81 @@ test('missing closing only alerts for months covered by a vigência', async () =
     assert.ok(ctx.db.prepare('SELECT resolved_at FROM notifications WHERE id = ?').get(staleId).resolved_at, 'the stale alert is resolved');
   } finally { await ctx.app.close(); }
 });
+
+// The sent-without-invoice rule covers the one pending state the other rules cannot see:
+// a SENT closing has no due date until the invoice is registered (so neither payment rule
+// can fire) and no invoice to compare (so the mismatch rule cannot fire). It stands exactly
+// while the invoice_required guard would block billing, and resolves when the invoice lands.
+test('a sent closing without an invoice is surfaced until the invoice is registered', async () => {
+  const ctx = await setup();
+  try {
+    ctx.db.prepare('UPDATE clients SET cnpj = ? WHERE id = ?').run('11222333000181', ctx.clientId);
+
+    // SENT, no invoice: the pending state this rule exists for.
+    ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00', date: `${PREV}-02` })), 201);
+    const sent = ok(await req(ctx, 'POST', '/api/closings', { contractId: ctx.contractId, month: PREV }), 201);
+    ok(await req(ctx, 'POST', `/api/closings/${sent.id}/transition`, { to: 'SENT' }));
+
+    // SENT with its invoice registered, and a DRAFT without one: neither is chased.
+    const withInvoice = await closedMonth(ctx, { invoiceTotal: 'assessed', state: 'SENT', month: PREV2 });
+    const draft = ok(await req(ctx, 'POST', '/api/closings', { contractId: ctx.contractId, month: MONTH }), 201);
+
+    // A paid closing on its own contract never surfaces either.
+    const paidContract = ok(await req(ctx, 'POST', '/api/contracts', { clientId: ctx.clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' }), 201);
+    ok(await req(ctx, 'POST', `/api/contracts/${paidContract.id}/rates`, { effectiveFrom: '2026-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 }), 201);
+    const paid = await closedMonth(ctx, { invoiceTotal: 'assessed', state: 'BILLED', month: PREV, contractId: paidContract.id });
+    const paidTotal = JSON.parse(ctx.db.prepare('SELECT snapshot_json FROM monthly_closings WHERE id = ?').get(paid.closing.id).snapshot_json).totals.amountCents;
+    ok(await req(ctx, 'POST', `/api/closings/${paid.closing.id}/payment`, { amountCents: paidTotal, payerCnpj: '11222333000181', pixReference: 'PIX-SENT-NO-INVOICE' }));
+
+    ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+    const list = ok(await req(ctx, 'GET', '/api/notifications'));
+    const hits = list.filter(n => n.rule === 'sent_without_invoice');
+    assert.equal(hits.length, 1, 'only the sent closing without an invoice is surfaced');
+    const alert = hits[0];
+    assert.equal(alert.closingId, sent.id);
+    assert.equal(alert.key, `sent_without_invoice:${sent.id}`);
+    assert.equal(alert.severity, 'warning');
+    assert.equal(alert.title, 'Fechamento enviado sem fatura externa');
+    assert.match(alert.message, /sem o registro da fatura externa/);
+    assert.equal(list.some(n => n.rule === 'sent_without_invoice' && n.closingId === withInvoice.closing.id), false, 'an invoiced SENT closing is not chased');
+    assert.equal(list.some(n => n.rule === 'sent_without_invoice' && n.closingId === draft.id), false, 'a draft is not chased');
+    assert.equal(list.some(n => n.rule === 'sent_without_invoice' && n.closingId === paid.closing.id), false, 'a paid closing is not chased');
+
+    // Registering the invoice resolves the alert on the next refresh.
+    const assessed = ok(await req(ctx, 'GET', `/api/contracts/${ctx.contractId}/months/${PREV}/summary`)).totals.amountCents;
+    ok(await req(ctx, 'PUT', `/api/closings/${sent.id}/invoice`, { number: `NF-${PREV}`, totalCents: assessed, issuedAt: `${PREV}-01` }));
+    ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+    const after = ok(await req(ctx, 'GET', '/api/notifications'));
+    assert.equal(after.some(n => n.key === alert.key), false, 'the alert resolves once the invoice is registered');
+    assert.equal(ok(await req(ctx, 'GET', '/api/notifications?includeDismissed=true')).some(n => n.key === alert.key), false, 'a resolved alert is not listed at all');
+  } finally { await ctx.app.close(); }
+});
+
+test('the sent-without-invoice alert respects dismissal and partial invoice data still counts as missing', async () => {
+  const ctx = await setup();
+  try {
+    ok(await req(ctx, 'POST', '/api/entries', entryPayload({ contractId: ctx.contractId, start: '08:00', end: '09:00', date: `${PREV}-02` })), 201);
+    const sent = ok(await req(ctx, 'POST', '/api/closings', { contractId: ctx.contractId, month: PREV }), 201);
+    ok(await req(ctx, 'POST', `/api/closings/${sent.id}/transition`, { to: 'SENT' }));
+    ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+    const alert = ok(await req(ctx, 'GET', '/api/notifications')).find(n => n.rule === 'sent_without_invoice' && n.closingId === sent.id);
+    assert.ok(alert, 'the alert exists before dismissal');
+    ok(await req(ctx, 'PATCH', `/api/notifications/${alert.id}/dismiss`));
+    ok(await req(ctx, 'POST', '/api/notifications/refresh'));
+    assert.equal(ok(await req(ctx, 'GET', '/api/notifications')).some(n => n.id === alert.id), false, 'dismissed stays hidden');
+    assert.equal(ok(await req(ctx, 'GET', '/api/notifications?includeDismissed=true')).some(n => n.id === alert.id), true, 'the dismissal is on record');
+
+    // The invoice counts as registered only with both pieces, exactly as the
+    // invoice_required guard reads it: a legacy row missing either piece is still
+    // a closing without an invoice, even though its state never went back to SENT.
+    const noTotal = await closedMonth(ctx, { invoiceTotal: 'assessed', state: 'SENT', month: PREV2 });
+    ctx.db.prepare('UPDATE monthly_closings SET invoice_total_cents = NULL WHERE id = ?').run(noTotal.closing.id);
+    const other = ok(await req(ctx, 'POST', '/api/contracts', { clientId: ctx.clientId, billingMode: 'HOURLY_FROM_FIRST_VISIT', contractType: 'VARIABLE' }), 201);
+    ok(await req(ctx, 'POST', `/api/contracts/${other.id}/rates`, { effectiveFrom: '2026-01-01', normalStart: '08:00', normalEnd: '18:00', extraEnd: '22:00', normalRateCents: 20000, extraRateCents: 28600, specialRateCents: 33000, lunchMinutes: 60, dinnerMinutes: 60 }), 201);
+    const noNumber = await closedMonth(ctx, { invoiceTotal: 'assessed', state: 'SENT', month: PREV, contractId: other.id });
+    ctx.db.prepare('UPDATE monthly_closings SET invoice_number = NULL WHERE id = ?').run(noNumber.closing.id);
+    const collected = collectNotifications(ctx.db, TODAY).filter(n => n.rule === 'sent_without_invoice').map(n => n.closingId);
+    assert.ok(collected.includes(noTotal.closing.id), 'an invoice number without its total is not a registered invoice');
+    assert.ok(collected.includes(noNumber.closing.id), 'an invoice total without its number is not a registered invoice');
+  } finally { await ctx.app.close(); }
+});
