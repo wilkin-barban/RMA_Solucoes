@@ -6,7 +6,8 @@ const ruleLabels = {
   overdue_payment: 'Pagamento atrasado',
   payment_due_soon: 'Vencimento próximo',
   missing_closing: 'Sem fechamento',
-  invoice_mismatch: 'Fatura divergente'
+  invoice_mismatch: 'Fatura divergente',
+  sent_without_invoice: 'Sem fatura externa'
 };
 
 export default function NotificationCenter({ onOpenClosing }) {
